@@ -115,10 +115,13 @@ router.get("/contacts", requireAdminPermission("users", "view_users", "read"), a
         status: contacts.status,
         createdAt: contacts.createdAt,
         campaignId: contacts.campaignId,
-        campaignName: campaigns.name,
+        // Aliased: inside the subquery contacts.email/users.email and campaigns.name/users.name
+        // would otherwise share a column name, and the outer select failed with
+        // 'column reference "email" is ambiguous' (admin Contacts tab returned 500).
+        campaignName: sql<string | null>`${campaigns.name}`.as("campaign_name"),
         userId: campaigns.userId,
-        userName: usersTable.name,
-        userEmail: usersTable.email,
+        userName: sql<string | null>`${usersTable.name}`.as("user_name"),
+        userEmail: sql<string | null>`${usersTable.email}`.as("user_email"),
       })
       .from(contacts)
       .leftJoin(campaigns, eq(contacts.campaignId, campaigns.id))
