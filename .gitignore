@@ -5,3 +5,4 @@ plugins/rest-api/index.js
 *.pem
 .DS_Store
 .appointment-webhook-secret
+.env.*
