@@ -77,6 +77,11 @@ const requireUser: RequestHandler[] = [
   (req: Request, res: Response, next: NextFunction) => {
     const r = req as Req;
     if (!r.userId) return res.status(401).json({ error: "Unauthorized" });
+    // Team member sessions act within PaiCall's per-section permissions, which have
+    // no chat section yet, so chat management is for the account owner only.
+    if (r.isTeamMember) {
+      return res.status(403).json({ error: "Chatbots are managed by the account owner", code: "CHAT_OWNER_ONLY" });
+    }
     loadActiveUser(r.userId)
       .then((user) => {
         if (!user) return res.status(403).json({ error: "Account disabled", code: "ACCOUNT_SUSPENDED" });
@@ -93,6 +98,11 @@ const optionalUser: RequestHandler[] = [
   (req: Request, _res: Response, next: NextFunction) => {
     const r = req as Req;
     if (!r.userId) return next();
+    if (r.isTeamMember) {
+      // Treated as a visitor (see requireUser).
+      r.userId = undefined;
+      return next();
+    }
     loadActiveUser(r.userId)
       .then((user) => {
         if (user) r.chatUser = user;

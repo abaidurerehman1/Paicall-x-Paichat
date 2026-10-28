@@ -1,0 +1,265 @@
+/*
+ * Chat platform styles (merged from PaiChat src/index.css), scoped so they never
+ * touch PaiCall pages:
+ *   .paichat-ui    — every chat page: PaiChat's utility classes
+ *   .paichat-theme — PaiChat marketing pages + public chatbot page: PaiChat's
+ *                    colours and fonts (light or dark, following html.dark)
+ * The chat dashboard uses PaiCall's colours so the app reads as one product.
+ */
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&family=Manrope:wght@400;500;600;700;800&family=Outfit:wght@400;500;600&display=swap');
+
+html:not(.dark) .paichat-theme {
+  --background: 0 0% 100%;
+  --foreground: 240 10% 3.9%;
+  --card: 0 0% 100%;
+  --card-foreground: 240 10% 3.9%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 240 10% 3.9%;
+  --primary: 263 70% 58%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 240 4.8% 95.9%;
+  --secondary-foreground: 240 5.9% 10%;
+  --muted: 240 4.8% 95.9%;
+  --muted-foreground: 240 3.8% 46.1%;
+  --accent: 263 70% 58%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 84.2% 60.2%;
+  --destructive-foreground: 0 0% 98%;
+  --success: 142 71% 45%;
+  --success-foreground: 0 0% 100%;
+  --warning: 38 92% 50%;
+  --warning-foreground: 0 0% 100%;
+  --info: 217 91% 60%;
+  --info-foreground: 0 0% 100%;
+  --border: 240 5.9% 90%;
+  --input: 240 5.9% 90%;
+  --ring: 263 70% 58%;
+  --section-alt: 240 14% 97%;
+  --sidebar-background: 0 0% 100%;
+  --sidebar-foreground: 240 5.3% 26.1%;
+  --sidebar-primary: 263 70% 58%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 240 4.8% 95.9%;
+  --sidebar-accent-foreground: 240 5.9% 10%;
+  --sidebar-border: 240 13% 91%;
+  --sidebar-ring: 263 70% 58%;
+}
+
+html.dark .paichat-theme {
+  --background: 240 10% 3.9%;
+  --foreground: 0 0% 95%;
+  --card: 240 6% 6%;
+  --card-foreground: 0 0% 95%;
+  --popover: 240 6% 6%;
+  --popover-foreground: 0 0% 95%;
+  --primary: 263 70% 58%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 240 5% 12%;
+  --secondary-foreground: 0 0% 95%;
+  --muted: 240 5% 12%;
+  --muted-foreground: 240 5% 55%;
+  --accent: 263 70% 58%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 62.8% 30.6%;
+  --destructive-foreground: 0 0% 98%;
+  --success: 142 71% 45%;
+  --success-foreground: 0 0% 100%;
+  --warning: 38 92% 50%;
+  --warning-foreground: 0 0% 100%;
+  --info: 217 91% 60%;
+  --info-foreground: 0 0% 100%;
+  --border: 240 4% 16%;
+  --input: 240 4% 16%;
+  --ring: 263 70% 58%;
+  --section-alt: 240 8% 5%;
+  --sidebar-background: 240 10% 3.9%;
+  --sidebar-foreground: 0 0% 95%;
+  --sidebar-primary: 263 70% 58%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 240 5% 12%;
+  --sidebar-accent-foreground: 0 0% 95%;
+  --sidebar-border: 240 4% 16%;
+  --sidebar-ring: 263 70% 58%;
+}
+
+.paichat-theme {
+  --radius: 0.75rem;
+  --font-sans: Inter, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  min-height: 100vh;
+  background-color: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.paichat-theme :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-display);
+}
+
+/* Dashboard chat pages: headings in PaiCall's sans like the rest of the app
+   (PaiChat's "font-display" maps to PaiCall's display face otherwise). */
+.paichat-ui:not(.paichat-theme) {
+  --font-display: var(--font-sans);
+}
+
+/* PaiChat only: dashboard pages under PaiCall colours still read --section-alt */
+.paichat-ui {
+  --section-alt: 240 8% 5%;
+  --glow-primary: 263 70% 58%;
+  --glow-secondary: 280 80% 50%;
+}
+
+.paichat-ui .gradient-primary {
+  background: linear-gradient(135deg, hsl(263 70% 58%), hsl(280 80% 50%));
+}
+.paichat-ui .gradient-text {
+  background: linear-gradient(135deg, hsl(263 70% 65%), hsl(300 80% 65%), hsl(220 80% 65%));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.paichat-ui .glass {
+  background-color: hsl(var(--card) / 0.6);
+  backdrop-filter: blur(40px);
+  border: 1px solid hsl(var(--border) / 0.6);
+}
+.paichat-ui .glass-strong {
+  background-color: hsl(var(--card) / 0.8);
+  backdrop-filter: blur(40px);
+  border: 1px solid hsl(var(--border) / 0.8);
+}
+.paichat-ui .section-alt {
+  background-color: hsl(var(--section-alt));
+}
+.paichat-ui .glow-sm {
+  box-shadow: 0 0 20px -5px hsl(263 70% 58% / 0.3);
+}
+.paichat-ui .glow-md {
+  box-shadow: 0 0 40px -10px hsl(263 70% 58% / 0.4);
+}
+.paichat-ui .glow-lg {
+  box-shadow: 0 0 80px -20px hsl(263 70% 58% / 0.5);
+}
+.paichat-ui .border-glow {
+  border-color: hsl(263 70% 58% / 0.3);
+}
+.paichat-ui .border-glow-hover:hover {
+  border-color: hsl(263 70% 58% / 0.5);
+  box-shadow: 0 0 30px -10px hsl(263 70% 58% / 0.3);
+}
+.paichat-ui .noise {
+  position: relative;
+}
+.paichat-ui .noise::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+  pointer-events: none;
+  opacity: 0.4;
+}
+
+/* Swiper: continuous linear marquee (logo strip) */
+.paichat-ui .swiper-marquee .swiper-wrapper {
+  transition-timing-function: linear !important;
+}
+
+/* Trusted-by store names: seamless continuous scroll */
+.paichat-ui .trust-marquee-track.is-running {
+  animation: trust-marquee-scroll 28s linear infinite;
+  will-change: transform;
+}
+
+@keyframes trust-marquee-scroll {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    /* Three copies in the track → move by one third for a seamless loop */
+    transform: translateX(-33.333%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paichat-ui .trust-marquee-track.is-running {
+    animation: none;
+  }
+}
+
+/* CTA section: twinkling / drifting stars */
+@keyframes cta-star-twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes cta-star-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(0.9) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(6px, -10px, 0) scale(1.12) rotate(12deg);
+  }
+}
+
+@keyframes cta-star-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    filter: drop-shadow(0 0 0 transparent);
+  }
+  50% {
+    opacity: 0.95;
+    filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.65));
+  }
+}
+
+.paichat-ui .cta-stars {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.paichat-ui .cta-star {
+  position: absolute;
+  color: rgba(255, 255, 255, 0.9);
+  line-height: 1;
+  user-select: none;
+  animation-name: cta-star-twinkle, cta-star-drift;
+  animation-timing-function: ease-in-out, ease-in-out;
+  animation-iteration-count: infinite, infinite;
+  will-change: transform, opacity, filter;
+}
+
+.paichat-ui .cta-star--glow {
+  animation-name: cta-star-pulse, cta-star-drift;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paichat-ui .cta-star {
+    animation: none;
+    opacity: 0.45;
+  }
+}
+
+/* Swiper: testimonials carousel theming */
+.paichat-ui .testimonials-swiper {
+  --swiper-theme-color: hsl(var(--primary));
+  --swiper-pagination-bullet-inactive-color: hsl(var(--muted-foreground));
+  --swiper-pagination-bullet-inactive-opacity: 0.35;
+  --swiper-pagination-bullet-size: 7px;
+  --swiper-pagination-bottom: 0px;
+}
+
+/* WOW.js: hide reveal targets until animated (avoids FOUC before JS init) */
+.paichat-ui .wow {
+  visibility: hidden;
+}

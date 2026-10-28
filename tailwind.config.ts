@@ -160,6 +160,10 @@ export default {
         mono: ["var(--font-mono)"],
         heading: ["var(--font-display)", "Georgia", "ui-serif", "serif"],
         body: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
+        // Chat platform (merged from PaiChat) marketing pages
+        editorial: ['"Playfair Display"', "Georgia", "serif"],
+        "hero-display": ["Manrope", "system-ui", "sans-serif"],
+        "hero-body": ["Manrope", "system-ui", "sans-serif"],
       },
       keyframes: {
         "accordion-down": {
@@ -174,11 +178,39 @@ export default {
           "0%": { backgroundPosition: "0 0" },
           "100%": { backgroundPosition: "24px 24px" },
         },
+        // Chat platform (merged from PaiChat)
+        "fade-in-up": {
+          from: { opacity: "0", transform: "translateY(20px)" },
+          to: { opacity: "1", transform: "translateY(0)" },
+        },
+        "float": {
+          "0%, 100%": { transform: "translateY(0)" },
+          "50%": { transform: "translateY(-10px)" },
+        },
+        "pulse-glow": {
+          "0%, 100%": { opacity: "0.4" },
+          "50%": { opacity: "0.8" },
+        },
+        "gradient-shift": {
+          "0%": { backgroundPosition: "0% 50%" },
+          "50%": { backgroundPosition: "100% 50%" },
+          "100%": { backgroundPosition: "0% 50%" },
+        },
+        "trust-marquee": {
+          from: { transform: "translateX(0)" },
+          to: { transform: "translateX(-50%)" },
+        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
         "hero-dots": "hero-dots 22s linear infinite",
+        // Chat platform (merged from PaiChat)
+        "fade-in-up": "fade-in-up 0.6s ease-out forwards",
+        "float": "float 6s ease-in-out infinite",
+        "pulse-glow": "pulse-glow 3s ease-in-out infinite",
+        "trust-marquee": "trust-marquee 32s linear infinite",
+        "gradient-shift": "gradient-shift 8s ease infinite",
       },
     },
   },

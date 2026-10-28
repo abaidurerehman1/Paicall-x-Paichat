@@ -93,6 +93,11 @@ const TransactionHistory = lazy(() => import("@/pages/TransactionHistory"));
 const LoginPage = lazy(() => import("@/pages/LoginPage"));
 const TeamMemberLogin = lazy(() => import("@/pages/TeamMemberLogin"));
 const AdminTeamLogin = lazy(() => import("@/pages/AdminTeamLogin"));
+// Chat platform (merged from PaiChat)
+const ChatDashboard = lazy(() => import("@/chat/ChatApp").then((m) => ({ default: m.ChatDashboard })));
+const ChatAdmin = lazy(() => import("@/chat/ChatApp").then((m) => ({ default: m.ChatAdmin })));
+const ChatMarketing = lazy(() => import("@/chat/ChatApp").then((m) => ({ default: m.ChatMarketing })));
+const ChatPublicBot = lazy(() => import("@/chat/ChatApp").then((m) => ({ default: m.ChatPublicBot })));
 import { ScrollToTop } from "@/components/ScrollToTop";
 import { DemoModeBanner } from "@/components/DemoModeBanner";
 import { CookieConsentBanner } from "@/components/CookieConsentBanner";
@@ -107,6 +112,7 @@ import { DynamicLanguagesProvider } from "@/contexts/dynamic-languages";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { PRIMARY_NAV } from "@/config/navigation";
 import { useTranslation } from "react-i18next";
+import { toPlatformPath } from "@/chat/lib/router";
 
 const MOBILE_BOTTOM_NAV_ITEMS = PRIMARY_NAV.filter((item) =>
   ["dashboard", "campaigns", "calls", "contacts", "agents"].includes(item.key)
@@ -192,6 +198,21 @@ function SessionTimeoutWrapper({ children }: { children: React.ReactNode }) {
 }
 
 
+/** Sends old PaiChat URLs to where the page lives now, keeping query and hash. */
+function LegacyChatRedirect() {
+  const { pathname, search, hash } = window.location;
+  return <Redirect to={toPlatformPath(pathname) + search + hash} replace />;
+}
+
+/** Team member logins act within PaiCall permissions; chat has none yet, so it is owner-only. */
+function ChatOwnersOnly() {
+  return (
+    <div className="text-center py-16 text-muted-foreground">
+      Chatbots are managed by the account owner. Ask them to sign in with their own account.
+    </div>
+  );
+}
+
 function PublicRouter() {
   return (
     <>
@@ -246,6 +267,19 @@ function PublicRouter() {
           <Route path="/privacy" component={PrivacyPolicy} />
           <Route path="/terms" component={TermsOfService} />
           <Route path="/cookies" component={CookiePolicy} />
+
+          {/* Chat platform (merged from PaiChat) */}
+          <Route path="/chatbot/:chatbotId" component={ChatPublicBot} />
+          <Route path="/chat" component={ChatMarketing} />
+          <Route path="/chat/*" component={ChatMarketing} />
+          {/* Old PaiChat URLs (bookmarks, emails, Stripe return links) */}
+          <Route path="/dashboard" component={LegacyChatRedirect} />
+          <Route path="/dashboard/*" component={LegacyChatRedirect} />
+          <Route path="/onboarding" component={LegacyChatRedirect} />
+          <Route path="/features" component={LegacyChatRedirect} />
+          <Route path="/community" component={LegacyChatRedirect} />
+          <Route path="/forgot-password" component={LegacyChatRedirect} />
+          <Route path="/reset-password" component={LegacyChatRedirect} />
           <Route component={NotFound} />
         </Switch>
       </Suspense>
@@ -280,6 +314,7 @@ function AdminRouter() {
                   <Route path="/admin" component={AdminDashboard} />
                   <Route path="/admin/dashboard" component={AdminDashboard} />
                   <Route path="/admin/campaigns/:id" component={AdminCampaignDetail} />
+                  <Route path="/admin/chat" component={ChatAdmin} />
                   <Route component={NotFound} />
                 </Switch>
               </Suspense>
@@ -356,6 +391,8 @@ function UserRouter() {
                   <Route path="/app/outbound" component={() => <div className="text-center py-16 text-muted-foreground">Outbound page coming soon</div>} />
                   <Route path="/app/settings" component={Settings} />
                   <Route path="/app/developers" component={() => <div className="text-center py-16 text-muted-foreground">Developers page coming soon</div>} />
+                  <Route path="/app/chat" component={ChatDashboard} />
+                  <Route path="/app/chat/*" component={ChatDashboard} />
                   <Route component={NotFound} />
                 </Switch>
               </Suspense>
@@ -432,6 +469,8 @@ function TeamMemberRouter() {
                   <Route path="/app/outbound" component={() => <div className="text-center py-16 text-muted-foreground">Outbound page coming soon</div>} />
                   <Route path="/app/settings" component={Settings} />
                   <Route path="/app/developers" component={() => <div className="text-center py-16 text-muted-foreground">Developers page coming soon</div>} />
+                  <Route path="/app/chat" component={ChatOwnersOnly} />
+                  <Route path="/app/chat/*" component={ChatOwnersOnly} />
                   <Route component={NotFound} />
                 </Switch>
               </Suspense>
@@ -471,6 +510,7 @@ function AdminTeamMemberRouter() {
                     <Route path="/admin" component={AdminDashboard} />
                     <Route path="/admin/dashboard" component={AdminDashboard} />
                     <Route path="/admin/campaigns/:id" component={AdminCampaignDetail} />
+                    <Route path="/admin/chat" component={ChatOwnersOnly} />
                     <Route component={NotFound} />
                   </Switch>
                 </Suspense>

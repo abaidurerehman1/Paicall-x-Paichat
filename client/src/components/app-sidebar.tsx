@@ -1,4 +1,4 @@
-import { Settings, ChevronsUpDown, LogOut, Coins, Shield, CreditCard } from "lucide-react";
+import { Settings, ChevronsUpDown, LogOut, Coins, Shield, CreditCard, MessagesSquare } from "lucide-react";
 import { usePluginStatus } from "@/hooks/use-plugin-status";
 import {
   Sidebar,
@@ -54,7 +54,7 @@ export function AppSidebar() {
 
   const renderNavItem = (item: NavItem) => {
     if (item.when && !item.when({ messagingEnabled: isMessagingEnabled })) return null;
-    const isActive = location === item.url || (item.url !== "/app" && location.startsWith(`${item.url}/`));
+    const isActive = location === item.url || (!item.exact && item.url !== "/app" && location.startsWith(`${item.url}/`));
     const title = t(item.titleKey, item.fallbackTitle);
     return (
       <SidebarMenuItem key={item.key}>
@@ -183,6 +183,19 @@ export function AppSidebar() {
                     <Link href="/admin" onClick={handleNavClick}>
                       <Shield className="h-4 w-4" />
                       <span>{t("nav.adminDashboard")}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={location === "/admin/chat"}
+                    tooltip={t("nav.chatAdmin", "Chat Admin")}
+                    data-testid="link-admin-chat"
+                  >
+                    <Link href="/admin/chat" onClick={handleNavClick}>
+                      <MessagesSquare className="h-4 w-4" />
+                      <span>{t("nav.chatAdmin", "Chat Admin")}</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

@@ -304,6 +304,10 @@ const seoPublicPaths = [
   "/for-business/financial-services", "/for-business/ecommerce", "/for-business/automotive",
   "/docs", "/api-reference", "/blog", "/case-studies", "/changelog", "/status",
   "/careers", "/contact", "/partners", "/security", "/cookies",
+  // Chat platform (merged from PaiChat) public site
+  "/chat", "/chat/features", "/chat/pricing", "/chat/integrations", "/chat/changelog", "/chat/docs",
+  "/chat/api-reference", "/chat/blog", "/chat/community", "/chat/about", "/chat/careers",
+  "/chat/contact", "/chat/privacy",
 ];
 app.use((req: Request, res: Response, next: NextFunction) => {
   const p = req.path.replace(/\/+$/, "") || "/";

@@ -208,6 +208,30 @@ const map = {
   PartyPopper: "Confetti",
   Sprout: "Plant",
   Linkedin: "LinkedinLogo",
+  // Present in the committed bridge but missing from this map (added by hand before)
+  CalendarClock: "CalendarBlank",
+  Hash: "Hash",
+  ListChecks: "ListChecks",
+  Redo2: "ArrowUUpRight",
+  SlidersHorizontal: "SlidersHorizontal",
+  Undo2: "ArrowUUpLeft",
+  VolumeX: "SpeakerX",
+  // Chat platform (merged from PaiChat)
+  Book: "Book",
+  BookText: "BookOpenText",
+  BrainCircuit: "Brain",
+  Briefcase: "Briefcase",
+  Coffee: "Coffee",
+  FolderOpen: "FolderOpen",
+  ImageOff: "ImageBroken",
+  LayoutDashboard: "SquaresFour",
+  Lightbulb: "Lightbulb",
+  MessagesSquare: "Chats",
+  PanelLeft: "SidebarSimple",
+  Paperclip: "Paperclip",
+  Plug: "Plug",
+  Smile: "Smiley",
+  SmilePlus: "Smiley",
 };
 
 function verify() {

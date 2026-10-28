@@ -414,23 +414,31 @@ export async function runChat({
     const reader = response.body!.getReader();
     const decoder = new TextDecoder();
     let full = "";
+    // An SSE line can be split across network chunks. PaiChat parsed each chunk on its
+    // own and dropped the split lines, so saved answers were missing words; keep the
+    // unfinished tail and parse it with the next chunk.
+    let pending = "";
+    const collect = (line: string) => {
+      if (!line.startsWith("data: ")) return;
+      const payload = line.slice(6).trim();
+      if (payload === "[DONE]") return;
+      try {
+        const piece = JSON.parse(payload).choices?.[0]?.delta?.content;
+        if (piece) full += piece;
+      } catch {
+        /* not a JSON data line */
+      }
+    };
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       const text = decoder.decode(value, { stream: true });
       res.write(text);
-      for (const line of text.split("\n")) {
-        if (!line.startsWith("data: ")) continue;
-        const payload = line.slice(6).trim();
-        if (payload === "[DONE]") continue;
-        try {
-          const piece = JSON.parse(payload).choices?.[0]?.delta?.content;
-          if (piece) full += piece;
-        } catch {
-          /* partial SSE line */
-        }
-      }
+      const lines = (pending + text).split("\n");
+      pending = lines.pop() ?? "";
+      lines.forEach(collect);
     }
+    collect(pending + decoder.decode());
 
     if (sessionId && full) {
       await persistMessage(chatbotId, ownerId, sessionId, "assistant", full, sources);

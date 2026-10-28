@@ -45,6 +45,9 @@ function usePageTitle() {
     if (location.startsWith("/admin/campaigns/")) {
       return t("nav.campaigns", "Campaigns");
     }
+    if (location === "/admin/chat") {
+      return t("nav.chatAdmin", "Chat Admin");
+    }
 
     const items = getAllNavItems();
     // Prefer the longest matching url so detail/sub-routes resolve to their
