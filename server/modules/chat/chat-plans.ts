@@ -1,15 +1,16 @@
 /**
  * Chat platform limits per plan.
  *
- * Merged platform plans (agreed 2026-10-28): Free $0, Starter $5, Pro $49, Business $99.
- * Chat allowances are the PaiChat ones: Free 1 bot / 500 msgs, Starter 1 / 2,000,
- * Pro 5 / 15,000, Business 25 / 100,000. Free can build and test in the dashboard;
- * the public link, website widget and API need a paid plan.
+ * Chat allowances are columns on PaiCall's plans (chat_max_chatbots, chat_max_messages,
+ * chat_embed_enabled, chat_api_enabled), editable in Admin → Plans. Pricing is PaiCall's:
+ * Free (1 chatbot / 500 messages, dashboard only) and Pro $49 (5 / 15,000, website
+ * widget, public link and chat API).
  *
- * The plan comes from PaiCall's billing: the user's active subscription, otherwise
- * users.plan_type.
+ * Which plan applies is decided exactly like voice features: getUserPlanCapabilities
+ * (active subscription, then users.plan_type with a valid expiry, then the Free plan).
  */
 import { pool } from "../../db";
+import { getUserPlanCapabilities } from "../../services/membership-service";
 
 export type ChatLimits = {
   chatbots: number;
@@ -18,62 +19,62 @@ export type ChatLimits = {
   api: boolean;
 };
 
-export type ChatPlanKey = "free" | "starter" | "pro" | "business";
-
-const envInt = (name: string, fallback: number) => Number(process.env[name] || fallback);
-
-export const CHAT_PLAN_LIMITS: Record<ChatPlanKey, ChatLimits> = {
-  free: { chatbots: envInt("FREE_CHATBOT_LIMIT", 1), messagesPerMonth: envInt("FREE_MESSAGE_LIMIT", 500), embed: false, api: false },
-  starter: { chatbots: envInt("STARTER_CHATBOT_LIMIT", 1), messagesPerMonth: envInt("STARTER_MESSAGE_LIMIT", 2000), embed: true, api: true },
-  pro: { chatbots: envInt("PRO_CHATBOT_LIMIT", 5), messagesPerMonth: envInt("PRO_MESSAGE_LIMIT", 15000), embed: true, api: true },
-  business: { chatbots: envInt("BUSINESS_CHATBOT_LIMIT", 25), messagesPerMonth: envInt("BUSINESS_MESSAGE_LIMIT", 100000), embed: true, api: true },
-};
-
-export const CHAT_PLAN_NAMES: Record<ChatPlanKey, string> = {
-  free: "Free",
-  starter: "Starter",
-  pro: "Pro",
-  business: "Business",
-};
-
-const PAID_PLANS_TEXT = "Starter $5 / Pro $49 / Business $99";
-
-function toChatPlan(name: string | null | undefined): ChatPlanKey {
-  const key = String(name || "").trim().toLowerCase();
-  return key in CHAT_PLAN_LIMITS ? (key as ChatPlanKey) : "free";
-}
+/** Used only if the plans table has no row for the plan (should not happen). */
+const FALLBACK_LIMITS: ChatLimits = { chatbots: 1, messagesPerMonth: 500, embed: false, api: false };
 
 export type ChatEntitlements = {
-  plan: ChatPlanKey;
+  plan: string;
+  planName: string;
   subscribed: boolean;
   subscriptionEnd: string | null;
   limits: ChatLimits;
 };
 
-export async function resolveChatEntitlements(userId: string): Promise<ChatEntitlements> {
-  // Local testing only: DEV_FALLBACK_PLAN=starter|pro|business grants that plan without paying.
-  const devPlan = process.env.NODE_ENV !== "production" ? toChatPlan(process.env.DEV_FALLBACK_PLAN) : "free";
+export function chatLimitsFromPlanRow(row: any): ChatLimits {
+  if (!row) return { ...FALLBACK_LIMITS };
+  return {
+    chatbots: Number(row.chat_max_chatbots ?? FALLBACK_LIMITS.chatbots),
+    messagesPerMonth: Number(row.chat_max_messages ?? FALLBACK_LIMITS.messagesPerMonth),
+    embed: Boolean(row.chat_embed_enabled),
+    api: Boolean(row.chat_api_enabled),
+  };
+}
 
+/** The paid plan(s) named in upgrade messages, e.g. "Pro $49/month". */
+async function upgradeHint(): Promise<string> {
   const { rows } = await pool.query(
-    `SELECT u.plan_type, p.name AS sub_plan, s.current_period_end
-     FROM users u
-     LEFT JOIN LATERAL (
-       SELECT plan_id, current_period_end FROM user_subscriptions
-       WHERE user_id = u.id AND status IN ('active', 'trialing', 'past_due')
-       ORDER BY created_at DESC LIMIT 1
-     ) s ON true
-     LEFT JOIN plans p ON p.id = s.plan_id
-     WHERE u.id = $1`,
+    `SELECT display_name, monthly_price FROM plans
+     WHERE is_active = true AND chat_embed_enabled = true AND monthly_price > 0
+     ORDER BY monthly_price ASC LIMIT 1`,
+  );
+  const p = rows[0];
+  return p ? `${p.display_name} $${Number(p.monthly_price).toLocaleString("en-US")}/month` : "a paid plan";
+}
+
+export async function resolveChatEntitlements(userId: string): Promise<ChatEntitlements> {
+  const caps = await getUserPlanCapabilities(userId);
+  let planName = caps.planName || "free";
+
+  // Local testing only: DEV_FALLBACK_PLAN=pro grants that plan's chat limits without paying.
+  const devPlan = process.env.NODE_ENV !== "production" ? (process.env.DEV_FALLBACK_PLAN || "").trim().toLowerCase() : "";
+  if (planName === "free" && devPlan) planName = devPlan;
+
+  const { rows: planRows } = await pool.query(`SELECT * FROM plans WHERE name = $1 LIMIT 1`, [planName]);
+  const planRow = planRows[0];
+
+  const { rows: subRows } = await pool.query(
+    `SELECT current_period_end FROM user_subscriptions
+     WHERE user_id = $1 AND status IN ('active', 'trialing', 'past_due')
+     ORDER BY created_at DESC LIMIT 1`,
     [userId],
   );
-  const row = rows[0];
-  let plan = toChatPlan(row?.sub_plan || row?.plan_type);
-  if (plan === "free" && devPlan !== "free") plan = devPlan;
+
   return {
-    plan,
-    subscribed: plan !== "free",
-    subscriptionEnd: row?.current_period_end ? new Date(row.current_period_end).toISOString() : null,
-    limits: { ...CHAT_PLAN_LIMITS[plan] },
+    plan: planName,
+    planName: planRow?.display_name || caps.planDisplayName || "Free",
+    subscribed: planName !== "free" && Number(planRow?.monthly_price ?? 0) > 0,
+    subscriptionEnd: subRows[0]?.current_period_end ? new Date(subRows[0].current_period_end).toISOString() : null,
+    limits: chatLimitsFromPlanRow(planRow),
   };
 }
 
@@ -90,8 +91,8 @@ export async function assertCanCreateChatbot(userId: string): Promise<ChatEntitl
     // to read as an upgrade prompt rather than a plan-limit warning.
     throw httpError(
       ent.subscribed
-        ? `Your ${CHAT_PLAN_NAMES[ent.plan]} plan allows ${limit} chatbot${limit === 1 ? "" : "s"}. Upgrade on Billing to create more.`
-        : `The free plan includes ${limit} chatbot${limit === 1 ? "" : "s"}. Upgrade on Billing to create more.`,
+        ? `Your ${ent.planName} plan allows ${limit} chatbot${limit === 1 ? "" : "s"}. Contact us if you need more.`
+        : `The free plan includes ${limit} chatbot${limit === 1 ? "" : "s"}. Upgrade to ${await upgradeHint()} on Billing to create more.`,
       403,
       "chatbot_limit",
     );
@@ -111,21 +112,21 @@ export async function assertMessageQuota(ownerId: string, opts: { requiresEmbed?
 
   if (opts.requiresApi && !ent.limits.api) {
     throw httpError(
-      `API access requires a paid plan (${PAID_PLANS_TEXT}). Upgrade on the Billing page to use /api/v1/chat.`,
+      `API access requires ${await upgradeHint()}. Upgrade on the Billing page to use /api/v1/chat.`,
       402,
       "api_requires_plan",
     );
   }
   if (opts.requiresEmbed && !ent.limits.embed) {
     throw httpError(
-      `This chatbot is not published yet. The website widget and public link require a paid plan (${PAID_PLANS_TEXT}).`,
+      `This chatbot is not published yet. The website widget and public link require ${await upgradeHint()}.`,
       402,
       "embed_requires_plan",
     );
   }
   if (limit <= 0) {
     throw httpError(
-      `This chatbot is paused until the owner activates a subscription (${PAID_PLANS_TEXT}).`,
+      `This chatbot is paused until the owner activates ${await upgradeHint()}.`,
       402,
       "subscription_required",
     );
@@ -144,8 +145,8 @@ export async function assertMessageQuota(ownerId: string, opts: { requiresEmbed?
   if (used >= limit) {
     throw httpError(
       ent.subscribed
-        ? `Monthly message limit reached (${limit.toLocaleString()}). Upgrade your plan on Billing to continue.`
-        : `Free plan monthly message limit reached (${limit.toLocaleString()}). Upgrade on Billing to continue.`,
+        ? `Monthly message limit reached (${limit.toLocaleString()}). Contact us if you need more.`
+        : `Free plan monthly message limit reached (${limit.toLocaleString()}). Upgrade to ${await upgradeHint()} on Billing to continue.`,
       429,
       "message_limit",
     );

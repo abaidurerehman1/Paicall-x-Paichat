@@ -34,7 +34,7 @@ const SimpleChatbotPage = () => {
     if (billingRequired || limits.chatbots <= 0) {
       toast({
         title: "Subscription required",
-        description: "Choose Starter ($5), Pro ($49), or Business ($99) on Billing before creating a chatbot.",
+        description: "Upgrade to Pro ($49/month) on Billing before creating another chatbot.",
         variant: "destructive",
       });
       navigate("/dashboard/billing");

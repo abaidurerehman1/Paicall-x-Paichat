@@ -56,6 +56,11 @@ const PLANS_SEED_DATA = [
     canChooseLlm: true,
     canPurchaseNumbers: true,
     useSystemPool: false,
+    // Chat platform: 5 chatbots, 15,000 messages/month, website widget and chat API
+    chatMaxChatbots: 5,
+    chatMaxMessages: 15000,
+    chatEmbedEnabled: true,
+    chatApiEnabled: true,
     features: {
       basicAnalytics: true,
       callRecording: true,

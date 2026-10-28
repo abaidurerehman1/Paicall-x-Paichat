@@ -86,6 +86,11 @@ interface Plan {
   features: any;
   sipEnabled?: boolean;
   restApiEnabled?: boolean;
+  // Chat platform allowances
+  chatMaxChatbots?: number;
+  chatMaxMessages?: number;
+  chatEmbedEnabled?: boolean;
+  chatApiEnabled?: boolean;
 }
 
 interface PluginCapabilities {
@@ -816,6 +821,30 @@ export function UpgradePlansContent() {
                       <span className="text-sm">
                         {plan.maxPhoneNumbers >= 999 ? "Unlimited" : plan.maxPhoneNumbers} Phone Number{plan.maxPhoneNumbers !== 1 && plan.maxPhoneNumbers < 999 ? "s" : ""}
                       </span>
+                    </div>
+                  )}
+
+                  {/* Chat platform allowances */}
+                  {plan.chatMaxChatbots !== undefined && plan.chatMaxChatbots > 0 && (
+                    <div className="flex items-center gap-2">
+                      <Check className="h-4 w-4 text-success flex-shrink-0" />
+                      <span className="text-sm">
+                        {plan.chatMaxChatbots} Chatbot{plan.chatMaxChatbots !== 1 ? "s" : ""} · {(plan.chatMaxMessages ?? 0).toLocaleString()} chat messages/mo
+                      </span>
+                    </div>
+                  )}
+
+                  {plan.chatEmbedEnabled && (
+                    <div className="flex items-center gap-2">
+                      <Check className="h-4 w-4 text-success flex-shrink-0" />
+                      <span className="text-sm">Chatbot on your website (widget & public link)</span>
+                    </div>
+                  )}
+
+                  {plan.chatApiEnabled && (
+                    <div className="flex items-center gap-2">
+                      <Check className="h-4 w-4 text-success flex-shrink-0" />
+                      <span className="text-sm">Chat API access</span>
                     </div>
                   )}
 

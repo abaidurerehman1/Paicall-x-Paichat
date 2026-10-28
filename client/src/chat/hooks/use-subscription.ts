@@ -16,7 +16,7 @@ type SubState = {
   billingRequired: boolean;
   /** False on Free: the chatbot works in the dashboard but cannot be published. */
   canEmbed: boolean;
-  /** External /api/v1/chat access — Pro and Business only. */
+  /** External /api/v1/chat access — paid plan (Pro) only. */
   canUseApi: boolean;
   /** Paid plan set to end at subscriptionEnd; still entitled until then. */
   cancelAtPeriodEnd: boolean;

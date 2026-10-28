@@ -26,7 +26,7 @@ import { authenticateHybrid, optionalHybridAuth, type HybridAuthRequest } from "
 import { runChat } from "./chat-engine";
 import { CHAT_UPLOADS_DIR, processKnowledge } from "./chat-knowledge";
 import { DOCS_ONLY_SYSTEM_PROMPT } from "./chat-text";
-import { assertCanCreateChatbot, resolveChatEntitlements, CHAT_PLAN_LIMITS, CHAT_PLAN_NAMES, type ChatPlanKey } from "./chat-plans";
+import { assertCanCreateChatbot, resolveChatEntitlements, chatLimitsFromPlanRow } from "./chat-plans";
 import { fetchAdminStripeAnalytics } from "./chat-admin-stripe";
 
 type Req = HybridAuthRequest & { chatUser?: ChatUser };
@@ -416,18 +416,20 @@ const postV1Chat = handle(async (req, res) => {
 
 // ── Billing view (payments themselves go through PaiCall billing) ───────────
 
-const PLAN_PRICES: Record<ChatPlanKey, number> = { free: 0, starter: 5, pro: 49, business: 99 };
-
-function plansPayload() {
-  return (Object.keys(CHAT_PLAN_LIMITS) as ChatPlanKey[]).map((key) => {
-    const limits = CHAT_PLAN_LIMITS[key];
+/** The platform's active plans (PaiCall pricing) with each plan's chat allowance. */
+async function plansPayload() {
+  const { rows } = await pool.query(`SELECT * FROM plans WHERE is_active = true ORDER BY monthly_price ASC, name ASC`);
+  return rows.map((row: any) => {
+    const limits = chatLimitsFromPlanRow(row);
+    const price = Number(row.monthly_price ?? 0);
     return {
-      key,
-      name: CHAT_PLAN_NAMES[key],
-      price_usd: PLAN_PRICES[key],
-      price_display: `$${PLAN_PRICES[key]}`,
-      period: key === "free" ? "" : "/month",
-      highlighted: key === "pro",
+      key: row.name,
+      name: row.display_name,
+      description: row.description,
+      price_usd: price,
+      price_display: `$${price.toLocaleString("en-US")}`,
+      period: price > 0 ? "/month" : "",
+      highlighted: row.name === "pro",
       features: [
         `${limits.chatbots} chatbot${limits.chatbots === 1 ? "" : "s"}`,
         `${limits.messagesPerMonth.toLocaleString("en-US")} messages/mo`,
@@ -934,22 +936,22 @@ export function createChatPlatformRouter(): Router {
   }));
 
   // ── Plans & subscription (read-only; upgrades use PaiCall billing) ──
-  router.get("/plans", (_req, res) => {
-    res.json({ data: plansPayload(), currency: "usd" });
-  });
+  router.get("/plans", handle(async (_req, res) => {
+    res.json({ data: await plansPayload(), currency: "usd" });
+  }));
 
   router.get("/subscription", ...requireUser, handle(async (req, res) => {
     const ent = await resolveChatEntitlements(req.chatUser!.id);
     res.json({
       subscribed: ent.subscribed,
       plan: ent.plan,
-      plan_name: CHAT_PLAN_NAMES[ent.plan],
+      plan_name: ent.planName,
       subscription_end: ent.subscriptionEnd,
       billing_required: false,
       can_embed: ent.limits.embed,
       can_use_api: ent.limits.api,
       limits: ent.limits,
-      plans: plansPayload(),
+      plans: await plansPayload(),
     });
   }));
 
@@ -957,8 +959,10 @@ export function createChatPlatformRouter(): Router {
   router.get("/admin/users", ...requireAdmin, handle(async (_req, res) => {
     const { rows } = await pool.query(
       `SELECT u.id, u.email, u.name AS full_name, u.created_at, NOT u.is_active AS is_banned, u.role, u.plan_type,
+              COALESCE(p.display_name, initcap(u.plan_type)) AS plan_display_name,
               (SELECT COUNT(*)::int FROM chat_chatbots c WHERE c.user_id = u.id) AS chatbot_count
        FROM users u
+       LEFT JOIN plans p ON p.name = u.plan_type
        WHERE u.is_deleted = false
        ORDER BY u.created_at DESC`,
     );
@@ -966,7 +970,7 @@ export function createChatPlatformRouter(): Router {
       data: rows.map((u: any) => ({
         ...u,
         roles: u.role === "admin" ? ["admin", "user"] : ["user"],
-        plan: CHAT_PLAN_NAMES[(u.plan_type in CHAT_PLAN_NAMES ? u.plan_type : "free") as ChatPlanKey],
+        plan: u.plan_display_name || "Free",
       })),
     });
   }));

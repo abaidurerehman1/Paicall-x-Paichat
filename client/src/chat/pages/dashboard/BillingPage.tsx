@@ -153,7 +153,7 @@ const BillingPage = () => {
         </CardContent>
       </Card>
 
-      <div className="grid md:grid-cols-3 gap-4">
+      <div className="grid md:grid-cols-2 gap-4 max-w-3xl">
         {planCards.map((plan) => {
           const isCurrent = currentPlan === plan.key && subscribed;
           return (

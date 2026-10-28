@@ -62,6 +62,11 @@ interface Plan {
   maxPhoneNumbers: number;
   maxWidgets: number;
   includedCredits: number;
+  // Chat platform allowances
+  chatMaxChatbots?: number;
+  chatMaxMessages?: number;
+  chatEmbedEnabled?: boolean;
+  chatApiEnabled?: boolean;
   defaultLlmModel?: string;
   canChooseLlm: boolean;
   canPurchaseNumbers: boolean;
@@ -684,6 +689,10 @@ export default function PlanManagement() {
     maxPhoneNumbers: 1,
     maxWidgets: 1,
     includedCredits: 100,
+    chatMaxChatbots: 1,
+    chatMaxMessages: 500,
+    chatEmbedEnabled: false,
+    chatApiEnabled: false,
     canChooseLlm: false,
     canPurchaseNumbers: false,
     useSystemPool: false,
@@ -788,6 +797,10 @@ export default function PlanManagement() {
         maxPhoneNumbers: 1,
         maxWidgets: 1,
         includedCredits: 100,
+        chatMaxChatbots: 1,
+        chatMaxMessages: 500,
+        chatEmbedEnabled: false,
+        chatApiEnabled: false,
         canChooseLlm: false,
         canPurchaseNumbers: false,
         useSystemPool: false,
@@ -1038,7 +1051,7 @@ export default function PlanManagement() {
     // loop, so clearing one to retype produced `parseInt("") = NaN`, which JSON.stringify
     // serializes to `null`, silently zeroing that plan's limits for every subscriber if saved
     // mid-edit.
-    for (const field of ["monthlyPrice", "yearlyPrice", "maxAgents", "maxCampaigns", "maxWebhooks", "includedCredits"] as const) {
+    for (const field of ["monthlyPrice", "yearlyPrice", "maxAgents", "maxCampaigns", "maxWebhooks", "includedCredits", "chatMaxChatbots", "chatMaxMessages"] as const) {
       const val = normalized[field];
       if (typeof val === "number" && isNaN(val)) {
         (normalized as any)[field] = 0;
@@ -1381,6 +1394,44 @@ export default function PlanManagement() {
                   data-testid="input-new-plan-widgets"
                 />
               </div>
+            </div>
+
+            {/* Chat platform allowances */}
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label>{t("admin.plans.chatMaxChatbots", "Chatbots")}</Label>
+                <Input
+                  type="number"
+                  value={newPlanForm.chatMaxChatbots ?? 1}
+                  onChange={(e) => updateNewPlanField("chatMaxChatbots", parseInt(e.target.value, 10))}
+                  data-testid="input-new-plan-chat-chatbots"
+                />
+              </div>
+              <div>
+                <Label>{t("admin.plans.chatMaxMessages", "Chat messages / month")}</Label>
+                <Input
+                  type="number"
+                  value={newPlanForm.chatMaxMessages ?? 500}
+                  onChange={(e) => updateNewPlanField("chatMaxMessages", parseInt(e.target.value, 10))}
+                  data-testid="input-new-plan-chat-messages"
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-between">
+              <Label>{t("admin.plans.chatEmbedEnabled", "Chatbot on websites (widget & public link)")}</Label>
+              <Switch
+                checked={newPlanForm.chatEmbedEnabled ?? false}
+                onCheckedChange={(checked) => updateNewPlanField("chatEmbedEnabled", checked)}
+                data-testid="switch-new-plan-chat-embed"
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <Label>{t("admin.plans.chatApiEnabled", "Chat API access")}</Label>
+              <Switch
+                checked={newPlanForm.chatApiEnabled ?? false}
+                onCheckedChange={(checked) => updateNewPlanField("chatApiEnabled", checked)}
+                data-testid="switch-new-plan-chat-api"
+              />
             </div>
 
             <div>
@@ -1734,6 +1785,44 @@ export default function PlanManagement() {
                       </div>
                     </div>
 
+                    {/* Chat platform allowances */}
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <Label>{t("admin.plans.chatMaxChatbots", "Chatbots")}</Label>
+                        <Input
+                          type="number"
+                          value={formData.chatMaxChatbots ?? 1}
+                          onChange={(e) => updateField(plan.id, "chatMaxChatbots", parseInt(e.target.value, 10))}
+                          data-testid={`input-plan-chat-chatbots-${plan.id}`}
+                        />
+                      </div>
+                      <div>
+                        <Label>{t("admin.plans.chatMaxMessages", "Chat messages / month")}</Label>
+                        <Input
+                          type="number"
+                          value={formData.chatMaxMessages ?? 500}
+                          onChange={(e) => updateField(plan.id, "chatMaxMessages", parseInt(e.target.value, 10))}
+                          data-testid={`input-plan-chat-messages-${plan.id}`}
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <Label>{t("admin.plans.chatEmbedEnabled", "Chatbot on websites (widget & public link)")}</Label>
+                      <Switch
+                        checked={formData.chatEmbedEnabled ?? false}
+                        onCheckedChange={(checked) => updateField(plan.id, "chatEmbedEnabled", checked)}
+                        data-testid={`switch-plan-chat-embed-${plan.id}`}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <Label>{t("admin.plans.chatApiEnabled", "Chat API access")}</Label>
+                      <Switch
+                        checked={formData.chatApiEnabled ?? false}
+                        onCheckedChange={(checked) => updateField(plan.id, "chatApiEnabled", checked)}
+                        data-testid={`switch-plan-chat-api-${plan.id}`}
+                      />
+                    </div>
+
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <Label>{t("admin.plans.canChooseLlm")}</Label>
@@ -1862,6 +1951,14 @@ export default function PlanManagement() {
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">{t("admin.plans.maxWidgets", "Max Widgets")}:</span>
                         <span>{(plan.maxWidgets === -1 || plan.maxWidgets === 999) ? t("admin.plans.unlimited") : (plan.maxWidgets ?? 1)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">{t("admin.plans.chatAllowance", "Chat")}:</span>
+                        <span>
+                          {plan.chatMaxChatbots ?? 1} bot{(plan.chatMaxChatbots ?? 1) === 1 ? "" : "s"} · {(plan.chatMaxMessages ?? 500).toLocaleString()} msgs/mo
+                          {plan.chatEmbedEnabled ? " · widget" : ""}
+                          {plan.chatApiEnabled ? " · API" : ""}
+                        </span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">{t("admin.plans.includedCredits")}:</span>

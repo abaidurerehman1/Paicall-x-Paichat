@@ -507,7 +507,13 @@ export const plans = pgTable("plans", {
   teamManagementEnabled: boolean("team_management_enabled").notNull().default(false),
   maxTeamMembers: integer("max_team_members").notNull().default(0), // 0 = disabled
   maxCustomRoles: integer("max_custom_roles").notNull().default(0), // 0 = disabled
-  
+
+  // Chat platform (merged from PaiChat) - chatbot allowances per plan
+  chatMaxChatbots: integer("chat_max_chatbots").notNull().default(1),
+  chatMaxMessages: integer("chat_max_messages").notNull().default(500), // chat messages per month
+  chatEmbedEnabled: boolean("chat_embed_enabled").notNull().default(false), // website widget + public link
+  chatApiEnabled: boolean("chat_api_enabled").notNull().default(false), // POST /api/v1/chat
+
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),

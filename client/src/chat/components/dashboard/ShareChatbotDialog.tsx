@@ -127,7 +127,7 @@ const ShareChatbotDialog = ({ chatbotId, chatbotName, open, onOpenChange }: Shar
                 <p className="text-sm text-muted-foreground">
                   Your free chatbot works right here in the dashboard. To put it on your own
                   website — as a public link, an iframe, or the floating widget — upgrade to
-                  Starter ($5/month) or higher.
+                  the Pro plan ($49/month).
                 </p>
               </div>
             </div>

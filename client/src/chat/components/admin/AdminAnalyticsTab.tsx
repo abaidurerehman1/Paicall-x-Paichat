@@ -126,13 +126,11 @@ const AdminAnalyticsTab = ({ users, chatbots, stats, dailyActivity, loading }: A
 
   const planDistribution = useMemo(() => {
     const counts: Record<string, number> = {
-      None: 0,
-      Starter: 0,
+      Free: 0,
       Pro: 0,
-      Business: 0,
     };
     users.forEach((u) => {
-      const key = u.plan || "None";
+      const key = u.plan || "Free";
       counts[key] = (counts[key] || 0) + 1;
     });
     return counts;
@@ -198,11 +196,9 @@ const AdminAnalyticsTab = ({ users, chatbots, stats, dailyActivity, loading }: A
       </div>
 
       {/* Registered users by plan */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard icon={Users} label="None / unpaid" value={planDistribution.None || 0} color="text-muted-foreground" />
-        <StatCard icon={Users} label="Starter ($5)" value={planDistribution.Starter || 0} color="text-primary" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <StatCard icon={Users} label="Free" value={planDistribution.Free || 0} color="text-muted-foreground" />
         <StatCard icon={Users} label="Pro ($49)" value={planDistribution.Pro || 0} color="text-primary" />
-        <StatCard icon={Users} label="Business ($99)" value={planDistribution.Business || 0} color="text-success" />
       </div>
 
       {/* Message Activity */}

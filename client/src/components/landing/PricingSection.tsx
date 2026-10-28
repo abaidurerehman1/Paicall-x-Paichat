@@ -4,13 +4,23 @@ import { Check, Sparkles } from "lucide-react";
 import { Link } from "wouter";
 import { useTranslation } from "react-i18next";
 
+const asList = (value: unknown): string[] => (Array.isArray(value) ? value : []);
+
 export function PricingSection() {
   const header = useScrollReveal();
   const cards = useScrollReveal({ threshold: 0.1 });
   const { t } = useTranslation();
 
-  const freeFeatures = t("landing.pricingSection.freeFeatures", { returnObjects: true }) as string[];
-  const proFeatures = t("landing.pricingSection.proFeatures", { returnObjects: true }) as string[];
+  // Chat platform allowances (merged from PaiChat), appended to each plan's voice features.
+  const freeChatFeatures = [
+    t("landing.pricingSection.freeChatFeature", "1 chatbot · 500 chat messages/mo (test in your dashboard)"),
+  ];
+  const proChatFeatures = [
+    t("landing.pricingSection.proChatFeature", "5 chatbots · 15,000 chat messages/mo"),
+    t("landing.pricingSection.proChatEmbedFeature", "Chatbot on your website, public link & chat API"),
+  ];
+  const freeFeatures = [...asList(t("landing.pricingSection.freeFeatures", { returnObjects: true })), ...freeChatFeatures];
+  const proFeatures = [...asList(t("landing.pricingSection.proFeatures", { returnObjects: true })), ...proChatFeatures];
 
   const plans = [
     {
@@ -18,7 +28,7 @@ export function PricingSection() {
       price: t("landing.pricingSection.freePriceLabel"),
       unit: "",
       desc: t("landing.pricingSection.freeDesc"),
-      features: Array.isArray(freeFeatures) ? freeFeatures : [],
+      features: freeFeatures,
       cta: t("landing.pricingSection.freeCta"),
       href: "/register",
       highlight: false,
@@ -28,7 +38,7 @@ export function PricingSection() {
       price: t("landing.pricingSection.proPrice"),
       unit: t("landing.pricingSection.proPeriod"),
       desc: t("landing.pricingSection.proDesc"),
-      features: Array.isArray(proFeatures) ? proFeatures : [],
+      features: proFeatures,
       cta: t("landing.pricingSection.proCta"),
       href: "/register",
       highlight: true,

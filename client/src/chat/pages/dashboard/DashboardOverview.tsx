@@ -70,8 +70,8 @@ const DashboardOverview = () => {
             <p className="text-sm text-muted-foreground">
               Your free plan includes {limits.chatbots} chatbot and{" "}
               {limits.messagesPerMonth.toLocaleString()} messages a month to build and test with.
-              Adding it to your own website — public link, iframe or floating widget — starts at $
-              {PLAN_LIMITS.starter.priceUsd}/month.
+              Adding it to your own website — public link, iframe or floating widget — needs the Pro
+              plan (${PLAN_LIMITS.pro.priceUsd}/month).
             </p>
             <Button onClick={() => navigate("/dashboard/billing")}>View plans</Button>
           </CardContent>
