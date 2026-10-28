@@ -7,3 +7,13 @@ plugins/rest-api/index.js
 .appointment-webhook-secret
 .env.*
 uploads/chat/
+
+# Runtime data (lives on the server, not in git)
+data/
+kyc/
+logs/
+exports/
+backups/
+client/public/uploads/
+uploads/
+.play-audio-webhook-secret
