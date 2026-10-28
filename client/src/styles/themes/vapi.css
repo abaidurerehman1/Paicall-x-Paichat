@@ -1,0 +1,100 @@
+/**
+ * Vapi-inspired design tokens, extracted from https://vapi.ai/ on 2026-08-12.
+ * Not imported anywhere by default - opt in per-surface by adding the
+ * `theme-vapi` class (or `[data-theme="vapi"]`) to a container, then import
+ * this file once (e.g. in the page/layout that uses it).
+ *
+ * `avantt` and `seasonSans` are the site's actual custom web fonts - no font
+ * files were extracted, so both fall back to system stacks here. Load the
+ * real fonts via @font-face (or swap the fallbacks below) before using
+ * --font-heading/--font-body for anything pixel-matching the source.
+ */
+
+.theme-vapi,
+[data-theme="vapi"] {
+  /* Color: roles */
+  --vapi-color-bg: #0e0e13;
+  --vapi-color-bg-secondary: #1f1f23;
+  --vapi-color-text: #fffaea;
+  --vapi-color-text-secondary: #999999;
+  --vapi-color-border: #fbfbfb;
+  --vapi-color-primary: #00cd8f;
+
+  /* Color: full extracted palette */
+  --vapi-palette-1: #fbfbfb;
+  --vapi-palette-2: #1f1f23;
+  --vapi-palette-3: #000000;
+  --vapi-palette-4: #efebdd;
+  --vapi-palette-5: #00cd8f;
+  --vapi-palette-6: #9acdbf;
+
+  /* Typography */
+  --vapi-font-heading: "avantt", "Georgia", serif;
+  --vapi-font-body: "seasonSans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --vapi-font-code: "seasonSans", ui-monospace, "SFMono-Regular", monospace;
+
+  --vapi-text-h1-size: 80px;
+  --vapi-text-h1-weight: 600;
+  --vapi-text-h1-line-height: 72px;
+  --vapi-text-h1-tracking: -4px;
+
+  --vapi-text-h2-size: 40px;
+  --vapi-text-h2-weight: 500;
+  --vapi-text-h2-line-height: 40px;
+  --vapi-text-h2-tracking: -2.32px;
+
+  --vapi-text-h3-size: 40px;
+  --vapi-text-h3-weight: 500;
+  --vapi-text-h3-line-height: 40px;
+  --vapi-text-h3-tracking: -1.6px;
+
+  --vapi-text-body-size: 16px;
+  --vapi-text-body-weight: 400;
+  --vapi-text-body-line-height: 16px;
+
+  --vapi-text-small-size: 15px;
+  --vapi-text-small-weight: 600;
+  --vapi-text-small-line-height: 15px;
+
+  --vapi-text-code-size: 16px;
+  --vapi-text-code-weight: 400;
+  --vapi-text-code-line-height: 24px;
+
+  /* Type scale (display -> caption) */
+  --vapi-scale-display: 80px;
+  --vapi-scale-h1: 58px;
+  --vapi-scale-h2: 40px;
+  --vapi-scale-h3: 20px;
+  --vapi-scale-h4: 18px;
+  --vapi-scale-body-l: 16px;
+  --vapi-scale-body: 15px;
+  --vapi-scale-small: 14px;
+  --vapi-scale-xs: 12px;
+  --vapi-scale-caption: 10px;
+
+  /* Spacing (base unit 16px) */
+  --vapi-space-1: 4px;
+  --vapi-space-2: 8px;
+  --vapi-space-3: 10px;
+  --vapi-space-4: 16px;
+  --vapi-space-5: 32px;
+  --vapi-space-6: 60px;
+  --vapi-space-7: 80px;
+  --vapi-space-8: 96px;
+
+  /* Border radius */
+  --vapi-radius-subtle: 1px;
+  --vapi-radius-subtle-md: 4px;
+  --vapi-radius-button: 8px;
+  --vapi-radius-button-lg: 12px;
+  --vapi-radius-card: 24px;
+  --vapi-radius-card-pill: 50px;
+
+  /* Elevation */
+  --vapi-shadow-low: 0 0 2px 2px rgb(204 204 204 / 1);
+
+  /* Breakpoints (reference only - not usable as CSS var media queries) */
+  --vapi-breakpoint-mobile: 640px;
+  --vapi-breakpoint-tablet: 1024px;
+  --vapi-breakpoint-desktop: 1440px;
+}

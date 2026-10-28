@@ -1,0 +1,21 @@
+{
+  "name": "rest-api",
+  "displayName": "REST API",
+  "version": "1.0.0",
+  "description": "User-scoped API keys and a REST/MCP surface for programmatic access to agents, campaigns, calls, contacts, and more.",
+  "author": "Paisol Technology",
+  "license": "MIT",
+  "entryPoint": "index.ts",
+  "registerFunction": "registerRestApiRoutes",
+  "database": {
+    "tables": ["api_keys", "api_audit_logs", "api_rate_limits"]
+  },
+  "ui": {
+    "userSettings": {
+      "tab": "developer",
+      "label": "Developer",
+      "component": "ApiKeysTab"
+    }
+  },
+  "features": ["api-keys", "mcp-server", "webhooks"]
+}

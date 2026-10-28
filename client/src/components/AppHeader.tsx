@@ -1,0 +1,212 @@
+import { useEffect, useMemo, useState } from "react";
+import { useLocation } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { Zap, HelpCircle } from "lucide-react";
+import { SidebarTrigger } from "@/components/ui/sidebar";
+import { Button } from "@/components/ui/button";
+import { Breadcrumbs } from "@/components/layout/Breadcrumbs";
+import { UserMenu } from "@/components/layout/UserMenu";
+import { useBranding } from "@/components/BrandingProvider";
+import { NotificationBell } from "@/components/NotificationBell";
+import { HeaderBannerNotifications } from "@/components/HeaderBannerNotifications";
+import { CommandPalette, useCommandMenuShortcut } from "@/components/CommandPalette";
+import { getAllNavItems } from "@/config/navigation";
+import { AuthStorage } from "@/lib/auth-storage";
+import { TeamAuth } from "@/lib/team-auth";
+
+interface AppHeaderProps {
+  /** Show the in-app notification controls (user/admin shells only). */
+  showNotifications?: boolean;
+  /** Which auth session backs the account menu. */
+  variant?: "user" | "team-member" | "admin-team-member";
+}
+
+interface RegularUser {
+  id: string;
+  name: string;
+  email: string;
+  role?: string;
+}
+
+interface TeamAuthResponse {
+  member: { id: string; email: string; firstName?: string; lastName?: string; role?: { name: string } };
+  team: { id: string; name: string; type: "user" | "admin" };
+}
+
+function usePageTitle() {
+  const [location] = useLocation();
+  const { t } = useTranslation();
+
+  return useMemo(() => {
+    if (location === "/admin" || location.startsWith("/admin/dashboard")) {
+      return t("nav.adminDashboard", "Admin Dashboard");
+    }
+    if (location.startsWith("/admin/campaigns/")) {
+      return t("nav.campaigns", "Campaigns");
+    }
+
+    const items = getAllNavItems();
+    // Prefer the longest matching url so detail/sub-routes resolve to their
+    // parent section (e.g. /app/campaigns/123 -> "Campaigns").
+    const match = items
+      .filter((item) => location === item.url || location.startsWith(`${item.url}/`))
+      .sort((a, b) => b.url.length - a.url.length)[0];
+
+    return match ? t(match.titleKey, match.fallbackTitle) : t("nav.home", "Dashboard");
+  }, [location, t]);
+}
+
+function useAccountMenu(variant: "user" | "team-member" | "admin-team-member") {
+  const [, setLocation] = useLocation();
+
+  const regularUserQuery = useQuery<RegularUser>({
+    queryKey: ["/api/auth/me"],
+    enabled: variant === "user",
+  });
+
+  const teamAuthQuery = useQuery<TeamAuthResponse>({
+    queryKey: variant === "team-member" ? ["/api/team/auth/me"] : ["/api/admin/team/auth/me"],
+    queryFn: async () => {
+      const token = TeamAuth.getToken();
+      if (!token) throw new Error("No token");
+      const endpoint = variant === "team-member" ? "/api/team/auth/me" : "/api/admin/team/auth/me";
+      const response = await fetch(endpoint, { headers: { Authorization: `Bearer ${token}` } });
+      if (!response.ok) throw new Error("Failed to fetch team auth");
+      return response.json();
+    },
+    enabled: variant !== "user",
+  });
+
+  if (variant === "user") {
+    const user = regularUserQuery.data;
+    if (!user) return null;
+    return {
+      name: user.name || "User",
+      subtitle: user.email,
+      billingHref: "/app/billing",
+      onLogout: () => {
+        fetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => {});
+        AuthStorage.clearAuth();
+        window.location.href = "/";
+      },
+    };
+  }
+
+  const authData = teamAuthQuery.data;
+  if (!authData) return null;
+  const { member, team } = authData;
+  const name = member.firstName && member.lastName ? `${member.firstName} ${member.lastName}` : member.email;
+  const loginPath = variant === "team-member" ? "/team/login" : "/admin/team/login";
+
+  return {
+    name,
+    subtitle: member.role?.name || (variant === "team-member" ? "Team Member" : "Admin Team Member"),
+    workspaceLabel: team.name,
+    billingHref: variant === "team-member" ? "/app/billing" : undefined,
+    settingsHref: variant === "team-member" ? "/app/settings" : undefined,
+    onLogout: () => {
+      TeamAuth.clearAuth();
+      setLocation(loginPath);
+    },
+  };
+}
+
+/** Shared top bar for every authenticated shell: page title, global search / command palette, and account controls. */
+export function AppHeader({ showNotifications = true, variant = "user" }: AppHeaderProps) {
+  const { branding, currentLogo } = useBranding();
+  const [commandOpen, setCommandOpen] = useState(false);
+  const { t } = useTranslation();
+  const pageTitle = usePageTitle();
+  const accountMenu = useAccountMenu(variant);
+
+  useCommandMenuShortcut(setCommandOpen);
+
+  // Carry the refined authenticated theme to portaled overlays (dialogs,
+  // dropdowns, toasts) which render to <body>, outside the shell. The class
+  // is removed when the last authenticated shell unmounts (e.g. on logout).
+  useEffect(() => {
+    document.documentElement.classList.add("app-shell");
+    return () => document.documentElement.classList.remove("app-shell");
+  }, []);
+
+  return (
+    <>
+      <header className="dark sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-sidebar-border bg-sidebar px-4 text-sidebar-foreground md:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <SidebarTrigger className="md:hidden" data-testid="button-mobile-menu" />
+          <div className="md:hidden">
+            {currentLogo ? (
+              <img
+                src={currentLogo}
+                alt={branding.app_name}
+                className="h-9 w-auto max-w-[150px] object-contain"
+              />
+            ) : (
+              <Zap className="h-6 w-6 text-primary" />
+            )}
+          </div>
+          <Breadcrumbs
+            segments={[{ label: pageTitle }]}
+            className="hidden md:flex"
+          />
+        </div>
+
+        <div className="flex flex-1 justify-center px-2">
+          <button
+            type="button"
+            onClick={() => setCommandOpen(true)}
+            className="flex w-full max-w-md items-center gap-2 rounded-lg border border-border bg-background/60 px-3 py-1.5 text-sm text-muted-foreground hover-elevate active-elevate-2"
+            data-testid="button-open-command-palette"
+          >
+            <svg
+              className="h-4 w-4 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <span className="flex-1 truncate text-left">{t("commandPalette.placeholder", "Search anything...")}</span>
+            <kbd className="hidden shrink-0 rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline">
+              ⌘K
+            </kbd>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          {showNotifications && (
+            <>
+              <HeaderBannerNotifications />
+              <NotificationBell />
+            </>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => window.open(`mailto:support@${  window.location.hostname}`, "_blank")}
+            data-testid="button-help"
+            title={t("userMenu.help", "Help & Support")}
+          >
+            <HelpCircle className="h-5 w-5" />
+          </Button>
+          {accountMenu && (
+            <UserMenu
+              name={accountMenu.name}
+              subtitle={accountMenu.subtitle}
+              workspaceLabel={accountMenu.workspaceLabel}
+              billingHref={accountMenu.billingHref}
+              settingsHref={accountMenu.settingsHref}
+              onLogout={accountMenu.onLogout}
+            />
+          )}
+        </div>
+      </header>
+      <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
+    </>
+  );
+}

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+  <head>
+    <!--
+      CSP NOTE: this file contains three script-src 'unsafe-inline' dependencies, all of which
+      ship into dist/public/index.html: this SyntaxError suppressor, the branding/favicon
+      bootstrap further down, and the onload="this.media='all'" handler on the fonts <link>.
+      Do not add a nonce or a hash to these blocks. Browsers ignore 'unsafe-inline' as soon as
+      a nonce or hash is present, which would also kill the inline onload handler and white
+      screen the shell before React mounts. See CSP_DIRECTIVES in server/index.ts.
+    -->
+    <!-- Inline on purpose: must run before any other script so early SyntaxError noise is swallowed. -->
+    <script>
+      window.onerror = function(msg, src, line, col, err) {
+        if (err instanceof SyntaxError || (typeof msg === 'string' && msg.indexOf('SyntaxError') !== -1)) {
+          if (!err || !err.stack || !err.stack.includes(' at ')) {
+            return true;
+          }
+        }
+        return false;
+      };
+      window.addEventListener("error", function(evt) {
+        if (!evt.error || (evt.error instanceof SyntaxError && (!evt.error.stack || !evt.error.stack.includes(" at ")))) {
+          evt.stopImmediatePropagation();
+          evt.preventDefault();
+          return;
+        }
+      }, true);
+    </script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
+    <title>Loading...</title>
+    <meta name="description" content="" />
+    <link rel="icon" type="image/png" href="/favicon.png" id="dynamic-favicon" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <!-- media="print" + onload swap loads fonts without blocking render. The inline onload is a
+         script-src 'unsafe-inline' dependency; a nonce or hash on the scripts above disables it. -->
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet"></noscript>
+    <!-- Inline on purpose: paints the cached tenant title/favicon before React mounts. -->
+    <script>
+      (function() {
+        try {
+          var cached = localStorage.getItem('agentlabs-branding:v1');
+          if (cached) {
+            var parsed = JSON.parse(cached);
+            if (parsed.data) {
+              if (parsed.data.app_name) {
+                document.title = parsed.data.app_tagline 
+                  ? parsed.data.app_name + ' - ' + parsed.data.app_tagline 
+                  : parsed.data.app_name;
+              }
+              if (parsed.data.favicon_url) {
+                var favicon = document.getElementById('dynamic-favicon');
+                if (favicon) favicon.href = parsed.data.favicon_url;
+              }
+            }
+          }
+        } catch(e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

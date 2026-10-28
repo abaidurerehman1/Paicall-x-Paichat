@@ -1,0 +1,13 @@
+{
+  "name": "@diploy/core",
+  "version": "1.0.0",
+  "description": "Core utilities for Paicall",
+  "main": "index.ts",
+  "types": "index.ts",
+  "license": "MIT",
+  "keywords": [
+    "paicall",
+    "ai-calling",
+    "elevenlabs"
+  ]
+}
