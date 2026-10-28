@@ -314,11 +314,22 @@ export function verifyAccessToken(token: string): { userId: string; role: string
 export const REFRESH_TOKEN_COOKIE = "refresh_token";
 
 /**
+ * Whether the refresh-token cookie is Secure (sent over HTTPS only). On in production.
+ * COOKIE_SECURE=false is only for a server reached over plain http (no domain/TLS yet):
+ * browsers drop Secure cookies on http, which signs users out when the 15-minute access
+ * token expires. Remove it once the site has HTTPS.
+ */
+function refreshCookieSecure(): boolean {
+  if (process.env.COOKIE_SECURE === "false") return false;
+  return process.env.NODE_ENV === "production";
+}
+
+/**
  * Set refresh token as HttpOnly, Secure cookie
  * This prevents XSS attacks from stealing the refresh token
  */
 export function setRefreshTokenCookie(res: Response, token: string): void {
-  const isProduction = process.env.NODE_ENV === "production";
+  const isProduction = refreshCookieSecure();
   const maxAge = REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000; // Convert days to milliseconds
   
   res.cookie(REFRESH_TOKEN_COOKIE, token, {
@@ -334,7 +345,7 @@ export function setRefreshTokenCookie(res: Response, token: string): void {
  * Clear refresh token cookie on logout
  */
 export function clearRefreshTokenCookie(res: Response): void {
-  const isProduction = process.env.NODE_ENV === "production";
+  const isProduction = refreshCookieSecure();
   
   res.cookie(REFRESH_TOKEN_COOKIE, "", {
     httpOnly: true,
