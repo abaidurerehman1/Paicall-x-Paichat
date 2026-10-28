@@ -85,6 +85,7 @@ import { createTemplateRoutes } from "./routes/template-routes";
 import { createSubscriptionRoutes } from "./routes/subscription-routes";
 import crmRoutes from "./routes/crm-routes";
 import { widgetRoutes, publicWidgetRoutes } from "./modules/widget";
+import { createChatPlatformRouter, createChatPublicCompatRouter } from "./modules/chat";
 // REST API Plugin - loaded dynamically so server starts without it
 import bcrypt from "bcrypt";
 import multer from "multer";
@@ -1788,6 +1789,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Website Widget routes - Embeddable voice widgets (isolated module)
   // Public widget routes must be registered BEFORE authenticated routes to allow external website embedding
   app.use("/api/public", publicWidgetRoutes);
+
+  // Chat platform (merged from PaiChat). Must come before the authenticateHybrid
+  // catch-all below: the widget, public chatbot links and /api/v1/chat are anonymous.
+  app.use("/api/chat-platform", createChatPlatformRouter());
+  app.use("/api", createChatPublicCompatRouter());
 
   // WebSocket stream handlers — handle both direct WebSocket upgrades AND reverse proxy scenarios
   // When behind a reverse proxy (nginx) that strips Upgrade/Connection headers, Express receives

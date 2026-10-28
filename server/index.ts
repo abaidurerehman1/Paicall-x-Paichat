@@ -276,6 +276,22 @@ app.use((_req: Request, res: Response, next: NextFunction) => {
   next();
 });
 
+// Chat widget (merged from PaiChat): customer sites load widget.js and frame
+// widget-chat.html, so these three files must be embeddable from any origin.
+// Same headers PaiChat's nginx sent.
+app.use(["/widget.js", "/widget-chat.html", "/widget-embed-config.js"], (req: Request, res: Response, next: NextFunction) => {
+  res.removeHeader("X-Frame-Options");
+  if (req.baseUrl === "/widget-chat.html") {
+    res.removeHeader("Content-Security-Policy-Report-Only");
+    res.setHeader("Content-Security-Policy", "frame-ancestors *");
+    res.setHeader("Cache-Control", "no-cache");
+  } else {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Cache-Control", req.baseUrl === "/widget.js" ? "public, max-age=3600" : "no-cache");
+  }
+  next();
+});
+
 const seoPublicPaths = [
   "/", "/product", "/pricing", "/for-business", "/resources", "/company", "/contact-sales",
   "/login", "/register", "/about", "/privacy", "/terms", "/sitemap.xml", "/robots.txt",

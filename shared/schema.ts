@@ -3397,3 +3397,12 @@ export type ChatKnowledgeChunk = typeof chatKnowledgeChunks.$inferSelect;
 export type ChatMessage = typeof chatMessages.$inferSelect;
 export type ChatLead = typeof chatLeads.$inferSelect;
 export type ChatApiKey = typeof chatApiKeys.$inferSelect;
+
+// Feedback sent to POST /api/feedback without signing in (PaiChat allowed it; user_feedback requires a user).
+export const chatAnonymousFeedback = pgTable("chat_anonymous_feedback", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  email: text("email"),
+  message: text("message").notNull(),
+  rating: integer("rating"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

@@ -43,6 +43,16 @@ function generateOtpCode(): string {
   return crypto.randomInt(100000, 1000000).toString();
 }
 
+/**
+ * Users who had both a PaiCall and a PaiChat account before the merge keep their
+ * PaiChat password hash in legacyChatPassword; either password signs them in until
+ * they change or reset it.
+ */
+async function passwordMatches(user: { password: string; legacyChatPassword?: string | null }, password: string): Promise<boolean> {
+  if (await bcrypt.compare(password, user.password)) return true;
+  return Boolean(user.legacyChatPassword) && (await bcrypt.compare(password, user.legacyChatPassword!));
+}
+
 export function createAuthRoutes(ctx: RouteContext): Router {
   const router = Router();
   const { db, storage, authenticateToken, requireRole, generateTokenAsync, 
@@ -354,7 +364,7 @@ export function createAuthRoutes(ctx: RouteContext): Router {
       
       await db
         .update(users)
-        .set({ password: hashedPassword })
+        .set({ password: hashedPassword, legacyChatPassword: null })
         .where(eq(users.email, email));
 
       // Revoke all outstanding refresh tokens -- if the account was compromised and an
@@ -568,7 +578,7 @@ export function createAuthRoutes(ctx: RouteContext): Router {
 
       logger.debug("Login user from DB", { id: user.id, email: user.email, role: user.role }, "Auth");
 
-      const validPassword = await bcrypt.compare(password, user.password);
+      const validPassword = await passwordMatches(user, password);
       if (!validPassword) {
         return res.status(401).json({ error: "Invalid credentials" });
       }
@@ -895,7 +905,7 @@ export function createAuthRoutes(ctx: RouteContext): Router {
         return res.status(404).json({ error: "User not found" });
       }
 
-      const isValidPassword = await bcrypt.compare(currentPassword, user.password);
+      const isValidPassword = await passwordMatches(user, currentPassword);
       if (!isValidPassword) {
         return res.status(401).json({ error: "Current password is incorrect" });
       }
@@ -904,6 +914,7 @@ export function createAuthRoutes(ctx: RouteContext): Router {
       await db.update(users)
         .set({
           password: hashedPassword,
+          legacyChatPassword: null,
           updatedAt: new Date()
         })
         .where(eq(users.id, req.userId!));
@@ -1045,7 +1056,7 @@ export function createAuthRoutes(ctx: RouteContext): Router {
         return res.status(403).json({ error: "Admin accounts cannot be deleted through this endpoint" });
       }
 
-      const validPassword = await bcrypt.compare(password, user.password);
+      const validPassword = await passwordMatches(user, password);
       if (!validPassword) {
         return res.status(401).json({ error: "Invalid password" });
       }
