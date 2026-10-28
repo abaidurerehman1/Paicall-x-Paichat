@@ -6,3 +6,4 @@ plugins/rest-api/index.js
 .DS_Store
 .appointment-webhook-secret
 .env.*
+uploads/chat/

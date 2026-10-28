@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, timestamp, boolean, jsonb, decimal, doublePrecision, serial, date, time, unique, uniqueIndex, index, uuid, check } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, timestamp, boolean, jsonb, decimal, doublePrecision, serial, date, time, unique, uniqueIndex, index, uuid, check, real, primaryKey, vector } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -48,6 +48,9 @@ export const users = pgTable("users", {
   billingPostalCode: text("billing_postal_code"),
   billingCountry: text("billing_country"),
   company: text("company"), // Company name for profile and team naming
+  // Chat platform (merged from PaiChat)
+  chatOnboardingCompleted: boolean("chat_onboarding_completed").notNull().default(false),
+  legacyChatPassword: text("legacy_chat_password"), // bcrypt hash from PaiChat for users who had both accounts; accepted at login
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -3256,3 +3259,141 @@ export const adminTeamActivityLogs = pgTable("admin_team_activity_logs", {
   adminTeamIdIdx: index("idx_admin_team_activity_logs_admin_team_id").on(table.adminTeamId),
   createdAtIdx: index("idx_admin_team_activity_logs_created_at").on(table.createdAt),
 }));
+
+// ============================================
+// CHAT PLATFORM (merged from PaiChat)
+// ============================================
+// IDs are kept from PaiChat so existing widget embeds, public chatbot links and API keys keep working.
+
+export const chatChatbots = pgTable("chat_chatbots", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  description: text("description"),
+  systemPrompt: text("system_prompt"),
+  model: text("model").default("gpt-4o-mini"),
+  temperature: real("temperature").default(0.2),
+  maxTokens: integer("max_tokens").default(1024),
+  chatbotType: text("chatbot_type").default("knowledge"), // 'knowledge' | 'simple'
+  status: boolean("status").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userIdIdx: index("idx_chat_chatbots_user_id").on(table.userId),
+}));
+
+export const chatChatbotSettings = pgTable("chat_chatbot_settings", {
+  chatbotId: varchar("chatbot_id").primaryKey().references(() => chatChatbots.id, { onDelete: "cascade" }),
+  welcomeMessage: text("welcome_message").default("Hi! How can I help?"),
+  primaryColor: text("primary_color").default("#0f766e"),
+  isPublic: boolean("is_public").notNull().default(true),
+  embedEnabled: boolean("embed_enabled").notNull().default(true),
+  bubbleStyle: text("bubble_style").default("rounded"),
+  leadCaptureEnabled: boolean("lead_capture_enabled").default(false),
+  avatarUrl: text("avatar_url"),
+  appearance: jsonb("appearance").notNull().default(sql`'{}'::jsonb`),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const chatKnowledgeBase = pgTable("chat_knowledge_base", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  chatbotId: varchar("chatbot_id").references(() => chatChatbots.id, { onDelete: "set null" }),
+  fileName: text("file_name").notNull(),
+  fileType: text("file_type").notNull(),
+  fileUrl: text("file_url"),
+  sourceContent: text("source_content"),
+  status: text("status").default("pending"), // 'pending' | 'processing' | 'ready' | 'error'
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  userIdIdx: index("idx_chat_knowledge_base_user_id").on(table.userId),
+}));
+
+export const chatChatbotKnowledge = pgTable("chat_chatbot_knowledge", {
+  chatbotId: varchar("chatbot_id").notNull().references(() => chatChatbots.id, { onDelete: "cascade" }),
+  knowledgeId: varchar("knowledge_id").notNull().references(() => chatKnowledgeBase.id, { onDelete: "cascade" }),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.chatbotId, table.knowledgeId] }),
+}));
+
+export const chatKnowledgeChunks = pgTable("chat_knowledge_chunks", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  knowledgeId: varchar("knowledge_id").notNull().references(() => chatKnowledgeBase.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  content: text("content").notNull(),
+  chunkIndex: integer("chunk_index").notNull().default(0),
+  tokenCount: integer("token_count"),
+  embedding: vector("embedding", { dimensions: 1536 }), // OpenAI text-embedding-3-small
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  knowledgeIdIdx: index("idx_chat_knowledge_chunks_knowledge_id").on(table.knowledgeId),
+  embeddingIdx: index("idx_chat_knowledge_chunks_embedding").using("hnsw", table.embedding.op("vector_cosine_ops")),
+}));
+
+export const chatChatbotProducts = pgTable("chat_chatbot_products", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  chatbotId: varchar("chatbot_id").notNull().references(() => chatChatbots.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  description: text("description"),
+  price: text("price"),
+  url: text("url"),
+  imageUrl: text("image_url"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const chatMessages = pgTable("chat_messages", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  chatbotId: varchar("chatbot_id").notNull().references(() => chatChatbots.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "set null" }),
+  sessionId: text("session_id"),
+  role: text("role").notNull(), // 'user' | 'assistant'
+  content: text("content").notNull(),
+  sources: jsonb("sources").default(sql`'[]'::jsonb`),
+  feedback: text("feedback"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  chatbotIdIdx: index("idx_chat_messages_chatbot_id").on(table.chatbotId),
+  sessionIdx: index("idx_chat_messages_session").on(table.chatbotId, table.sessionId),
+}));
+
+export const chatLeads = pgTable("chat_leads", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  chatbotId: varchar("chatbot_id").notNull().references(() => chatChatbots.id, { onDelete: "cascade" }),
+  name: text("name"),
+  email: text("email").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  chatbotIdx: index("idx_chat_leads_chatbot").on(table.chatbotId),
+  createdIdx: index("idx_chat_leads_created").on(table.createdAt),
+}));
+
+export const chatUsage = pgTable("chat_usage", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  chatbotId: varchar("chatbot_id").references(() => chatChatbots.id, { onDelete: "set null" }),
+  date: date("date").notNull().default(sql`CURRENT_DATE`),
+  messagesUsed: integer("messages_used").notNull().default(0),
+}, (table) => ({
+  uniqueUserChatbotDate: unique("chat_usage_user_chatbot_date_key").on(table.userId, table.chatbotId, table.date),
+}));
+
+// Keys for the public chat API (POST /v1/chat). Separate from PaiCall api_keys: different format and hash.
+export const chatApiKeys = pgTable("chat_api_keys", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull().default("Default"),
+  keyPrefix: text("key_prefix").notNull(),
+  keyHash: text("key_hash").notNull(), // sha256 hex
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  revoked: boolean("revoked").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  keyHashIdx: index("idx_chat_api_keys_hash").on(table.keyHash),
+}));
+
+export type ChatChatbot = typeof chatChatbots.$inferSelect;
+export type ChatChatbotSettings = typeof chatChatbotSettings.$inferSelect;
+export type ChatKnowledge = typeof chatKnowledgeBase.$inferSelect;
+export type ChatKnowledgeChunk = typeof chatKnowledgeChunks.$inferSelect;
+export type ChatMessage = typeof chatMessages.$inferSelect;
+export type ChatLead = typeof chatLeads.$inferSelect;
+export type ChatApiKey = typeof chatApiKeys.$inferSelect;
