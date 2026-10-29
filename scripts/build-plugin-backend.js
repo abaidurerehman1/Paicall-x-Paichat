@@ -5,7 +5,15 @@
  * 
  * In production, Node.js cannot import .ts files directly.
  * This script compiles each plugin's TypeScript entry point and dependencies to JavaScript.
- * 
+ *
+ * Two modes, chosen by "build" in the plugin's plugin.json:
+ *   (default)          each .ts file compiled to a .js file next to it (vendor plugins,
+ *                      which core code imports file by file, e.g. plugins/messaging/services/*)
+ *   "build": "bundle"  the entryPoint is bundled into one .js file; for plugins that import
+ *                      core code such as ../../server/db or @shared/schema (rest-api)
+ *
+ * Exits with code 1 if any plugin fails to compile, so `npm run build` stops.
+ *
  * Usage: node scripts/build-plugin-backend.js
  */
 
@@ -62,6 +70,24 @@ for (const pluginName of plugins) {
     }
     
     console.log(`📦 Building ${manifest.displayName || pluginName}...`);
+
+    if (manifest.build === 'bundle') {
+      const entry = path.join(pluginPath, manifest.entryPoint);
+      const outFile = entry.replace(/.ts$/, '.js');
+      try {
+        execSync(`npx esbuild "${entry}" --platform=node --packages=external --bundle --format=esm --outfile="${outFile}"`, {
+          cwd: projectRoot,
+          stdio: 'pipe'
+        });
+        successCount++;
+        console.log(`   ✅ ${manifest.displayName || pluginName} bundled → ${path.relative(projectRoot, outFile)}`);
+      } catch (err) {
+        console.error(`   ✗ bundle failed: ${err.stderr?.toString() || err.message}`);
+        errorCount++;
+      }
+      console.log('');
+      continue;
+    }
     
     // Find all TypeScript files in the plugin directory (excluding node_modules)
     const tsFiles = [];
@@ -132,7 +158,7 @@ for (const pluginName of plugins) {
         fs.writeFileSync(jsFile, content, 'utf-8');
         console.log(`   ✓ ${relativePath}`);
       } catch (err) {
-        console.error(`   ✗ ${relativePath}: ${err.message}`);
+        console.error(`   ✗ ${relativePath}: ${err.stderr?.toString() || err.message}`);
         errorCount++;
       }
     }
@@ -151,5 +177,6 @@ console.log('══════════════════════�
 console.log(`✅ Built ${successCount} plugin(s)`);
 if (errorCount > 0) {
   console.log(`❌ ${errorCount} error(s)`);
+  process.exit(1);
 }
 console.log('');

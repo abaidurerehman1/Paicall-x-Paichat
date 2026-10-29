@@ -6,9 +6,14 @@
   "author": "Paisol Technology",
   "license": "MIT",
   "entryPoint": "index.ts",
+  "build": "bundle",
   "registerFunction": "registerRestApiRoutes",
   "database": {
-    "tables": ["api_keys", "api_audit_logs", "api_rate_limits"]
+    "tables": [
+      "api_keys",
+      "api_audit_logs",
+      "api_rate_limits"
+    ]
   },
   "ui": {
     "userSettings": {
@@ -17,5 +22,9 @@
       "component": "ApiKeysTab"
     }
   },
-  "features": ["api-keys", "mcp-server", "webhooks"]
+  "features": [
+    "api-keys",
+    "mcp-server",
+    "webhooks"
+  ]
 }

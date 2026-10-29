@@ -5,7 +5,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "NODE_ENV=development tsx server/index.ts",
-    "build": "vite build && esbuild server/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist && esbuild plugins/rest-api/index.ts --platform=node --packages=external --bundle --format=esm --outfile=plugins/rest-api/index.js",
+    "build": "vite build && esbuild server/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist && node scripts/build-plugin-backend.js && node scripts/build-plugins.js",
     "start": "NODE_ENV=production node dist/index.js",
     "check": "tsc",
     "test:ui": "node scripts/ui-smoke.mjs",
@@ -17,7 +17,8 @@
     "db:seed": "tsx server/seed-all.ts",
     "deploy:ec2": "bash scripts/deploy-ec2.sh",
     "resync:twilio-openai-webhooks": "tsx scripts/resync-twilio-openai-webhooks.ts",
-    "sync:elevenlabs-native-inbound": "tsx scripts/sync-elevenlabs-native-inbound.ts"
+    "sync:elevenlabs-native-inbound": "tsx scripts/sync-elevenlabs-native-inbound.ts",
+    "build:plugins": "node scripts/build-plugin-backend.js && node scripts/build-plugins.js"
   },
   "dependencies": {
     "@diploy/core": "file:packages/diploy-core",

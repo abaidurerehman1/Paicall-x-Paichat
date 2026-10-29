@@ -16,11 +16,12 @@ This guide provides comprehensive step-by-step instructions for installing and u
 5. [Configuring Telephony](#configuring-telephony)
 6. [Configuring Payment Gateways](#configuring-payment-gateways)
 7. [Configuring Email (SMTP)](#configuring-email-smtp)
-8. [Updating to a New Version](#updating-to-a-new-version)
-9. [Backup & Recovery](#backup--recovery)
-10. [Production Deployment](#production-deployment)
-11. [Frequently Asked Questions](#frequently-asked-questions)
-12. [Troubleshooting](#troubleshooting)
+8. [Optional Plugins](#optional-plugins)
+9. [Updating to a New Version](#updating-to-a-new-version)
+10. [Backup & Recovery](#backup--recovery)
+11. [Production Deployment](#production-deployment)
+12. [Frequently Asked Questions](#frequently-asked-questions)
+13. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -212,17 +213,26 @@ npm audit
 
 ### Step 6: Set Up Database Tables
 
+**Fresh, empty database only:**
+
 ```bash
 npm run db:push
 ```
 
 You should see messages about tables being created.
 
+> ⚠️ **Existing databases: never run `npm run db:push`.** On a database that already has data (including every merged PaiCall + PaiChat install) it also applies ~35 old schema differences, including **dropping `sip_phone_numbers.trunk_id`**. Apply the SQL files in `migrations-merge/` in order instead:
+> ```bash
+> for f in migrations-merge/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done
+> ```
+
 ### Step 7: Build the Application
 
 ```bash
 npm run build
 ```
+
+`npm run build` also builds every plugin in `plugins/` (see [Optional Plugins](#optional-plugins)). It stops with an error if a plugin fails to compile.
 
 ### Step 8: Start the Application
 
@@ -508,6 +518,82 @@ Email is required for user verification, password resets, and notifications.
 
 ---
 
+## Optional Plugins
+
+Two features are separate add-on plugins from the vendor (Diploy). Core code loads them at runtime from `plugins/`; they are **not** included in this repository.
+
+| Plugin | Folder | Needed for |
+|---|---|---|
+| Team Management | `plugins/team-management/` | Team member logins (`/team/login`, `/admin/team/login`), invites, role permissions |
+| Messaging | `plugins/messaging/` | In-call `send_whatsapp` tool (Meta WhatsApp / WhatsWay), WhatsApp conversations, in-call email templates |
+
+`plugins/rest-api/` is part of this repository and is always built.
+
+### 1. Get the plugin files
+
+Download the plugin packages from the vendor (Diploy) and unpack each one so the folders look like:
+
+```
+plugins/
+  rest-api/            (in this repo)
+  team-management/
+    plugin.json
+    services/...
+    migrations/*.sql
+  messaging/
+    plugin.json
+    index.ts
+    services/meta-whatsapp.service.ts, whatsway.service.ts,
+             whatsapp-conversation.service.ts, email-template.service.ts
+```
+
+Admins can also upload a plugin package in **Admin → Plugins → Installer**.
+
+### 2. Run the plugin migrations
+
+```bash
+for f in plugins/team-management/migrations/*.sql plugins/messaging/migrations/*.sql; do
+  [ -f "$f" ] && psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"
+done
+```
+
+(The team tables — `teams`, `team_members`, `team_roles`, `team_permissions`, `team_member_sessions`, `team_activity_logs` — already exist in the database; the plugin's migrations are written to be safe to re-run.)
+
+### 3. Build
+
+```bash
+npm run build            # builds the app and all plugins
+# or plugins only:
+npm run build:plugins
+```
+
+`scripts/build-plugin-backend.js` compiles each plugin's `.ts` files to `.js` next to them (production Node cannot load `.ts`). A plugin whose `plugin.json` has `"build": "bundle"` (rest-api) is bundled into one file instead. `scripts/build-plugins.js` builds plugin frontend bundles (`ui.frontendBundle` in `plugin.json`). The build fails if any plugin does not compile.
+
+### 4. Restart and check the startup log
+
+Every start prints one line per plugin:
+
+```
+✅ [Plugins] team-management: installed
+❌ [Plugins] messaging: NOT INSTALLED — plugins/messaging/ is missing index.ts, ...
+   These features will not work until it is fixed: ...
+```
+
+"NOT BUILT" means the plugin has only `.ts` files in production — run `npm run build:plugins`.
+
+To make the server refuse to start when a plugin is missing (recommended once the plugins are installed):
+
+```bash
+REQUIRED_PLUGINS=team-management,messaging
+```
+
+### 5. Smoke test
+
+- **Team Management:** as an account owner, invite a team member and give them a role → log in at `/team/login` → confirm they see only the sections their role allows.
+- **Messaging:** connect Meta WhatsApp or WhatsWay in Integrations → add the *Send WhatsApp* tool to an agent → place a test call and ask the agent to send the message → confirm it is delivered.
+
+---
+
 ## Updating to a New Version
 
 When a new version is released, follow these steps.
@@ -566,9 +652,15 @@ cd /var/www/agentlabs
 ```
 
 **Step 7: Install dependencies and update database**
+
+> ⚠️ **Existing databases: never run `npm run db:push`.** On a database that already has data (including every merged PaiCall + PaiChat install) it also applies ~35 old schema differences, including **dropping `sip_phone_numbers.trunk_id`**. Apply the SQL files in `migrations-merge/` in order instead:
+> ```bash
+> for f in migrations-merge/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done
+> ```
+
 ```bash
 npm install
-npm run db:push
+for f in migrations-merge/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done
 npm run build
 ```
 
@@ -661,8 +753,13 @@ Wait for all dependencies to install (2-5 minutes).
 #### Step 6: Update Database
 
 ```bash
-npm run db:push
+for f in migrations-merge/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done
 ```
+
+> ⚠️ **Existing databases: never run `npm run db:push`.** On a database that already has data (including every merged PaiCall + PaiChat install) it also applies ~35 old schema differences, including **dropping `sip_phone_numbers.trunk_id`**. Apply the SQL files in `migrations-merge/` in order instead:
+> ```bash
+> for f in migrations-merge/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done
+> ```
 
 This adds new tables/columns. Your existing data is preserved. If a new payment gateway was added, this creates its required tables.
 
@@ -958,8 +1055,10 @@ node --version  # Must be 18.x or higher
 
 **Error: "relation does not exist"**
 ```bash
-# Database tables not created - run migration
-npm run db:push
+# Database tables not created.
+# Fresh, empty database: npm run db:push
+# Existing database: apply migrations-merge/*.sql (never db:push - it drops sip_phone_numbers.trunk_id)
+for f in migrations-merge/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done
 ```
 
 **Error: "connection refused" or "ECONNREFUSED"**
@@ -1149,7 +1248,8 @@ pm2 logs agentlabs --lines 100
 npm run dev          # Start development
 npm run start        # Start production
 npm run build        # Build application
-npm run db:push      # Update database
+npm run db:push      # Create tables on a FRESH, EMPTY database only (never on existing data)
+npm run build:plugins # Build plugins in plugins/ (also part of npm run build)
 
 pm2 start npm --name "agentlabs" -- run start  # Start with PM2
 pm2 stop agentlabs   # Stop

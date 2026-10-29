@@ -107,6 +107,7 @@ import { CampaignScheduler } from "./services/campaign-scheduler";
 import { emailService } from "./services/email-service";
 import { generateRefundNoteForRefund, refundNoteService } from "./services/refund-note-service";
 import { safeErrorMessage } from "./utils/safe-error";
+import { checkPlugins } from "./utils/plugin-check";
 
 const ALLOWED_MIME_TYPES = new Set([
   "image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+xml",
@@ -147,6 +148,9 @@ function escapeCSV(value: string | number): string {
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Say clearly at startup which runtime-loaded plugins are missing (team-management, messaging)
+  checkPlugins();
+
   const httpServer = createServer(app);
   (global as any).__httpServer = httpServer;
   

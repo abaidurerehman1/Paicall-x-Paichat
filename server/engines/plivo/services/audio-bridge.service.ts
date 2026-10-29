@@ -23,6 +23,8 @@ import { db } from "../../../db";
 import { plivoCredentials, plivoCalls, agents, appointments } from "@shared/schema";
 import { eq, and } from "drizzle-orm";
 import { openaiPoolManager } from "../../../infrastructure";
+// Optional messaging plugin (plugins/messaging): resolved from the project root, .ts in dev / .js in production
+import { importPlugin } from "../../../utils/plugin-import";
 
 /**
  * Mulaw decoding table (256 entries for byte values 0-255)
@@ -1515,8 +1517,7 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
 
       const mergedVariables = { ...autoVars, ...dynamicVariables };
 
-      // @ts-ignore optional messaging plugin (not bundled in core)
-      const { emailTemplateService } = await import("../../../../plugins/messaging/services/email-template.service");
+      const { emailTemplateService } = await importPlugin("plugins/messaging/services/email-template.service.ts");
       const result = await emailTemplateService.sendEmailByName(
         ctx.userId,
         templateName,
@@ -1598,10 +1599,8 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
     }
 
     try {
-      // @ts-ignore optional messaging plugin (not bundled in core)
-      const { metaWhatsAppService, MetaWhatsAppService } = await import("../../../../plugins/messaging/services/meta-whatsapp.service");
-      // @ts-ignore optional messaging plugin (not bundled in core)
-      const { whatswayService } = await import("../../../../plugins/messaging/services/whatsway.service");
+      const { metaWhatsAppService, MetaWhatsAppService } = await importPlugin("plugins/messaging/services/meta-whatsapp.service.ts");
+      const { whatswayService } = await importPlugin("plugins/messaging/services/whatsway.service.ts");
 
       const [metaSettings, whatswaySettings] = await Promise.all([
         metaWhatsAppService.getSettings(ctx.userId),
@@ -1640,8 +1639,7 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
       }
 
       try {
-        // @ts-ignore optional messaging plugin (not bundled in core)
-        const { whatsAppConversationService } = await import("../../../../plugins/messaging/services/whatsapp-conversation.service");
+        const { whatsAppConversationService } = await importPlugin("plugins/messaging/services/whatsapp-conversation.service.ts");
         const conversation = await whatsAppConversationService.getOrCreateConversation(ctx.userId, recipientPhone);
         await whatsAppConversationService.addMessage({
           conversationId: conversation.id,
