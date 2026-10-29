@@ -156,24 +156,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
   
   // Create shared route context for dependency injection
   const routeContext = createRouteContext();
-  
-  // Register public routes (installer, health, branding, SEO, contact, etc.)
-  const publicRoutes = createPublicRoutes(routeContext);
-  app.use(publicRoutes);
-  
-  // Register authentication routes (login, register, OTP, password, etc.)
-  const authRoutes = createAuthRoutes(routeContext);
-  app.use(authRoutes);
 
   // Apply team context middleware globally for all user-facing /api routes
   // This allows team members to access data using their parent user's userId
   // The middleware only activates when Team Management plugin is installed and
-  // a Bearer token is present from team member auth
+  // a Bearer token is present from team member auth.
+  // Mounted before the public and auth routes so /api/auth/me etc. also see the team context.
   if (isTeamManagementInstalled()) {
     await initTeamAdapter();
     app.use("/api", getTeamContextMiddleware());
     console.log("✅ Team Management plugin detected - team context middleware enabled");
   }
+
+  // Register public routes (installer, health, branding, SEO, contact, etc.)
+  const publicRoutes = createPublicRoutes(routeContext);
+  app.use(publicRoutes);
+
+  // Register authentication routes (login, register, OTP, password, etc.)
+  const authRoutes = createAuthRoutes(routeContext);
+  app.use(authRoutes);
 
   // Register agent routes (agents CRUD, knowledge base, versions, voices)
   const agentRoutes = createAgentRoutes(routeContext);

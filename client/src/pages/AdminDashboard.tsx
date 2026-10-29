@@ -6,7 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { useState, useEffect, useRef } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
+import { TeamConsole } from "@/components/team/TeamConsole";
+import { AdminUserTeams } from "@/components/team/AdminUserTeams";
+import { TeamAuth } from "@/lib/team-auth";
 import UserManagement from "@/components/admin/UserManagement";
 import PlanManagement from "@/components/admin/PlanManagement";
 import LLMModelsManagement from "@/components/admin/LLMModelsManagement";
@@ -46,13 +49,27 @@ interface ConnectionStatus {
 
 export default function AdminDashboard() {
   const [location] = useLocation();
-  const [activeTab, setActiveTab] = useState("analytics");
+  const search = useSearch();
+  const [activeTab, setActiveTab] = useState(() => new URLSearchParams(search).get("tab") || "analytics");
+  // Sidebar links (e.g. /admin?tab=users) switch tabs while staying on /admin.
+  useEffect(() => {
+    const tab = new URLSearchParams(search).get("tab");
+    if (tab) setActiveTab(tab);
+  }, [search]);
   const [twilioStatus, setTwilioStatus] = useState<ConnectionStatus | null>(null);
   const [elevenLabsStatus, setElevenLabsStatus] = useState<ConnectionStatus | null>(null);
   const [openaiStatus, setOpenaiStatus] = useState<ConnectionStatus | null>(null);
   const [openaiRealtimeStatus, setOpenaiRealtimeStatus] = useState<ConnectionStatus | null>(null);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const { isTeamManagementPluginEnabled } = usePluginStatus();
+  // Admin team members see team management only with the Super Admin role.
+  const isAdminTeamMember = TeamAuth.isAdminTeamMember();
+  const { data: adminTeamMe } = useQuery<{ permissions: Record<string, Record<string, { canRead: boolean }>> }>({
+    queryKey: ["/api/admin/team/auth/me"],
+    enabled: isTeamManagementPluginEnabled && isAdminTeamMember,
+  });
+  const canManageAdminTeam =
+    isTeamManagementPluginEnabled && (!isAdminTeamMember || Boolean(adminTeamMe?.permissions?.admin_team?.members?.canRead));
   const pluginRegistry = usePluginRegistry();
   const adminMenuItems = pluginRegistry.getAdminMenuItems();
   const adminSettingsTabs = pluginRegistry.getAdminSettingsTabs();
@@ -458,6 +475,18 @@ export default function AdminDashboard() {
                 {item.label}
               </TabsTrigger>
             ))}
+            {canManageAdminTeam && (
+              <>
+                <TabsTrigger value="admin-team" className="text-xs md:text-sm whitespace-nowrap" data-testid="tab-admin-team">
+                  <ShieldAlert className="h-4 w-4 mr-1 md:mr-2" />
+                  Admin Team
+                </TabsTrigger>
+                <TabsTrigger value="teams" className="text-xs md:text-sm whitespace-nowrap" data-testid="tab-user-teams">
+                  <Building2 className="h-4 w-4 mr-1 md:mr-2" />
+                  User Teams
+                </TabsTrigger>
+              </>
+            )}
             <TabsTrigger value="settings" className="text-xs md:text-sm whitespace-nowrap" data-testid="tab-settings">
               <Settings className="h-4 w-4 mr-1 md:mr-2" />
               Settings
@@ -539,6 +568,22 @@ export default function AdminDashboard() {
             </Suspense>
           </TabsContent>
         ))}
+
+        {canManageAdminTeam && (
+          <>
+            <TabsContent value="admin-team" className="space-y-4">
+              <TeamConsole
+                apiBase="/api/admin/team"
+                loginPath="/admin/team/login"
+                ownerLabel="Platform admin"
+                intro="Give staff their own admin login. What they can see and change in the admin panel depends on their role."
+              />
+            </TabsContent>
+            <TabsContent value="teams" className="space-y-4">
+              <AdminUserTeams />
+            </TabsContent>
+          </>
+        )}
 
         <TabsContent value="settings" className="space-y-4">
           <SettingsPage onSwitchTab={setActiveTab} />

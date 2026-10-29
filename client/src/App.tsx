@@ -700,13 +700,13 @@ function UserGuard({ children }: { children: React.ReactNode }) {
 
 function Router() {
   const [location] = useLocation();
-  // Initialize auth state synchronously from localStorage to prevent flash
-  // Check both regular user auth AND team member auth
-  const [isAuthenticated, setIsAuthenticated] = useState(() => 
-    AuthStorage.isAuthenticated() || TeamAuth.isAuthenticated()
-  );
-  const [isTeamMember, setIsTeamMember] = useState(() => TeamAuth.isAuthenticated());
-  const [isAdminTeamMember, setIsAdminTeamMember] = useState(() => TeamAuth.isAdminTeamMember());
+  // Auth state is read from localStorage on every render (Router re-renders on navigation).
+  // The team login pages store their session and navigate without a reload, so state read
+  // only at mount was stale: members got the owner layout and admin team members were
+  // bounced to /login.
+  const isAuthenticated = AuthStorage.isAuthenticated() || TeamAuth.isAuthenticated();
+  const isTeamMember = TeamAuth.isAuthenticated();
+  const isAdminTeamMember = TeamAuth.isAdminTeamMember();
   const [isChecking, setIsChecking] = useState(true);
 
   // Check installation status
@@ -715,15 +715,7 @@ function Router() {
     retry: false,
   });
 
-  // Verify auth state and mark checking complete
   useEffect(() => {
-    // Re-verify from storage in case it changed
-    const regularAuth = AuthStorage.isAuthenticated();
-    const teamAuth = TeamAuth.isAuthenticated();
-    const adminTeamAuth = TeamAuth.isAdminTeamMember();
-    setIsAuthenticated(regularAuth || teamAuth);
-    setIsTeamMember(teamAuth);
-    setIsAdminTeamMember(adminTeamAuth);
     setIsChecking(false);
   }, []);
 
@@ -825,14 +817,14 @@ function Router() {
     if (isTeamMember) {
       console.log("Router - Rendering UserGuard + TeamMemberRouter (team member)");
       return (
-        <UserGuard>
+        <UserGuard key="team-member">
           <TeamMemberRouter />
         </UserGuard>
       );
     }
     console.log("Router - Rendering UserGuard + UserRouter");
     return (
-      <UserGuard>
+      <UserGuard key="user">
         <UserRouter />
       </UserGuard>
     );

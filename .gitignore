@@ -1,6 +1,7 @@
 node_modules
 dist
 plugins/rest-api/index.js
+plugins/team-management/**/*.js
 .env
 *.pem
 .DS_Store

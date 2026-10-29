@@ -7,6 +7,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Save, Loader2, Trash2, AlertTriangle, LogOut, Globe, Download, Clock, ShieldCheck, Upload, FileCheck, FilePlus, X, CheckCircle2, XCircle, AlertCircle, Key, ExternalLink, Users, MapPin, RefreshCw, Plus, Mail, Settings as SettingsIcon, User as UserIcon, Bell, Phone, Megaphone, CreditCard, Lock, Settings2 } from "lucide-react";
 import { ApiKeysTab } from "@/components/api-keys/ApiKeysTab";
+import { TeamConsole } from "@/components/team/TeamConsole";
+import { TeamAuth } from "@/lib/team-auth";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { LoadingState } from "@/components/layout/LoadingState";
 import { DataCard } from "@/components/layout/DataCard";
@@ -166,6 +168,10 @@ export default function Settings() {
   const { isRestApiPluginEnabled, isTeamManagementPluginEnabled } = usePluginStatus();
   const pluginRegistry = usePluginRegistry();
   const settingsTabs = pluginRegistry.getSettingsTabs();
+  // Owners always see the Team tab; team members only when their role includes team access.
+  const showTeamTab =
+    isTeamManagementPluginEnabled &&
+    (!TeamAuth.isAuthenticated() || Boolean((TeamAuth.getPermissions() as any)?.team?.members?.canRead));
   const [deletePassword, setDeletePassword] = useState("");
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [firstName, setFirstName] = useState("");
@@ -435,6 +441,12 @@ export default function Settings() {
               Developer
             </TabsTrigger>
           )}
+          {showTeamTab && (
+            <TabsTrigger value="team" data-testid="tab-team" className={navTriggerClass}>
+              <Users className="h-4 w-4 shrink-0" />
+              Team
+            </TabsTrigger>
+          )}
           {settingsTabs.map((tab) => {
             const TabIcon = tab.icon ? PLUGIN_TAB_ICONS[tab.icon] : undefined;
             return (
@@ -656,6 +668,17 @@ export default function Settings() {
                 </p>
               </DataCard>
               <ApiKeysTab />
+            </TabsContent>
+          )}
+
+          {showTeamTab && (
+            <TabsContent value="team" className="mt-0 space-y-6">
+              <TeamConsole
+                apiBase="/api/team"
+                loginPath="/team/login"
+                ownerLabel="Account owner"
+                intro="Give teammates their own login to work in this account. They only see and change what their role allows."
+              />
             </TabsContent>
           )}
 

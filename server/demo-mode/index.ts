@@ -32,6 +32,8 @@ const ALLOWED_MUTATION_PATHS = [
   "/api/admin/test-connection",
   "/api/admin/elevenlabs-pool",
   "/api/auth/",
+  "/api/team/auth/",
+  "/api/admin/team/auth/",
   "/api/public/",
   "/api/agents",
   "/api/campaigns",

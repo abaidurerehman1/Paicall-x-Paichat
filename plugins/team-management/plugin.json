@@ -1,0 +1,18 @@
+{
+  "name": "team-management",
+  "displayName": "Team Management",
+  "version": "1.0.0",
+  "description": "Account owners invite team members with roles and permissions; platform admins manage an admin team.",
+  "author": "Paisol Technology",
+  "license": "MIT",
+  "entryPoint": "index.ts",
+  "registerFunction": "registerTeamManagementRoutes",
+  "database": {
+    "tables": [
+      "teams", "team_roles", "team_members", "team_permissions", "team_member_sessions", "team_activity_logs",
+      "admin_teams", "admin_team_roles", "admin_team_members", "admin_team_permissions", "admin_team_sessions", "admin_team_activity_logs"
+    ],
+    "migrations": ["migrations/001_team_tables.sql"]
+  },
+  "features": ["team-members", "team-roles", "team-permissions", "admin-team"]
+}

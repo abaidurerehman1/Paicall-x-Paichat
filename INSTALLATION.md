@@ -520,26 +520,31 @@ Email is required for user verification, password resets, and notifications.
 
 ## Optional Plugins
 
-Two features are separate add-on plugins from the vendor (Diploy). Core code loads them at runtime from `plugins/`; they are **not** included in this repository.
+Two features live in plugins that core code loads at runtime from `plugins/`:
 
-| Plugin | Folder | Needed for |
-|---|---|---|
-| Team Management | `plugins/team-management/` | Team member logins (`/team/login`, `/admin/team/login`), invites, role permissions |
-| Messaging | `plugins/messaging/` | In-call `send_whatsapp` tool (Meta WhatsApp / WhatsWay), WhatsApp conversations, in-call email templates |
+| Plugin | Folder | In this repo? | Needed for |
+|---|---|---|---|
+| Team Management | `plugins/team-management/` | **Yes** (written for this project) | Team member logins (`/team/login`, `/admin/team/login`), members, roles and permissions |
+| Messaging | `plugins/messaging/` | No (vendor add-on, not yet rebuilt) | In-call `send_whatsapp` tool (Meta WhatsApp / WhatsWay), WhatsApp conversations, in-call email templates |
 
-`plugins/rest-api/` is part of this repository and is always built.
+`plugins/rest-api/` is also part of this repository and is always built.
+
+### Team Management: how it works
+
+- **Turn it on per plan:** Admin → Billing → Plans → edit a plan → *Team members* on, then set *Max members* and *Max custom roles* (0 = not included). Plans start with it off.
+- **Account owners:** Settings → **Team**: add members (email + password), pick a role, copy the login link (`/team/login`). Built-in roles: Team Admin, Manager, Agent, Viewer. Custom roles are available when the plan allows them.
+- **Members** work inside the owner's account, and see and change only what their role allows. The server enforces this on every request, not just by hiding menu items. Members can never reach the admin panel, the chat platform, or the owner's password and account settings.
+- **Admin team:** Admin → **Admin Team**: add staff with the built-in roles Super Admin, Admin, Support and Viewer, or with custom roles. Staff sign in at `/admin/team/login`. **User Teams** lists every owner's team.
+- Changing a member's role, status or password signs that member out. Switching the plugin off in Admin → Plugins ends all team sessions within a minute.
 
 ### 1. Get the plugin files
 
-Download the plugin packages from the vendor (Diploy) and unpack each one so the folders look like:
+Team Management is already in `plugins/team-management/`. For Messaging, unpack the vendor package so the folder looks like:
 
 ```
 plugins/
   rest-api/            (in this repo)
-  team-management/
-    plugin.json
-    services/...
-    migrations/*.sql
+  team-management/     (in this repo)
   messaging/
     plugin.json
     index.ts

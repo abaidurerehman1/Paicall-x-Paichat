@@ -51,10 +51,12 @@ export async function authenticateHybrid(req: HybridAuthRequest, res: Response, 
 
   // First, try to validate as a regular JWT token
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; role: string };
+    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; role: string; teamMemberId?: string };
     req.userId = decoded.userId;
     req.userRole = decoded.role;
-    req.isTeamMember = false;
+    // The team context middleware swaps a team member's session for a short-lived owner JWT
+    // carrying teamMemberId; keep the member context it set so routes can attribute actions.
+    req.isTeamMember = Boolean(decoded.teamMemberId && req.teamMember?.memberId === decoded.teamMemberId);
     
     // Also set req.user for backward compatibility
     (req as any).user = {
@@ -148,10 +150,12 @@ export async function optionalHybridAuth(req: HybridAuthRequest, res: Response, 
 
   // First, try to validate as a regular JWT token
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; role: string };
+    const decoded = jwt.verify(token, JWT_SECRET) as { userId: string; role: string; teamMemberId?: string };
     req.userId = decoded.userId;
     req.userRole = decoded.role;
-    req.isTeamMember = false;
+    // The team context middleware swaps a team member's session for a short-lived owner JWT
+    // carrying teamMemberId; keep the member context it set so routes can attribute actions.
+    req.isTeamMember = Boolean(decoded.teamMemberId && req.teamMember?.memberId === decoded.teamMemberId);
     
     (req as any).user = {
       id: decoded.userId,

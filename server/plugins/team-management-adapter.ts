@@ -11,12 +11,12 @@
 
 import * as fs from "fs";
 import * as path from "path";
-import { fileURLToPath, pathToFileURL } from "url";
+import { pathToFileURL } from "url";
 import type { Request, Response, NextFunction } from "express";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const PLUGIN_DIR = path.resolve(__dirname, "..", "..", "plugins", "team-management");
+// Resolved from the project root (like server/utils/plugin-import.ts): in production this
+// file is bundled into dist/index.js, so a path relative to __dirname pointed outside the project.
+const PLUGIN_DIR = path.resolve(process.cwd(), "plugins", "team-management");
 
 export interface TeamMemberContext {
   memberId: string;
@@ -55,7 +55,8 @@ function isPluginInstalled(): boolean {
 }
 
 function resolveModulePath(basePath: string): string | null {
-  const extensions = [".ts", ".js", ".mjs"];
+  // Production runs plain Node, which cannot import .ts: use the built .js there.
+  const extensions = process.env.NODE_ENV === "production" ? [".js", ".mjs"] : [".ts", ".js", ".mjs"];
   
   for (const ext of extensions) {
     const fullPath = basePath + ext;

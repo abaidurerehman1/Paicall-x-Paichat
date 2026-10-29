@@ -73,6 +73,10 @@ interface Plan {
   useSystemPool: boolean;
   sipEnabled: boolean;
   restApiEnabled: boolean;
+  // Team Management plugin (0 = not included)
+  teamManagementEnabled?: boolean;
+  maxTeamMembers?: number;
+  maxCustomRoles?: number;
   isActive: boolean;
   stripeProductId?: string | null;
   stripeMonthlyPriceId?: string | null;
@@ -698,6 +702,9 @@ export default function PlanManagement() {
     useSystemPool: false,
     sipEnabled: false,
     restApiEnabled: false,
+    teamManagementEnabled: false,
+    maxTeamMembers: 0,
+    maxCustomRoles: 0,
     isActive: true
   });
 
@@ -727,6 +734,10 @@ export default function PlanManagement() {
 
   const restApiPluginInstalled = useMemo(() => {
     return pluginCapabilities?.data?.capabilities?.["rest-api"] ?? false;
+  }, [pluginCapabilities]);
+
+  const teamPluginInstalled = useMemo(() => {
+    return pluginCapabilities?.data?.capabilities?.["team-management"] ?? false;
   }, [pluginCapabilities]);
   
   // Get the Stripe currency (defaults to USD if not set)
@@ -806,6 +817,9 @@ export default function PlanManagement() {
         useSystemPool: false,
         sipEnabled: false,
         restApiEnabled: false,
+        teamManagementEnabled: false,
+        maxTeamMembers: 0,
+        maxCustomRoles: 0,
         isActive: true
       });
     },
@@ -1051,7 +1065,7 @@ export default function PlanManagement() {
     // loop, so clearing one to retype produced `parseInt("") = NaN`, which JSON.stringify
     // serializes to `null`, silently zeroing that plan's limits for every subscriber if saved
     // mid-edit.
-    for (const field of ["monthlyPrice", "yearlyPrice", "maxAgents", "maxCampaigns", "maxWebhooks", "includedCredits", "chatMaxChatbots", "chatMaxMessages"] as const) {
+    for (const field of ["monthlyPrice", "yearlyPrice", "maxAgents", "maxCampaigns", "maxWebhooks", "includedCredits", "chatMaxChatbots", "chatMaxMessages", "maxTeamMembers", "maxCustomRoles"] as const) {
       const val = normalized[field];
       if (typeof val === "number" && isNaN(val)) {
         (normalized as any)[field] = 0;
@@ -1492,6 +1506,30 @@ export default function PlanManagement() {
                   />
                 </div>
               )}
+              {teamPluginInstalled && (
+                <div className="space-y-3 rounded-lg border border-border p-3">
+                  <div className="flex items-center justify-between">
+                    <Label>Team members</Label>
+                    <Switch
+                      checked={newPlanForm.teamManagementEnabled ?? false}
+                      onCheckedChange={(checked) => updateNewPlanField("teamManagementEnabled", checked)}
+                      data-testid="switch-new-plan-team"
+                    />
+                  </div>
+                  {newPlanForm.teamManagementEnabled && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <Label className="text-xs">Max members</Label>
+                        <Input type="number" min={0} value={newPlanForm.maxTeamMembers ?? 0} onChange={(e) => updateNewPlanField("maxTeamMembers", parseInt(e.target.value, 10))} data-testid="input-new-plan-max-team-members" />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Max custom roles</Label>
+                        <Input type="number" min={0} value={newPlanForm.maxCustomRoles ?? 0} onChange={(e) => updateNewPlanField("maxCustomRoles", parseInt(e.target.value, 10))} data-testid="input-new-plan-max-custom-roles" />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="flex items-center justify-between">
                 <Label>{t("admin.plans.activeLabel")}</Label>
                 <Switch
@@ -1863,6 +1901,30 @@ export default function PlanManagement() {
                           />
                         </div>
                       )}
+                      {teamPluginInstalled && (
+                        <div className="space-y-3 rounded-lg border border-border p-3">
+                          <div className="flex items-center justify-between">
+                            <Label>Team members</Label>
+                            <Switch
+                              checked={formData.teamManagementEnabled ?? false}
+                              onCheckedChange={(checked) => updateField(plan.id, "teamManagementEnabled", checked)}
+                              data-testid={`switch-plan-team-${plan.id}`}
+                            />
+                          </div>
+                          {formData.teamManagementEnabled && (
+                            <div className="grid grid-cols-2 gap-3">
+                              <div className="space-y-1">
+                                <Label className="text-xs">Max members</Label>
+                                <Input type="number" min={0} value={formData.maxTeamMembers ?? 0} onChange={(e) => updateField(plan.id, "maxTeamMembers", parseInt(e.target.value, 10))} data-testid={`input-plan-max-team-members-${plan.id}`} />
+                              </div>
+                              <div className="space-y-1">
+                                <Label className="text-xs">Max custom roles</Label>
+                                <Input type="number" min={0} value={formData.maxCustomRoles ?? 0} onChange={(e) => updateField(plan.id, "maxCustomRoles", parseInt(e.target.value, 10))} data-testid={`input-plan-max-custom-roles-${plan.id}`} />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex gap-2">
@@ -1957,6 +2019,7 @@ export default function PlanManagement() {
                         <span>
                           {plan.chatMaxChatbots ?? 1} bot{(plan.chatMaxChatbots ?? 1) === 1 ? "" : "s"} · {(plan.chatMaxMessages ?? 500).toLocaleString()} msgs/mo
                           {plan.chatEmbedEnabled ? " · widget" : ""}
+                          {plan.teamManagementEnabled && (plan.maxTeamMembers ?? 0) > 0 ? ` · team of ${plan.maxTeamMembers}` : ""}
                           {plan.chatApiEnabled ? " · API" : ""}
                         </span>
                       </div>
