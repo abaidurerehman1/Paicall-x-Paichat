@@ -450,6 +450,76 @@ export const workspaces = pgTable("workspaces", {
 
 export type Workspace = typeof workspaces.$inferSelect;
 
+// ── PLT-08: integrations hub (OAuth connections to outside services) ─────────────
+// Adapters live in server/integrations/providers/*; the framework is server/integrations/*.
+// Secrets and tokens are encrypted (AES-256-GCM, server/integrations/crypto.ts).
+
+/** Platform-level settings per provider: the OAuth app the admin registered (client id/secret). */
+export const integrations = pgTable("integrations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  provider: text("provider").notNull().unique(),
+  enabled: boolean("enabled").notNull().default(true),
+  clientId: text("client_id"),
+  clientSecretEnc: text("client_secret_enc"),
+  config: jsonb("config").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+/** One account's connection to one external account of a provider. */
+export const integrationConnections = pgTable("integration_connections", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(),
+  externalAccountId: text("external_account_id").notNull(),
+  accountLabel: text("account_label"),
+  scopes: text("scopes").array().notNull().default(sql`'{}'::text[]`),
+  accessTokenEnc: text("access_token_enc"),
+  refreshTokenEnc: text("refresh_token_enc"),
+  tokenExpiresAt: timestamp("token_expires_at"),
+  status: text("status").notNull().default("connected"), // connected | error | disconnected
+  lastError: text("last_error"),
+  consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+  lastSyncAt: timestamp("last_sync_at"),
+  lastSyncStatus: text("last_sync_status"), // ok | failed
+  syncCursor: jsonb("sync_cursor").$type<Record<string, unknown>>(),
+  nextSyncAt: timestamp("next_sync_at"),
+  connectedAt: timestamp("connected_at").notNull().defaultNow(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userProviderAccountUnique: unique("uq_integration_connections_user_provider_account").on(table.userId, table.provider, table.externalAccountId),
+  userIdx: index("idx_integration_connections_user").on(table.userId),
+  dueIdx: index("idx_integration_connections_next_sync").on(table.status, table.nextSyncAt),
+}));
+
+/** Short-lived OAuth "state" values (CSRF protection + PKCE verifier), single use. */
+export const integrationOauthStates = pgTable("integration_oauth_states", {
+  state: varchar("state").primaryKey(),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(),
+  codeVerifier: text("code_verifier").notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+export const integrationLogs = pgTable("integration_logs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  connectionId: varchar("connection_id").references(() => integrationConnections.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(),
+  level: text("level").notNull().default("info"), // info | warn | error
+  event: text("event").notNull(),
+  message: text("message").notNull(),
+  details: jsonb("details").$type<Record<string, unknown>>(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  connectionCreatedIdx: index("idx_integration_logs_connection").on(table.connectionId, table.createdAt),
+}));
+
+export type Integration = typeof integrations.$inferSelect;
+export type IntegrationConnection = typeof integrationConnections.$inferSelect;
+
 export const calls = pgTable("calls", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }), // Direct user ownership for guaranteed isolation

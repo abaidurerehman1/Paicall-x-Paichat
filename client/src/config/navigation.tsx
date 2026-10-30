@@ -36,6 +36,7 @@ import {
   KeyRound,
   BookText,
   SlidersHorizontal,
+  Plug,
 } from "lucide-react";
 
 export interface NavItem {
@@ -92,6 +93,7 @@ export const SYSTEM_NAV: NavItem[] = [
   { key: "voices", titleKey: "nav.voices", fallbackTitle: "Voices", url: "/app/voices", icon: Mic },
   { key: "prompt-templates", titleKey: "nav.promptTemplates", fallbackTitle: "Prompt Templates", url: "/app/prompt-templates", icon: FileText },
   { key: "incoming-connections", titleKey: "nav.incomingConnections", fallbackTitle: "Incoming Connections", url: "/app/incoming-connections", icon: LinkIcon },
+  { key: "integrations", titleKey: "nav.integrations", fallbackTitle: "Integrations", url: "/app/integrations", icon: Plug },
 ];
 
 /** Chat platform (merged from PaiChat): chatbots, their knowledge, leads and API. */

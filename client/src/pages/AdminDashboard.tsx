@@ -9,6 +9,7 @@ import { useState, useEffect, useRef } from "react";
 import { useLocation, useSearch } from "wouter";
 import { TeamConsole } from "@/components/team/TeamConsole";
 import { AdminUserTeams } from "@/components/team/AdminUserTeams";
+import { AdminIntegrations } from "@/components/admin/AdminIntegrations";
 import { TeamAuth } from "@/lib/team-auth";
 import UserManagement from "@/components/admin/UserManagement";
 import PlanManagement from "@/components/admin/PlanManagement";
@@ -487,6 +488,10 @@ export default function AdminDashboard() {
                 </TabsTrigger>
               </>
             )}
+            <TabsTrigger value="integrations" className="text-xs md:text-sm whitespace-nowrap" data-testid="tab-integrations">
+              <Server className="h-4 w-4 mr-1 md:mr-2" />
+              Integrations
+            </TabsTrigger>
             <TabsTrigger value="settings" className="text-xs md:text-sm whitespace-nowrap" data-testid="tab-settings">
               <Settings className="h-4 w-4 mr-1 md:mr-2" />
               Settings
@@ -584,6 +589,10 @@ export default function AdminDashboard() {
             </TabsContent>
           </>
         )}
+
+        <TabsContent value="integrations" className="space-y-4">
+          <AdminIntegrations />
+        </TabsContent>
 
         <TabsContent value="settings" className="space-y-4">
           <SettingsPage onSwitchTab={setActiveTab} />

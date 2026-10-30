@@ -111,6 +111,8 @@ import { checkPlugins } from "./utils/plugin-check";
 import { createGlobalContactsRoutes } from "./routes/global-contacts-routes";
 import { createWorkspaceRoutes, createAdminWorkspaceRoutes, createModuleAccessRoute } from "./routes/workspace-routes";
 import { moduleGate } from "./middleware/module-gate";
+import { createIntegrationRoutes, createAdminIntegrationRoutes } from "./integrations/routes";
+import { startIntegrationScheduler } from "./integrations/sync";
 
 const ALLOWED_MIME_TYPES = new Set([
   "image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+xml",
@@ -1704,6 +1706,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Must be before main admin router to take precedence
   // PLT-04: admin override of an account's modules (before the main admin router)
   app.use("/api/admin/workspaces", createAdminWorkspaceRoutes());
+  // PLT-08: admin OAuth app settings per integration provider
+  app.use("/api/admin/integrations", createAdminIntegrationRoutes());
 
   app.use("/api/admin", adminTeamAccessRoutes);
   
@@ -1803,6 +1807,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // PLT-04: business profile and module switches
   app.use("/api/workspace", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createWorkspaceRoutes());
   app.use("/api/module-access", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createModuleAccessRoute());
+
+  // PLT-08: integrations hub (OAuth connections, sync, webhooks) + its sync scheduler
+  app.use("/api/integrations", createIntegrationRoutes(routeContext.authenticateHybrid as unknown as import("express").RequestHandler));
+  startIntegrationScheduler();
 
   // Public Platform Languages route - for i18n dynamic loading (no auth required)
   // Must be registered BEFORE publicWidgetRoutes to ensure specific path matches first

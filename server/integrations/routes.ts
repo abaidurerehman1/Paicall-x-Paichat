@@ -1,0 +1,99 @@
+/**
+ * PLT-08: integrations API.
+ *
+ * Signed in (owner, or team member with Settings access):
+ *   GET    /api/integrations                         catalogue + this account's connections
+ *   POST   /api/integrations/:provider/connect        → { authorizeUrl } (browser goes there)
+ *   POST   /api/integrations/connections/:id/sync     { mode?: "full" | "incremental" }
+ *   DELETE /api/integrations/connections/:id          revoke + stop syncing
+ *   GET    /api/integrations/connections/:id/logs
+ * Public:
+ *   GET    /api/integrations/oauth/callback           provider redirect (state is single use)
+ *   POST   /api/integrations/webhooks/:provider       provider webhooks (adapter verifies them)
+ * Admin:
+ *   GET    /api/admin/integrations                    providers + OAuth app settings
+ *   PATCH  /api/admin/integrations/:provider          { enabled, clientId, clientSecret }
+ */
+import { Router, type Request, type RequestHandler, type Response } from "express";
+import { checkAdminOrTeamMember, requireAdminPermission } from "../middleware/admin-auth";
+import { getProvider } from "./registry";
+import {
+  adminListProviders, adminUpdateProvider, callbackUrl, contextForConnection, disconnect, getLogs, handleCallback,
+  IntegrationError, listForUser, requestSync, startConnect,
+} from "./service";
+import { cancelSyncJobs } from "./sync";
+
+type AuthedRequest = Request & { userId?: string };
+
+const wrap = (fn: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: Request, res: Response) => {
+  fn(req as AuthedRequest, res).catch((e: unknown) => {
+    if (e instanceof IntegrationError) return res.status(e.status).json({ success: false, error: e.message, ...(e.code ? { code: e.code } : {}) });
+    console.error("[Integrations]", e);
+    res.status(500).json({ success: false, error: "Something went wrong. Please try again." });
+  });
+};
+
+function uid(req: AuthedRequest) {
+  if (!req.userId) throw new IntegrationError(401, "Authentication required");
+  return req.userId;
+}
+
+export function createIntegrationRoutes(auth: RequestHandler): Router {
+  const router = Router();
+
+  // ── public ──
+  router.get("/oauth/callback", wrap(async (req, res) => {
+    const r = await handleCallback(req.query as any);
+    const q = new URLSearchParams();
+    if (r.provider) q.set("provider", r.provider);
+    q.set("result", r.ok ? "connected" : "error");
+    if (!r.ok && r.message) q.set("message", r.message.slice(0, 300));
+    res.redirect(302, `/app/integrations?${q.toString()}`);
+  }));
+
+  router.post("/webhooks/:provider", wrap(async (req, res) => {
+    const p = getProvider(req.params.provider);
+    if (!p?.webhook) return res.sendStatus(404);
+    const connectionId = await p.webhook.verify(req as any);
+    if (!connectionId) return res.sendStatus(401);
+    const ctx = await contextForConnection(connectionId);
+    if (!ctx) return res.sendStatus(410); // disconnected or broken: tell the provider to stop
+    res.sendStatus(200); // answer fast; handle after
+    p.webhook.handle(ctx, req).catch((e) => console.error(`[Integrations] ${p.id} webhook failed:`, e));
+  }));
+
+  // ── signed in ──
+  router.get("/", auth, wrap(async (req, res) => {
+    res.json({ success: true, data: { providers: await listForUser(uid(req)), redirectUri: callbackUrl() } });
+  }));
+  router.post("/:provider/connect", auth, wrap(async (req, res) => {
+    res.json({ success: true, data: await startConnect(uid(req), req.params.provider) });
+  }));
+  router.post("/connections/:id/sync", auth, wrap(async (req, res) => {
+    const mode = req.body?.mode === "full" || req.body?.mode === "incremental" ? req.body.mode : undefined;
+    const r = await requestSync(uid(req), req.params.id, mode);
+    res.status(r.ok ? 200 : 502).json({ success: r.ok, data: r, ...(r.ok ? {} : { error: r.message }) });
+  }));
+  router.delete("/connections/:id", auth, wrap(async (req, res) => {
+    const r = await disconnect(uid(req), req.params.id);
+    await cancelSyncJobs(req.params.id);
+    res.json({ success: true, data: r });
+  }));
+  router.get("/connections/:id/logs", auth, wrap(async (req, res) => {
+    res.json({ success: true, data: await getLogs(uid(req), req.params.id, Number(req.query.limit) || 50) });
+  }));
+
+  return router;
+}
+
+export function createAdminIntegrationRoutes(): Router {
+  const router = Router();
+  router.use(checkAdminOrTeamMember as any);
+  router.get("/", requireAdminPermission("settings", "system_settings", "read") as any, wrap(async (_req, res) => {
+    res.json({ success: true, data: await adminListProviders() });
+  }));
+  router.patch("/:provider", requireAdminPermission("settings", "system_settings", "update") as any, wrap(async (req, res) => {
+    res.json({ success: true, data: await adminUpdateProvider(req.params.provider, req.body || {}) });
+  }));
+  return router;
+}

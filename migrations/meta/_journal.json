@@ -36,6 +36,13 @@
       "when": 1793346485781,
       "tag": "0004_workspaces",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1793353040137,
+      "tag": "0005_integrations",
+      "breakpoints": true
     }
   ]
 }

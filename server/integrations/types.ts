@@ -1,0 +1,77 @@
+/**
+ * PLT-08: the contract for one provider adapter (one file in ./providers).
+ *
+ * The framework (service.ts, sync.ts, routes.ts) does everything generic: OAuth2 with PKCE and
+ * state, token encryption, refresh before expiry, health status, notifying the owner,
+ * scheduled sync with retries and backoff, revoke on disconnect, webhook routing and logs.
+ * An adapter only describes the provider and implements what is specific to it.
+ *
+ * To add a provider: write providers/<name>.ts exporting an IntegrationProvider and add it to
+ * registry.ts. See docs/PLT-08_INTEGRATIONS.md.
+ */
+import type { Request } from "express";
+
+export type ProviderCategory = "calendar" | "email" | "crm" | "ads" | "pms" | "accounting" | "other";
+
+export interface OAuth2Config {
+  authorizeUrl: string;
+  tokenUrl: string;
+  /** Optional: called on disconnect with the token (RFC 7009 style, form-encoded `token`). */
+  revokeUrl?: string;
+  scopes: string[];
+  /** Extra query parameters for the authorize URL (e.g. Google's access_type=offline). */
+  authorizeParams?: Record<string, string>;
+  /** Send client credentials as HTTP Basic instead of form fields. */
+  clientAuth?: "body" | "basic";
+  /** Platform credentials: from the admin's Integrations settings, else these env vars. */
+  clientIdEnv: string;
+  clientSecretEnv: string;
+}
+
+/** What the framework gives an adapter while it runs. */
+export interface ProviderContext {
+  connectionId: string;
+  userId: string;
+  externalAccountId: string;
+  /** A valid access token (refreshed first if it expires within 5 minutes). */
+  getAccessToken(): Promise<string>;
+  /** fetch() with "Authorization: Bearer <token>"; retries once after a refresh on 401. */
+  authorizedFetch(url: string, init?: RequestInit): Promise<Response>;
+  log(level: "info" | "warn" | "error", event: string, message: string, details?: Record<string, unknown>): Promise<void>;
+}
+
+export interface SyncResult {
+  /** Opaque state stored for the next incremental sync (e.g. Google's syncToken). */
+  cursor?: Record<string, unknown> | null;
+  /** Counts shown in the logs, e.g. { events: 12 }. */
+  stats?: Record<string, number>;
+}
+
+/** Thrown by adapters when the connection itself is broken (revoked access, missing scope). */
+export class ConnectionBrokenError extends Error {}
+
+export interface IntegrationProvider {
+  /** Stable id used in URLs and the database, e.g. "google_calendar". */
+  id: string;
+  name: string;
+  description: string;
+  category: ProviderCategory;
+  /** Help text for the admin registering the OAuth app (redirect URL is shown by the UI). */
+  setupHint?: string;
+  oauth: OAuth2Config;
+
+  /** Called right after connecting: who is this account? */
+  getAccountInfo(ctx: ProviderContext): Promise<{ externalAccountId: string; label: string }>;
+
+  /** Optional periodic sync. "full" when there is no cursor or the user asks; else "incremental". */
+  sync?(ctx: ProviderContext, mode: "full" | "incremental", cursor: Record<string, unknown> | null): Promise<SyncResult>;
+  /** Minutes between scheduled syncs (default 15). */
+  syncIntervalMinutes?: number;
+
+  /** Optional inbound webhooks at POST /api/integrations/webhooks/<id>. */
+  webhook?: {
+    /** Return the connection id the request belongs to, or null if it is not genuine. */
+    verify(req: Request & { rawBody?: unknown }): Promise<string | null>;
+    handle(ctx: ProviderContext, req: Request): Promise<void>;
+  };
+}
