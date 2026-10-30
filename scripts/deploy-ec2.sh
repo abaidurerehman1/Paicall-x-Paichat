@@ -110,7 +110,11 @@ else
 fi
 npm ci
 NODE_ENV=production npm run build
-npm run db:push
+# Apply pending database migrations (scripts/migrate.ts, built to dist/migrate.js). Holds a
+# lock, runs each migration in a transaction and exits non-zero on any error, which stops
+# this script (set -e) before the app is restarted: the running version keeps serving.
+# Never db:push here: it can drop production columns.
+npm run db:migrate:dist
 export NODE_ENV=production
 if pm2 describe agentlabs >/dev/null 2>&1; then
   pm2 restart agentlabs --update-env

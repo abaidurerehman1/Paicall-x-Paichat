@@ -277,8 +277,9 @@ nano .env  # Edit with your values
 
 ### 4. Initialize Database
 ```bash
-npm run db:push
+npm run db:migrate
 ```
+Schema changes go through reviewed migrations: see [migrations/README.md](migrations/README.md). `npm run db:push` is disabled.
 
 ### 5. Start Application
 ```bash
@@ -605,7 +606,7 @@ All webhook endpoints verify authenticity before processing:
 - Verify user credentials
 
 **Error: relation does not exist**
-- Run `npm run db:push` before starting
+- Run `npm run db:migrate` before starting
 
 ### Email Issues
 
@@ -646,7 +647,7 @@ All webhook endpoints verify authenticity before processing:
 - Change PORT in environment variables
 
 **Error: 502 Bad Gateway**
-- Run `npm run db:push` first
+- Run `npm run db:migrate` first
 - Check application logs
 - Verify all environment variables
 

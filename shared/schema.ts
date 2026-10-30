@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, timestamp, boolean, jsonb, decimal, doublePrecision, serial, date, time, unique, uniqueIndex, index, uuid, check, real, primaryKey, vector } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, timestamp, boolean, jsonb, decimal, doublePrecision, serial, date, time, unique, uniqueIndex, index, uuid, check, real, primaryKey, vector, foreignKey } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -2914,6 +2914,10 @@ export type SipTrunk = typeof sipTrunks.$inferSelect;
 export const sipPhoneNumbers = pgTable("sip_phone_numbers", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   sipTrunkId: varchar("sip_trunk_id").notNull().references(() => sipTrunks.id, { onDelete: "cascade" }),
+  // Legacy column from before the trunk_id -> sip_trunk_id rename. Unused, but it exists in
+  // production (server/seed-all.ts still adds it), so it is declared here: without it a schema
+  // sync would DROP it. Do not read or write it; use sipTrunkId.
+  trunkId: varchar("trunk_id"),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   phoneNumber: text("phone_number").notNull(),
   label: text("label"),
@@ -2932,10 +2936,13 @@ export const sipPhoneNumbers = pgTable("sip_phone_numbers", {
   userIdIdx: index("idx_sip_phone_numbers_user_id").on(table.userId),
   agentIdIdx: index("idx_sip_phone_numbers_agent_id").on(table.agentId),
   trunkIdIdx: index("idx_sip_phone_numbers_trunk_id").on(table.sipTrunkId),
+  // Name as created by seed-all.ts (PostgreSQL's default), so migrations match production.
+  legacyTrunkFk: foreignKey({ columns: [table.trunkId], foreignColumns: [sipTrunks.id], name: "sip_phone_numbers_trunk_id_fkey" }).onDelete("cascade"),
 }));
 
 export const insertSipPhoneNumberSchema = createInsertSchema(sipPhoneNumbers).omit({
   id: true,
+  trunkId: true,
   createdAt: true,
   updatedAt: true,
 });

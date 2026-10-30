@@ -2,6 +2,7 @@ node_modules
 dist
 plugins/rest-api/index.js
 plugins/team-management/**/*.js
+plugins/messaging/**/*.js
 .env
 *.pem
 .DS_Store
@@ -18,3 +19,4 @@ backups/
 client/public/uploads/
 uploads/
 .play-audio-webhook-secret
+.migrations-check-*/

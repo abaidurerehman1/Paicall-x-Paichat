@@ -1,8 +1,8 @@
 -- ============================================================
 -- AgentLabs Pre-Upgrade Cleanup Script
 -- 
--- Run this BEFORE running "drizzle-kit push" when upgrading
--- from older versions of AgentLabs.
+-- Run this BEFORE "npm run db:migrate" when upgrading from older
+-- versions of AgentLabs (drizzle-kit push is no longer used).
 --
 -- This script safely removes deprecated schema elements using
 -- IF EXISTS so it is safe to run even if they don't exist.
@@ -53,7 +53,7 @@ BEGIN
 END $$;
 
 -- ----------------------------------------------------------------
--- Done. You can now safely run: drizzle-kit push
+-- Done. Now run: npm run db:migrate
 -- ----------------------------------------------------------------
 
-SELECT 'Pre-upgrade cleanup complete. Safe to run drizzle-kit push.' AS status;
+SELECT 'Pre-upgrade cleanup complete. Now run: npm run db:migrate' AS status;

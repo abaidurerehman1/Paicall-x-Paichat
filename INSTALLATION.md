@@ -213,15 +213,15 @@ npm audit
 
 ### Step 6: Set Up Database Tables
 
-**Fresh, empty database only:**
-
 ```bash
-npm run db:push
+npm run db:migrate
 ```
 
-You should see messages about tables being created.
+On an empty database this creates every table (`[migrate] applied 0000_baseline`). On an existing database it checks the tables match and records that, without changing them. If they don't match, it changes nothing and lists the differences.
 
-> ⚠️ **Existing databases: never run `npm run db:push`.** On a database that already has data (including every merged PaiCall + PaiChat install) it also applies ~35 old schema differences, including **dropping `sip_phone_numbers.trunk_id`**. Apply the SQL files in `migrations-merge/` in order instead:
+> Schema changes are applied by `npm run db:migrate` (see `migrations/README.md`). It checks an existing database before touching it and stops on any error. `npm run db:push` is disabled: it would drop production columns such as `sip_phone_numbers.trunk_id`.
+>
+> Upgrading an install from **before the PaiChat merge**? Apply the merge SQL first (safe to repeat):
 > ```bash
 > for f in migrations-merge/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done
 > ```
@@ -525,7 +525,7 @@ Two features live in plugins that core code loads at runtime from `plugins/`:
 | Plugin | Folder | In this repo? | Needed for |
 |---|---|---|---|
 | Team Management | `plugins/team-management/` | **Yes** (written for this project) | Team member logins (`/team/login`, `/admin/team/login`), members, roles and permissions |
-| Messaging | `plugins/messaging/` | No (vendor add-on, not yet rebuilt) | In-call `send_whatsapp` tool (Meta WhatsApp / WhatsWay), WhatsApp conversations, in-call email templates |
+| Messaging | `plugins/messaging/` | **Yes** (written for this project) | In-call `send_whatsapp` and `send_email` tools, WhatsApp conversations inbox, email templates |
 
 `plugins/rest-api/` is also part of this repository and is always built.
 
@@ -537,20 +537,20 @@ Two features live in plugins that core code loads at runtime from `plugins/`:
 - **Admin team:** Admin → **Admin Team**: add staff with the built-in roles Super Admin, Admin, Support and Viewer, or with custom roles. Staff sign in at `/admin/team/login`. **User Teams** lists every owner's team.
 - Changing a member's role, status or password signs that member out. Switching the plugin off in Admin → Plugins ends all team sessions within a minute.
 
+### Messaging: how it works
+
+- **Connect WhatsApp:** Settings → **Messaging** → enter the *Phone number ID*, *WhatsApp Business account ID* and *access token* from developers.facebook.com → your app → WhatsApp → API Setup. The app checks them with Meta before switching on. Meta's free test number works.
+- **Receive replies:** copy the *Callback URL* and *Verify token* shown there into Meta → WhatsApp → Configuration → Webhook, then subscribe to `messages`. Meta only accepts `https://` callback URLs, so receiving needs a domain with HTTPS; sending works without it. Adding the *App secret* makes the app reject webhooks not signed by Meta.
+- **Templates:** create and get them approved in Meta (WhatsApp Manager → Message templates). They appear in Settings → Messaging and in the agent editor.
+- **Agents:** in an agent's Messaging settings, switch on WhatsApp and/or Email and pick a template. Works for ElevenLabs, Twilio + OpenAI and Plivo agents.
+- **Email templates** (Settings → Messaging) are sent through the platform's email setup (Admin → Communications, or `RESEND_API_KEY` / `SMTP_*`). `{{variables}}` such as `contact_name` and `appointment_date` are filled in during the call.
+- **Conversations** (`/app/conversations`): every WhatsApp sent by agents or people, and customer replies. Free-text replies are allowed within 24 hours of the customer's last message; after that only an approved template (Meta's rule).
+- Access tokens and app secrets are stored encrypted with `MESSAGING_ENCRYPTION_KEY` (or `JWT_SECRET` if not set). Changing that key means re-entering them.
+- WhatsWay (the second provider core supports) is not connected yet; it needs the provider's API documentation. Agents use Meta.
+
 ### 1. Get the plugin files
 
-Team Management is already in `plugins/team-management/`. For Messaging, unpack the vendor package so the folder looks like:
-
-```
-plugins/
-  rest-api/            (in this repo)
-  team-management/     (in this repo)
-  messaging/
-    plugin.json
-    index.ts
-    services/meta-whatsapp.service.ts, whatsway.service.ts,
-             whatsapp-conversation.service.ts, email-template.service.ts
-```
+Team Management and Messaging are both in this repository (`plugins/team-management/`, `plugins/messaging/`); nothing to download.
 
 Admins can also upload a plugin package in **Admin → Plugins → Installer**.
 
@@ -595,7 +595,7 @@ REQUIRED_PLUGINS=team-management,messaging
 ### 5. Smoke test
 
 - **Team Management:** as an account owner, invite a team member and give them a role → log in at `/team/login` → confirm they see only the sections their role allows.
-- **Messaging:** connect Meta WhatsApp or WhatsWay in Integrations → add the *Send WhatsApp* tool to an agent → place a test call and ask the agent to send the message → confirm it is delivered.
+- **Messaging:** connect WhatsApp in Settings → Messaging → send a test template to your phone → switch on WhatsApp in an agent's Messaging settings → place a test call and ask the agent to send the message → confirm it arrives and shows in Conversations.
 
 ---
 
@@ -658,15 +658,17 @@ cd /var/www/agentlabs
 
 **Step 7: Install dependencies and update database**
 
-> ⚠️ **Existing databases: never run `npm run db:push`.** On a database that already has data (including every merged PaiCall + PaiChat install) it also applies ~35 old schema differences, including **dropping `sip_phone_numbers.trunk_id`**. Apply the SQL files in `migrations-merge/` in order instead:
+> Schema changes are applied by `npm run db:migrate` (see `migrations/README.md`). It checks an existing database before touching it and stops on any error. `npm run db:push` is disabled: it would drop production columns such as `sip_phone_numbers.trunk_id`.
+>
+> Upgrading an install from **before the PaiChat merge**? Apply the merge SQL first (safe to repeat):
 > ```bash
 > for f in migrations-merge/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done
 > ```
 
 ```bash
 npm install
-for f in migrations-merge/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done
 npm run build
+npm run db:migrate:dist
 ```
 
 **Step 8: Restart the application**
@@ -758,10 +760,12 @@ Wait for all dependencies to install (2-5 minutes).
 #### Step 6: Update Database
 
 ```bash
-for f in migrations-merge/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done
+npm run db:migrate
 ```
 
-> ⚠️ **Existing databases: never run `npm run db:push`.** On a database that already has data (including every merged PaiCall + PaiChat install) it also applies ~35 old schema differences, including **dropping `sip_phone_numbers.trunk_id`**. Apply the SQL files in `migrations-merge/` in order instead:
+> Schema changes are applied by `npm run db:migrate` (see `migrations/README.md`). It checks an existing database before touching it and stops on any error. `npm run db:push` is disabled: it would drop production columns such as `sip_phone_numbers.trunk_id`.
+>
+> Upgrading an install from **before the PaiChat merge**? Apply the merge SQL first (safe to repeat):
 > ```bash
 > for f in migrations-merge/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done
 > ```
@@ -1060,10 +1064,9 @@ node --version  # Must be 18.x or higher
 
 **Error: "relation does not exist"**
 ```bash
-# Database tables not created.
-# Fresh, empty database: npm run db:push
-# Existing database: apply migrations-merge/*.sql (never db:push - it drops sip_phone_numbers.trunk_id)
-for f in migrations-merge/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f"; done
+# Database tables not created or migrations not applied.
+npm run db:migrate:status   # see what is pending
+npm run db:migrate          # apply (never db:push - it drops sip_phone_numbers.trunk_id)
 ```
 
 **Error: "connection refused" or "ECONNREFUSED"**
@@ -1253,7 +1256,8 @@ pm2 logs agentlabs --lines 100
 npm run dev          # Start development
 npm run start        # Start production
 npm run build        # Build application
-npm run db:push      # Create tables on a FRESH, EMPTY database only (never on existing data)
+npm run db:migrate   # Create / update database tables (safe on existing data)
+npm run db:generate  # After editing shared/schema.ts: write a migration to review and commit
 npm run build:plugins # Build plugins in plugins/ (also part of npm run build)
 
 pm2 start npm --name "agentlabs" -- run start  # Start with PM2

@@ -189,7 +189,7 @@ export async function calculateGlobalAnalytics(timeRange: string): Promise<Globa
     filteredCalls = await db.select().from(calls).where(gte(calls.createdAt, startDate));
   } catch (callFetchError: any) {
     if (callFetchError?.code === "42703") {
-      console.warn("[GlobalAnalytics] Missing database column (run pre-upgrade-cleanup.sql then drizzle-kit push):", callFetchError.message);
+      console.warn("[GlobalAnalytics] Missing database column (run npm run db:migrate):", callFetchError.message);
     } else {
       console.error("[GlobalAnalytics] Error fetching filtered calls:", callFetchError.message);
     }
@@ -530,7 +530,7 @@ export async function calculateUserAnalytics(userId: string, timeRange: string =
     }
   } catch (callFetchError: any) {
     if (callFetchError?.code === "42703") {
-      console.warn("[Analytics] Missing database column (run pre-upgrade-cleanup.sql then drizzle-kit push):", callFetchError.message);
+      console.warn("[Analytics] Missing database column (run npm run db:migrate):", callFetchError.message);
     } else {
       console.error("[Analytics] Error fetching calls:", callFetchError.message);
     }
@@ -857,7 +857,7 @@ export async function calculateDashboardData(userId: string): Promise<DashboardD
     }
   } catch (callFetchError: any) {
     if (callFetchError?.code === "42703") {
-      console.warn("[Dashboard] Missing database column (run pre-upgrade-cleanup.sql then drizzle-kit push):", callFetchError.message);
+      console.warn("[Dashboard] Missing database column (run npm run db:migrate):", callFetchError.message);
     } else {
       console.error("[Dashboard] Error fetching calls:", callFetchError.message);
     }

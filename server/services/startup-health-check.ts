@@ -6,6 +6,8 @@ import { isStripeConfigured, isStripeEnabled } from "./stripe-service";
 import { isRazorpayConfigured, isRazorpayEnabled } from "./razorpay-service";
 import { emailService } from "./email-service";
 import * as os from "os";
+import fs from "fs";
+import path from "path";
 
 async function logSystemResources(): Promise<void> {
   const totalMemoryBytes = os.totalmem();
@@ -92,6 +94,25 @@ export async function runStartupHealthCheck(): Promise<HealthCheckResult> {
   return result;
 }
 
+/**
+ * Migrations in ./migrations newer than the last one recorded in drizzle.__drizzle_migrations
+ * (same rule as scripts/migrate.ts). Never throws: a missing journal or table just means none.
+ */
+async function pendingMigrations(): Promise<string[]> {
+  try {
+    const journalPath = path.resolve(process.cwd(), "migrations", "meta", "_journal.json");
+    if (!fs.existsSync(journalPath)) return [];
+    const entries = (JSON.parse(fs.readFileSync(journalPath, "utf8")).entries || []) as { tag: string; when: number }[];
+    const has = await db.execute(sql`SELECT to_regclass('drizzle.__drizzle_migrations') IS NOT NULL AS has`);
+    if (!(has.rows[0] as any)?.has) return entries.map((e) => e.tag);
+    const last = await db.execute(sql`SELECT max(created_at)::bigint AS last FROM drizzle.__drizzle_migrations`);
+    const lastWhen = Number((last.rows[0] as any)?.last ?? -1);
+    return entries.filter((e) => e.when > lastWhen).map((e) => e.tag);
+  } catch {
+    return [];
+  }
+}
+
 async function checkDatabase(result: HealthCheckResult): Promise<void> {
   try {
     await db.execute(sql`SELECT 1`);
@@ -110,7 +131,7 @@ async function checkDatabase(result: HealthCheckResult): Promise<void> {
     if (missingTables.length > 0) {
       result.checks.database = {
         status: "warning",
-        message: `Missing tables: ${missingTables.join(", ")}. Run npm run db:push to initialize.`,
+        message: `Missing tables: ${missingTables.join(", ")}. Run npm run db:migrate to initialize.`,
       };
       result.warnings.push(`Database tables missing: ${missingTables.join(", ")}`);
     } else {
@@ -118,13 +139,22 @@ async function checkDatabase(result: HealthCheckResult): Promise<void> {
       if (schemaIssues.length > 0) {
         result.checks.database = {
           status: "warning",
-          message: `Schema drift detected: ${schemaIssues.length} column issue(s). Run npm run db:push to fix.`,
+          message: `Schema drift detected: ${schemaIssues.length} column issue(s). Add a migration (npm run db:generate) and run npm run db:migrate; never db:push.`,
         };
         for (const issue of schemaIssues) {
           result.warnings.push(`Schema: ${issue}`);
         }
       } else {
-        result.checks.database = { status: "ok", message: "All tables present" };
+        const pending = await pendingMigrations();
+        if (pending.length > 0) {
+          result.checks.database = {
+            status: "warning",
+            message: `${pending.length} database migration(s) not applied: ${pending.join(", ")}. Run npm run db:migrate.`,
+          };
+          result.warnings.push(`Pending migrations: ${pending.join(", ")}`);
+        } else {
+          result.checks.database = { status: "ok", message: "All tables present, migrations up to date" };
+        }
       }
     }
   } catch (error: any) {

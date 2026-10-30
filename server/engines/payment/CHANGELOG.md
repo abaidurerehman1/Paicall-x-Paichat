@@ -22,7 +22,7 @@ All notable changes to the Payment Engine will be documented in this file.
 1. Backup your `server/engines/payment/` folder
 2. Delete the old `server/engines/payment/` folder
 3. Copy the new `server/engines/payment/` folder
-4. Run: `npm run db:push` (if database schema changes)
+4. Run: `npm run db:migrate` (applies any new migrations; never `db:push`)
 5. Restart the application
 
 ### Configuration Migration
