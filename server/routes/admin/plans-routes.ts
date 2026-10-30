@@ -1,5 +1,6 @@
 "use strict";
 import { Router, Response } from "express";
+import { invalidateWorkspaceCache } from "../../services/workspace";
 import { storage } from "../../storage";
 import { AdminRequest, requireAdminPermission } from "../../middleware/admin-auth";
 import { insertPlanSchema } from "@shared/schema";
@@ -623,6 +624,8 @@ export function registerPlansRoutes(router: Router) {
       
       // Fetch updated plan to return
       const updatedPlan = await storage.getPlan(planId);
+      // PLT-04: module lists may have changed; recompute every account's modules
+      invalidateWorkspaceCache();
       res.json({ success: true, plan: updatedPlan });
     } catch (error: any) {
       console.error("Error updating plan:", error);

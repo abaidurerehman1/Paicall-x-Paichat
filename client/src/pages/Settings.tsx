@@ -5,10 +5,11 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Save, Loader2, Trash2, AlertTriangle, LogOut, Globe, Download, Clock, ShieldCheck, Upload, FileCheck, FilePlus, X, CheckCircle2, XCircle, AlertCircle, Key, ExternalLink, Users, MapPin, RefreshCw, Plus, Mail, Settings as SettingsIcon, User as UserIcon, Bell, Phone, Megaphone, CreditCard, Lock, Settings2 } from "lucide-react";
+import { Save, Loader2, Trash2, AlertTriangle, LogOut, Globe, Download, Clock, ShieldCheck, Upload, FileCheck, FilePlus, X, CheckCircle2, XCircle, AlertCircle, Key, ExternalLink, Users, MapPin, RefreshCw, Plus, Mail, Settings as SettingsIcon, User as UserIcon, Bell, Phone, Megaphone, CreditCard, Lock, Settings2, Building2 } from "lucide-react";
 import { ApiKeysTab } from "@/components/api-keys/ApiKeysTab";
 import { TeamConsole } from "@/components/team/TeamConsole";
 import { MessagingSettings } from "@/components/messaging/MessagingSettings";
+import { BusinessSettings } from "@/components/workspace/BusinessSettings";
 import { TeamAuth } from "@/lib/team-auth";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { LoadingState } from "@/components/layout/LoadingState";
@@ -174,6 +175,8 @@ export default function Settings() {
   const showTeamTab =
     isTeamManagementPluginEnabled &&
     (!TeamAuth.isAuthenticated() || Boolean((TeamAuth.getPermissions() as any)?.team?.members?.canRead));
+  // PLT-04: business profile and modules: owners, or members whose role can see Settings.
+  const showBusinessTab = !TeamAuth.isAuthenticated() || Boolean((TeamAuth.getPermissions() as any)?.settings?.settings?.canRead);
   // Messaging settings change the account's WhatsApp connection: owners, or members allowed to edit Messaging.
   const showMessagingTab =
     isMessagingPluginEnabled &&
@@ -433,6 +436,12 @@ export default function Settings() {
             <UserIcon className="h-4 w-4 shrink-0" />
             {t("settings.profile")}
           </TabsTrigger>
+          {showBusinessTab && (
+            <TabsTrigger value="business" data-testid="tab-business" className={navTriggerClass}>
+              <Building2 className="h-4 w-4 shrink-0" />
+              Business
+            </TabsTrigger>
+          )}
           <TabsTrigger value="kyc" data-testid="tab-kyc" className={navTriggerClass}>
             <ShieldCheck className="h-4 w-4 shrink-0" />
             KYC Documents
@@ -649,6 +658,12 @@ export default function Settings() {
               </div>
             </DataCard>
           </TabsContent>
+
+          {showBusinessTab && (
+            <TabsContent value="business" className="mt-0 space-y-6">
+              <BusinessSettings />
+            </TabsContent>
+          )}
 
           <TabsContent value="kyc" className="mt-0 space-y-6">
             <KycDocumentsSection user={user} />

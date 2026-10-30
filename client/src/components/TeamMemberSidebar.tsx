@@ -4,6 +4,7 @@
  * Supports both user team members and admin sub-admins
  */
 import { Users, BookOpen, Mic, Link as LinkIcon, Phone, Settings, ChevronsUpDown, Plus, BarChart3, Home, Target, LogOut, Coins, Shield, CreditCard, TrendingUp, UserCheck, Workflow, Webhook, ClipboardList, Calendar, Layout, FileText, Wrench, Globe, Building2, Key, Puzzle, MessageSquare, Headphones, ListOrdered, ContactRound, Package, DollarSign, Brain, Bot } from "lucide-react";
+import { useModules } from "@/hooks/use-modules";
 import {
   Sidebar,
   SidebarContent,
@@ -177,6 +178,7 @@ export function TeamMemberSidebar() {
   const { t } = useTranslation();
   const { branding, currentLogo, showLogo, showFavicon } = useBranding();
   const { setOpenMobile, isMobile } = useSidebar();
+  const { blockedRoute } = useModules();
 
   // Fetch team member data and permissions
   const { data: authData, isLoading } = useQuery<TeamAuthResponse>({
@@ -247,6 +249,7 @@ export function TeamMemberSidebar() {
     Object.entries(USER_SECTION_ROUTES).forEach(([sectionId, routes]) => {
       if (hasSectionAccess(sectionId)) {
         routes.forEach(route => {
+          if (blockedRoute(route.url)) return; // PLT-04: module switched off for the account
           groups[route.group].push({
             url: route.url,
             icon: route.icon,

@@ -198,6 +198,7 @@ const ROUTE_SECTIONS: { prefix: string; section: string; subsection: string }[] 
   { prefix: "/api/mercadopago", section: "billing", subsection: "billing" },
   { prefix: "/api/user/api-keys", section: "api_keys", subsection: "api_keys" },
   { prefix: "/api/settings", section: "settings", subsection: "settings" },
+  { prefix: "/api/workspace", section: "settings", subsection: "settings" },
   { prefix: "/api/user", section: "settings", subsection: "settings" },
 ];
 

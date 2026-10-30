@@ -1,4 +1,6 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { AdminModulesDialog } from "@/components/modules/AdminModulesDialog";
+import { Puzzle } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import {
   Table,
@@ -80,6 +82,7 @@ interface PaginatedResponse {
 }
 
 export default function UserManagement() {
+  const [modulesUser, setModulesUser] = useState<{ id: string; label: string } | null>(null);
   const { t } = useTranslation();
   const { toast } = useToast();
   const [editDialog, setEditDialog] = useState(false);
@@ -607,6 +610,13 @@ export default function UserManagement() {
                           <CreditCard className="mr-2 h-4 w-4" />
                           {t("admin.users.editDetails")}
                         </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => setModulesUser({ id: user.id, label: user.email })}
+                          data-testid={`button-modules-${user.id}`}
+                        >
+                          <Puzzle className="mr-2 h-4 w-4" />
+                          Modules
+                        </DropdownMenuItem>
                         <DropdownMenuItem 
                           onClick={() => handleOpenPromoCredits(user)}
                           data-testid={`button-add-promo-${user.id}`}
@@ -1054,6 +1064,7 @@ export default function UserManagement() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {modulesUser && <AdminModulesDialog userId={modulesUser.id} userLabel={modulesUser.label} onClose={() => setModulesUser(null)} />}
     </div>
   );
 }

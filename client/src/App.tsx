@@ -110,6 +110,8 @@ import { apiRequest } from "@/lib/queryClient";
 import { PluginRegistryProvider, usePluginRegistry } from "@/contexts/plugin-registry";
 import { PluginBootstrapper } from "@/components/plugin-bootstrapper";
 import { usePluginStatus } from "@/hooks/use-plugin-status";
+import { useModules } from "@/hooks/use-modules";
+import { ModuleGuard } from "@/components/modules/ModuleGuard";
 import { DynamicLanguagesProvider } from "@/contexts/dynamic-languages";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { PRIMARY_NAV } from "@/config/navigation";
@@ -130,9 +132,10 @@ function PageLoader() {
 
 function MobileAppBottomNav() {
   const { t } = useTranslation();
+  const { isNavVisible } = useModules();
   return (
     <MobileBottomNav
-      items={MOBILE_BOTTOM_NAV_ITEMS}
+      items={MOBILE_BOTTOM_NAV_ITEMS.filter((item) => isNavVisible(item.key))}
       labelFor={(item) => t(item.titleKey, item.fallbackTitle)}
     />
   );
@@ -351,6 +354,7 @@ function UserRouter() {
           <main className="flex-1 overflow-auto">
             <div className="w-full px-4 md:px-10 lg:px-16 xl:px-20 py-4 md:py-6 pb-20 md:pb-6">
               <Suspense fallback={<PageLoader />}>
+                <ModuleGuard>
                 <Switch>
                   <Route path="/">
                     <Redirect to="/app" />
@@ -402,6 +406,7 @@ function UserRouter() {
                   <Route path="/app/chat/*" component={ChatDashboard} />
                   <Route component={NotFound} />
                 </Switch>
+                </ModuleGuard>
               </Suspense>
             </div>
           </main>
@@ -430,6 +435,7 @@ function TeamMemberRouter() {
           <main className="flex-1 overflow-auto">
             <div className="w-full px-4 md:px-10 lg:px-16 xl:px-20 py-4 md:py-6 pb-20 md:pb-6">
               <Suspense fallback={<PageLoader />}>
+                <ModuleGuard>
                 <Switch>
                   <Route path="/">
                     <Redirect to="/app" />
@@ -481,6 +487,7 @@ function TeamMemberRouter() {
                   <Route path="/app/chat/*" component={ChatOwnersOnly} />
                   <Route component={NotFound} />
                 </Switch>
+                </ModuleGuard>
               </Suspense>
             </div>
           </main>

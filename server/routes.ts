@@ -109,6 +109,8 @@ import { generateRefundNoteForRefund, refundNoteService } from "./services/refun
 import { safeErrorMessage } from "./utils/safe-error";
 import { checkPlugins } from "./utils/plugin-check";
 import { createGlobalContactsRoutes } from "./routes/global-contacts-routes";
+import { createWorkspaceRoutes, createAdminWorkspaceRoutes, createModuleAccessRoute } from "./routes/workspace-routes";
+import { moduleGate } from "./middleware/module-gate";
 
 const ALLOWED_MIME_TYPES = new Set([
   "image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+xml",
@@ -168,6 +170,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     app.use("/api", getTeamContextMiddleware());
     console.log("✅ Team Management plugin detected - team context middleware enabled");
   }
+
+  // PLT-04: 403 for the signed-in API of modules switched off for the account (after the team
+  // context, so team members are checked against their owner's modules).
+  app.use("/api", moduleGate());
 
   // Register public routes (installer, health, branding, SEO, contact, etc.)
   const publicRoutes = createPublicRoutes(routeContext);
@@ -1696,6 +1702,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Admin routes accessible by admin team members (read-only analytics)
   // Must be before main admin router to take precedence
+  // PLT-04: admin override of an account's modules (before the main admin router)
+  app.use("/api/admin/workspaces", createAdminWorkspaceRoutes());
+
   app.use("/api/admin", adminTeamAccessRoutes);
   
   // Admin routes (super admin only)
@@ -1790,6 +1799,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // PLT-05: unified contacts (one record per person across campaigns and channels)
   app.use("/api/global-contacts", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createGlobalContactsRoutes());
+
+  // PLT-04: business profile and module switches
+  app.use("/api/workspace", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createWorkspaceRoutes());
+  app.use("/api/module-access", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createModuleAccessRoute());
 
   // Public Platform Languages route - for i18n dynamic loading (no auth required)
   // Must be registered BEFORE publicWidgetRoutes to ensure specific path matches first

@@ -1,4 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { PlanModulesEditor } from "@/components/modules/PlanModulesEditor";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -77,6 +78,8 @@ interface Plan {
   teamManagementEnabled?: boolean;
   maxTeamMembers?: number;
   maxCustomRoles?: number;
+  // PLT-04: modules included (null = all)
+  allowedModules?: string[] | null;
   isActive: boolean;
   stripeProductId?: string | null;
   stripeMonthlyPriceId?: string | null;
@@ -1506,6 +1509,7 @@ export default function PlanManagement() {
                   />
                 </div>
               )}
+              <PlanModulesEditor idPrefix="new-plan" value={newPlanForm.allowedModules} onChange={(v) => updateNewPlanField("allowedModules", v)} />
               {teamPluginInstalled && (
                 <div className="space-y-3 rounded-lg border border-border p-3">
                   <div className="flex items-center justify-between">
@@ -1901,6 +1905,7 @@ export default function PlanManagement() {
                           />
                         </div>
                       )}
+                      <PlanModulesEditor idPrefix={`plan-${plan.id}`} value={formData.allowedModules} onChange={(v) => updateField(plan.id, "allowedModules", v)} />
                       {teamPluginInstalled && (
                         <div className="space-y-3 rounded-lg border border-border p-3">
                           <div className="flex items-center justify-between">

@@ -1,4 +1,5 @@
 import { Settings, ChevronsUpDown, LogOut, Coins, Shield, CreditCard, MessagesSquare } from "lucide-react";
+import { useModules } from "@/hooks/use-modules";
 import { usePluginStatus } from "@/hooks/use-plugin-status";
 import {
   Sidebar,
@@ -45,6 +46,7 @@ export function AppSidebar() {
   const { branding, currentLogo, showLogo, showFavicon } = useBranding();
   const { setOpenMobile, isMobile } = useSidebar();
   const { isEnabled: isMessagingEnabled } = usePluginStatus("messaging") as { isEnabled: boolean };
+  const { isNavVisible } = useModules();
 
   const handleNavClick = () => {
     if (isMobile) {
@@ -54,6 +56,7 @@ export function AppSidebar() {
 
   const renderNavItem = (item: NavItem) => {
     if (item.when && !item.when({ messagingEnabled: isMessagingEnabled })) return null;
+    if (!isNavVisible(item.key)) return null;
     const isActive = location === item.url || (!item.exact && item.url !== "/app" && location.startsWith(`${item.url}/`));
     const title = t(item.titleKey, item.fallbackTitle);
     return (
@@ -145,7 +148,7 @@ export function AppSidebar() {
       <SidebarContent className="group-data-[collapsible=icon]:px-0 px-2 py-1">
         {NAV_GROUPS.map((group) => {
           const visibleItems = group.items.filter(
-            (item) => !item.when || item.when({ messagingEnabled: isMessagingEnabled })
+            (item) => (!item.when || item.when({ messagingEnabled: isMessagingEnabled })) && isNavVisible(item.key)
           );
           if (visibleItems.length === 0) return null;
           return (

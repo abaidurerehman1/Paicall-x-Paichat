@@ -429,6 +429,27 @@ export type GlobalContact = typeof globalContacts.$inferSelect;
 export type GlobalContactIdentity = typeof globalContactIdentities.$inferSelect;
 export type GlobalContactMerge = typeof globalContactMerges.$inferSelect;
 
+// ── PLT-04: business profile and module switches, one per account ─────────────────
+// The account's timezone stays in users.timezone (already used by profile and calling), so
+// there is one source for it. See server/services/workspace.ts and shared/modules.ts.
+export const workspaces = pgTable("workspaces", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+  legalName: text("legal_name"),
+  industry: text("industry").notNull().default("general"),
+  country: text("country"), // ISO 3166-1 alpha-2
+  currency: text("currency").notNull().default("USD"), // ISO 4217
+  defaultLanguage: text("default_language").notNull().default("en"),
+  // Owner switches: { moduleId: false } turns a module off. Missing = on.
+  modules: jsonb("modules").$type<Record<string, boolean>>().notNull().default(sql`'{}'::jsonb`),
+  // Admin overrides: { moduleId: "on" | "off" }. "on" also unlocks modules the plan lacks.
+  adminOverrides: jsonb("admin_overrides").$type<Record<string, "on" | "off">>().notNull().default(sql`'{}'::jsonb`),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export type Workspace = typeof workspaces.$inferSelect;
+
 export const calls = pgTable("calls", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }), // Direct user ownership for guaranteed isolation
@@ -579,6 +600,10 @@ export const plans = pgTable("plans", {
   teamManagementEnabled: boolean("team_management_enabled").notNull().default(false),
   maxTeamMembers: integer("max_team_members").notNull().default(0), // 0 = disabled
   maxCustomRoles: integer("max_custom_roles").notNull().default(0), // 0 = disabled
+
+  // PLT-04: modules this plan includes (shared/modules.ts). NULL = every module, so plans
+  // created before modules existed keep giving access to everything.
+  allowedModules: text("allowed_modules").array(),
 
   // Chat platform (merged from PaiChat) - chatbot allowances per plan
   chatMaxChatbots: integer("chat_max_chatbots").notNull().default(1),
