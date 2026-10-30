@@ -36,6 +36,7 @@ export function registerCrmTools(server: McpServer, ctx: McpAuthContext): void {
         offset: start,
         leads: page.map((l) => ({
           id: l.id,
+          globalContactId: l.globalContactId,
           name: [l.firstName, l.lastName].filter(Boolean).join(" ") || null,
           phone: l.phone,
           email: l.email,

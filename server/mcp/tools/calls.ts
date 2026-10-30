@@ -36,6 +36,7 @@ export function registerCallTools(server: McpServer, ctx: McpAuthContext): void 
         offset: start,
         calls: calls.map((c) => ({
           id: c.id,
+          globalContactId: c.globalContactId,
           campaignId: c.campaignId,
           status: c.status,
           callDirection: c.callDirection,

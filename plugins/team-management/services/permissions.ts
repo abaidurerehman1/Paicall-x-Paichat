@@ -158,6 +158,7 @@ const ROUTE_SECTIONS: { prefix: string; section: string; subsection: string }[] 
   { prefix: "/api/rag-knowledge", section: "knowledge_base", subsection: "knowledge_base" },
   { prefix: "/api/flows", section: "templates", subsection: "flows" },
   { prefix: "/api/contacts", section: "contacts", subsection: "contacts" },
+  { prefix: "/api/global-contacts", section: "contacts", subsection: "contacts" },
   { prefix: "/api/crm", section: "crm", subsection: "crm" },
   { prefix: "/api/calls", section: "calls", subsection: "calls" },
   { prefix: "/api/messaging", section: "messaging", subsection: "conversations" },

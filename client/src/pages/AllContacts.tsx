@@ -31,6 +31,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { Link, useSearch } from "wouter";
+import { PeopleList } from "@/components/contacts/PeopleList";
 import { useToast } from "@/hooks/use-toast";
 
 interface DeduplicatedContact {
@@ -76,7 +78,7 @@ function downloadCSV(headers: string[], rows: string[][], filename: string) {
   URL.revokeObjectURL(url);
 }
 
-export default function AllContacts() {
+function CampaignContacts() {
   const { t } = useTranslation();
   const [searchQuery, setSearchQuery] = useState("");
   const [sourceFilter, setSourceFilter] = useState<string>("all");
@@ -244,6 +246,7 @@ export default function AllContacts() {
           </Button>
         }
       />
+      <ContactsViewSwitch active="campaign" />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard label={t("contacts.stats.uniqueContacts")} value={contacts.length} icon={Users} accent="indigo" valueTestId="text-total-contacts" />
@@ -509,4 +512,43 @@ export default function AllContacts() {
       </AlertDialog>
     </div>
   );
+}
+
+/** PLT-05: People (one record per person) is the default view; the campaign list stays available. */
+function ContactsViewSwitch({ active }: { active: "people" | "campaign" }) {
+  const item = (view: "people" | "campaign", label: string) => (
+    <Link
+      href={view === "people" ? "/app/contacts" : "/app/contacts?view=campaign"}
+      className={`rounded-md px-3 py-1.5 text-sm ${active === view ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}
+      data-testid={`tab-contacts-${view}`}
+    >
+      {label}
+    </Link>
+  );
+  return (
+    <div className="inline-flex gap-1 rounded-lg border border-border p-1">
+      {item("people", "People")}
+      {item("campaign", "Campaign contacts")}
+    </div>
+  );
+}
+
+function PeopleView() {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={t("contacts.title", "Contacts")}
+        description="One record per person across campaigns, CRM, website chat, calls, appointments, forms and WhatsApp."
+        icon={Users}
+      />
+      <ContactsViewSwitch active="people" />
+      <PeopleList />
+    </div>
+  );
+}
+
+export default function AllContacts() {
+  const search = useSearch();
+  return new URLSearchParams(search).get("view") === "campaign" ? <CampaignContacts /> : <PeopleView />;
 }

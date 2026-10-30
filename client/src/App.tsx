@@ -36,6 +36,7 @@ const VoicePlayground = lazy(() => import("@/pages/VoicePlayground"));
 const Voices = lazy(() => import("@/pages/Voices"));
 const PhoneNumbers = lazy(() => import("@/pages/PhoneNumbers"));
 const AllContacts = lazy(() => import("@/pages/AllContacts"));
+const ContactDetail = lazy(() => import("@/pages/ContactDetail"));
 const Settings = lazy(() => import("@/pages/Settings"));
 const LandingPage = lazy(() => import("@/pages/LandingPage"));
 const ProductPage = lazy(() => import("@/pages/marketing/ProductPage"));
@@ -360,6 +361,7 @@ function UserRouter() {
                   <Route path="/app/campaigns" component={Campaigns} />
                   <Route path="/app/calls/:id" component={CallDetail} />
                   <Route path="/app/calls" component={Calls} />
+                  <Route path="/app/contacts/:id" component={ContactDetail} />
                   <Route path="/app/contacts" component={AllContacts} />
                   <Route path="/app/analytics" component={Analytics} />
                   <Route path="/app/crm" component={CRMPage} />
@@ -438,6 +440,7 @@ function TeamMemberRouter() {
                   <Route path="/app/campaigns" component={Campaigns} />
                   <Route path="/app/calls/:id" component={CallDetail} />
                   <Route path="/app/calls" component={Calls} />
+                  <Route path="/app/contacts/:id" component={ContactDetail} />
                   <Route path="/app/contacts" component={AllContacts} />
                   <Route path="/app/analytics" component={Analytics} />
                   <Route path="/app/crm" component={CRMPage} />

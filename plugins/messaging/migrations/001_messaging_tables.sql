@@ -83,3 +83,8 @@ CREATE TABLE IF NOT EXISTS messaging_email_logs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_messaging_email_logs_user ON messaging_email_logs(user_id, created_at DESC);
+
+-- PLT-05: link conversations to the global contact (function from migrations/0002_global_contacts_linking.sql).
+DO $$ BEGIN
+  IF to_regprocedure('gc_install_messaging_link()') IS NOT NULL THEN PERFORM gc_install_messaging_link(); END IF;
+END $$;

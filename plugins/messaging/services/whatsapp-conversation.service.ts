@@ -30,6 +30,7 @@ function conversationRow(r: any) {
   const lastInbound = r.last_inbound_at ? new Date(r.last_inbound_at).getTime() : 0;
   return {
     id: r.id,
+    globalContactId: r.global_contact_id ?? null, // PLT-05, set by the database
     channel: r.channel,
     contactPhone: r.contact_phone,
     contactName: r.contact_name,

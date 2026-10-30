@@ -46,6 +46,7 @@ export function registerAppointmentTools(server: McpServer, ctx: McpAuthContext)
       return jsonResult(
         results.map((a) => ({
           id: a.id,
+          globalContactId: a.globalContactId,
           contactName: a.contactName,
           contactPhone: a.contactPhone,
           appointmentDate: a.appointmentDate,

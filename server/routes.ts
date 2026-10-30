@@ -108,6 +108,7 @@ import { emailService } from "./services/email-service";
 import { generateRefundNoteForRefund, refundNoteService } from "./services/refund-note-service";
 import { safeErrorMessage } from "./utils/safe-error";
 import { checkPlugins } from "./utils/plugin-check";
+import { createGlobalContactsRoutes } from "./routes/global-contacts-routes";
 
 const ALLOWED_MIME_TYPES = new Set([
   "image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+xml",
@@ -1786,6 +1787,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // CRM routes - Lead Management (isolated module)
   // Use hybrid auth to allow both users and team members
   app.use("/api/crm", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, crmRoutes);
+
+  // PLT-05: unified contacts (one record per person across campaigns and channels)
+  app.use("/api/global-contacts", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createGlobalContactsRoutes());
 
   // Public Platform Languages route - for i18n dynamic loading (no auth required)
   // Must be registered BEFORE publicWidgetRoutes to ensure specific path matches first

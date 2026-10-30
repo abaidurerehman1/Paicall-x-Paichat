@@ -315,13 +315,17 @@ const postChat = handle(async (req, res) => {
 });
 
 const postLead = handle(async (req, res) => {
-  const { chatbot_id, name, email } = req.body || {};
+  const { chatbot_id, name, email, phone, session_id } = req.body || {};
   if (!chatbot_id || !email) return res.status(400).json({ error: "chatbot_id and email required" });
   const { rows: bots } = await pool.query(`SELECT id FROM chat_chatbots WHERE id = $1 AND status = true`, [chatbot_id]);
   if (!bots[0]) return res.status(404).json({ error: "Chatbot not found" });
+  // Optional (PLT-05): the phone lets a website chat and a later call land on one contact;
+  // the session links the lead to its chat messages. The database links the global contact.
+  const phoneValue = typeof phone === "string" && phone.replace(/\D/g, "").length >= 7 ? phone.trim().slice(0, 40) : null;
+  const sessionValue = typeof session_id === "string" && /^[\w.:-]{1,200}$/.test(session_id) ? session_id : null;
   const { rows } = await pool.query(
-    `INSERT INTO chat_leads (chatbot_id, name, email) VALUES ($1, $2, $3) RETURNING *`,
-    [chatbot_id, name || null, String(email).toLowerCase().trim()],
+    `INSERT INTO chat_leads (chatbot_id, name, email, phone, session_id) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+    [chatbot_id, name || null, String(email).toLowerCase().trim(), phoneValue, sessionValue],
   );
   res.json({ data: rows[0] });
 });

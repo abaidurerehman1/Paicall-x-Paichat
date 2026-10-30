@@ -8,6 +8,27 @@
       "when": 1793341542035,
       "tag": "0000_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1793343409808,
+      "tag": "0001_global_contacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793343421149,
+      "tag": "0002_global_contacts_linking",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1793344395685,
+      "tag": "0003_global_contacts_keep_unlink",
+      "breakpoints": true
     }
   ]
 }

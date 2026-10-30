@@ -11,6 +11,7 @@ import { registerAccountTools } from "./tools/account";
 import { registerAppointmentTools } from "./tools/appointments";
 import { registerWebhookTools } from "./tools/webhooks";
 import { registerFormTools } from "./tools/forms";
+import { registerContactTools } from "./tools/contacts";
 import { registerResources } from "./resources/index";
 import { registerPrompts } from "./prompts/index";
 
@@ -33,6 +34,7 @@ export function createSessionMcpServer(ctx: McpAuthContext): McpServer {
   registerPhoneAndKnowledgeBaseTools(server, ctx);
   registerCallTools(server, ctx);
   registerCrmTools(server, ctx);
+  registerContactTools(server, ctx);
   registerAccountTools(server, ctx);
   registerAppointmentTools(server, ctx);
   registerWebhookTools(server, ctx);

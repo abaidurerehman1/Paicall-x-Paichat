@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, timestamp, boolean, jsonb, decimal, doublePrecision, serial, date, time, unique, uniqueIndex, index, uuid, check, real, primaryKey, vector, foreignKey } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, timestamp, boolean, jsonb, decimal, doublePrecision, serial, date, time, unique, uniqueIndex, index, uuid, check, real, primaryKey, vector, foreignKey, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -354,11 +354,80 @@ export const contacts = pgTable("contacts", {
   email: text("email"),
   customFields: jsonb("custom_fields"),
   status: text("status").notNull().default("pending"),
+  // PLT-05: the person this row belongs to (set by the database, see migrations/0002_global_contacts_linking.sql).
+  globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (table) => ({
   // Contacts are always looked up/joined by campaignId (contact lists, dedup, dashboard).
   campaignIdIdx: index("contacts_campaign_id_idx").on(table.campaignId),
+  globalContactIdx: index("idx_contacts_global_contact_id").on(table.globalContactId),
 }));
+
+// ── PLT-05: one record per person, across every campaign and channel ──────────────
+// Rows in contacts (per campaign), leads, chat_leads, appointments, form_submissions, the
+// call tables and messaging conversations point here through global_contact_id. The link is
+// set by database triggers (migrations/0002_global_contacts_linking.sql) from the phone
+// (last 10 digits, like the CRM) or email, so every insert path is covered.
+export const globalContacts = pgTable("global_contacts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  displayName: text("display_name"),
+  firstName: text("first_name"),
+  lastName: text("last_name"),
+  company: text("company"),
+  primaryPhone: text("primary_phone"),
+  primaryEmail: text("primary_email"),
+  tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+  customFields: jsonb("custom_fields").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  // { call | sms | whatsapp | email: { status: "granted" | "denied", at, source } }
+  consent: jsonb("consent").$type<Record<string, { status: "granted" | "denied"; at?: string; source?: string }>>().notNull().default(sql`'{}'::jsonb`),
+  ownerMemberId: uuid("owner_member_id").references(() => teamMembers.id, { onDelete: "set null" }),
+  source: text("source"), // where the person was first seen: campaign, crm, chat, appointment, call, form, whatsapp, manual
+  // Set when this contact was merged into another; the row is kept for history and old links.
+  mergedIntoId: varchar("merged_into_id").references((): AnyPgColumn => globalContacts.id, { onDelete: "set null" }),
+  lastActivityAt: timestamp("last_activity_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userActivityIdx: index("idx_global_contacts_user_activity").on(table.userId, table.lastActivityAt),
+  mergedIntoIdx: index("idx_global_contacts_merged_into").on(table.mergedIntoId),
+}));
+
+export const globalContactIdentities = pgTable("global_contact_identities", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  contactId: varchar("contact_id").notNull().references(() => globalContacts.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  type: text("type").notNull(), // phone | email | instagram | facebook | other
+  value: text("value").notNull(), // shown to users: E.164 when known, lowercase email
+  matchKey: text("match_key").notNull(), // phone: last 10 digits; email: lowercase
+  isPrimary: boolean("is_primary").notNull().default(false),
+  source: text("source"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  // One phone / email belongs to one contact per account: this is the matching rule.
+  userTypeKeyUnique: unique("uq_global_contact_identities_user_type_key").on(table.userId, table.type, table.matchKey),
+  contactIdx: index("idx_global_contact_identities_contact").on(table.contactId),
+}));
+
+export const globalContactMerges = pgTable("global_contact_merges", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  keptContactId: varchar("kept_contact_id").notNull().references(() => globalContacts.id, { onDelete: "cascade" }),
+  mergedContactId: varchar("merged_contact_id").notNull(),
+  mergedSnapshot: jsonb("merged_snapshot").$type<Record<string, unknown>>().notNull(), // the merged contact + identities before the merge
+  movedCounts: jsonb("moved_counts").$type<Record<string, number>>().notNull(),
+  mergedByUserId: varchar("merged_by_user_id"),
+  mergedByMemberId: uuid("merged_by_member_id"),
+  reason: text("reason"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  userCreatedIdx: index("idx_global_contact_merges_user").on(table.userId, table.createdAt),
+  keptIdx: index("idx_global_contact_merges_kept").on(table.keptContactId),
+}));
+
+export type GlobalContact = typeof globalContacts.$inferSelect;
+export type GlobalContactIdentity = typeof globalContactIdentities.$inferSelect;
+export type GlobalContactMerge = typeof globalContactMerges.$inferSelect;
 
 export const calls = pgTable("calls", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -394,6 +463,8 @@ export const calls = pgTable("calls", {
   transferredAt: timestamp("transferred_at"), // When call was transferred
   startedAt: timestamp("started_at"),
   endedAt: timestamp("ended_at"),
+  // PLT-05: the person this row belongs to (set by the database, see migrations/0002_global_contacts_linking.sql).
+  globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   agentId: varchar("agent_id"),
   engineType: text("engine_type"),
@@ -405,6 +476,7 @@ export const calls = pgTable("calls", {
   // call history grows.
   userIdCreatedAtIdx: index("calls_user_id_created_at_idx").on(table.userId, table.createdAt),
   campaignIdIdx: index("calls_campaign_id_idx").on(table.campaignId),
+  globalContactIdx: index("idx_calls_global_contact_id").on(table.globalContactId),
 }));
 
 export const creditTransactions = pgTable("credit_transactions", {
@@ -854,11 +926,13 @@ export const insertCampaignSchema = createInsertSchema(campaigns).omit({
 });
 
 export const insertContactSchema = createInsertSchema(contacts).omit({
+  globalContactId: true,
   id: true,
   createdAt: true,
 });
 
 export const insertCallSchema = createInsertSchema(calls).omit({
+  globalContactId: true,
   id: true,
   createdAt: true,
 });
@@ -1447,11 +1521,16 @@ export const appointments = pgTable("appointments", {
   notes: text("notes"),
   status: varchar("status", { length: 50 }).default("scheduled").notNull(),
   metadata: jsonb("metadata").$type<Record<string, any>>(),
+  // PLT-05: the person this row belongs to (set by the database, see migrations/0002_global_contacts_linking.sql).
+  globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
+}, (table) => ({
+  globalContactIdx: index("idx_appointments_global_contact_id").on(table.globalContactId),
+}));
 
 export const insertAppointmentSchema = createInsertSchema(appointments).omit({
+  globalContactId: true,
   id: true,
   createdAt: true,
   updatedAt: true,
@@ -1544,10 +1623,15 @@ export const formSubmissions = pgTable("form_submissions", {
     question: string;
     answer: string;
   }[]>(),
+  // PLT-05: the person this row belongs to (set by the database, see migrations/0002_global_contacts_linking.sql).
+  globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
   submittedAt: timestamp("submitted_at").defaultNow().notNull(),
-});
+}, (table) => ({
+  globalContactIdx: index("idx_form_submissions_global_contact_id").on(table.globalContactId),
+}));
 
 export const insertFormSubmissionSchema = createInsertSchema(formSubmissions).omit({
+  globalContactId: true,
   id: true,
   submittedAt: true,
 });
@@ -2153,10 +2237,15 @@ export const plivoCalls = pgTable("plivo_calls", {
   answeredAt: timestamp("answered_at"),
   endedAt: timestamp("ended_at"),
   metadata: jsonb("metadata"),
+  // PLT-05: the person this row belongs to (set by the database, see migrations/0002_global_contacts_linking.sql).
+  globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (table) => ({
+  globalContactIdx: index("idx_plivo_calls_global_contact_id").on(table.globalContactId),
+}));
 
 export const insertPlivoCallSchema = createInsertSchema(plivoCalls).omit({
+  globalContactId: true,
   id: true,
   createdAt: true,
 });
@@ -2272,10 +2361,15 @@ export const twilioOpenaiCalls = pgTable("twilio_openai_calls", {
   answeredAt: timestamp("answered_at"),
   endedAt: timestamp("ended_at"),
   metadata: jsonb("metadata"),
+  // PLT-05: the person this row belongs to (set by the database, see migrations/0002_global_contacts_linking.sql).
+  globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
-});
+}, (table) => ({
+  globalContactIdx: index("idx_twilio_openai_calls_global_contact_id").on(table.globalContactId),
+}));
 
 export const insertTwilioOpenaiCallSchema = createInsertSchema(twilioOpenaiCalls).omit({
+  globalContactId: true,
   id: true,
   createdAt: true,
 });
@@ -2402,6 +2496,8 @@ export const leads = pgTable("leads", {
   // Assignment for team accounts
   assignedUserId: varchar("assigned_user_id").references(() => users.id, { onDelete: "set null" }),
   
+  // PLT-05: the person this row belongs to (set by the database, see migrations/0002_global_contacts_linking.sql).
+  globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
@@ -2410,9 +2506,11 @@ export const leads = pgTable("leads", {
   userIdStageIdx: index("leads_user_id_stage_idx").on(table.userId, table.stage),
   userIdSourceTypeIdx: index("leads_user_id_source_type_idx").on(table.userId, table.sourceType),
   campaignIdIdx: index("leads_campaign_id_idx").on(table.campaignId),
+  globalContactIdx: index("idx_leads_global_contact_id").on(table.globalContactId),
 }));
 
 export const insertLeadSchema = createInsertSchema(leads).omit({
+  globalContactId: true,
   id: true,
   createdAt: true,
   updatedAt: true,
@@ -2979,6 +3077,8 @@ export const sipCalls = pgTable("sip_calls", {
   startedAt: timestamp("started_at"),
   answeredAt: timestamp("answered_at"),
   endedAt: timestamp("ended_at"),
+  // PLT-05: the person this row belongs to (set by the database, see migrations/0002_global_contacts_linking.sql).
+  globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 }, (table) => ({
@@ -2988,9 +3088,11 @@ export const sipCalls = pgTable("sip_calls", {
   statusIdx: index("idx_sip_calls_status").on(table.status),
   engineIdx: index("idx_sip_calls_engine").on(table.engine),
   createdAtIdx: index("idx_sip_calls_created_at").on(table.createdAt),
+  globalContactIdx: index("idx_sip_calls_global_contact_id").on(table.globalContactId),
 }));
 
 export const insertSipCallSchema = createInsertSchema(sipCalls).omit({
+  globalContactId: true,
   id: true,
   createdAt: true,
   updatedAt: true,
@@ -3373,10 +3475,15 @@ export const chatLeads = pgTable("chat_leads", {
   chatbotId: varchar("chatbot_id").notNull().references(() => chatChatbots.id, { onDelete: "cascade" }),
   name: text("name"),
   email: text("email").notNull(),
+  phone: text("phone"), // PLT-05: optional, lets a website chat and a later call land on one contact
+  sessionId: text("session_id"), // PLT-05: the chat session the lead came from (chat_messages.session_id)
+  // PLT-05: the person this row belongs to (set by the database, see migrations/0002_global_contacts_linking.sql).
+  globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
   chatbotIdx: index("idx_chat_leads_chatbot").on(table.chatbotId),
   createdIdx: index("idx_chat_leads_created").on(table.createdAt),
+  globalContactIdx: index("idx_chat_leads_global_contact_id").on(table.globalContactId),
 }));
 
 export const chatUsage = pgTable("chat_usage", {

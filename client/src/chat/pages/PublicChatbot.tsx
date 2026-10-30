@@ -23,6 +23,7 @@ const PublicChatbot = () => {
   const [leadDone, setLeadDone] = useState(false);
   const [leadName, setLeadName] = useState("");
   const [leadEmail, setLeadEmail] = useState("");
+  const [leadPhone, setLeadPhone] = useState("");
   const [leadSaving, setLeadSaving] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(false);
   const sessionId = useRef("");
@@ -117,7 +118,13 @@ const PublicChatbot = () => {
       await api("/api/leads", {
         method: "POST",
         auth: false,
-        body: JSON.stringify({ chatbot_id: chatbotId, name: leadName || null, email: leadEmail }),
+        body: JSON.stringify({
+          chatbot_id: chatbotId,
+          name: leadName || null,
+          email: leadEmail,
+          phone: leadPhone.trim() || null,
+          session_id: sessionId.current || null,
+        }),
       });
       sessionStorage.setItem(`lead_${chatbotId}`, "1");
       setLeadDone(true);
@@ -228,6 +235,12 @@ const PublicChatbot = () => {
           <div className="space-y-2">
             <Label>Email</Label>
             <Input type="email" required value={leadEmail} onChange={(e) => setLeadEmail(e.target.value)} />
+          </div>
+          <div className="space-y-2">
+            <Label>
+              Phone <span className="text-muted-foreground">(optional)</span>
+            </Label>
+            <Input type="tel" value={leadPhone} onChange={(e) => setLeadPhone(e.target.value)} placeholder="+92 300 1234567" data-testid="input-lead-phone" />
           </div>
           <Button type="submit" className="w-full" style={{ background: color }} disabled={leadSaving}>
             {leadSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Start chat"}
