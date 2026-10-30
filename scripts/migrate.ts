@@ -43,7 +43,8 @@ export function readMigrations(dir = MIGRATIONS_DIR): Migration[] {
   const journal = JSON.parse(fs.readFileSync(journalPath, "utf8")) as { entries: { tag: string; when: number }[] };
   return journal.entries.map((e) => {
     const file = path.join(dir, `${e.tag}.sql`);
-    const sql = fs.readFileSync(file, "utf8");
+    // Same content whatever line endings the checkout uses (Windows CRLF vs Linux LF).
+    const sql = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n");
     return {
       tag: e.tag,
       when: e.when,

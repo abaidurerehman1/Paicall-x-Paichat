@@ -1,0 +1,5 @@
+# Migrations are hashed by scripts/migrate.ts: keep them byte-identical on every OS.
+migrations/** text eol=lf
+migrations-merge/** text eol=lf
+plugins/*/migrations/** text eol=lf
+*.sh text eol=lf
