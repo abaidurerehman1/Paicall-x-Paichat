@@ -108,6 +108,7 @@ import { useCallback } from "react";
 import { apiRequest } from "@/lib/queryClient";
 import { PluginRegistryProvider, usePluginRegistry } from "@/contexts/plugin-registry";
 import { PluginBootstrapper } from "@/components/plugin-bootstrapper";
+import { usePluginStatus } from "@/hooks/use-plugin-status";
 import { DynamicLanguagesProvider } from "@/contexts/dynamic-languages";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { PRIMARY_NAV } from "@/config/navigation";
@@ -136,32 +137,36 @@ function MobileAppBottomNav() {
   );
 }
 
+const ConversationsInbox = lazy(() => import("@/components/messaging/ConversationsInbox").then((m) => ({ default: m.ConversationsInbox })));
+
 function PluginConversationsPage() {
   const registry = usePluginRegistry();
+  const { isEnabled: messagingEnabled, isLoading } = usePluginStatus("messaging");
   const routes = registry.getRoutes();
+  // A separately installed plugin UI bundle still wins; otherwise use the built-in inbox.
   const conversationRoute = routes.find(r => r.id === "messaging-conversations");
 
-  if (!conversationRoute) {
+  if (conversationRoute) {
+    const ConversationComponent = conversationRoute.component;
     return (
-      <div className="flex flex-col items-center justify-center h-full text-center gap-4">
-        <Loader2 className="w-10 h-10 text-muted-foreground animate-spin" />
-        <div>
-          <h3 className="text-lg font-medium mb-1" data-testid="text-conversations-loading">Loading Conversations</h3>
-          <p className="text-sm text-muted-foreground max-w-md">
-            The messaging plugin is loading. Please wait a moment or refresh the page.
-          </p>
-        </div>
+      <div className="-mx-4 md:-mx-10 lg:-mx-16 xl:-mx-20 -my-4 md:-my-6 h-[calc(100vh-3.5rem)]">
+        <ConversationComponent />
       </div>
     );
   }
 
-  const ConversationComponent = conversationRoute.component;
+  if (isLoading) return <PageLoader />;
 
-  return (
-    <div className="-mx-4 md:-mx-10 lg:-mx-16 xl:-mx-20 -my-4 md:-my-6 h-[calc(100vh-3.5rem)]">
-      <ConversationComponent />
-    </div>
-  );
+  if (!messagingEnabled) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full text-center gap-2 py-24">
+        <h3 className="text-lg font-medium" data-testid="text-conversations-unavailable">Conversations are not available</h3>
+        <p className="text-sm text-muted-foreground max-w-md">The Messaging plugin is not installed or is switched off.</p>
+      </div>
+    );
+  }
+
+  return <ConversationsInbox />;
 }
 
 function SessionTimeoutWrapper({ children }: { children: React.ReactNode }) {

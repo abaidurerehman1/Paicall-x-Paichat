@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Save, Loader2, Trash2, AlertTriangle, LogOut, Globe, Download, Clock, ShieldCheck, Upload, FileCheck, FilePlus, X, CheckCircle2, XCircle, AlertCircle, Key, ExternalLink, Users, MapPin, RefreshCw, Plus, Mail, Settings as SettingsIcon, User as UserIcon, Bell, Phone, Megaphone, CreditCard, Lock, Settings2 } from "lucide-react";
 import { ApiKeysTab } from "@/components/api-keys/ApiKeysTab";
 import { TeamConsole } from "@/components/team/TeamConsole";
+import { MessagingSettings } from "@/components/messaging/MessagingSettings";
 import { TeamAuth } from "@/lib/team-auth";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { LoadingState } from "@/components/layout/LoadingState";
@@ -166,12 +167,17 @@ export default function Settings() {
   const { toast } = useToast();
   const { branding } = useBranding();
   const { isRestApiPluginEnabled, isTeamManagementPluginEnabled } = usePluginStatus();
+  const { isEnabled: isMessagingPluginEnabled } = usePluginStatus("messaging");
   const pluginRegistry = usePluginRegistry();
   const settingsTabs = pluginRegistry.getSettingsTabs();
   // Owners always see the Team tab; team members only when their role includes team access.
   const showTeamTab =
     isTeamManagementPluginEnabled &&
     (!TeamAuth.isAuthenticated() || Boolean((TeamAuth.getPermissions() as any)?.team?.members?.canRead));
+  // Messaging settings change the account's WhatsApp connection: owners, or members allowed to edit Messaging.
+  const showMessagingTab =
+    isMessagingPluginEnabled &&
+    (!TeamAuth.isAuthenticated() || Boolean((TeamAuth.getPermissions() as any)?.messaging?.conversations?.canUpdate));
   const [deletePassword, setDeletePassword] = useState("");
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [firstName, setFirstName] = useState("");
@@ -441,6 +447,12 @@ export default function Settings() {
               Developer
             </TabsTrigger>
           )}
+          {showMessagingTab && (
+            <TabsTrigger value="messaging" data-testid="tab-messaging" className={navTriggerClass}>
+              <Mail className="h-4 w-4 shrink-0" />
+              Messaging
+            </TabsTrigger>
+          )}
           {showTeamTab && (
             <TabsTrigger value="team" data-testid="tab-team" className={navTriggerClass}>
               <Users className="h-4 w-4 shrink-0" />
@@ -668,6 +680,12 @@ export default function Settings() {
                 </p>
               </DataCard>
               <ApiKeysTab />
+            </TabsContent>
+          )}
+
+          {showMessagingTab && (
+            <TabsContent value="messaging" className="mt-0 space-y-6">
+              <MessagingSettings />
             </TabsContent>
           )}
 

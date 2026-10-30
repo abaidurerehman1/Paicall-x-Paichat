@@ -319,6 +319,27 @@ export async function loadPlugins(app: Express, options: PluginLoaderOptions): P
         }
       }
 
+      // For the messaging plugin, inject core's email sender and the ElevenLabs tool webhook
+      // secret check (plugins cannot import core modules in production)
+      if (manifest.name === "messaging") {
+        try {
+          const { emailService } = await import("../services/email-service");
+          const { validateAppointmentWebhookToken } = await import("../services/appointment-elevenlabs-tool");
+          const { getDomain } = await import("../utils/domain");
+          enrichedOptions = {
+            ...options,
+            messagingServices: {
+              sendEmail: emailService.sendEmail.bind(emailService),
+              validateWebhookToken: validateAppointmentWebhookToken,
+              appUrl: getDomain(),
+            },
+          } as typeof options;
+          console.log(`[Plugin Loader] Injected messaging services for '${manifest.name}'`);
+        } catch (err: any) {
+          console.warn(`[Plugin Loader] Could not inject messaging services for '${manifest.name}': ${err.message}`);
+        }
+      }
+
       // Register the plugin
       registerFn(app, enrichedOptions);
       

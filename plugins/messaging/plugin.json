@@ -1,0 +1,18 @@
+{
+  "name": "messaging",
+  "displayName": "Messaging",
+  "version": "1.0.0",
+  "description": "WhatsApp (Meta Cloud API) and email templates for AI agents during calls, plus a WhatsApp conversations inbox.",
+  "author": "Paisol Technology",
+  "license": "MIT",
+  "entryPoint": "index.ts",
+  "registerFunction": "registerMessagingRoutes",
+  "database": {
+    "tables": [
+      "messaging_whatsapp_settings", "messaging_conversations", "messaging_messages",
+      "messaging_email_templates", "messaging_email_logs"
+    ],
+    "migrations": ["migrations/001_messaging_tables.sql"]
+  },
+  "features": ["whatsapp-meta", "whatsapp-conversations", "email-templates", "in-call-tools"]
+}
