@@ -23,6 +23,7 @@ import { EmptyState } from "@/components/layout/EmptyState";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { formatWhen, type PersonListItem } from "@/components/contacts/PeopleList";
+import { ContactConversations } from "@/components/conversations/ContactConversations";
 
 type Identity = { id: string; type: string; value: string; isPrimary: boolean; source: string | null };
 type Contact = {
@@ -255,6 +256,8 @@ export default function ContactDetail() {
           )}
         </div>
 
+        <div className="min-w-0 space-y-6">
+        <ContactConversations contactId={contact.id} />
         <Card className="p-4">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-medium">Timeline</h3>
@@ -293,6 +296,7 @@ export default function ContactDetail() {
             </ol>
           )}
         </Card>
+        </div>
       </div>
 
       {editing && <EditDialog contact={contact} saving={patch.isPending} onClose={() => setEditing(false)} onSave={(body) => patch.mutate(body, { onSuccess: () => setEditing(false) })} />}

@@ -43,6 +43,7 @@ export const USER_SECTIONS: { id: string; label: string; subsections: { id: stri
   },
   { id: "billing", label: "Billing & Credits", subsections: [{ id: "billing", label: "Billing & credits" }] },
   { id: "api_keys", label: "API Keys", subsections: [{ id: "api_keys", label: "API keys" }] },
+  { id: "approvals", label: "Approvals", subsections: [{ id: "approvals", label: "Approve or reject AI actions" }] },
   { id: "settings", label: "Settings", subsections: [{ id: "settings", label: "Settings" }] },
   { id: "team", label: "Team Management", subsections: [{ id: "members", label: "Members & roles" }] },
 ];
@@ -163,6 +164,9 @@ const ROUTE_SECTIONS: { prefix: string; section: string; subsection: string }[] 
   { prefix: "/api/calls", section: "calls", subsection: "calls" },
   { prefix: "/api/messaging", section: "messaging", subsection: "conversations" },
   { prefix: "/api/conversations", section: "messaging", subsection: "conversations" },
+  { prefix: "/api/approvals/policies", section: "settings", subsection: "settings" },
+  { prefix: "/api/approvals/settings", section: "settings", subsection: "settings" },
+  { prefix: "/api/approvals", section: "approvals", subsection: "approvals" },
   { prefix: "/api/analytics", section: "analytics", subsection: "analytics" },
   { prefix: "/api/widgets", section: "website_widget", subsection: "widgets" },
   { prefix: "/api/widgets-limits", section: "website_widget", subsection: "widgets" },

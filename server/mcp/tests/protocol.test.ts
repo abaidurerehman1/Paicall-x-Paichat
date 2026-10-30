@@ -76,6 +76,16 @@ vi.mock("../internal-api-client", () => ({
   callInternalApi: vi.fn(async () => ({ ok: true, status: 200, data: { id: "created-1" } })),
 }));
 
+// PLT-07: these tests cover tool behaviour; approval rules are tested in approvals-guard.test.ts.
+vi.mock("../../approvals/service", () => ({
+  checkAction: vi.fn(async () => ({ decision: "allow", mode: "autonomous", reason: "test", policyId: null, scope: "default" })),
+  audit: vi.fn(async () => {}),
+  createRequest: vi.fn(),
+  guard: vi.fn(),
+  getRequest: vi.fn(),
+  ApprovalError: class extends Error {},
+}));
+
 // Imported after the mocks above so every tool/resource module under it resolves the
 // mocked storage/db/internal-api-client - not a real DB connection.
 const { createSessionMcpServer } = await import("../server");

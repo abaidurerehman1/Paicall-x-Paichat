@@ -11,7 +11,7 @@
 import crypto from "crypto";
 import { query, queryOne } from "./db";
 import { decryptSecret, encryptSecret, randomToken, safeEqual } from "./crypto";
-import { appBaseUrl } from "./core-bridge";
+import { appBaseUrl, getCoreServices } from "./core-bridge";
 import { normalizePhone } from "./phone";
 import { whatsAppConversationService } from "./whatsapp-conversation.service";
 
@@ -301,6 +301,36 @@ export class MetaWhatsAppService {
     return { messageId, status: "sent" };
   }
 
+  /**
+   * Up to 3 reply buttons (PLT-07 approvals). Same 24-hour rule as sendText. Replies come back
+   * as interactive.button_reply with the button id.
+   */
+  async sendButtons(userId: string, to: string, text: string, buttons: Array<{ id: string; title: string }>): Promise<{ messageId: string; status: string }> {
+    const recipient = normalizePhone(to);
+    if (!recipient) throw new MetaApiError("Invalid recipient phone number", 400);
+    const body = String(text || "").trim().slice(0, 1024);
+    if (!body) throw new MetaApiError("Message is empty", 400);
+    if (!buttons.length || buttons.length > 3) throw new MetaApiError("Between 1 and 3 buttons are allowed", 400);
+    const { row, token } = await this.credentials(userId);
+    const data = await graph(`${row.api_version}/${row.phone_number_id}/messages`, token, {
+      method: "POST",
+      body: {
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: recipient,
+        type: "interactive",
+        interactive: {
+          type: "button",
+          body: { text: body },
+          action: { buttons: buttons.map((b) => ({ type: "reply", reply: { id: b.id.slice(0, 256), title: b.title.slice(0, 20) } })) },
+        },
+      },
+    });
+    const messageId = data?.messages?.[0]?.id;
+    if (!messageId) throw new MetaApiError("Meta accepted the request but returned no message ID");
+    return { messageId, status: "sent" };
+  }
+
   // ── Webhook (Meta → us) ─────────────────────────────────────────────────────
 
   async findByWebhookToken(webhookToken: string): Promise<SettingsRow | null> {
@@ -348,6 +378,11 @@ export class MetaWhatsAppService {
               status: "received",
               metadata: { raw: m },
             });
+            // PLT-07: a tap on an approval button ("apr:...") decides the approval request.
+            const buttonId = m.interactive?.button_reply?.id;
+            if (typeof buttonId === "string" && buttonId.startsWith("apr:")) {
+              await getCoreServices().onApprovalButton?.(row.user_id, from, buttonId);
+            }
           } catch (e) {
             console.error("[Messaging] Failed to store inbound WhatsApp message:", e);
           }

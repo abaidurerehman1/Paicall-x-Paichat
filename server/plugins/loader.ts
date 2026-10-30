@@ -326,12 +326,14 @@ export async function loadPlugins(app: Express, options: PluginLoaderOptions): P
           const { emailService } = await import("../services/email-service");
           const { validateAppointmentWebhookToken } = await import("../services/appointment-elevenlabs-tool");
           const { getDomain } = await import("../utils/domain");
+          const { decideByWhatsAppButton } = await import("../approvals/service");
           enrichedOptions = {
             ...options,
             messagingServices: {
               sendEmail: emailService.sendEmail.bind(emailService),
               validateWebhookToken: validateAppointmentWebhookToken,
               appUrl: getDomain(),
+              onApprovalButton: decideByWhatsAppButton,
             },
           } as typeof options;
           console.log(`[Plugin Loader] Injected messaging services for '${manifest.name}'`);

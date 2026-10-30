@@ -43,6 +43,34 @@
       "when": 1793353040137,
       "tag": "0005_integrations",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793356984345,
+      "tag": "0006_conversations",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1793356986655,
+      "tag": "0007_conversations_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793358964862,
+      "tag": "0008_approvals",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1793358967029,
+      "tag": "0009_approvals_audit",
+      "breakpoints": true
     }
   ]
 }

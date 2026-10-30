@@ -3,7 +3,7 @@
  * Shows navigation based on granted permissions for team members
  * Supports both user team members and admin sub-admins
  */
-import { Users, BookOpen, Mic, Link as LinkIcon, Phone, Settings, ChevronsUpDown, Plus, BarChart3, Home, Target, LogOut, Coins, Shield, CreditCard, TrendingUp, UserCheck, Workflow, Webhook, ClipboardList, Calendar, Layout, FileText, Wrench, Globe, Building2, Key, Puzzle, MessageSquare, Headphones, ListOrdered, ContactRound, Package, DollarSign, Brain, Bot } from "lucide-react";
+import { Users, BookOpen, Mic, Link as LinkIcon, Phone, Settings, ChevronsUpDown, Plus, BarChart3, Home, Target, LogOut, Coins, Shield, CreditCard, TrendingUp, UserCheck, Workflow, Webhook, ClipboardList, Calendar, Layout, FileText, Wrench, Globe, Building2, Key, Puzzle, MessageSquare, Headphones, ListOrdered, ContactRound, Package, DollarSign, Brain, Bot, ShieldCheck } from "lucide-react";
 import { useModules } from "@/hooks/use-modules";
 import {
   Sidebar,
@@ -126,6 +126,9 @@ const USER_SECTION_ROUTES: Record<string, { url: string; icon: any; label: strin
     // No standalone /app/api-keys route exists — API Keys live under the Developer tab
     // of Settings (see ToolsPage.tsx's equivalent card, which links here too).
     { url: "/app/settings?tab=developer", icon: Key, label: "API Keys", group: "system", iconColor: "text-muted-foreground" },
+  ],
+  approvals: [
+    { url: "/app/approvals", icon: ShieldCheck, label: "Approvals", group: "system", iconColor: "text-emerald-500" },
   ],
   settings: [
     { url: "/app/settings", icon: Settings, label: "Settings", group: "settings" },

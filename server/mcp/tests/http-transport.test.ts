@@ -40,6 +40,16 @@ vi.mock("../../storage/crm-storage", () => ({ CRMStorage: {} }));
 vi.mock("../../db", () => ({ db: { select: () => ({ from: () => ({ where: () => Promise.resolve([]) }) }) } }));
 vi.mock("../internal-api-client", () => ({ callInternalApi: vi.fn(async () => ({ ok: true, status: 200, data: {} })) }));
 
+// PLT-07: these tests cover tool behaviour; approval rules are tested in approvals-guard.test.ts.
+vi.mock("../../approvals/service", () => ({
+  checkAction: vi.fn(async () => ({ decision: "allow", mode: "autonomous", reason: "test", policyId: null, scope: "default" })),
+  audit: vi.fn(async () => {}),
+  createRequest: vi.fn(),
+  guard: vi.fn(),
+  getRequest: vi.fn(),
+  ApprovalError: class extends Error {},
+}));
+
 const { registerMcpRoutes, sweepIdleSessions, __testOnly } = await import("../routes");
 
 let server: Server;

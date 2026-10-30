@@ -12,6 +12,8 @@ import { registerAppointmentTools } from "./tools/appointments";
 import { registerWebhookTools } from "./tools/webhooks";
 import { registerFormTools } from "./tools/forms";
 import { registerContactTools } from "./tools/contacts";
+import { registerApprovalTools } from "./tools/approvals";
+import { guardMcpTools } from "../approvals/mcp";
 import { registerResources } from "./resources/index";
 import { registerPrompts } from "./prompts/index";
 
@@ -27,6 +29,11 @@ export function createSessionMcpServer(ctx: McpAuthContext): McpServer {
         "Read-only account data (agents, campaigns, flows, calls, credits) is also available as resources (see resources/list) for direct inspection without an explicit tool call.",
     }
   );
+
+  // PLT-07: the approval tools stay outside the guard; every tool registered after it is
+  // checked against the account's approval rules (server/approvals/mcp.ts).
+  registerApprovalTools(server, ctx);
+  guardMcpTools(server, ctx);
 
   registerAgentTools(server, ctx);
   registerCampaignTools(server, ctx);

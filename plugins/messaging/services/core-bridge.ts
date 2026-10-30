@@ -16,6 +16,8 @@ export type CoreServices = {
   validateWebhookToken?: (token: string | undefined) => boolean;
   /** Public base URL of this app (APP_URL / BASE_URL), used for webhook URLs shown to users. */
   appUrl?: string;
+  /** PLT-07: a WhatsApp approval button was tapped (button id "apr:<requestId>:<choice>"). */
+  onApprovalButton?: (userId: string, fromPhone: string, buttonId: string) => Promise<unknown>;
 };
 
 let services: CoreServices = {};

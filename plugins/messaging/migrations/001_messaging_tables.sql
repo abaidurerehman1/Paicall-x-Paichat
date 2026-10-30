@@ -88,3 +88,9 @@ CREATE INDEX IF NOT EXISTS idx_messaging_email_logs_user ON messaging_email_logs
 DO $$ BEGIN
   IF to_regprocedure('gc_install_messaging_link()') IS NOT NULL THEN PERFORM gc_install_messaging_link(); END IF;
 END $$;
+
+-- PLT-06: mirror WhatsApp threads and agent emails into the unified conversations model
+-- (function from migrations/0007_conversations_sync.sql).
+DO $$ BEGIN
+  IF to_regprocedure('conv_install_messaging_link()') IS NOT NULL THEN PERFORM conv_install_messaging_link(); END IF;
+END $$;

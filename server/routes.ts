@@ -109,6 +109,11 @@ import { generateRefundNoteForRefund, refundNoteService } from "./services/refun
 import { safeErrorMessage } from "./utils/safe-error";
 import { checkPlugins } from "./utils/plugin-check";
 import { createGlobalContactsRoutes } from "./routes/global-contacts-routes";
+import { createConversationsRoutes } from "./routes/conversations-routes";
+import { startConversationMaintenance } from "./services/conversations";
+import { createApprovalRoutes, createPublicApprovalRoutes } from "./approvals/routes";
+import { startApprovalScheduler } from "./approvals/service";
+import { registerMcpExecutor } from "./approvals/mcp";
 import { createWorkspaceRoutes, createAdminWorkspaceRoutes, createModuleAccessRoute } from "./routes/workspace-routes";
 import { moduleGate } from "./middleware/module-gate";
 import { createIntegrationRoutes, createAdminIntegrationRoutes } from "./integrations/routes";
@@ -1803,6 +1808,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // PLT-05: unified contacts (one record per person across campaigns and channels)
   app.use("/api/global-contacts", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createGlobalContactsRoutes());
+
+  // PLT-06: unified conversations (every channel) + housekeeping (close finished threads, retention)
+  app.use("/api/conversations", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createConversationsRoutes());
+  startConversationMaintenance();
+
+  // PLT-07: approvals & guardrails (public one-tap page first, then the authenticated API)
+  app.use("/api/approvals/act", createPublicApprovalRoutes());
+  app.use("/api/approvals", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createApprovalRoutes());
+  registerMcpExecutor().catch((e) => console.error("[Approvals] could not register the MCP executor:", e));
+  startApprovalScheduler();
 
   // PLT-04: business profile and module switches
   app.use("/api/workspace", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createWorkspaceRoutes());

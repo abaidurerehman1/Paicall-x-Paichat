@@ -444,11 +444,181 @@ export const workspaces = pgTable("workspaces", {
   modules: jsonb("modules").$type<Record<string, boolean>>().notNull().default(sql`'{}'::jsonb`),
   // Admin overrides: { moduleId: "on" | "off" }. "on" also unlocks modules the plan lacks.
   adminOverrides: jsonb("admin_overrides").$type<Record<string, "on" | "off">>().notNull().default(sql`'{}'::jsonb`),
+  // PLT-06: delete conversation history older than this many days. NULL = keep forever.
+  conversationRetentionDays: integer("conversation_retention_days"),
+  // PLT-07: owner's WhatsApp number for one-tap approval requests (E.164).
+  approvalWhatsapp: text("approval_whatsapp"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
 export type Workspace = typeof workspaces.$inferSelect;
+
+// ── PLT-06: unified conversations (every channel in one model) ───────────────────
+// Rows are written by database triggers on the channel tables (calls, chat_messages,
+// messaging_*), so existing code paths stay unchanged. New channels (SMS, email inbox)
+// write through server/services/conversations.ts recordMessage(). See docs/PLT-06_CONVERSATIONS.md.
+
+export const conversations = pgTable("conversations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  channel: text("channel").notNull(), // call | web_chat | whatsapp | sms | email | messenger | instagram
+  // Where the thread comes from: call table name, "chat_session", "messaging_conversation", "email_thread", ...
+  sourceType: text("source_type").notNull(),
+  sourceId: text("source_id").notNull(),
+  globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
+  contactName: text("contact_name"),
+  contactAddress: text("contact_address"), // phone, email or visitor id as seen on the channel
+  agentType: text("agent_type"), // voice_agent | incoming_agent | voice_widget | chatbot | whatsapp_agent
+  agentId: varchar("agent_id"),
+  status: text("status").notNull().default("open"), // open | waiting_customer | waiting_staff | closed
+  handledBy: text("handled_by").notNull().default("ai"), // ai | human
+  assigneeType: text("assignee_type"), // user | team_member
+  assigneeId: varchar("assignee_id"),
+  subject: text("subject"),
+  lastMessageAt: timestamp("last_message_at").notNull().defaultNow(),
+  lastMessagePreview: text("last_message_preview"),
+  lastDirection: text("last_direction"),
+  messageCount: integer("message_count").notNull().default(0),
+  unreadCount: integer("unread_count").notNull().default(0),
+  closedAt: timestamp("closed_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  sourceUnique: unique("uq_conversations_source").on(table.userId, table.sourceType, table.sourceId),
+  // Inbox: newest open conversations of an account.
+  openInboxIdx: index("idx_conversations_open_inbox").on(table.userId, table.lastMessageAt.desc(), table.id.desc()).where(sql`status <> 'closed'`),
+  userLastIdx: index("idx_conversations_user_last").on(table.userId, table.lastMessageAt.desc(), table.id.desc()),
+  contactIdx: index("idx_conversations_contact").on(table.globalContactId, table.lastMessageAt.desc()),
+  assigneeIdx: index("idx_conversations_assignee").on(table.assigneeId).where(sql`assignee_id IS NOT NULL`),
+}));
+
+export const conversationMessages = pgTable("conversation_messages", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  conversationId: varchar("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull(), // owner, copied for isolation checks; rows go with their conversation
+  direction: text("direction").notNull(), // inbound | outbound | internal
+  senderType: text("sender_type").notNull(), // contact | ai | staff | system
+  senderId: varchar("sender_id"),
+  kind: text("kind").notNull().default("text"), // text | call | template | media | email | note
+  body: text("body"),
+  attachments: jsonb("attachments").$type<Array<{ type: string; url?: string; name?: string; [k: string]: unknown }>>().notNull().default(sql`'[]'::jsonb`),
+  transcript: jsonb("transcript"), // calls: text or turn list, as stored by the engine
+  provider: text("provider"), // twilio | plivo | sip | elevenlabs | meta | ...
+  providerMessageId: text("provider_message_id"),
+  deliveryStatus: text("delivery_status"), // sent | delivered | read | failed | received | in_progress | completed ...
+  error: text("error"),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  sourceType: text("source_type").notNull(),
+  sourceId: text("source_id").notNull(),
+  occurredAt: timestamp("occurred_at").notNull().defaultNow(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  sourceUnique: unique("uq_conversation_messages_source").on(table.sourceType, table.sourceId),
+  conversationOrderIdx: index("idx_conversation_messages_order").on(table.conversationId, table.occurredAt, table.id),
+  providerIdx: index("idx_conversation_messages_provider_id").on(table.providerMessageId).where(sql`provider_message_id IS NOT NULL`),
+}));
+
+export const conversationParticipants = pgTable("conversation_participants", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  conversationId: varchar("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+  type: text("type").notNull(), // contact | ai_agent | staff
+  refId: text("ref_id").notNull(), // global contact id / agent or chatbot id / user or team member id
+  displayName: text("display_name"),
+  joinedAt: timestamp("joined_at").notNull().defaultNow(),
+}, (table) => ({
+  uniqueParticipant: unique("uq_conversation_participants").on(table.conversationId, table.type, table.refId),
+  refIdx: index("idx_conversation_participants_ref").on(table.type, table.refId),
+}));
+
+// ── PLT-07: approvals & guardrails (human-in-the-loop) ───────────────────────────
+// Engine: server/approvals/*. See docs/PLT-07_APPROVALS.md.
+
+export type Approver = { type: "user" | "team_member"; id: string };
+
+/** Per account (agent_id NULL) or per agent: how one action may run. */
+export const approvalPolicies = pgTable("approval_policies", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  actionKey: text("action_key").notNull(), // from the action catalogue (server/approvals/catalog.ts)
+  agentId: varchar("agent_id"), // NULL = whole account
+  mode: text("mode").notNull(), // autonomous | needs_approval | forbidden
+  // needs_approval only: amounts below this run on their own (and are logged).
+  autoApproveBelow: decimal("auto_approve_below", { precision: 14, scale: 2 }),
+  approvers: jsonb("approvers").$type<Approver[]>().notNull().default(sql`'[]'::jsonb`), // in escalation order; empty = owner
+  escalateAfterMinutes: integer("escalate_after_minutes").notNull().default(60),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  scopeUnique: uniqueIndex("uq_approval_policies_scope").on(table.userId, table.actionKey, sql`coalesce(${table.agentId}, '')`),
+}));
+
+export const approvalRequests = pgTable("approval_requests", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  actionKey: text("action_key").notNull(),
+  agentId: varchar("agent_id"),
+  requestedByType: text("requested_by_type").notNull(), // ai_agent | api_key | workflow | user
+  requestedById: varchar("requested_by_id"),
+  title: text("title").notNull(),
+  reason: text("reason"),
+  options: jsonb("options").$type<Array<{ id: string; label: string }>>().notNull().default(sql`'[]'::jsonb`),
+  amount: decimal("amount", { precision: 14, scale: 2 }),
+  currency: text("currency"),
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`), // what runs after approval
+  entityType: text("entity_type"),
+  entityId: varchar("entity_id"),
+  // pending → approved → executing → executed | failed;  pending → rejected | expired | cancelled
+  status: text("status").notNull().default("pending"),
+  chosenOption: text("chosen_option"),
+  decidedByType: text("decided_by_type"), // user | team_member | system
+  decidedById: varchar("decided_by_id"),
+  decidedVia: text("decided_via"), // dashboard | email | whatsapp | api
+  decisionNote: text("decision_note"),
+  decidedAt: timestamp("decided_at"),
+  approvers: jsonb("approvers").$type<Approver[]>().notNull().default(sql`'[]'::jsonb`),
+  approverIndex: integer("approver_index").notNull().default(0),
+  escalateAfterMinutes: integer("escalate_after_minutes").notNull().default(60),
+  expiresAt: timestamp("expires_at").notNull(),
+  tokenHash: text("token_hash").notNull().unique(), // one-tap email / WhatsApp link (sha256 of the token)
+  result: jsonb("result"),
+  error: text("error"),
+  executedAt: timestamp("executed_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userStatusIdx: index("idx_approval_requests_user_status").on(table.userId, table.status, table.createdAt.desc()),
+  pendingExpiryIdx: index("idx_approval_requests_pending_expiry").on(table.expiresAt).where(sql`status = 'pending'`),
+  toRunIdx: index("idx_approval_requests_to_run").on(table.decidedAt).where(sql`status IN ('approved', 'executing')`),
+}));
+
+/**
+ * Append-only: every approval step and every autonomous AI action. A database trigger blocks
+ * UPDATE and DELETE (rows go only with their account). See migrations/0009_approvals_audit.sql.
+ */
+export const auditLog = pgTable("audit_log", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  actorType: text("actor_type").notNull(), // ai_agent | api_key | user | team_member | system
+  actorId: varchar("actor_id"),
+  actorLabel: text("actor_label"),
+  action: text("action").notNull(), // e.g. mcp.create_campaign, approval.approved
+  outcome: text("outcome").notNull(), // executed | requested | approved | rejected | denied | escalated | expired | failed
+  entityType: text("entity_type"),
+  entityId: varchar("entity_id"),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  userCreatedIdx: index("idx_audit_log_user_created").on(table.userId, table.createdAt.desc()),
+  entityIdx: index("idx_audit_log_entity").on(table.entityType, table.entityId),
+}));
+
+export type ApprovalPolicy = typeof approvalPolicies.$inferSelect;
+export type ApprovalRequest = typeof approvalRequests.$inferSelect;
+
+export type Conversation = typeof conversations.$inferSelect;
+export type ConversationMessage = typeof conversationMessages.$inferSelect;
 
 // ── PLT-08: integrations hub (OAuth connections to outside services) ─────────────
 // Adapters live in server/integrations/providers/*; the framework is server/integrations/*.
@@ -3579,6 +3749,7 @@ export const chatLeads = pgTable("chat_leads", {
   chatbotIdx: index("idx_chat_leads_chatbot").on(table.chatbotId),
   createdIdx: index("idx_chat_leads_created").on(table.createdAt),
   globalContactIdx: index("idx_chat_leads_global_contact_id").on(table.globalContactId),
+  sessionIdx: index("idx_chat_leads_session").on(table.chatbotId, table.sessionId), // PLT-06: chat conversation → lead
 }));
 
 export const chatUsage = pgTable("chat_usage", {

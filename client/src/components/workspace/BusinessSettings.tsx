@@ -1,5 +1,5 @@
 /**
- * Settings → Business (PLT-04): business profile and module switches.
+ * Settings → Business (PLT-04): business profile and module switches (+ PLT-06 conversation history).
  * Timezone here is the account timezone (the same value as on the Profile tab).
  */
 import { useEffect, useMemo, useState } from "react";
@@ -16,6 +16,7 @@ import { DataCard } from "@/components/layout/DataCard";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { CURRENCIES, INDUSTRIES, LANGUAGES, type ModuleState } from "@shared/modules";
+import { RetentionSetting } from "@/components/conversations/RetentionSetting";
 
 type WorkspaceModule = ModuleState & { label: string; description: string; status: "live" | "coming_soon" };
 type Workspace = {
@@ -158,6 +159,8 @@ export function BusinessSettings() {
           })}
         </ul>
       </DataCard>
+
+      <RetentionSetting />
     </div>
   );
 }
