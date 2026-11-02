@@ -111,6 +111,7 @@ import { checkPlugins } from "./utils/plugin-check";
 import { createGlobalContactsRoutes } from "./routes/global-contacts-routes";
 import { createConversationsRoutes } from "./routes/conversations-routes";
 import { createInboxRoutes } from "./inbox/routes";
+import { createWhatsAppRoutes } from "./whatsapp/routes";
 import { setupInboxRealtime } from "./inbox/realtime";
 import { startConversationMaintenance } from "./services/conversations";
 import { createApprovalRoutes, createPublicApprovalRoutes } from "./approvals/routes";
@@ -1817,6 +1818,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // CHT-05: unified inbox (reply, notes, snooze, panel, AI suggestion, canned replies) + realtime socket
   app.use("/api/conversations", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createInboxRoutes(), createConversationsRoutes());
   setupInboxRealtime(httpServer);
+
+  // CHT-01: WhatsApp channel (Embedded Signup, AI replies, templates, usage, media)
+  app.use("/api/whatsapp", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createWhatsAppRoutes());
   startConversationMaintenance();
 
   // PLT-07: approvals & guardrails (public one-tap page first, then the authenticated API)

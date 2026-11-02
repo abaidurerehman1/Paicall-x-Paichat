@@ -13,6 +13,13 @@ export type ConversationItem = {
   assignee: { type: string; id: string; name: string | null } | null;
   subject: string | null; lastMessageAt: string; lastMessagePreview: string | null; lastDirection: string | null;
   messageCount: number; unreadCount: number; snoozedUntil: string | null;
+  /** CHT-04: the customer is waiting for a person since then. */
+  handoverAt: string | null; handoverReason: string | null;
+};
+
+export const HANDOVER_REASON: Record<string, string> = {
+  human_request: "Asked for a person", keyword: "Matched a handover keyword", negative_sentiment: "Sounds upset",
+  low_confidence: "AI could not answer", staff: "Taken over by staff",
 };
 
 export type Message = {

@@ -10,6 +10,9 @@ import { useVoiceChat } from "@/chat/hooks/use-voice-chat";
 import { cn } from "@/chat/lib/utils";
 
 type Msg = { role: "user" | "assistant"; content: string };
+/** CHT-04: a person is handling this chat (AI paused), and how long they usually take. */
+type HandoverInfo = { state: "ai" | "human"; waiting?: boolean; waitText?: string | null };
+type HistoryRow = { id?: string; role?: string; content?: string; sources?: Array<{ type?: string; event?: string }> };
 
 const PublicChatbot = () => {
   const { chatbotId } = useParams<{ chatbotId: string }>();
@@ -33,6 +36,7 @@ const PublicChatbot = () => {
   const messagesRef = useRef<Msg[]>([]);
   // CHT-05: replies typed by staff in the inbox, already shown (by message id).
   const seenStaffIds = useRef<Set<string> | null>(null);
+  const [handover, setHandover] = useState<HandoverInfo | null>(null);
 
   const {
     isListening,
@@ -88,12 +92,13 @@ const PublicChatbot = () => {
         if (preferVoice) setAutoSpeak(true);
 
         try {
-          const hist = await api<{ data: Array<{ id?: string; role?: string; content?: string }> }>(
+          const hist = await api<{ data: HistoryRow[]; handover?: HandoverInfo }>(
             `/api/chatbots/${chatbotId}/messages?session_id=${encodeURIComponent(sessionId.current)}`,
             { auth: false },
           );
           if (cancelled) return;
           seenStaffIds.current = new Set((hist.data || []).map((r) => String(r.id)));
+          setHandover(hist.handover ?? null);
           const mapped = mapApiMessages(hist.data || []);
           setMessages(mapped.length ? mapped : [{ role: "assistant", content: welcomeMsg }]);
         } catch {
@@ -109,28 +114,32 @@ const PublicChatbot = () => {
     };
   }, [chatbotId]);
 
-  // CHT-05: a person may answer from the inbox. Every few seconds (tab visible, not mid-answer),
-  // append staff replies this visitor has not seen yet.
+  // CHT-05 / CHT-04: a person may answer from the inbox. Every few seconds (tab visible, not
+  // mid-answer) append staff replies and handover notices this visitor has not seen yet; check
+  // faster while a person is handling the chat.
+  const humanMode = handover?.state === "human";
   useEffect(() => {
     if (!chatbotId) return;
     const timer = setInterval(async () => {
       if (!seenStaffIds.current || streamingRef.current || !sessionId.current || document.visibilityState !== "visible") return;
       try {
-        const hist = await api<{ data: Array<{ id?: string; role?: string; content?: string; sources?: Array<{ type?: string }> }> }>(
+        const hist = await api<{ data: HistoryRow[]; handover?: HandoverInfo }>(
           `/api/chatbots/${chatbotId}/messages?session_id=${encodeURIComponent(sessionId.current)}`,
           { auth: false },
         );
         const seen = seenStaffIds.current;
+        // "started" notices arrive in the chat answer itself; staff replies and "back to the assistant" do not.
         const fresh = (hist.data || []).filter((r) => r.id && !seen.has(String(r.id)) && r.role === "assistant" && r.content
-          && Array.isArray(r.sources) && r.sources.some((x) => x?.type === "staff"));
+          && Array.isArray(r.sources) && r.sources.some((x) => x?.type === "staff" || (x?.type === "handover" && x?.event !== "started")));
         for (const r of hist.data || []) seen.add(String(r.id));
         if (fresh.length) setMessages((m) => [...m, ...fresh.map((r) => ({ role: "assistant" as const, content: String(r.content) }))]);
+        setHandover(hist.handover ?? null);
       } catch {
         // offline for a moment: try again next round
       }
-    }, 4000);
+    }, humanMode ? 2000 : 4000);
     return () => clearInterval(timer);
-  }, [chatbotId]);
+  }, [chatbotId, humanMode]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -205,6 +214,7 @@ const PublicChatbot = () => {
             if (payload === "[DONE]") continue;
             try {
               const parsed = JSON.parse(payload);
+              if (parsed.handover) setHandover(parsed.handover);
               const piece = parsed.choices?.[0]?.delta?.content;
               if (piece) {
                 assistant += piece;
@@ -219,6 +229,8 @@ const PublicChatbot = () => {
             }
           }
         }
+        // While a person handles the chat there is no AI answer: drop the empty bubble.
+        if (!assistant) setMessages((prev) => (prev[prev.length - 1]?.role === "assistant" && !prev[prev.length - 1].content ? prev.slice(0, -1) : prev));
         if (assistant && autoSpeak) speak(assistant);
       } catch (e: any) {
         setMessages((prev) => {
@@ -319,6 +331,11 @@ const PublicChatbot = () => {
       </div>
       {isSpeaking && (
         <div className="px-4 text-xs text-muted-foreground pb-1">Speaking…</div>
+      )}
+      {handover?.state === "human" && (
+        <div className="mx-3 mb-2 rounded-lg border border-border bg-muted/60 px-3 py-2 text-xs text-muted-foreground" data-testid="handover-banner">
+          {handover.waiting ? (handover.waitText || "Connecting you to a team member…") : "You are chatting with our team."}
+        </div>
       )}
       <form
         className="p-3 border-t flex gap-2"

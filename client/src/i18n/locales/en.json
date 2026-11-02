@@ -191,7 +191,14 @@
     "proMember": "Pro Member",
     "upgrade": "Upgrade",
     "myWorkspace": "My Workspace",
-    "monitor": "Monitor"
+    "monitor": "Monitor",
+    "aiEmployees": "AI Employees",
+    "conversations": "Conversations",
+    "campaigns": "Campaigns",
+    "crm": "CRM",
+    "operations": "Operations",
+    "finance": "Finance",
+    "settingsGroup": "Settings"
   },
   "dashboard": {
     "greeting": {
@@ -3131,6 +3138,21 @@
     "voiceAddFailedDescription": "Failed to add {{name}} to your account."
   },
   "billing": {
+    "planUsage": {
+      "title": "Your plan",
+      "subtitle": "One plan covers voice and chat. Calls use credits; chat messages count against the monthly allowance and reset on the 1st.",
+      "voice": "Voice",
+      "chat": "Chat",
+      "callCredits": "Call credits",
+      "creditsHint": "Top up any time with a credit pack.",
+      "chatMessages": "Chat messages this month",
+      "chatbots": "Chatbots",
+      "embed": "Website widget & public link",
+      "api": "Chat API",
+      "unlimited": "Unlimited",
+      "chatUnavailable": "Chat usage is not available for this login.",
+      "manageChatbots": "Manage chatbots"
+    },
     "title": "Billing & Subscription",
     "subtitle": "Manage your subscription, credits, and billing",
     "plansPurchases": "Plans & Pack Purchases",

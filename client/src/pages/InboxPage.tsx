@@ -15,7 +15,10 @@ import { ConversationList, DEFAULT_FILTERS, type Filters } from "@/components/in
 import { Thread } from "@/components/inbox/Thread";
 import { ContactPanel } from "@/components/inbox/ContactPanel";
 import { CannedRepliesDialog } from "@/components/inbox/CannedRepliesDialog";
-import type { Person } from "@/components/inbox/shared";
+import { HandoverSettingsDialog } from "@/components/inbox/HandoverSettingsDialog";
+import { HANDOVER_REASON, type Person } from "@/components/inbox/shared";
+import { ToastAction } from "@/components/ui/toast";
+import { useToast } from "@/hooks/use-toast";
 
 export default function InboxPage() {
   const params = new URLSearchParams(useSearch());
@@ -24,6 +27,8 @@ export default function InboxPage() {
   const [pane, setPane] = useState<"list" | "thread" | "contact">(params.get("c") ? "thread" : "list");
   const [typing, setTyping] = useState<{ conversationId: string; name: string; at: number } | null>(null);
   const [cannedOpen, setCannedOpen] = useState(false);
+  const [handoverOpen, setHandoverOpen] = useState(false);
+  const { toast } = useToast();
   const { data: meData } = useQuery<{ data: Person }>({ queryKey: ["/api/conversations/me"] });
   const { data: peopleData } = useQuery<{ data: Person[] }>({ queryKey: ["/api/conversations/people"] });
   const me = meData?.data ?? null;
@@ -49,6 +54,14 @@ export default function InboxPage() {
     if (e.type === "typing") { setTyping({ conversationId: e.conversationId, name: e.name, at: Date.now() }); return; }
     if (e.type === "resync") { queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("/api/conversations") }); return; }
     if (e.type !== "event") return;
+    if (e.kind === "handover") {
+      // CHT-04: someone is waiting for a person — tell whoever has the inbox open.
+      toast({
+        title: "A customer wants to talk to a person",
+        description: HANDOVER_REASON[e.reason ?? ""] ?? "Waiting for a team member",
+        action: <ToastAction altText="Open" onClick={() => { setSelected(e.conversationId); setPane("thread"); }} data-testid="toast-open-handover">Open</ToastAction>,
+      });
+    }
     pending.current.list = true;
     pending.current.ids.add(e.conversationId);
     if (!flushTimer.current) flushTimer.current = setTimeout(flush, 250);
@@ -71,7 +84,10 @@ export default function InboxPage() {
           <h1 className="text-xl font-semibold">Inbox</h1>
           <span className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-500" : "bg-muted-foreground/40"}`} title={connected ? "Live" : "Reconnecting…"} data-testid="inbox-live" />
         </div>
-        <Button variant="outline" size="sm" onClick={() => setCannedOpen(true)} data-testid="button-manage-canned"><Settings2 className="mr-1 h-4 w-4" />Saved replies</Button>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={() => setHandoverOpen(true)} data-testid="button-handover-rules">Handover rules</Button>
+          <Button variant="outline" size="sm" onClick={() => setCannedOpen(true)} data-testid="button-manage-canned"><Settings2 className="mr-1 h-4 w-4" />Saved replies</Button>
+        </div>
       </div>
       <Card className="grid min-h-0 flex-1 overflow-hidden lg:grid-cols-[340px_1fr] xl:grid-cols-[340px_1fr_320px]">
         <div className={`min-h-0 border-r border-border ${pane === "list" ? "block" : "hidden"} lg:block`}>
@@ -97,6 +113,7 @@ export default function InboxPage() {
         </div>
       </Card>
       {cannedOpen && <CannedRepliesDialog onClose={() => setCannedOpen(false)} />}
+      {handoverOpen && <HandoverSettingsDialog onClose={() => setHandoverOpen(false)} />}
     </div>
   );
 }

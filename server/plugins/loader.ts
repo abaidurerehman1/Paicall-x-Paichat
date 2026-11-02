@@ -327,6 +327,9 @@ export async function loadPlugins(app: Express, options: PluginLoaderOptions): P
           const { validateAppointmentWebhookToken } = await import("../services/appointment-elevenlabs-tool");
           const { getDomain } = await import("../utils/domain");
           const { decideByWhatsAppButton } = await import("../approvals/service");
+          const { handleInbound } = await import("../whatsapp/inbound");
+          const { recordStatus, onQuality, onTemplateStatus } = await import("../whatsapp/usage");
+          const { metaPlatform } = await import("../whatsapp/config");
           enrichedOptions = {
             ...options,
             messagingServices: {
@@ -334,6 +337,11 @@ export async function loadPlugins(app: Express, options: PluginLoaderOptions): P
               validateWebhookToken: validateAppointmentWebhookToken,
               appUrl: getDomain(),
               onApprovalButton: decideByWhatsAppButton,
+              onWhatsAppInbound: handleInbound,
+              onWhatsAppStatus: recordStatus,
+              onWhatsAppQuality: onQuality,
+              onWhatsAppTemplateStatus: onTemplateStatus,
+              metaPlatform,
             },
           } as typeof options;
           console.log(`[Plugin Loader] Injected messaging services for '${manifest.name}'`);

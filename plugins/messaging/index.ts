@@ -19,8 +19,10 @@
  *
  * Core also imports metaWhatsAppService / whatswayService from this file (server/routes/agent-routes.ts).
  */
+import crypto from "crypto";
 import express, { type Express, type Request, type RequestHandler, type Response } from "express";
 import { setCoreServices, type CoreServices } from "./services/core-bridge";
+import { safeEqual } from "./services/crypto";
 import { emailTemplateService, EmailTemplateError } from "./services/email-template.service";
 import { elevenLabsSendEmail, elevenLabsSendWhatsApp, findAgentByElevenLabsId } from "./services/elevenlabs-tools";
 import { MetaApiError, metaWhatsAppService } from "./services/meta-whatsapp.service";
@@ -221,6 +223,37 @@ export function registerMessagingRoutes(app: Express, options: Options) {
 
   // ── Public webhooks ──
   const hooks = express.Router();
+
+  // CHT-01: one webhook for every number connected through Embedded Signup (the platform's Meta
+  // app). Signed with the platform app secret; each change is routed to the account that owns
+  // the receiving number (or the WhatsApp Business account for account-level events).
+  hooks.get("/meta", wrap(async (req, res) => {
+    const platform = core.metaPlatform?.();
+    const token = req.query["hub.verify_token"];
+    if (!platform?.verifyToken || req.query["hub.mode"] !== "subscribe" || typeof token !== "string" || !safeEqual(token, platform.verifyToken)) {
+      return res.sendStatus(403);
+    }
+    res.type("text/plain").send(String(req.query["hub.challenge"] ?? ""));
+  }));
+
+  hooks.post("/meta", wrap(async (req, res) => {
+    const platform = core.metaPlatform?.();
+    if (!platform?.appSecret) return res.sendStatus(404);
+    const raw = (req as any).rawBody as Buffer | undefined;
+    const header = req.get("x-hub-signature-256");
+    const expected = raw ? `sha256=${crypto.createHmac("sha256", platform.appSecret).update(raw).digest("hex")}` : "";
+    if (!raw || typeof header !== "string" || !safeEqual(header, expected)) return res.sendStatus(401);
+    res.sendStatus(200);
+    for (const entry of req.body?.entry || []) {
+      for (const change of entry?.changes || []) {
+        const phoneId = change?.value?.metadata?.phone_number_id;
+        const row = phoneId ? await metaWhatsAppService.findByPhoneNumberId(String(phoneId)) : await metaWhatsAppService.findByBusinessAccountId(String(entry?.id ?? ""));
+        if (!row) continue;
+        metaWhatsAppService.handleWebhookPayload(row as any, { entry: [{ id: entry.id, changes: [change] }] })
+          .catch((e) => console.error("[Messaging] Webhook processing failed:", e));
+      }
+    }
+  }));
 
   hooks.get("/meta/:webhookToken", wrap(async (req, res) => {
     const row = await metaWhatsAppService.findByWebhookToken(req.params.webhookToken);

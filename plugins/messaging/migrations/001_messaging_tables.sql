@@ -94,3 +94,11 @@ END $$;
 DO $$ BEGIN
   IF to_regprocedure('conv_install_messaging_link()') IS NOT NULL THEN PERFORM conv_install_messaging_link(); END IF;
 END $$;
+
+-- CHT-01: Embedded Signup, quality rating and the AI that answers (same columns as core migration 0017).
+ALTER TABLE messaging_whatsapp_settings ADD COLUMN IF NOT EXISTS connection_type VARCHAR(20) NOT NULL DEFAULT 'manual';
+ALTER TABLE messaging_whatsapp_settings ADD COLUMN IF NOT EXISTS quality_rating VARCHAR(20);
+ALTER TABLE messaging_whatsapp_settings ADD COLUMN IF NOT EXISTS registration_pin_enc TEXT;
+ALTER TABLE messaging_whatsapp_settings ADD COLUMN IF NOT EXISTS ai_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE messaging_whatsapp_settings ADD COLUMN IF NOT EXISTS ai_chatbot_id VARCHAR;
+CREATE INDEX IF NOT EXISTS idx_messaging_whatsapp_settings_phone ON messaging_whatsapp_settings (phone_number_id);

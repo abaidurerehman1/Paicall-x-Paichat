@@ -3,12 +3,14 @@
  *
  *   ChatDashboard   /app/chat/*        inside PaiCall's user layout
  *   ChatAdmin       /admin/chat        inside PaiCall's admin layout
- *   ChatMarketing   /chat, /chat/*     PaiChat's public site, PaiChat look
  *   ChatPublicBot   /chatbot/:id       shareable public chatbot page
  *
  * Each gets PaiChat's own providers: a separate react-query client (PaiCall's
  * caches forever; PaiChat's pages expect normal refetching), its toasts,
  * tooltips and auth context.
+ *
+ * PLT-03: PaiChat's own marketing site and billing page are gone. The public site and the
+ * Billing page are the platform's (old URLs redirect, shared/legacy-routes.ts).
  */
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -19,7 +21,6 @@ import { Toaster } from "@/chat/components/ui/toaster";
 import { TooltipProvider } from "@/chat/components/ui/tooltip";
 import { AuthProvider } from "@/chat/contexts/AuthContext";
 import { ThemeProvider } from "@/chat/hooks/use-theme";
-import ScrollToTop from "@/chat/components/ScrollToTop";
 import { DashboardSearch } from "@/chat/components/dashboard/DashboardSearch";
 import { Navigate } from "@/chat/lib/router";
 import "./chat.css";
@@ -29,7 +30,6 @@ const ChatbotsPage = lazy(() => import("./pages/dashboard/ChatbotsPage"));
 const SimpleChatbotPage = lazy(() => import("./pages/dashboard/SimpleChatbotPage"));
 const KnowledgeBasePage = lazy(() => import("./pages/dashboard/KnowledgeBasePage"));
 const ChatPage = lazy(() => import("./pages/dashboard/ChatPage"));
-const BillingPage = lazy(() => import("./pages/dashboard/BillingPage"));
 const AnalyticsPage = lazy(() => import("./pages/dashboard/AnalyticsPage"));
 const ApiKeysPage = lazy(() => import("./pages/dashboard/ApiKeysPage"));
 const ApiDocsPage = lazy(() => import("./pages/dashboard/ApiDocsPage"));
@@ -39,20 +39,7 @@ const LeadsPage = lazy(() => import("./pages/dashboard/LeadsPage"));
 const ChatbotBuilderPage = lazy(() => import("./pages/dashboard/ChatbotBuilderPage"));
 const OnboardingWizard = lazy(() => import("./pages/OnboardingWizard"));
 
-const Index = lazy(() => import("./pages/Index"));
 const PublicChatbot = lazy(() => import("./pages/PublicChatbot"));
-const FeaturesPage = lazy(() => import("./pages/FeaturesPage"));
-const PricingPage = lazy(() => import("./pages/PricingPage"));
-const IntegrationsPage = lazy(() => import("./pages/IntegrationsPage"));
-const ChangelogPage = lazy(() => import("./pages/ChangelogPage"));
-const DocumentationPage = lazy(() => import("./pages/DocumentationPage"));
-const ApiReferencePage = lazy(() => import("./pages/ApiReferencePage"));
-const BlogPage = lazy(() => import("./pages/BlogPage"));
-const CommunityPage = lazy(() => import("./pages/CommunityPage"));
-const AboutPage = lazy(() => import("./pages/AboutPage"));
-const CareersPage = lazy(() => import("./pages/CareersPage"));
-const ContactPage = lazy(() => import("./pages/ContactPage"));
-const PrivacyPolicyPage = lazy(() => import("./pages/PrivacyPolicyPage"));
 
 const PageLoader = ({ fullScreen = false }: { fullScreen?: boolean }) => (
   <div className={`flex items-center justify-center ${fullScreen ? "h-screen bg-background" : "py-24"}`}>
@@ -94,7 +81,9 @@ export function ChatDashboard() {
           <Route path="/app/chat/leads" component={LeadsPage} />
           <Route path="/app/chat/api-keys" component={ApiKeysPage} />
           <Route path="/app/chat/api-docs" component={ApiDocsPage} />
-          <Route path="/app/chat/billing" component={BillingPage} />
+          <Route path="/app/chat/billing">
+            <Navigate to="/app/billing?tab=plans" replace />
+          </Route>
           <Route path="/app/chat/settings" component={SettingsPage} />
           <Route path="/app/chat/onboarding" component={OnboardingWizard} />
           <Route path="/app/chat/admin">
@@ -116,36 +105,6 @@ export function ChatAdmin() {
         <AdminPage />
       </div>
     </ChatProviders>
-  );
-}
-
-export function ChatMarketing() {
-  return (
-    <ThemeProvider>
-      <ChatProviders fullScreenLoader>
-        <ScrollToTop />
-        <div className="paichat-ui paichat-theme">
-          <Switch>
-            <Route path="/chat" component={Index} />
-            <Route path="/chat/features" component={FeaturesPage} />
-            <Route path="/chat/pricing" component={PricingPage} />
-            <Route path="/chat/integrations" component={IntegrationsPage} />
-            <Route path="/chat/changelog" component={ChangelogPage} />
-            <Route path="/chat/docs" component={DocumentationPage} />
-            <Route path="/chat/api-reference" component={ApiReferencePage} />
-            <Route path="/chat/blog" component={BlogPage} />
-            <Route path="/chat/community" component={CommunityPage} />
-            <Route path="/chat/about" component={AboutPage} />
-            <Route path="/chat/careers" component={CareersPage} />
-            <Route path="/chat/contact" component={ContactPage} />
-            <Route path="/chat/privacy" component={PrivacyPolicyPage} />
-            <Route>
-              <Navigate to="/" replace />
-            </Route>
-          </Switch>
-        </div>
-      </ChatProviders>
-    </ThemeProvider>
   );
 }
 

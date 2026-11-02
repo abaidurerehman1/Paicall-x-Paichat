@@ -13,12 +13,7 @@ import {
   useSearch,
   useSearchParams as useWouterSearchParams,
 } from "wouter";
-
-/** PaiChat public pages that now live under /chat (PaiCall owns the bare paths). */
-const MARKETING_PAGES = [
-  "features", "pricing", "integrations", "changelog", "docs", "api-reference",
-  "blog", "community", "about", "careers", "contact", "privacy",
-];
+import { legacyRedirectPath, withQuery } from "@shared/legacy-routes";
 
 export function toPlatformPath(path: string): string {
   if (!path || /^[a-z]+:/i.test(path) || path.startsWith("#")) return path;
@@ -26,25 +21,20 @@ export function toPlatformPath(path: string): string {
   const pathname = match?.[1] || "/";
   const rest = match?.[2] || "";
 
-  let mapped = pathname;
-  if (pathname === "/dashboard/admin") mapped = "/admin/chat";
-  else if (pathname === "/dashboard" || pathname.startsWith("/dashboard/")) mapped = "/app/chat" + pathname.slice("/dashboard".length);
-  else if (pathname === "/onboarding") mapped = "/app/chat/onboarding";
-  else if (pathname === "/forgot-password" || pathname === "/reset-password") mapped = "/login";
-  else if (pathname === "/") mapped = "/chat";
-  else {
-    const first = pathname.split("/")[1];
-    if (MARKETING_PAGES.includes(first)) mapped = "/chat" + pathname;
-  }
-  return mapped + rest;
+  // PLT-03: PaiChat's pages are PaiCall's pages now (shared/legacy-routes.ts); its
+  // marketing links (/, /pricing, /docs, ...) already name the platform's pages.
+  const mapped = legacyRedirectPath(pathname);
+  if (!mapped) return pathname + rest;
+  const hashAt = rest.indexOf("#");
+  const search = hashAt >= 0 ? rest.slice(0, hashAt) : rest;
+  const hash = hashAt >= 0 ? rest.slice(hashAt) : "";
+  return withQuery(mapped, search) + hash;
 }
 
 export function toLegacyPath(pathname: string): string {
   if (pathname === "/admin/chat") return "/dashboard/admin";
   if (pathname === "/app/chat/onboarding") return "/onboarding";
   if (pathname === "/app/chat" || pathname.startsWith("/app/chat/")) return "/dashboard" + pathname.slice("/app/chat".length);
-  if (pathname === "/chat") return "/";
-  if (pathname.startsWith("/chat/")) return pathname.slice("/chat".length);
   return pathname;
 }
 

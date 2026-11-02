@@ -17,6 +17,7 @@
  * - uploaded files are not served publicly (PaiChat exposed them at /uploads)
  */
 import { Router, type Request, type Response, type NextFunction, type RequestHandler } from "express";
+import { chatState } from "../../handover/service";
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
@@ -26,7 +27,7 @@ import { authenticateHybrid, optionalHybridAuth, type HybridAuthRequest } from "
 import { runChat } from "./chat-engine";
 import { CHAT_UPLOADS_DIR, processKnowledge } from "./chat-knowledge";
 import { DOCS_ONLY_SYSTEM_PROMPT } from "./chat-text";
-import { assertCanCreateChatbot, resolveChatEntitlements, chatLimitsFromPlanRow } from "./chat-plans";
+import { assertCanCreateChatbot, resolveChatEntitlements, chatLimitsFromPlanRow, chatUsageSummary } from "./chat-plans";
 import { fetchAdminStripeAnalytics } from "./chat-admin-stripe";
 
 type Req = HybridAuthRequest & { chatUser?: ChatUser };
@@ -292,7 +293,9 @@ const getChatbotMessages = handle(async (req, res) => {
   }
   query += ` ORDER BY m.created_at ASC LIMIT 500`;
   const { rows } = await pool.query(query, params);
-  res.json({ data: rows });
+  // CHT-04: visitors see whether a person is handling the chat, and the expected wait.
+  const handover = !isOwner && sessionId ? await chatState(bot.user_id, req.params.id, sessionId) : undefined;
+  res.json({ data: rows, ...(handover ? { handover } : {}) });
 });
 
 const postChat = handle(async (req, res) => {
@@ -957,6 +960,11 @@ export function createChatPlatformRouter(): Router {
       limits: ent.limits,
       plans: await plansPayload(),
     });
+  }));
+
+  // The chat allowance and this month's use, shown on the platform Billing page.
+  router.get("/usage", ...requireUser, handle(async (req, res) => {
+    res.json({ data: await chatUsageSummary(req.chatUser!.id) });
   }));
 
   // ── Admin (PaiCall admins) ──

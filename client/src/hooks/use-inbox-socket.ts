@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthStorage } from "@/lib/auth-storage";
 
 export type InboxEvent =
-  | { type: "event"; kind: "message" | "message_update" | "conversation"; conversationId: string; messageId: string | null }
+  | { type: "event"; kind: "message" | "message_update" | "conversation" | "handover"; conversationId: string; messageId: string | null; reason?: string }
   | { type: "typing"; conversationId: string; name: string }
   | { type: "resync" }
   | { type: "ready" };

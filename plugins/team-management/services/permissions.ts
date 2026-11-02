@@ -164,6 +164,7 @@ const ROUTE_SECTIONS: { prefix: string; section: string; subsection: string }[] 
   { prefix: "/api/crm", section: "crm", subsection: "crm" },
   { prefix: "/api/calls", section: "calls", subsection: "calls" },
   { prefix: "/api/messaging", section: "messaging", subsection: "conversations" },
+  { prefix: "/api/whatsapp", section: "messaging", subsection: "conversations" },
   { prefix: "/api/conversations", section: "messaging", subsection: "conversations" },
   { prefix: "/api/approvals/policies", section: "settings", subsection: "settings" },
   { prefix: "/api/approvals/settings", section: "settings", subsection: "settings" },

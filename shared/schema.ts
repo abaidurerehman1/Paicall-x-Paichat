@@ -448,6 +448,8 @@ export const workspaces = pgTable("workspaces", {
   conversationRetentionDays: integer("conversation_retention_days"),
   // PLT-07: owner's WhatsApp number for one-tap approval requests (E.164).
   approvalWhatsapp: text("approval_whatsapp"),
+  // CHT-04: when the AI hands a conversation to staff (see server/handover/service.ts for defaults).
+  handoverSettings: jsonb("handover_settings").$type<Record<string, unknown>>(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -484,6 +486,10 @@ export const conversations = pgTable("conversations", {
   closedAt: timestamp("closed_at"),
   // CHT-05: hidden from the inbox until then; a new customer message wakes it up.
   snoozedUntil: timestamp("snoozed_until"),
+  // CHT-04: the customer is waiting for a person (set on handover, cleared on "return to AI").
+  handoverAt: timestamp("handover_at"),
+  handoverReason: text("handover_reason"), // human_request | keyword | negative_sentiment | low_confidence | staff
+
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
@@ -717,6 +723,36 @@ export type AutomationRun = typeof automationRuns.$inferSelect;
 
 export type ApprovalPolicy = typeof approvalPolicies.$inferSelect;
 export type ApprovalRequest = typeof approvalRequests.$inferSelect;
+
+/** CHT-01: what each WhatsApp message costs (Meta pricing category on its status), for billing. */
+export const whatsappMessageUsage = pgTable("whatsapp_message_usage", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  metaMessageId: text("meta_message_id").notNull().unique(),
+  category: text("category"), // marketing | utility | authentication | service | referral_conversion
+  pricingModel: text("pricing_model"), // PMP (per message) | CBP (per conversation, older)
+  billable: boolean("billable").notNull().default(true),
+  cost: decimal("cost", { precision: 12, scale: 5 }).notNull().default("0"),
+  currency: text("currency").notNull().default("USD"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  userCreatedIdx: index("idx_whatsapp_message_usage_user").on(table.userId, table.createdAt),
+}));
+
+/** CHT-04: every handover from AI to staff — when it was asked for, first answered and ended. */
+export const handoverEvents = pgTable("handover_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  conversationId: varchar("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+  reason: text("reason").notNull(),
+  detail: text("detail"),
+  requestedAt: timestamp("requested_at").notNull().defaultNow(),
+  answeredAt: timestamp("answered_at"), // first staff message after the request (database trigger)
+  endedAt: timestamp("ended_at"), // returned to AI
+}, (table) => ({
+  openIdx: index("idx_handover_events_open").on(table.conversationId).where(sql`ended_at IS NULL`),
+  statsIdx: index("idx_handover_events_stats").on(table.userId, table.requestedAt.desc()),
+}));
 
 /** CHT-05: saved answers staff insert into a reply ("/shortcut" in the composer). */
 export const cannedReplies = pgTable("canned_replies", {

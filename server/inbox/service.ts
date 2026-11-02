@@ -118,6 +118,7 @@ async function replyWhatsApp(userId: string, conv: any, actor: Actor, text: stri
     if (e?.code === 131047 || /24 ?hours|re-engagement/i.test(String(e?.message))) {
       throw new InboxError(409, "More than 24 hours since the customer's last message: WhatsApp only allows an approved template now.", "WHATSAPP_WINDOW_CLOSED");
     }
+    if (e?.code === 470) throw new InboxError(409, "This contact opted out of WhatsApp (sent STOP)", "WHATSAPP_OPTED_OUT");
     throw new InboxError(502, `WhatsApp did not send it: ${e?.message ?? e}`);
   }
   await store.addMessage({

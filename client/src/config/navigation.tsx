@@ -24,7 +24,6 @@ import {
   Webhook,
   Globe,
   Mic,
-  Key,
   FileText,
   Link as LinkIcon,
   Settings,
@@ -61,74 +60,102 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-/** Primary product surfaces — the sections used every day. */
-export const PRIMARY_NAV: NavItem[] = [
-  { key: "dashboard", titleKey: "nav.home", fallbackTitle: "Dashboard", url: "/app", icon: Home },
-  { key: "calls", titleKey: "nav.calls", fallbackTitle: "Calls", url: "/app/calls", icon: Phone },
-  { key: "inbox", titleKey: "nav.inbox", fallbackTitle: "Inbox", url: "/app/inbox", icon: Inbox },
+const item = (key: string, titleKey: string, fallbackTitle: string, url: string, icon: LucideIcon, extra: Partial<NavItem> = {}): NavItem =>
+  ({ key, titleKey, fallbackTitle, url, icon, ...extra });
+
+/**
+ * PLT-03: one product. Voice and chat sit side by side in the same sections instead of
+ * a separate "Chat" block. Item keys are stable: module gating (shared/modules.ts navKeys)
+ * and the mobile bottom bar refer to them.
+ */
+export const NAV_GROUPS: NavGroup[] = [
+  {
+    key: "home",
+    labelKey: "",
+    fallbackLabel: "",
+    items: [item("dashboard", "nav.home", "Dashboard", "/app", Home)],
+  },
+  {
+    key: "ai-employees",
+    labelKey: "sidebar.aiEmployees",
+    fallbackLabel: "AI Employees",
+    items: [
+      item("agents", "nav.agents", "Agents", "/app/agents", Bot),
+      item("chat-chatbots", "nav.chatbots", "Chatbots", "/app/chat/chatbots", MessagesSquare),
+      item("knowledge-base", "nav.knowledgeBase", "Knowledge Base", "/app/knowledge-base", BookOpen),
+      item("chat-knowledge", "nav.chatKnowledge", "Chat Knowledge", "/app/chat/knowledge", FolderOpen),
+      item("voices", "nav.voices", "Voices", "/app/voices", Mic),
+      item("prompt-templates", "nav.promptTemplates", "Prompt Templates", "/app/prompt-templates", FileText),
+      item("tools", "nav.tools", "Tools", "/app/tools", Wrench),
+    ],
+  },
   {
     key: "conversations",
-    titleKey: "nav.conversations",
-    fallbackTitle: "Conversations",
-    url: "/app/conversations",
-    icon: MessageSquare,
-    when: (ctx) => ctx.messagingEnabled,
+    labelKey: "sidebar.conversations",
+    fallbackLabel: "Conversations",
+    items: [
+      item("inbox", "nav.inbox", "Inbox", "/app/inbox", Inbox),
+      item("conversations", "nav.conversations", "Conversations", "/app/conversations", MessageSquare, { when: (ctx) => ctx.messagingEnabled }),
+      item("calls", "nav.calls", "Calls", "/app/calls", Phone),
+    ],
   },
-  { key: "campaigns", titleKey: "nav.campaigns", fallbackTitle: "Campaigns", url: "/app/campaigns", icon: Target },
-  { key: "contacts", titleKey: "nav.allContacts", fallbackTitle: "Contacts", url: "/app/contacts", icon: ContactRound },
-  { key: "agents", titleKey: "nav.agents", fallbackTitle: "Agents", url: "/app/agents", icon: Bot },
-  { key: "analytics", titleKey: "nav.analytics", fallbackTitle: "Analytics", url: "/app/analytics", icon: BarChart3 },
-  { key: "appointments", titleKey: "nav.appointments", fallbackTitle: "Appointments", url: "/app/flows/appointments", icon: Calendar },
-  { key: "flows", titleKey: "nav.flowBuilder", fallbackTitle: "Flows", url: "/app/flows", icon: Workflow },
-  { key: "automations", titleKey: "nav.automations", fallbackTitle: "Automations", url: "/app/automations", icon: Zap },
+  {
+    key: "campaigns",
+    labelKey: "sidebar.campaigns",
+    fallbackLabel: "Campaigns",
+    items: [
+      item("campaigns", "nav.campaigns", "Campaigns", "/app/campaigns", Target),
+      item("forms", "nav.forms", "Forms", "/app/flows/forms", ClipboardList),
+      item("widgets", "nav.widgets", "Widgets", "/app/tools/widgets", Globe),
+    ],
+  },
+  {
+    key: "crm",
+    labelKey: "sidebar.crm",
+    fallbackLabel: "CRM",
+    items: [
+      item("contacts", "nav.allContacts", "Contacts", "/app/contacts", ContactRound),
+      item("chat-leads", "nav.chatLeads", "Chat Leads", "/app/chat/leads", Users),
+      item("appointments", "nav.appointments", "Appointments", "/app/flows/appointments", Calendar),
+    ],
+  },
+  {
+    key: "operations",
+    labelKey: "sidebar.operations",
+    fallbackLabel: "Operations",
+    items: [
+      item("analytics", "nav.analytics", "Analytics", "/app/analytics", BarChart3),
+      item("chat-home", "nav.chatHome", "Chat Overview", "/app/chat", LayoutDashboard, { exact: true }),
+      item("chat-analytics", "nav.chatAnalytics", "Chat Analytics", "/app/chat/analytics", BarChart3),
+      item("automations", "nav.automations", "Automations", "/app/automations", Zap),
+      item("flows", "nav.flowBuilder", "Flows", "/app/flows", Workflow),
+      item("approvals", "nav.approvals", "Approvals", "/app/approvals", ShieldCheck),
+      item("webhooks", "nav.webhooks", "Webhooks", "/app/flows/webhooks", Webhook),
+    ],
+  },
+  {
+    key: "finance",
+    labelKey: "sidebar.finance",
+    fallbackLabel: "Finance",
+    items: [item("billing", "nav.billingCredits", "Billing & Credits", "/app/billing", CreditCard)],
+  },
+  {
+    key: "settings",
+    labelKey: "sidebar.settingsGroup",
+    fallbackLabel: "Settings",
+    items: [
+      item("settings", "nav.settings", "Settings", "/app/settings", Settings),
+      item("integrations", "nav.integrations", "Integrations", "/app/integrations", Plug),
+      item("phone-numbers", "nav.phoneNumbers", "Phone Numbers", "/app/phone-numbers", Phone),
+      item("incoming-connections", "nav.incomingConnections", "Incoming Connections", "/app/incoming-connections", LinkIcon),
+      item("chat-settings", "nav.chatSettings", "Chat Settings", "/app/chat/settings", SlidersHorizontal),
+      item("chat-api-keys", "nav.chatApiKeys", "Chat API Keys", "/app/chat/api-keys", KeyRound),
+      item("chat-api-docs", "nav.chatApiDocs", "Chat API Docs", "/app/chat/api-docs", BookText),
+    ],
+  },
 ];
 
-/** Things you build/configure with, used less frequently than the primary surfaces. */
-export const WORKSPACE_NAV: NavItem[] = [
-  { key: "forms", titleKey: "nav.forms", fallbackTitle: "Forms", url: "/app/flows/forms", icon: ClipboardList },
-  { key: "tools", titleKey: "nav.tools", fallbackTitle: "Tools", url: "/app/tools", icon: Wrench },
-  { key: "knowledge-base", titleKey: "nav.knowledgeBase", fallbackTitle: "Knowledge Base", url: "/app/knowledge-base", icon: BookOpen },
-  { key: "webhooks", titleKey: "nav.webhooks", fallbackTitle: "Webhooks", url: "/app/flows/webhooks", icon: Webhook },
-  { key: "widgets", titleKey: "nav.widgets", fallbackTitle: "Widgets", url: "/app/tools/widgets", icon: Globe },
-];
-
-/** Telephony/platform primitives — set up once, rarely revisited. */
-export const SYSTEM_NAV: NavItem[] = [
-  { key: "phone-numbers", titleKey: "nav.phoneNumbers", fallbackTitle: "Phone Numbers", url: "/app/phone-numbers", icon: Phone },
-  { key: "voices", titleKey: "nav.voices", fallbackTitle: "Voices", url: "/app/voices", icon: Mic },
-  { key: "prompt-templates", titleKey: "nav.promptTemplates", fallbackTitle: "Prompt Templates", url: "/app/prompt-templates", icon: FileText },
-  { key: "incoming-connections", titleKey: "nav.incomingConnections", fallbackTitle: "Incoming Connections", url: "/app/incoming-connections", icon: LinkIcon },
-  { key: "integrations", titleKey: "nav.integrations", fallbackTitle: "Integrations", url: "/app/integrations", icon: Plug },
-  { key: "approvals", titleKey: "nav.approvals", fallbackTitle: "Approvals", url: "/app/approvals", icon: ShieldCheck },
-];
-
-/** Chat platform (merged from PaiChat): chatbots, their knowledge, leads and API. */
-export const CHAT_NAV: NavItem[] = [
-  { key: "chat-home", titleKey: "nav.chatHome", fallbackTitle: "Chat Overview", url: "/app/chat", icon: LayoutDashboard, exact: true },
-  { key: "chat-chatbots", titleKey: "nav.chatbots", fallbackTitle: "Chatbots", url: "/app/chat/chatbots", icon: MessagesSquare },
-  { key: "chat-knowledge", titleKey: "nav.chatKnowledge", fallbackTitle: "Chat Knowledge", url: "/app/chat/knowledge", icon: FolderOpen },
-  { key: "chat-analytics", titleKey: "nav.chatAnalytics", fallbackTitle: "Chat Analytics", url: "/app/chat/analytics", icon: BarChart3 },
-  { key: "chat-leads", titleKey: "nav.chatLeads", fallbackTitle: "Chat Leads", url: "/app/chat/leads", icon: Users },
-  { key: "chat-api-keys", titleKey: "nav.chatApiKeys", fallbackTitle: "Chat API Keys", url: "/app/chat/api-keys", icon: KeyRound },
-  { key: "chat-api-docs", titleKey: "nav.chatApiDocs", fallbackTitle: "Chat API Docs", url: "/app/chat/api-docs", icon: BookText },
-  { key: "chat-plan", titleKey: "nav.chatPlan", fallbackTitle: "Chat Plan & Usage", url: "/app/chat/billing", icon: CreditCard },
-  { key: "chat-settings", titleKey: "nav.chatSettings", fallbackTitle: "Chat Settings", url: "/app/chat/settings", icon: SlidersHorizontal },
-];
-
-export const NAV_GROUPS: NavGroup[] = [
-  { key: "primary", labelKey: "sidebar.primary", fallbackLabel: "Primary", items: PRIMARY_NAV },
-  { key: "chat", labelKey: "sidebar.chat", fallbackLabel: "Chat", items: CHAT_NAV },
-  { key: "workspace", labelKey: "sidebar.workspace", fallbackLabel: "Workspace", items: WORKSPACE_NAV },
-  { key: "system", labelKey: "sidebar.system", fallbackLabel: "System", items: SYSTEM_NAV },
-];
-
-/** Bottom-of-sidebar utility links, rendered outside the scrollable nav groups. */
-export const FOOTER_NAV: NavItem[] = [
-  { key: "settings", titleKey: "nav.settings", fallbackTitle: "Settings", url: "/app/settings", icon: Settings },
-  { key: "billing", titleKey: "nav.billingCredits", fallbackTitle: "Billing & Credits", url: "/app/billing", icon: CreditCard },
-];
-
-/** Flattened list (all groups + footer) for the command palette's "Navigate" section. */
+/** Every sidebar item, flattened (command palette, page titles, mobile bar). */
 export function getAllNavItems(): NavItem[] {
-  return [...PRIMARY_NAV, ...CHAT_NAV, ...WORKSPACE_NAV, ...SYSTEM_NAV, ...FOOTER_NAV];
+  return NAV_GROUPS.flatMap((g) => g.items);
 }

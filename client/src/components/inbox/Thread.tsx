@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { CHANNELS, STATUS_LABEL, errText, transcriptText, type ConversationDetail, type Message, type Person } from "./shared";
+import { CHANNELS, HANDOVER_REASON, STATUS_LABEL, errText, transcriptText, type ConversationDetail, type Message, type Person } from "./shared";
 
 const invalidateInbox = (id?: string) => queryClient.invalidateQueries({
   predicate: (q) => { const k = String(q.queryKey[0]); return k.startsWith("/api/conversations?") || k === "/api/conversations/counts" || (!!id && k.startsWith(`/api/conversations/${id}`)); },
@@ -31,6 +31,22 @@ function snoozeOptions() {
   ];
 }
 
+/** CHT-01: received media is private; fetch it with the login token and show it inline. */
+function AuthedMedia({ a }: { a: { type: string; url?: string; name?: string; mimeType?: string } }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    if (!a.url?.startsWith("/api/")) return;
+    let url: string | null = null;
+    apiRequest("GET", a.url).then((r) => r.blob()).then((b) => { url = URL.createObjectURL(b); setSrc(url); }).catch(() => {});
+    return () => { if (url) URL.revokeObjectURL(url); };
+  }, [a.url]);
+  if (!src) return <span className="text-xs opacity-70">Loading {a.type}…</span>;
+  if (a.type === "image" || a.type === "sticker") return <img src={src} alt={a.name ?? "image"} className="mt-1 max-h-64 rounded-md" />;
+  if (a.type === "audio") return <audio controls src={src} className="mt-1 w-full max-w-xs" />;
+  if (a.type === "video") return <video controls src={src} className="mt-1 max-h-64 rounded-md" />;
+  return <a href={src} download={a.name ?? "file"} className="mt-1 inline-block text-xs underline">Download {a.name ?? "file"}</a>;
+}
+
 function MessageBubble({ m }: { m: Message }) {
   const time = new Date(m.occurredAt).toLocaleString();
   if (m.direction === "internal") {
@@ -40,6 +56,13 @@ function MessageBubble({ m }: { m: Message }) {
           <span className="inline-flex items-center gap-1"><StickyNote className="h-3 w-3" />Note · {m.metadata?.senderName ?? "Staff"}</span><span>{time}</span>
         </div>
         <p className="whitespace-pre-wrap">{m.body}</p>
+      </div>
+    );
+  }
+  if (m.senderType === "system" && m.kind !== "call") {
+    return (
+      <div className="flex justify-center" data-testid="system-note">
+        <span className="rounded-full bg-muted px-3 py-1 text-center text-xs text-muted-foreground">{m.body} · {new Date(m.occurredAt).toLocaleTimeString()}</span>
       </div>
     );
   }
@@ -53,6 +76,7 @@ function MessageBubble({ m }: { m: Message }) {
         {who && <div className="mb-0.5 inline-flex items-center gap-1 text-[11px] opacity-80">{m.senderType === "ai" ? <Bot className="h-3 w-3" /> : <User className="h-3 w-3" />}{who}</div>}
         <p className="whitespace-pre-wrap break-words">{m.body}</p>
         {recording && <audio controls preload="none" src={recording} className="mt-2 w-full max-w-xs" />}
+        {m.attachments?.filter((x) => x.url?.startsWith("/api/whatsapp/media/")).map((x) => <AuthedMedia key={x.url} a={x as any} />)}
         {transcript && (
           <details className="mt-1"><summary className="inline-flex cursor-pointer items-center gap-1 text-xs opacity-80"><FileText className="h-3 w-3" />Transcript</summary>
             <pre className="mt-1 max-h-60 overflow-y-auto whitespace-pre-wrap text-xs">{transcript}</pre></details>
@@ -207,6 +231,12 @@ export function Thread({ id, me, people, typingName, onTyping, onBack, onShowCon
     onSuccess: (_r, until) => { invalidateInbox(id); toast({ title: until ? `Snoozed until ${until.toLocaleString()}` : "Unsnoozed" }); },
     onError: (e) => toast({ title: "Not snoozed", description: errText(e), variant: "destructive" }),
   });
+  // CHT-04: take the conversation from the AI, or give it back (the AI then sees the whole thread).
+  const handover = useMutation({
+    mutationFn: async (action: "take-over" | "return-to-ai") => (await apiRequest("POST", `/api/conversations/${id}/${action}`)).json(),
+    onSuccess: (_r, action) => { invalidateInbox(id); toast({ title: action === "take-over" ? "You are handling this conversation; the AI is paused" : "The AI is answering again" }); },
+    onError: (e) => toast({ title: "Not changed", description: errText(e), variant: "destructive" }),
+  });
   const assigneeValue = conv?.assignee ? `${conv.assignee.type}:${conv.assignee.id}` : "none";
   const snoozed = conv?.snoozedUntil && new Date(conv.snoozedUntil) > new Date();
   const options = useMemo(snoozeOptions, [id]);
@@ -228,7 +258,7 @@ export function Thread({ id, me, people, typingName, onTyping, onBack, onShowCon
           <SelectTrigger className="h-8 w-[170px]" data-testid="select-thread-status"><SelectValue /></SelectTrigger>
           <SelectContent>{Object.entries(STATUS_LABEL).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
         </Select>
-        <Select value={conv.handledBy} onValueChange={(handledBy) => patch.mutate({ handledBy })}>
+        <Select value={conv.handledBy} onValueChange={(v) => handover.mutate(v === "ai" ? "return-to-ai" : "take-over")}>
           <SelectTrigger className="h-8 w-[130px]" data-testid="select-thread-handler"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="ai">AI handles</SelectItem><SelectItem value="human">Staff handles</SelectItem></SelectContent>
         </Select>
@@ -249,6 +279,18 @@ export function Thread({ id, me, people, typingName, onTyping, onBack, onShowCon
         {conv.status !== "closed" && <Button size="sm" variant="outline" onClick={() => patch.mutate({ status: "closed" })} data-testid="button-close"><XCircle className="mr-1 h-3.5 w-3.5" />Close</Button>}
       </div>
 
+      {conv.handoverAt ? (
+        <div className="flex flex-wrap items-center gap-2 border-b border-destructive/30 bg-destructive/10 px-3 py-2 text-sm" data-testid="handover-banner">
+          <span className="flex-1"><b>{HANDOVER_REASON[conv.handoverReason ?? ""] ?? "Wants a person"}</b> · waiting since {new Date(conv.handoverAt).toLocaleTimeString()} · the AI is paused</span>
+          {conv.assignee?.id !== me?.id && <Button size="sm" onClick={() => handover.mutate("take-over")} disabled={handover.isPending} data-testid="button-take-over">Take over</Button>}
+          <Button size="sm" variant="outline" onClick={() => handover.mutate("return-to-ai")} disabled={handover.isPending} data-testid="button-return-to-ai">Return to AI</Button>
+        </div>
+      ) : conv.handledBy === "human" && conv.channel === "web_chat" ? (
+        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/40 px-3 py-2 text-sm">
+          <span className="flex-1">Staff is handling this chat · the AI is paused</span>
+          <Button size="sm" variant="outline" onClick={() => handover.mutate("return-to-ai")} disabled={handover.isPending} data-testid="button-return-to-ai">Return to AI</Button>
+        </div>
+      ) : null}
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3" data-testid="thread-messages">
         {conv.hasOlderMessages && <p className="text-center text-xs text-muted-foreground">Showing the latest {conv.messages.length} messages</p>}
         {conv.messages.map((m) => <MessageBubble key={m.id} m={m} />)}

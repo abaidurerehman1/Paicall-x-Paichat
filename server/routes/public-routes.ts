@@ -656,7 +656,7 @@ export function createPublicRoutes(ctx: RouteContext): Router {
   const SEO_DEFAULT_URLS: Array<{ url: string; changefreq: string; priority: number; lastmod?: string }> = [
     { url: "/", changefreq: "weekly", priority: 1.0 },
     { url: "/pricing", changefreq: "weekly", priority: 0.9 },
-    { url: "/features", changefreq: "weekly", priority: 0.9 },
+    { url: "/product", changefreq: "weekly", priority: 0.9 },
     { url: "/use-cases", changefreq: "weekly", priority: 0.8 },
     { url: "/integrations", changefreq: "weekly", priority: 0.8 },
     { url: "/blog", changefreq: "daily", priority: 0.7 },
@@ -761,7 +761,7 @@ ${allUrls.map(u => {
       const defaultRules = [
         {
           userAgent: "*",
-          allow: ["/", "/pricing", "/features", "/use-cases", "/integrations", "/blog", "/contact", "/about", "/privacy", "/terms"],
+          allow: ["/", "/pricing", "/product", "/use-cases", "/integrations", "/blog", "/contact", "/about", "/privacy", "/terms"],
           disallow: ["/app/", "/admin/", "/api/"]
         }
       ];

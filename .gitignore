@@ -20,3 +20,4 @@ client/public/uploads/
 uploads/
 .play-audio-webhook-secret
 .migrations-check-*/
+data/

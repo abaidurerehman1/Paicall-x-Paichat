@@ -18,6 +18,16 @@ export type CoreServices = {
   appUrl?: string;
   /** PLT-07: a WhatsApp approval button was tapped (button id "apr:<requestId>:<choice>"). */
   onApprovalButton?: (userId: string, fromPhone: string, buttonId: string) => Promise<unknown>;
+  /** CHT-01: a customer message was stored (opt-in/STOP, media, transcription, AI reply). */
+  onWhatsAppInbound?: (e: { userId: string; messagingConversationId: string; messageId: string; from: string; message: any }) => Promise<unknown>;
+  /** CHT-01: a delivery status with pricing (cost metering). */
+  onWhatsAppStatus?: (userId: string, status: any) => Promise<unknown>;
+  /** CHT-01: the number's quality rating / messaging limit changed. */
+  onWhatsAppQuality?: (userId: string, e: { event: string | null; currentLimit: string | null; display: string | null }) => Promise<unknown>;
+  /** CHT-01: Meta approved or rejected a template. */
+  onWhatsAppTemplateStatus?: (userId: string, e: { name: string | null; status: string | null; reason: string | null }) => Promise<unknown>;
+  /** CHT-01: the platform's Meta app (Embedded Signup): one webhook URL for every connected number. */
+  metaPlatform?: () => { appSecret: string | null; verifyToken: string | null };
 };
 
 let services: CoreServices = {};

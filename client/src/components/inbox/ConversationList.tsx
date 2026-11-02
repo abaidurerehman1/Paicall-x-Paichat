@@ -108,7 +108,8 @@ export function ConversationList({ filters, onFilters, selectedId, onSelect, me,
                   <span className="mt-1 flex flex-wrap items-center gap-1">
                     {c.handledBy === "ai" ? <Badge variant="secondary" className="h-5 gap-1 px-1.5 text-[10px]"><Bot className="h-3 w-3" />AI</Badge>
                       : <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[10px]"><User className="h-3 w-3" />{c.assignee?.name ?? "Unassigned"}</Badge>}
-                    {c.status === "waiting_staff" && <Badge className="h-5 px-1.5 text-[10px]">Needs reply</Badge>}
+                    {c.handoverAt ? <Badge variant="destructive" className="h-5 px-1.5 text-[10px]" data-testid={`handover-${c.id}`}>Wants a person</Badge>
+                      : c.status === "waiting_staff" && <Badge className="h-5 px-1.5 text-[10px]">Needs reply</Badge>}
                     {c.snoozedUntil && new Date(c.snoozedUntil) > new Date() && <Badge variant="outline" className="h-5 px-1.5 text-[10px]">Snoozed</Badge>}
                     {c.unreadCount > 0 && <Badge className="ml-auto h-5 px-1.5 text-[10px]" data-testid={`unread-${c.id}`}>{c.unreadCount}</Badge>}
                   </span>

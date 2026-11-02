@@ -29,7 +29,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useBranding } from "@/components/BrandingProvider";
 import { AuthStorage } from "@/lib/auth-storage";
-import { NAV_GROUPS, FOOTER_NAV, type NavItem } from "@/config/navigation";
+import { NAV_GROUPS, type NavItem } from "@/config/navigation";
 
 interface User {
   id: string;
@@ -152,23 +152,18 @@ export function AppSidebar() {
           );
           if (visibleItems.length === 0) return null;
           return (
-            <SidebarGroup key={group.key}>
-              <SidebarGroupLabel className="px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground/70">
-                {t(group.labelKey, group.fallbackLabel)}
-              </SidebarGroupLabel>
+            <SidebarGroup key={group.key} data-testid={`nav-group-${group.key}`}>
+              {group.labelKey && (
+                <SidebarGroupLabel className="px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground/70">
+                  {t(group.labelKey, group.fallbackLabel)}
+                </SidebarGroupLabel>
+              )}
               <SidebarGroupContent>
                 <SidebarMenu>{visibleItems.map(renderNavItem)}</SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
           );
         })}
-
-        {/* Settings & Billing */}
-        <SidebarGroup>
-          <SidebarGroupContent>
-            <SidebarMenu>{FOOTER_NAV.map(renderNavItem)}</SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
 
         {/* Admin - Show for admins only */}
         {user.role === "admin" && (

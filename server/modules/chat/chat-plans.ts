@@ -133,15 +133,7 @@ export async function assertMessageQuota(ownerId: string, opts: { requiresEmbed?
   }
   if (limit >= 999999999) return ent;
 
-  const monthStart = new Date();
-  monthStart.setUTCDate(1);
-  monthStart.setUTCHours(0, 0, 0, 0);
-  const { rows } = await pool.query(
-    `SELECT COALESCE(SUM(messages_used), 0)::int AS used
-     FROM chat_usage WHERE user_id = $1 AND date >= $2::date`,
-    [ownerId, monthStart.toISOString().slice(0, 10)],
-  );
-  const used = rows[0].used;
+  const used = await monthlyMessagesUsed(ownerId);
   if (used >= limit) {
     throw httpError(
       ent.subscribed
@@ -152,4 +144,33 @@ export async function assertMessageQuota(ownerId: string, opts: { requiresEmbed?
     );
   }
   return { ...ent, messagesUsed: used };
+}
+
+/** Chat messages counted against the plan this calendar month (UTC), as the quota checks them. */
+export async function monthlyMessagesUsed(userId: string): Promise<number> {
+  const monthStart = new Date();
+  monthStart.setUTCDate(1);
+  monthStart.setUTCHours(0, 0, 0, 0);
+  const { rows } = await pool.query(
+    `SELECT COALESCE(SUM(messages_used), 0)::int AS used
+     FROM chat_usage WHERE user_id = $1 AND date >= $2::date`,
+    [userId, monthStart.toISOString().slice(0, 10)],
+  );
+  return rows[0].used;
+}
+
+/** The chat side of the account's one plan, for the Billing page. */
+export async function chatUsageSummary(userId: string) {
+  const [ent, messagesUsed, bots] = await Promise.all([
+    resolveChatEntitlements(userId),
+    monthlyMessagesUsed(userId),
+    pool.query(`SELECT COUNT(*)::int AS c FROM chat_chatbots WHERE user_id = $1`, [userId]),
+  ]);
+  return {
+    plan: ent.plan,
+    planName: ent.planName,
+    limits: ent.limits,
+    messagesUsed,
+    chatbots: bots.rows[0].c as number,
+  };
 }

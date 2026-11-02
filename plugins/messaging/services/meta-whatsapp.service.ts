@@ -15,7 +15,13 @@ import { appBaseUrl, getCoreServices } from "./core-bridge";
 import { normalizePhone } from "./phone";
 import { whatsAppConversationService } from "./whatsapp-conversation.service";
 
-const GRAPH = "https://graph.facebook.com";
+// META_GRAPH_BASE_URL points at a fake Graph API in local tests only (never in production).
+const GRAPH = process.env.NODE_ENV !== "production" && process.env.META_GRAPH_BASE_URL
+  ? process.env.META_GRAPH_BASE_URL.replace(/\/+$/, "")
+  : "https://graph.facebook.com";
+/** 24-hour customer service window: free-form messages only within it (CHT-01). */
+const SESSION_WINDOW_MS = 24 * 3600_000;
+export const WINDOW_CLOSED_CODE = 131047;
 const TEMPLATE_CACHE_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 
@@ -49,6 +55,10 @@ type SettingsRow = {
   is_active: boolean;
   last_verified_at: string | null;
   last_error: string | null;
+  connection_type?: string | null;
+  quality_rating?: string | null;
+  ai_enabled?: boolean | null;
+  ai_chatbot_id?: string | null;
 };
 
 const templateCache = new Map<string, { at: number; templates: MetaTemplate[] }>();
@@ -68,6 +78,10 @@ function publicSettings(r: SettingsRow) {
     verifyToken: r.verify_token,
     lastVerifiedAt: r.last_verified_at,
     lastError: r.last_error,
+    connectionType: r.connection_type ?? "manual",
+    qualityRating: r.quality_rating ?? null,
+    aiEnabled: Boolean(r.ai_enabled),
+    aiChatbotId: r.ai_chatbot_id ?? null,
   };
 }
 
@@ -124,6 +138,159 @@ export class MetaWhatsAppService {
     const token = decryptSecret(r.access_token_enc);
     if (!token || !r.phone_number_id) throw new MetaApiError("WhatsApp access token is missing. Re-enter it in Settings → Messaging.", 400);
     return { row: r, token };
+  }
+
+  /**
+   * CHT-01 sending rules, checked here so every caller (inbox, AI, automations, calls) obeys them:
+   *   - a contact who sent STOP gets nothing (except the STOP confirmation itself);
+   *   - free-form messages (text, buttons) only within 24 hours of the contact's last message;
+   *     outside it only approved templates (Meta would reject them anyway, with code 131047).
+   */
+  private async assertSendable(userId: string, recipient: string, kind: "session" | "template", opts: { allowOptedOut?: boolean } = {}) {
+    if (!opts.allowOptedOut) {
+      const optedOut = await queryOne<any>(
+        `SELECT 1 FROM global_contact_identities i JOIN global_contacts c ON c.id = i.contact_id
+         WHERE i.user_id = $1 AND i.type = 'phone' AND i.match_key = right(regexp_replace($2, '[^0-9]', '', 'g'), 10)
+           AND c.consent -> 'whatsapp' ->> 'status' = 'denied' LIMIT 1`,
+        [userId, recipient],
+      ).catch(() => null);
+      if (optedOut) throw new MetaApiError("This contact opted out of WhatsApp messages (sent STOP)", 409, 470);
+    }
+    if (kind === "session") {
+      const conv = await queryOne<any>(
+        `SELECT last_inbound_at FROM messaging_conversations WHERE user_id = $1 AND channel = 'whatsapp' AND contact_phone = $2`, [userId, recipient],
+      );
+      const last = conv?.last_inbound_at ? new Date(conv.last_inbound_at).getTime() : 0;
+      if (Date.now() - last > SESSION_WINDOW_MS) {
+        throw new MetaApiError("More than 24 hours since this contact last wrote: WhatsApp only allows an approved template now.", 409, WINDOW_CLOSED_CODE);
+      }
+    }
+  }
+
+  /** The connection whose number received a webhook (Embedded Signup sends every account's events to one URL). */
+  async findByPhoneNumberId(phoneNumberId: string): Promise<SettingsRow | null> {
+    if (!/^\d{5,30}$/.test(phoneNumberId)) return null;
+    return queryOne<SettingsRow>("SELECT * FROM messaging_whatsapp_settings WHERE phone_number_id = $1 AND provider = 'meta' AND is_active = true", [phoneNumberId]);
+  }
+
+  async findByBusinessAccountId(wabaId: string): Promise<SettingsRow | null> {
+    if (!/^\d{5,30}$/.test(wabaId)) return null;
+    return queryOne<SettingsRow>("SELECT * FROM messaging_whatsapp_settings WHERE business_account_id = $1 AND provider = 'meta' ORDER BY updated_at DESC LIMIT 1", [wabaId]);
+  }
+
+  /** Embedded Signup result (server/whatsapp/signup.ts): store the connection, already verified. */
+  async saveEmbeddedConnection(userId: string, input: { accessToken: string; phoneNumberId: string; businessAccountId: string; display: string | null; name: string | null; quality: string | null; pinEnc: string | null }) {
+    const existing = await this.row(userId);
+    const row = await queryOne<SettingsRow>(
+      `INSERT INTO messaging_whatsapp_settings
+         (user_id, provider, phone_number_id, business_account_id, access_token_enc, app_secret_enc, verify_token, webhook_token,
+          display_phone_number, verified_name, is_active, last_verified_at, last_error, connection_type, quality_rating, registration_pin_enc)
+       VALUES ($1, 'meta', $2, $3, $4, NULL, $5, $6, $7, $8, true, now(), NULL, 'embedded', $9, $10)
+       ON CONFLICT (user_id, provider) DO UPDATE SET
+         phone_number_id = EXCLUDED.phone_number_id, business_account_id = EXCLUDED.business_account_id,
+         access_token_enc = EXCLUDED.access_token_enc, app_secret_enc = NULL,
+         display_phone_number = EXCLUDED.display_phone_number, verified_name = EXCLUDED.verified_name,
+         is_active = true, last_verified_at = now(), last_error = NULL, connection_type = 'embedded',
+         quality_rating = EXCLUDED.quality_rating, registration_pin_enc = COALESCE(EXCLUDED.registration_pin_enc, messaging_whatsapp_settings.registration_pin_enc),
+         updated_at = now()
+       RETURNING *`,
+      [userId, input.phoneNumberId, input.businessAccountId, encryptSecret(input.accessToken), existing?.verify_token ?? randomToken(16),
+        existing?.webhook_token ?? randomToken(24), input.display, input.name, input.quality, input.pinEnc],
+    );
+    templateCache.delete(userId);
+    return publicSettings(row!);
+  }
+
+  /** CHT-01: the AI that answers incoming messages (a chatbot and its knowledge base). */
+  async setAiSettings(userId: string, input: { enabled: boolean; chatbotId: string | null }) {
+    const r = await this.row(userId);
+    if (!r) throw new MetaApiError("Connect WhatsApp first", 400);
+    await query("UPDATE messaging_whatsapp_settings SET ai_enabled = $2, ai_chatbot_id = $3, updated_at = now() WHERE id = $1", [r.id, input.enabled, input.chatbotId]);
+    return publicSettings((await this.row(userId))!);
+  }
+
+  async setQualityRating(rowId: string, rating: string | null) {
+    await query("UPDATE messaging_whatsapp_settings SET quality_rating = $2, updated_at = now() WHERE id = $1", [rowId, rating]);
+  }
+
+  /** Raw settings row for core services (never sent to browsers). */
+  async rowFor(userId: string) {
+    return this.row(userId);
+  }
+
+  // ── Templates (create / delete; listing above) ─────────────────────────────
+
+  /**
+   * Submit a template for Meta's approval. Body variables are {{1}}, {{2}}…; Meta requires an
+   * example value for each.
+   */
+  async createTemplate(userId: string, input: {
+    name?: unknown; category?: unknown; language?: unknown; body?: unknown; header?: unknown; footer?: unknown;
+    examples?: unknown; buttons?: unknown;
+  }) {
+    const name = String(input.name ?? "").trim().toLowerCase();
+    if (!/^[a-z0-9_]{1,512}$/.test(name)) throw new MetaApiError("Template name: lowercase letters, numbers and _ only", 400);
+    const category = String(input.category ?? "").toUpperCase();
+    if (!["UTILITY", "MARKETING", "AUTHENTICATION"].includes(category)) throw new MetaApiError("Category must be UTILITY, MARKETING or AUTHENTICATION", 400);
+    const language = String(input.language ?? "en_US").trim();
+    if (!/^[a-z]{2,3}(_[A-Z]{2})?$/.test(language)) throw new MetaApiError("Language code like en_US or ar", 400);
+    const body = String(input.body ?? "").trim();
+    if (!body || body.length > 1024) throw new MetaApiError("Body text is required (up to 1024 characters)", 400);
+    const vars = [...new Set([...body.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1])))].sort((a, b) => a - b);
+    if (vars.some((v, i) => v !== i + 1)) throw new MetaApiError("Variables must be numbered {{1}}, {{2}}, … without gaps", 400);
+    const examples = Array.isArray(input.examples) ? input.examples.map((x) => String(x).trim()) : [];
+    if (vars.length && (examples.length < vars.length || examples.slice(0, vars.length).some((x) => !x))) {
+      throw new MetaApiError(`Give an example value for each of the ${vars.length} variable(s)`, 400);
+    }
+    const components: any[] = [];
+    const header = String(input.header ?? "").trim();
+    if (header) {
+      if (header.length > 60) throw new MetaApiError("Header: up to 60 characters", 400);
+      components.push({ type: "HEADER", format: "TEXT", text: header });
+    }
+    components.push({ type: "BODY", text: body, ...(vars.length ? { example: { body_text: [examples.slice(0, vars.length)] } } : {}) });
+    const footer = String(input.footer ?? "").trim();
+    if (footer) {
+      if (footer.length > 60) throw new MetaApiError("Footer: up to 60 characters", 400);
+      components.push({ type: "FOOTER", text: footer });
+    }
+    const buttons = Array.isArray(input.buttons) ? input.buttons.map((b) => String(b).trim()).filter(Boolean) : [];
+    if (buttons.length > 3 || buttons.some((b) => b.length > 25)) throw new MetaApiError("Up to 3 quick-reply buttons of up to 25 characters", 400);
+    if (buttons.length) components.push({ type: "BUTTONS", buttons: buttons.map((text) => ({ type: "QUICK_REPLY", text })) });
+
+    const { row, token } = await this.credentials(userId);
+    if (!row.business_account_id) throw new MetaApiError("The WhatsApp Business account ID is missing", 400);
+    const data = await graph(`${row.api_version}/${row.business_account_id}/message_templates`, token, {
+      method: "POST", body: { name, category, language, components },
+    });
+    templateCache.delete(userId);
+    return { id: data.id ?? null, status: data.status ?? "PENDING", category: data.category ?? category, name, language };
+  }
+
+  async deleteTemplate(userId: string, name: string) {
+    if (!/^[a-z0-9_]{1,512}$/.test(name)) throw new MetaApiError("Unknown template", 400);
+    const { row, token } = await this.credentials(userId);
+    if (!row.business_account_id) throw new MetaApiError("The WhatsApp Business account ID is missing", 400);
+    await graph(`${row.api_version}/${row.business_account_id}/message_templates?name=${encodeURIComponent(name)}`, token, { method: "DELETE" });
+    templateCache.delete(userId);
+  }
+
+  // ── Media ──────────────────────────────────────────────────────────────────
+
+  /** Downloads an inbound media file (image, voice note, document). At most 16 MB. */
+  async downloadMedia(userId: string, mediaId: string): Promise<{ data: Buffer; mimeType: string }> {
+    if (!/^\d{5,40}$/.test(mediaId)) throw new MetaApiError("Invalid media id", 400);
+    const { row, token } = await this.credentials(userId);
+    const info = await graph(`${row.api_version}/${mediaId}`, token);
+    if (!info?.url) throw new MetaApiError("Meta returned no media URL");
+    const url = new URL(info.url);
+    const allowed = new URL(GRAPH).host === url.host || /(^|\.)fbsbx\.com$|(^|\.)facebook\.com$|(^|\.)whatsapp\.net$/.test(url.hostname);
+    if (!allowed) throw new MetaApiError("Unexpected media host");
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    if (!res.ok) throw new MetaApiError(`Media download failed (${res.status})`);
+    const data = Buffer.from(await res.arrayBuffer());
+    if (data.length > 16 * 1024 * 1024) throw new MetaApiError("Media file is too large");
+    return { data, mimeType: info.mime_type || res.headers.get("content-type") || "application/octet-stream" };
   }
 
   /** null when the user never set up WhatsApp. */
@@ -266,6 +433,7 @@ export class MetaWhatsAppService {
     const recipient = normalizePhone(to);
     if (!recipient) throw new MetaApiError("Invalid recipient phone number", 400);
     if (!templateName) throw new MetaApiError("Template name is required", 400);
+    await this.assertSendable(userId, recipient, "template");
     const { row, token } = await this.credentials(userId);
     const lang = await this.resolveLanguage(userId, templateName, language || "en_US");
     const data = await graph(`${row.api_version}/${row.phone_number_id}/messages`, token, {
@@ -284,13 +452,14 @@ export class MetaWhatsAppService {
     return { messageId, status: data?.messages?.[0]?.message_status || "sent" };
   }
 
-  /** Free-text reply. Only allowed by Meta within 24 hours of the contact's last message. */
-  async sendText(userId: string, to: string, text: string): Promise<{ messageId: string; status: string }> {
+  /** Free-text reply. Only within 24 hours of the contact's last message (checked before calling Meta). */
+  async sendText(userId: string, to: string, text: string, opts: { allowOptedOut?: boolean } = {}): Promise<{ messageId: string; status: string }> {
     const recipient = normalizePhone(to);
     if (!recipient) throw new MetaApiError("Invalid recipient phone number", 400);
     const body = String(text || "").trim();
     if (!body) throw new MetaApiError("Message is empty", 400);
     if (body.length > 4096) throw new MetaApiError("Message is too long (max 4096 characters)", 400);
+    await this.assertSendable(userId, recipient, "session", opts);
     const { row, token } = await this.credentials(userId);
     const data = await graph(`${row.api_version}/${row.phone_number_id}/messages`, token, {
       method: "POST",
@@ -311,6 +480,7 @@ export class MetaWhatsAppService {
     const body = String(text || "").trim().slice(0, 1024);
     if (!body) throw new MetaApiError("Message is empty", 400);
     if (!buttons.length || buttons.length > 3) throw new MetaApiError("Between 1 and 3 buttons are allowed", 400);
+    await this.assertSendable(userId, recipient, "session");
     const { row, token } = await this.credentials(userId);
     const data = await graph(`${row.api_version}/${row.phone_number_id}/messages`, token, {
       method: "POST",
@@ -357,6 +527,23 @@ export class MetaWhatsAppService {
     for (const entry of payload?.entry || []) {
       for (const change of entry?.changes || []) {
         const value = change?.value || {};
+        // CHT-01: number quality and template review results (account-level events, no message metadata).
+        if (change?.field === "phone_number_quality_update") {
+          try {
+            // event: FLAGGED / UNFLAGGED / DOWNGRADE / UPGRADE; current_limit: the messaging tier.
+            await this.setQualityRating(row.id, String(value.event || "").toUpperCase() || null);
+            await getCoreServices().onWhatsAppQuality?.(row.user_id, { event: value.event ?? null, currentLimit: value.current_limit ?? null, display: value.display_phone_number ?? null });
+          } catch (e) {
+            console.error("[Messaging] Failed to record WhatsApp quality update:", e);
+          }
+          continue;
+        }
+        if (change?.field === "message_template_status_update") {
+          templateCache.delete(row.user_id);
+          await getCoreServices().onWhatsAppTemplateStatus?.(row.user_id, { name: value.message_template_name ?? null, status: value.event ?? null, reason: value.reason ?? null })
+            ?.catch?.((e: any) => console.error("[Messaging] template status hook failed:", e));
+          continue;
+        }
         if (value.metadata?.phone_number_id && row.phone_number_id && String(value.metadata.phone_number_id) !== row.phone_number_id) continue;
         const names = new Map<string, string>();
         for (const c of value.contacts || []) if (c?.wa_id) names.set(String(c.wa_id), c.profile?.name || null);
@@ -367,7 +554,7 @@ export class MetaWhatsAppService {
             const from = normalizePhone(m.from);
             if (!from) continue;
             const conv = await whatsAppConversationService.getOrCreateConversation(row.user_id, from, names.get(String(m.from)) ?? null);
-            await whatsAppConversationService.addMessage({
+            const stored = await whatsAppConversationService.addMessage({
               conversationId: conv.id,
               userId: row.user_id,
               direction: "inbound",
@@ -382,6 +569,10 @@ export class MetaWhatsAppService {
             const buttonId = m.interactive?.button_reply?.id;
             if (typeof buttonId === "string" && buttonId.startsWith("apr:")) {
               await getCoreServices().onApprovalButton?.(row.user_id, from, buttonId);
+            } else {
+              // CHT-01: opt-in/STOP, media, voice-note transcription and the AI reply happen in core.
+              getCoreServices().onWhatsAppInbound?.({ userId: row.user_id, messagingConversationId: conv.id, messageId: stored.id, from, message: m })
+                ?.catch?.((e: any) => console.error("[Messaging] inbound hook failed:", e));
             }
           } catch (e) {
             console.error("[Messaging] Failed to store inbound WhatsApp message:", e);
@@ -392,6 +583,8 @@ export class MetaWhatsAppService {
           try {
             const err = Array.isArray(s.errors) && s.errors[0] ? `${s.errors[0].title || ""} ${s.errors[0].error_data?.details || ""}`.trim() : null;
             if (s?.id && s?.status) await whatsAppConversationService.updateStatusByMetaId(s.id, s.status, err);
+            // CHT-01: per-message cost metering (Meta attaches pricing to sent/delivered statuses).
+            if (s?.id && s?.pricing) await getCoreServices().onWhatsAppStatus?.(row.user_id, s);
           } catch (e) {
             console.error("[Messaging] Failed to update WhatsApp status:", e);
           }

@@ -4,7 +4,7 @@
  * Postgres announces every conversation change with NOTIFY "inbox_events" (migration 0013,
  * written by triggers, so it covers every channel and every app instance). This module keeps one
  * LISTEN connection per process and forwards each event to the open inboxes of that account:
- *   server → browser  {type:"event", kind:"message"|"message_update"|"conversation", conversationId, messageId?}
+ *   server → browser  {type:"event", kind:"message"|"message_update"|"conversation"|"handover", conversationId, messageId?, reason?}
  *                     {type:"typing", conversationId, name}            (another staff member typing)
  *   browser → server  {type:"typing", conversationId}
  * Events only say what changed; the browser re-reads it through the normal API, which applies
@@ -61,8 +61,8 @@ async function listen() {
   client.on("notification", (n) => {
     if (n.channel !== CHANNEL || !n.payload) return;
     try {
-      const e = JSON.parse(n.payload) as { u: string; c: string; m?: string; k: string };
-      if (clients.has(e.u)) broadcast(e.u, { type: "event", kind: e.k, conversationId: e.c, messageId: e.m ?? null });
+      const e = JSON.parse(n.payload) as { u: string; c: string; m?: string; k: string; r?: string };
+      if (clients.has(e.u)) broadcast(e.u, { type: "event", kind: e.k, conversationId: e.c, messageId: e.m ?? null, ...(e.r ? { reason: e.r } : {}) });
     } catch {
       // ignore malformed payloads
     }
@@ -85,6 +85,11 @@ async function listen() {
   } catch (e: any) {
     retry(e?.message ?? String(e));
   }
+}
+
+/** How many inboxes of this account are open on this server (CHT-04: who can pick up a handover now). */
+export function onlineStaff(userId: string): number {
+  return clients.get(userId)?.size ?? 0;
 }
 
 export function setupInboxRealtime(httpServer: Server) {

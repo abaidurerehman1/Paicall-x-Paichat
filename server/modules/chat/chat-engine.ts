@@ -3,6 +3,8 @@
  * knowledge, streaming (SSE in OpenAI's format) or plain JSON.
  */
 import type { Response } from "express";
+import { detectHandover, type HandoverReason } from "../../handover/detect";
+import { chatConversation, chatState, getHandoverSettings, isAiPaused, startHandover } from "../../handover/service";
 import { pool } from "../../db";
 import {
   embedQuery,
@@ -18,6 +20,7 @@ import {
   needsExactQuote,
   smallTalkReply,
   NO_CONTEXT_REPLY,
+  CONVERSATION_HISTORY_INSTRUCTION,
   RAG_DOCS_ONLY_INSTRUCTION,
   RAG_FACT_INSTRUCTION,
   toVectorLiteral,
@@ -187,6 +190,22 @@ async function recordUsage(ownerId: string, chatbotId: string) {
   );
 }
 
+/** How many of the latest AI answers in this session were "could not find it" (CHT-04 low confidence). */
+async function recentNoAnswers(chatbotId: string, sessionId: string): Promise<number> {
+  const { rows } = await pool.query(
+    `SELECT content FROM chat_messages WHERE chatbot_id = $1 AND session_id = $2 AND role = 'assistant'
+       AND NOT coalesce(sources, '[]'::jsonb) @> '[{"type": "staff"}]'::jsonb
+     ORDER BY created_at DESC LIMIT 5`,
+    [chatbotId, sessionId],
+  );
+  let n = 0;
+  for (const r of rows) {
+    if (r.content !== NO_CONTEXT_REPLY) break;
+    n++;
+  }
+  return n;
+}
+
 async function persistMessage(chatbotId: string, ownerId: string, sessionId: string | null, role: string, content: string, sources: unknown = null) {
   if (!sessionId || !content) return;
   await pool.query(
@@ -221,6 +240,13 @@ export type RunChatOptions = {
   includeSources?: boolean;
   stream?: boolean;
   res?: Response | null;
+  /**
+   * CHT-01: a server-side channel (WhatsApp) answering for the owner: no public-link checks, no
+   * session persistence (the channel stores its own messages); the monthly message quota applies.
+   */
+  trustedChannel?: boolean;
+  /** CHT-04: team members replied in this conversation (trusted channels label their turns themselves). */
+  conversationHasStaff?: boolean;
 };
 
 export async function runChat({
@@ -232,6 +258,8 @@ export async function runChat({
   includeSources = true,
   stream = true,
   res = null,
+  trustedChannel = false,
+  conversationHasStaff = false,
 }: RunChatOptions): Promise<{ streamed: true } | { response: string; sources: unknown[] }> {
   const { rows: bots } = await pool.query(
     `SELECT c.*, s.is_public, s.welcome_message
@@ -248,10 +276,11 @@ export async function runChat({
   // Dashboard preview vs. off-platform use is decided by who is asking, never by a
   // flag in the request body.
   const isOwner = Boolean(requesterId) && requesterId === bot.user_id;
-  const publicAccess = apiAccess || !isOwner;
+  const publicAccess = !trustedChannel && (apiAccess || !isOwner);
 
   // Only the public link / embedded widget requires the bot to be published;
   // the API key route has already proven ownership.
+  if (trustedChannel) sessionId = null;
   if (publicAccess && !apiAccess && bot.is_public === false) {
     throw Object.assign(new Error("This chatbot is not publicly accessible"), { status: 403 });
   }
@@ -273,6 +302,56 @@ export async function runChat({
 
   const lastUserMsg = [...messages].reverse().find((m) => m.role === "user");
   const userText = String(lastUserMsg?.content || "").trim();
+
+  // CHT-04: website/API visitors can be handed to a person. While staff handle the chat the AI
+  // stays quiet; a message asking for a person (or a rule) hands it over before any AI work.
+  const handoverEligible = publicAccess && Boolean(sessionId) && !String(sessionId).startsWith("dash_") && Boolean(lastUserMsg);
+  const respondHandover = async (trigger: { reason: HandoverReason; detail: string } | null, message?: string) => {
+    await persistMessage(chatbotId, ownerId, sessionId, "user", lastUserMsg!.content);
+    let notice: string | null = null;
+    if (trigger) {
+      // The notice first: as an outgoing message it would otherwise move the status off "waiting on staff".
+      notice = message ?? null;
+      if (notice) await persistMessage(chatbotId, ownerId, sessionId, "assistant", notice, [{ type: "handover", event: "started", reason: trigger.reason }]);
+      const conv = await chatConversation(ownerId, chatbotId, sessionId!);
+      if (conv) await startHandover({ userId: ownerId, conversationId: conv.id, reason: trigger.reason, detail: trigger.detail });
+    }
+    const handover = { ...(await chatState(ownerId, chatbotId, sessionId!)), message: notice };
+    if (stream && res) {
+      res.setHeader("Content-Type", "text/event-stream");
+      res.setHeader("Cache-Control", "no-cache");
+      res.write(`data: ${JSON.stringify({ handover })}\n\n`);
+      if (notice) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: notice } }] })}\n\n`);
+      res.write("data: [DONE]\n\n");
+      res.end();
+      return { streamed: true as const };
+    }
+    return { response: notice ?? "", sources: [], handover };
+  };
+  if (handoverEligible) {
+    if (isAiPaused(await chatConversation(ownerId, chatbotId, sessionId!))) return respondHandover(null);
+    const settings = await getHandoverSettings(ownerId);
+    const hit = detectHandover(userText, settings);
+    if (hit) return respondHandover(hit, settings.message);
+  }
+
+  // CHT-04: staff replies in a website chat arrive as assistant turns; label them so the AI knows
+  // a team member said it, and let the AI answer about the conversation itself.
+  if (sessionId && !trustedChannel) {
+    const { rows: staff } = await pool.query(
+      `SELECT content, sources -> 0 ->> 'name' AS name FROM chat_messages
+       WHERE chatbot_id = $1 AND session_id = $2 AND role = 'assistant' AND sources @> '[{"type": "staff"}]'::jsonb`,
+      [chatbotId, sessionId],
+    );
+    if (staff.length) {
+      conversationHasStaff = true;
+      const byContent = new Map<string, string>(staff.map((r: any) => [String(r.content), String(r.name || "")]));
+      messages = messages.map((m) =>
+        m.role === "assistant" && byContent.has(m.content)
+          ? { ...m, content: `[Team member${byContent.get(m.content) ? ` ${byContent.get(m.content)}` : ""}]: ${m.content}` }
+          : m);
+    }
+  }
 
   const isSmallTalk = isGreetingOrSmallTalk(userText);
   const inventory = isKnowledgeInventoryQuestion(userText);
@@ -324,7 +403,15 @@ export async function runChat({
   if (inventory && catalog.length && chunks.length === 0) {
     return reply(formatKnowledgeCatalog(catalog));
   }
-  if (hasLinkedKnowledge && chunks.length === 0) {
+  // With team members in the conversation the AI may still answer from the conversation itself.
+  if (hasLinkedKnowledge && chunks.length === 0 && !conversationHasStaff) {
+    // CHT-04: low confidence — after N "could not find it" answers in a row, a person takes over.
+    if (handoverEligible) {
+      const settings = await getHandoverSettings(ownerId);
+      if (settings.enabled && settings.onLowConfidence && (await recentNoAnswers(chatbotId, sessionId!)) + 1 >= settings.lowConfidenceAfter) {
+        return respondHandover({ reason: "low_confidence", detail: "The AI could not answer" }, settings.message);
+      }
+    }
     return reply(NO_CONTEXT_REPLY);
   }
 
@@ -366,6 +453,7 @@ export async function runChat({
     (hasLinkedKnowledge ? RAG_DOCS_ONLY_INSTRUCTION : bot.system_prompt || "You are a helpful assistant.") +
     (hasLinkedKnowledge && exactQuote ? RAG_FACT_INSTRUCTION : "") +
     (hasLinkedKnowledge && bot.system_prompt ? `\n\nAdditional instructions:\n${bot.system_prompt}` : "") +
+    (conversationHasStaff ? CONVERSATION_HISTORY_INSTRUCTION : "") +
     ragContext;
 
   const temperature = exactQuote
@@ -374,7 +462,7 @@ export async function runChat({
     ? Math.min(Number(bot.temperature ?? 0.2), 0.3)
     : Number(bot.temperature ?? 0.7);
 
-  const modelMessages = exactQuote && lastUserMsg ? [{ role: "user", content: lastUserMsg.content }] : messages;
+  const modelMessages = exactQuote && lastUserMsg && !conversationHasStaff ? [{ role: "user", content: lastUserMsg.content }] : messages;
 
   const apiKey = getOpenAIKey();
   const baseUrl = getOpenAIBaseUrl();

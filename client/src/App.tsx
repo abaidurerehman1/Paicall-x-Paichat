@@ -102,7 +102,6 @@ const AdminTeamLogin = lazy(() => import("@/pages/AdminTeamLogin"));
 // Chat platform (merged from PaiChat)
 const ChatDashboard = lazy(() => import("@/chat/ChatApp").then((m) => ({ default: m.ChatDashboard })));
 const ChatAdmin = lazy(() => import("@/chat/ChatApp").then((m) => ({ default: m.ChatAdmin })));
-const ChatMarketing = lazy(() => import("@/chat/ChatApp").then((m) => ({ default: m.ChatMarketing })));
 const ChatPublicBot = lazy(() => import("@/chat/ChatApp").then((m) => ({ default: m.ChatPublicBot })));
 import { ScrollToTop } from "@/components/ScrollToTop";
 import { DemoModeBanner } from "@/components/DemoModeBanner";
@@ -119,13 +118,12 @@ import { useModules } from "@/hooks/use-modules";
 import { ModuleGuard } from "@/components/modules/ModuleGuard";
 import { DynamicLanguagesProvider } from "@/contexts/dynamic-languages";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
-import { PRIMARY_NAV } from "@/config/navigation";
+import { getAllNavItems } from "@/config/navigation";
 import { useTranslation } from "react-i18next";
 import { toPlatformPath } from "@/chat/lib/router";
 
-const MOBILE_BOTTOM_NAV_ITEMS = PRIMARY_NAV.filter((item) =>
-  ["dashboard", "campaigns", "calls", "contacts", "agents"].includes(item.key)
-);
+const MOBILE_BOTTOM_NAV_KEYS = ["dashboard", "campaigns", "calls", "contacts", "agents"];
+const MOBILE_BOTTOM_NAV_ITEMS = MOBILE_BOTTOM_NAV_KEYS.map((key) => getAllNavItems().find((item) => item.key === key)!);
 
 function PageLoader() {
   return (
@@ -212,10 +210,14 @@ function SessionTimeoutWrapper({ children }: { children: React.ReactNode }) {
 }
 
 
-/** Sends old PaiChat URLs to where the page lives now, keeping query and hash. */
+/**
+ * Retired URLs (PaiChat's dashboard paths, the old /chat marketing copy) go to the page that
+ * remains, keeping query and hash. The server answers them with 301 first; this covers
+ * client-side navigation.
+ */
 function LegacyChatRedirect() {
   const { pathname, search, hash } = window.location;
-  return <Redirect to={toPlatformPath(pathname) + search + hash} replace />;
+  return <Redirect to={toPlatformPath(pathname + search + hash)} replace />;
 }
 
 /** Team member logins act within PaiCall permissions; chat has none yet, so it is owner-only. */
@@ -284,9 +286,9 @@ function PublicRouter() {
 
           {/* Chat platform (merged from PaiChat) */}
           <Route path="/chatbot/:chatbotId" component={ChatPublicBot} />
-          <Route path="/chat" component={ChatMarketing} />
-          <Route path="/chat/*" component={ChatMarketing} />
-          {/* Old PaiChat URLs (bookmarks, emails, Stripe return links) */}
+          {/* Old PaiChat URLs (bookmarks, emails, Stripe return links) and its marketing copy */}
+          <Route path="/chat" component={LegacyChatRedirect} />
+          <Route path="/chat/*" component={LegacyChatRedirect} />
           <Route path="/dashboard" component={LegacyChatRedirect} />
           <Route path="/dashboard/*" component={LegacyChatRedirect} />
           <Route path="/onboarding" component={LegacyChatRedirect} />

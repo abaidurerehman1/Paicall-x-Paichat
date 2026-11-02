@@ -62,6 +62,8 @@ function conversationRow(r: any) {
     unreadCount: r.unread_count,
     closedAt: r.closed_at,
     snoozedUntil: r.snoozed_until ?? null,
+    handoverAt: r.handover_at ?? null,
+    handoverReason: r.handover_reason ?? null,
     createdAt: r.created_at,
   };
 }
@@ -262,6 +264,11 @@ export async function updateConversation(userId: string, id: string, input: Conv
   if (!sets.length) throw new ConversationError(400, "Nothing to update");
 
   await pool.query(`UPDATE conversations SET ${sets.join(", ")}, updated_at = now() WHERE id = $1 AND user_id = $2`, params);
+  // CHT-04: handing back to the AI ends a handover the same way as "Return to AI".
+  if (input.handledBy === "ai") {
+    const { returnToAi } = await import("../handover/service");
+    await returnToAi(userId, id);
+  }
   if (staffParticipant) {
     await pool.query(
       `INSERT INTO conversation_participants (conversation_id, type, ref_id) VALUES ($1, 'staff', $2) ON CONFLICT DO NOTHING`,

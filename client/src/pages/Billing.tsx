@@ -32,6 +32,7 @@ import {
 import { CreditPurchaseDialog } from "@/components/CreditPurchaseDialog";
 import { useTranslation } from "react-i18next";
 import { UpgradePlansContent } from "@/pages/Upgrade";
+import { PlanUsageCard } from "@/components/billing/PlanUsageCard";
 
 type GatewayType = "stripe" | "razorpay" | "paypal" | "paystack" | "mercadopago";
 
@@ -592,6 +593,8 @@ export default function Billing() {
           accent="emerald"
         />
       </div>
+
+      <PlanUsageCard planName={subscription?.plan.displayName || t("billing.free")} credits={currentBalance} />
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
         <TabsList className="mb-6">

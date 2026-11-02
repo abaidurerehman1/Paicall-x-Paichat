@@ -99,6 +99,34 @@
       "when": 1793597582099,
       "tag": "0013_inbox_realtime",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1793599857803,
+      "tag": "0014_handover",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1793599860445,
+      "tag": "0015_handover_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1793601829832,
+      "tag": "0016_whatsapp_usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793601835426,
+      "tag": "0017_whatsapp_channel",
+      "breakpoints": true
     }
   ]
 }

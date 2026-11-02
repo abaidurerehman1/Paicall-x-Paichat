@@ -9,12 +9,15 @@
  *   POST   /api/conversations/:id/snooze              { until: ISO time | null }
  *   GET    /api/conversations/:id/panel               contact, lead, bookings, open tasks, other conversations
  *   POST   /api/conversations/:id/suggest             AI-drafted reply
+ *   POST   /api/conversations/:id/take-over · /return-to-ai     CHT-04 human handover
+ *   GET    /api/conversations/handover-settings       PUT (owner) — when the AI hands over
  * Realtime: ws /ws/inbox (server/inbox/realtime.ts).
  */
 import { Router, type Request, type Response } from "express";
 import {
   addNote, createCanned, deleteCanned, InboxError, listCanned, listPeople, panel, reply, resolveActor, snooze, suggest, updateCanned,
 } from "./service";
+import { HandoverError, getHandoverSettings, returnToAi, saveHandoverSettings, takeOver } from "../handover/service";
 
 type AuthedRequest = Request & { userId?: string; isTeamMember?: boolean; teamMember?: { memberId: string } };
 
@@ -27,6 +30,7 @@ const actorOf = (req: AuthedRequest) => resolveActor(userIdOf(req), req.isTeamMe
 const wrap = (fn: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: Request, res: Response) => {
   fn(req as AuthedRequest, res).catch((e: unknown) => {
     if (e instanceof InboxError) return res.status(e.status).json({ success: false, error: e.message, code: e.code });
+    if (e instanceof HandoverError) return res.status(e.status).json({ success: false, error: e.message });
     console.error("[Inbox]", e);
     res.status(500).json({ success: false, error: "Something went wrong. Please try again." });
   });
@@ -44,6 +48,22 @@ export function createInboxRoutes(): Router {
   router.patch("/canned-replies/:cid", wrap(async (req, res) => res.json({ success: true, data: await updateCanned(userIdOf(req), req.params.cid, req.body) })));
   router.delete("/canned-replies/:cid", wrap(async (req, res) => {
     await deleteCanned(userIdOf(req), req.params.cid);
+    res.json({ success: true });
+  }));
+
+  // CHT-04: human handover
+  router.get("/handover-settings", wrap(async (req, res) => res.json({ success: true, data: await getHandoverSettings(userIdOf(req)) })));
+  router.put("/handover-settings", wrap(async (req, res) => {
+    if (req.isTeamMember) throw new InboxError(403, "Only the account owner can change this");
+    res.json({ success: true, data: await saveHandoverSettings(userIdOf(req), req.body ?? {}) });
+  }));
+  router.post("/:id/take-over", wrap(async (req, res) => {
+    const actor = await actorOf(req);
+    await takeOver(userIdOf(req), req.params.id, actor);
+    res.json({ success: true });
+  }));
+  router.post("/:id/return-to-ai", wrap(async (req, res) => {
+    await returnToAi(userIdOf(req), req.params.id);
     res.json({ success: true });
   }));
 

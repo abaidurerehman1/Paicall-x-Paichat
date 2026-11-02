@@ -33,6 +33,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useBranding } from "@/components/BrandingProvider";
 import { TeamAuth } from "@/lib/team-auth";
+import { NAV_GROUPS } from "@/config/navigation";
 import { Badge } from "@/components/ui/badge";
 
 interface PermissionActions {
@@ -73,73 +74,73 @@ interface TeamAuthResponse {
   permissions: TeamMemberPermissions;
 }
 
-// User section mappings to routes. `group` mirrors the shared PRIMARY /
-// WORKSPACE / SYSTEM information architecture in config/navigation.ts so the
-// permission-filtered sidebar reads as the same system as AppSidebar.
-const USER_SECTION_ROUTES: Record<string, { url: string; icon: any; label: string; group: string; iconColor?: string }[]> = {
+// User section mappings to routes. `group` is a NAV_GROUPS key from config/navigation.tsx
+// (PLT-03: AI Employees, Conversations, Campaigns, CRM, Operations, Finance, Settings) so
+// the permission-filtered sidebar reads as the same system as AppSidebar.
+const USER_SECTION_ROUTES: Record<string, { url: string; icon: any; label: string; group: string; iconColor?: string; testId?: string }[]> = {
   dashboard: [
-    { url: "/app", icon: Home, label: "Home", group: "primary", iconColor: "text-blue-500" },
+    { url: "/app", icon: Home, label: "Home", group: "home", iconColor: "text-blue-500" },
   ],
   campaigns: [
-    { url: "/app/campaigns", icon: Target, label: "Campaigns", group: "primary", iconColor: "text-orange-500" },
+    { url: "/app/campaigns", icon: Target, label: "Campaigns", group: "campaigns", iconColor: "text-orange-500" },
   ],
   agents: [
-    { url: "/app/agents", icon: Bot, label: "Agents", group: "primary", iconColor: "text-blue-500" },
-    { url: "/app/prompt-templates", icon: FileText, label: "Prompt Templates", group: "system", iconColor: "text-green-500" },
-    { url: "/app/voices", icon: Mic, label: "Voices", group: "system", iconColor: "text-pink-500" },
+    { url: "/app/agents", icon: Bot, label: "Agents", group: "ai-employees", iconColor: "text-blue-500" },
+    { url: "/app/prompt-templates", icon: FileText, label: "Prompt Templates", group: "ai-employees", iconColor: "text-green-500" },
+    { url: "/app/voices", icon: Mic, label: "Voices", group: "ai-employees", iconColor: "text-pink-500" },
   ],
   knowledge_base: [
-    { url: "/app/knowledge-base", icon: BookOpen, label: "Knowledge Base", group: "workspace", iconColor: "text-violet-500" },
+    { url: "/app/knowledge-base", icon: BookOpen, label: "Knowledge Base", group: "ai-employees", iconColor: "text-violet-500" },
   ],
   templates: [
-    { url: "/app/flows", icon: Workflow, label: "Flow Builder", group: "primary", iconColor: "text-indigo-500" },
+    { url: "/app/flows", icon: Workflow, label: "Flow Builder", group: "operations", iconColor: "text-indigo-500" },
   ],
   contacts: [
-    { url: "/app/contacts", icon: UserCheck, label: "All Contacts", group: "primary", iconColor: "text-teal-500" },
+    { url: "/app/contacts", icon: UserCheck, label: "All Contacts", group: "crm", iconColor: "text-teal-500" },
   ],
   crm: [
-    { url: "/app/crm", icon: ContactRound, label: "Quick CRM", group: "primary", iconColor: "text-cyan-500" },
+    { url: "/app/crm", icon: ContactRound, label: "Quick CRM", group: "crm", iconColor: "text-cyan-500" },
   ],
   calls: [
-    { url: "/app/calls", icon: Phone, label: "Calls", group: "primary", iconColor: "text-blue-500" },
+    { url: "/app/calls", icon: Phone, label: "Calls", group: "conversations", iconColor: "text-blue-500" },
   ],
   messaging: [
-    { url: "/app/inbox", icon: Inbox, label: "Inbox", group: "primary", iconColor: "text-emerald-500" },
-    { url: "/app/conversations", icon: MessageSquare, label: "Conversations", group: "primary", iconColor: "text-green-500" },
+    { url: "/app/inbox", icon: Inbox, label: "Inbox", group: "conversations", iconColor: "text-emerald-500" },
+    { url: "/app/conversations", icon: MessageSquare, label: "Conversations", group: "conversations", iconColor: "text-green-500" },
   ],
   analytics: [
-    { url: "/app/analytics", icon: BarChart3, label: "Analytics", group: "primary", iconColor: "text-purple-500" },
+    { url: "/app/analytics", icon: BarChart3, label: "Analytics", group: "operations", iconColor: "text-purple-500" },
   ],
   website_widget: [
-    { url: "/app/tools/widgets", icon: Globe, label: "Website Widget", group: "workspace", iconColor: "text-sky-500" },
+    { url: "/app/tools/widgets", icon: Globe, label: "Website Widget", group: "campaigns", iconColor: "text-sky-500" },
   ],
   webhooks: [
-    { url: "/app/flows/webhooks", icon: Webhook, label: "Webhooks", group: "workspace", iconColor: "text-violet-500" },
+    { url: "/app/flows/webhooks", icon: Webhook, label: "Webhooks", group: "operations", iconColor: "text-violet-500" },
   ],
   phone_numbers: [
-    { url: "/app/phone-numbers", icon: Phone, label: "Phone Numbers", group: "system", iconColor: "text-emerald-500" },
-    { url: "/app/incoming-connections", icon: LinkIcon, label: "Incoming Connections", group: "system", iconColor: "text-amber-500" },
+    { url: "/app/phone-numbers", icon: Phone, label: "Phone Numbers", group: "settings", iconColor: "text-emerald-500" },
+    { url: "/app/incoming-connections", icon: LinkIcon, label: "Incoming Connections", group: "settings", iconColor: "text-amber-500" },
   ],
   billing: [
-    { url: "/app/billing", icon: CreditCard, label: "Billing & Credits", group: "billing", iconColor: "text-amber-500" },
+    { url: "/app/billing", icon: CreditCard, label: "Billing & Credits", group: "finance", iconColor: "text-amber-500", testId: "link-billing-credits" },
   ],
   api_keys: [
     // No standalone /app/api-keys route exists — API Keys live under the Developer tab
     // of Settings (see ToolsPage.tsx's equivalent card, which links here too).
-    { url: "/app/settings?tab=developer", icon: Key, label: "API Keys", group: "system", iconColor: "text-muted-foreground" },
+    { url: "/app/settings?tab=developer", icon: Key, label: "API Keys", group: "settings", iconColor: "text-muted-foreground" },
   ],
   approvals: [
-    { url: "/app/approvals", icon: ShieldCheck, label: "Approvals", group: "system", iconColor: "text-emerald-500" },
+    { url: "/app/approvals", icon: ShieldCheck, label: "Approvals", group: "operations", iconColor: "text-emerald-500" },
   ],
   automations: [
-    { url: "/app/automations", icon: Zap, label: "Automations", group: "primary", iconColor: "text-amber-500" },
+    { url: "/app/automations", icon: Zap, label: "Automations", group: "operations", iconColor: "text-amber-500" },
   ],
   settings: [
     { url: "/app/settings", icon: Settings, label: "Settings", group: "settings" },
   ],
   team: [
     // No standalone /app/team route exists — Team Management lives under Settings.
-    { url: "/app/settings?tab=team", icon: Users, label: "Team Management", group: "system" },
+    { url: "/app/settings?tab=team", icon: Users, label: "Team Management", group: "settings" },
   ],
 };
 
@@ -176,8 +177,8 @@ const ADMIN_SECTION_TABS: Record<string, { tabValue: string; icon: any; label: s
 };
 
 const FLOW_AUTOMATION_ROUTES = [
-  { url: "/app/flows/forms", icon: ClipboardList, label: "Forms", group: "workspace", iconColor: "text-cyan-500" },
-  { url: "/app/flows/appointments", icon: Calendar, label: "Appointments", group: "primary", iconColor: "text-rose-500" },
+  { url: "/app/flows/forms", icon: ClipboardList, label: "Forms", group: "campaigns", iconColor: "text-cyan-500" },
+  { url: "/app/flows/appointments", icon: Calendar, label: "Appointments", group: "crm", iconColor: "text-rose-500" },
 ];
 
 export function TeamMemberSidebar() {
@@ -242,15 +243,10 @@ export function TeamMemberSidebar() {
   };
 
   // Build navigation items based on permissions, grouped into the shared
-  // Primary / Workspace / System information architecture.
+  // NAV_GROUPS information architecture.
   const buildNavItems = () => {
-    const groups: Record<string, { url: string; icon: any; label: string; iconColor?: string }[]> = {
-      primary: [],
-      workspace: [],
-      system: [],
-      billing: [],
-      settings: [],
-    };
+    const groups: Record<string, { url: string; icon: any; label: string; iconColor?: string; testId?: string }[]> =
+      Object.fromEntries(NAV_GROUPS.map((g) => [g.key, []]));
 
     // Add user section routes based on permissions
     Object.entries(USER_SECTION_ROUTES).forEach(([sectionId, routes]) => {
@@ -262,6 +258,7 @@ export function TeamMemberSidebar() {
             icon: route.icon,
             label: route.label,
             iconColor: route.iconColor,
+            testId: route.testId,
           });
         });
       }
@@ -279,11 +276,12 @@ export function TeamMemberSidebar() {
     }
 
     // Collapse individually-permissioned tool pages (Website Widget,
-    // Webhooks) into a single "Tools" link, mirroring AppSidebar.
-    const toolItems = groups.workspace.filter(item => item.url.startsWith("/app/tools/") || item.url === "/app/flows/webhooks");
-    if (toolItems.length > 0) {
-      groups.workspace = groups.workspace.filter(item => !toolItems.includes(item));
-      groups.workspace.push({
+    // Webhooks) into a single "Tools" link, which leads to both.
+    const isToolPage = (url: string) => url.startsWith("/app/tools/") || url === "/app/flows/webhooks";
+    const hasToolPages = Object.values(groups).some((items) => items.some((item) => isToolPage(item.url)));
+    if (hasToolPages) {
+      for (const key of Object.keys(groups)) groups[key] = groups[key].filter((item) => !isToolPage(item.url));
+      groups["ai-employees"].push({
         url: "/app/tools",
         icon: Wrench,
         label: t("nav.tools", "Tools"),
@@ -365,140 +363,38 @@ export function TeamMemberSidebar() {
           </div>
         </div>
 
-        {/* Primary Section */}
-        {navGroups.primary.length > 0 && (
-          <SidebarGroup>
-            <SidebarGroupLabel className="px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground/70">
-              {t("sidebar.primary", "Primary")}
-            </SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {navGroups.primary.map((item) => (
-                  <SidebarMenuItem key={item.url}>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={location === item.url}
-                      tooltip={item.label}
-                      data-testid={`link-${item.label.toLowerCase().replace(/\s+/g, "-")}`}
-                    >
-                      <Link href={item.url} onClick={handleNavClick}>
-                        <item.icon className={`h-4 w-4 ${item.iconColor || ""}`} />
-                        <span>{item.label}</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
-
-        {/* Workspace Section */}
-        {navGroups.workspace.length > 0 && (
-          <SidebarGroup>
-            <SidebarGroupLabel className="px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground/70">
-              {t("sidebar.workspace", "Workspace")}
-            </SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {navGroups.workspace.map((item) => (
-                  <SidebarMenuItem key={item.url}>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={location === item.url}
-                      tooltip={item.label}
-                      data-testid={`link-${item.label.toLowerCase().replace(/\s+/g, "-")}`}
-                    >
-                      <Link href={item.url} onClick={handleNavClick}>
-                        <item.icon className={`h-4 w-4 ${item.iconColor || ""}`} />
-                        <span>{item.label}</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
-
-        {/* System Section */}
-        {navGroups.system.length > 0 && (
-          <SidebarGroup>
-            <SidebarGroupLabel className="px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground/70">
-              {t("sidebar.system", "System")}
-            </SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {navGroups.system.map((item) => (
-                  <SidebarMenuItem key={item.url}>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={location === item.url}
-                      tooltip={item.label}
-                      data-testid={`link-${item.label.toLowerCase().replace(/\s+/g, "-")}`}
-                    >
-                      <Link href={item.url} onClick={handleNavClick}>
-                        <item.icon className={`h-4 w-4 ${item.iconColor || ""}`} />
-                        <span>{item.label}</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
-
-        {/* Billing & Credits */}
-        {navGroups.billing.length > 0 && (
-          <SidebarGroup>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton
-                    asChild
-                    isActive={location === "/app/billing"}
-                    tooltip={t("nav.billingCredits") || "Billing & Credits"}
-                    data-testid="link-billing-credits"
-                  >
-                    <Link href="/app/billing" onClick={handleNavClick}>
-                      <CreditCard className="h-4 w-4 text-amber-500" />
-                      <span>{t("nav.billingCredits") || "Billing & Credits"}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
-
-        {/* Settings Section */}
-        {navGroups.settings.length > 0 && (
-          <SidebarGroup>
-            <SidebarGroupLabel className="px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground/70">
-              {t("sidebar.settings") || "Settings"}
-            </SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                {navGroups.settings.map((item) => (
-                  <SidebarMenuItem key={item.url}>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={location === item.url}
-                      tooltip={item.label}
-                      data-testid={`link-${item.label.toLowerCase().replace(/\s+/g, "-")}`}
-                    >
-                      <Link href={item.url} onClick={handleNavClick}>
-                        <item.icon className={`h-4 w-4 ${item.iconColor || ""}`} />
-                        <span>{item.label}</span>
-                      </Link>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
+        {NAV_GROUPS.map((group) => {
+          const items = navGroups[group.key];
+          if (!items || items.length === 0) return null;
+          return (
+            <SidebarGroup key={group.key} data-testid={`nav-group-${group.key}`}>
+              {group.labelKey && (
+                <SidebarGroupLabel className="px-3 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground/70">
+                  {t(group.labelKey, group.fallbackLabel)}
+                </SidebarGroupLabel>
+              )}
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {items.map((item) => (
+                    <SidebarMenuItem key={item.url}>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={location === item.url}
+                        tooltip={item.label}
+                        data-testid={item.testId ?? `link-${item.label.toLowerCase().replace(/\s+/g, "-")}`}
+                      >
+                        <Link href={item.url} onClick={handleNavClick}>
+                          <item.icon className={`h-4 w-4 ${item.iconColor || ""}`} />
+                          <span>{item.label}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          );
+        })}
 
         {/* Admin Section - For admin team members */}
         {isAdminTeam && adminTabs.length > 0 && (

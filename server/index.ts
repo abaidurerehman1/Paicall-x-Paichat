@@ -24,6 +24,7 @@ import { preloadJwtExpiry } from "./middleware/auth";
 import { storage } from "./storage";
 import { initializeMigrationEngine } from "./engines/elevenlabs-migration";
 import { correlationIdMiddleware } from "./middleware/correlation-id";
+import { legacyRedirectPath, withQuery } from "@shared/legacy-routes";
 import { emailService } from "./services/email-service";
 import { initializeDirectories } from "./utils/init-directories";
 import { runAllSeeds } from "./seed-all";
@@ -304,11 +305,17 @@ const seoPublicPaths = [
   "/for-business/financial-services", "/for-business/ecommerce", "/for-business/automotive",
   "/docs", "/api-reference", "/blog", "/case-studies", "/changelog", "/status",
   "/careers", "/contact", "/partners", "/security", "/cookies",
-  // Chat platform (merged from PaiChat) public site
-  "/chat", "/chat/features", "/chat/pricing", "/chat/integrations", "/chat/changelog", "/chat/docs",
-  "/chat/api-reference", "/chat/blog", "/chat/community", "/chat/about", "/chat/careers",
-  "/chat/contact", "/chat/privacy",
 ];
+
+// PLT-03: retired URLs (PaiChat's copy of the marketing site under /chat, its old dashboard
+// paths) move permanently to the one page that remains (shared/legacy-routes.ts).
+app.use((req: Request, res: Response, next: NextFunction) => {
+  if (req.method !== "GET" && req.method !== "HEAD") return next();
+  const target = legacyRedirectPath(req.path);
+  if (!target) return next();
+  const q = req.originalUrl.indexOf("?");
+  res.redirect(301, withQuery(target, q >= 0 ? req.originalUrl.slice(q) : ""));
+});
 app.use((req: Request, res: Response, next: NextFunction) => {
   const p = req.path.replace(/\/+$/, "") || "/";
   const isPublicPage = seoPublicPaths.includes(p);

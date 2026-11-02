@@ -14,12 +14,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { DataCard } from "@/components/layout/DataCard";
+import { DeleteTemplateButton, NewTemplateButton, WhatsAppAi, WhatsAppSignup, WhatsAppUsage } from "./WhatsAppChannel";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
 type MetaSettings = {
   isActive: boolean;
+  connectionType?: "manual" | "embedded";
   phoneNumberId: string | null;
   businessAccountId: string | null;
   hasAccessToken: boolean;
@@ -204,7 +206,7 @@ function WhatsAppConnection() {
             </div>
           </div>
 
-          {settings && (
+          {settings && settings.connectionType !== "embedded" && (
             <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-4">
               <p className="text-sm font-medium">Receive replies (Meta → WhatsApp → Configuration → Webhook)</p>
               <CopyField label="Callback URL" value={settings.webhookUrl} testId="text-wa-webhook-url" />
@@ -275,8 +277,10 @@ function WhatsAppTemplates() {
     <DataCard
       icon={MessageCircle}
       title="WhatsApp templates"
-      description="Templates are created and approved in Meta (WhatsApp Manager → Message templates). Agents can only use approved ones."
+      description="Create a template here (Meta reviews it, usually within minutes) or in Meta's WhatsApp Manager. Only approved ones can be sent."
       actions={
+        <div className="flex gap-2">
+        <NewTemplateButton />
         <Button
           variant="outline"
           size="sm"
@@ -290,6 +294,7 @@ function WhatsAppTemplates() {
           <RefreshCw className={`mr-2 h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
           Refresh
         </Button>
+        </div>
       }
     >
       {isLoading ? (
@@ -308,6 +313,7 @@ function WhatsAppTemplates() {
                   <Badge variant="outline">{t.language}</Badge>
                   <Badge variant={t.status === "APPROVED" ? "default" : "secondary"}>{t.status.toLowerCase()}</Badge>
                   {t.category && <span className="text-xs text-muted-foreground">{t.category.toLowerCase()}</span>}
+                  <span className="ml-auto"><DeleteTemplateButton name={t.name} /></span>
                 </div>
                 {bodyText(t) && <p className="mt-1 whitespace-pre-wrap text-xs text-muted-foreground">{bodyText(t)}</p>}
               </li>
@@ -555,8 +561,11 @@ function EmailTestDialog({ template, onClose, onSent }: { template: EmailTemplat
 export function MessagingSettings() {
   return (
     <div className="space-y-6" data-testid="messaging-settings">
+      <WhatsAppSignup />
       <WhatsAppConnection />
+      <WhatsAppAi />
       <WhatsAppTemplates />
+      <WhatsAppUsage />
       <EmailTemplates />
     </div>
   );
