@@ -11,6 +11,7 @@
  * ============================================================
  */
 
+import { firstWords } from "../../../calling/greeting";
 import WebSocket from "ws";
 import * as plivo from "plivo";
 import axios from "axios";
@@ -450,11 +451,13 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
     if (session.firstMessageSent) return;
     if (!session.plivoStreamReady) return;
     if (session.status !== "connected") return;
-    if (!session.agentConfig.firstMessage) return;
+    // CAL-02: the AI disclosure / recording notice comes first, on every call.
+    const text = firstWords(session.agentConfig.complianceGreeting, session.agentConfig.firstMessage);
+    if (!text) return;
 
     session.firstMessageSent = true;
     logger.info(`Plivo stream ready, sending first message for ${session.callUuid}`, undefined, "AudioBridge");
-    this.sendAgentMessage(session, session.agentConfig.firstMessage);
+    this.sendAgentMessage(session, text);
   }
 
   /**

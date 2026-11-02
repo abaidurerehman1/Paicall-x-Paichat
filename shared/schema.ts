@@ -353,7 +353,10 @@ export const contacts = pgTable("contacts", {
   phone: text("phone").notNull(),
   email: text("email"),
   customFields: jsonb("custom_fields"),
+  // pending | in_progress | completed | failed | skipped (CAL-01/02: never dialed, see call_compliance_events)
   status: text("status").notNull().default("pending"),
+  // CAL-02: outside the contact's calling hours or over the call cap; dial again from this time.
+  nextCallAt: timestamp("next_call_at"),
   // PLT-05: the person this row belongs to (set by the database, see migrations/0002_global_contacts_linking.sql).
   globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -368,6 +371,15 @@ export const contacts = pgTable("contacts", {
 // call tables and messaging conversations point here through global_contact_id. The link is
 // set by database triggers (migrations/0002_global_contacts_linking.sql) from the phone
 // (last 10 digits, like the CRM) or email, so every insert path is covered.
+export type ConsentBasis = "opt_in" | "existing_customer" | "b2b" | "other";
+export type ContactConsent = {
+  status: "granted" | "denied";
+  at?: string;
+  source?: string;
+  basis?: ConsentBasis;
+  proof?: string;
+};
+
 export const globalContacts = pgTable("global_contacts", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -380,7 +392,10 @@ export const globalContacts = pgTable("global_contacts", {
   tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
   customFields: jsonb("custom_fields").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
   // { call | sms | whatsapp | email: { status: "granted" | "denied", at, source } }
-  consent: jsonb("consent").$type<Record<string, { status: "granted" | "denied"; at?: string; source?: string }>>().notNull().default(sql`'{}'::jsonb`),
+  // CAL-02: call consent also carries basis (opt_in | existing_customer | b2b | other) and proof.
+  consent: jsonb("consent").$type<Record<string, ContactConsent>>().notNull().default(sql`'{}'::jsonb`),
+  // CAL-02: IANA zone set by hand or import; otherwise it is worked out from the phone number.
+  timezone: text("timezone"),
   ownerMemberId: uuid("owner_member_id").references(() => teamMembers.id, { onDelete: "set null" }),
   source: text("source"), // where the person was first seen: campaign, crm, chat, appointment, call, form, whatsapp, manual
   // Set when this contact was merged into another; the row is kept for history and old links.
@@ -450,6 +465,12 @@ export const workspaces = pgTable("workspaces", {
   approvalWhatsapp: text("approval_whatsapp"),
   // CHT-04: when the AI hands a conversation to staff (see server/handover/service.ts for defaults).
   handoverSettings: jsonb("handover_settings").$type<Record<string, unknown>>(),
+  // CAL-01/02: DNC, local calling hours, consent policy, disclosure, call caps (server/calling/settings.ts).
+  callingRules: jsonb("calling_rules").$type<Record<string, unknown>>(),
+  // CMP-02: { requireOptIn: { email, sms, whatsapp }, doubleOptInEmail } (server/messaging-compliance/settings.ts).
+  messagingConsent: jsonb("messaging_consent").$type<Record<string, unknown>>(),
+  // HHO-03: { aiGuestReplies: { enabled, chatbotId } } (server/holiday-homes/settings.ts).
+  holidayHomes: jsonb("holiday_homes").$type<Record<string, unknown>>(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -543,7 +564,8 @@ export const conversationParticipants = pgTable("conversation_participants", {
 // ── PLT-07: approvals & guardrails (human-in-the-loop) ───────────────────────────
 // Engine: server/approvals/*. See docs/PLT-07_APPROVALS.md.
 
-export type Approver = { type: "user" | "team_member"; id: string };
+// property_owner (HHO-12): an external owner of a property (property_owners.id), approving by WhatsApp or email link.
+export type Approver = { type: "user" | "team_member" | "property_owner"; id: string };
 
 /** Per account (agent_id NULL) or per agent: how one action may run. */
 export const approvalPolicies = pgTable("approval_policies", {
@@ -753,6 +775,575 @@ export const handoverEvents = pgTable("handover_events", {
   openIdx: index("idx_handover_events_open").on(table.conversationId).where(sql`ended_at IS NULL`),
   statsIdx: index("idx_handover_events_stats").on(table.userId, table.requestedAt.desc()),
 }));
+
+// ── CAL-01 / CAL-02: calling compliance ─────────────────────────────────────────────
+// Every outbound dial is checked by server/calling/compliance.ts. See docs/CAL-01-02_CALLING_COMPLIANCE.md.
+
+/** Numbers that must never be called. user_id NULL = the platform-wide list (admins). */
+export const dncEntries = pgTable("dnc_entries", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }),
+  phone: text("phone").notNull(), // as entered / received
+  matchKey: text("match_key").notNull(), // last 10 digits, like the CRM's phone matching
+  source: text("source").notNull(), // manual | import | registry | call_classification | call_transcript | whatsapp_stop | admin
+  reason: text("reason"),
+  sourceRef: text("source_ref"), // e.g. "calls:<id>", import file name
+  createdByUserId: varchar("created_by_user_id"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  scopeKeyUnique: uniqueIndex("uq_dnc_entries_scope_key").on(sql`coalesce(${table.userId}, '')`, table.matchKey),
+  userCreatedIdx: index("idx_dnc_entries_user_created").on(table.userId, table.createdAt.desc()),
+}));
+
+/** Country presets for calling hours. Editable by admins; defaults need legal review. */
+export const callingCountryRules = pgTable("calling_country_rules", {
+  country: text("country").primaryKey(), // ISO 3166 alpha-2
+  name: text("name").notNull(),
+  enabled: boolean("enabled").notNull().default(true),
+  days: integer("days").array().notNull(), // 0 = Sunday … 6 = Saturday
+  startTime: text("start_time").notNull(), // HH:MM local
+  endTime: text("end_time").notNull(),
+  holidays: text("holidays").array().notNull().default(sql`'{}'::text[]`), // YYYY-MM-DD
+  notes: text("notes"),
+  legalReviewed: boolean("legal_reviewed").notNull().default(false),
+  reviewedBy: text("reviewed_by"),
+  reviewedAt: timestamp("reviewed_at"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+/** One row per dial the compliance check allowed; the call cap counts these. */
+export const callAttempts = pgTable("call_attempts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  matchKey: text("match_key").notNull(),
+  purpose: text("purpose").notNull(), // campaign | automation | test
+  campaignId: varchar("campaign_id"),
+  contactId: varchar("contact_id"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  userKeyIdx: index("idx_call_attempts_user_key").on(table.userId, table.matchKey, table.createdAt.desc()),
+}));
+
+/** Dials that were blocked or postponed, and why. */
+export const callComplianceEvents = pgTable("call_compliance_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  phone: text("phone").notNull(),
+  decision: text("decision").notNull(), // blocked | deferred
+  reason: text("reason").notNull(), // dnc | no_consent | outside_hours | frequency_cap | unknown_location
+  detail: text("detail"),
+  purpose: text("purpose").notNull(),
+  campaignId: varchar("campaign_id"),
+  contactId: varchar("contact_id"),
+  retryAt: timestamp("retry_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  userCreatedIdx: index("idx_call_compliance_events_user").on(table.userId, table.createdAt.desc()),
+  campaignIdx: index("idx_call_compliance_events_campaign").on(table.campaignId),
+}));
+
+export type DncEntry = typeof dncEntries.$inferSelect;
+export type CallingCountryRule = typeof callingCountryRules.$inferSelect;
+export type CallComplianceEvent = typeof callComplianceEvents.$inferSelect;
+
+// ── PRO-01: prospecting sources, provenance and opt-outs ─────────────────────────────
+// Policy (which sources and methods are allowed) lives in prospect_sources and is enforced by
+// server/prospecting/policy.ts. See docs/PRO-01_PROSPECTING_SOURCE_POLICY.md.
+
+/** The source matrix: one row per data source or method, kept by platform admins. */
+export const prospectSources = pgTable("prospect_sources", {
+  key: text("key").primaryKey(), // e.g. google_places, user_import, linkedin
+  name: text("name").notNull(),
+  // official_api | data_partner | licensed_feed | public_registry | user_export | web_research | marketplace
+  category: text("category").notNull(),
+  status: text("status").notNull().default("under_review"), // allowed | under_review | not_allowed
+  accessMethod: text("access_method"), // how we may access it (API, licensed feed, customer's own export …)
+  industries: text("industries").array().notNull().default(sql`'{}'::text[]`), // empty = any industry
+  regions: text("regions").array().notNull().default(sql`'{}'::text[]`), // ISO codes; empty = any
+  domains: text("domains").array().notNull().default(sql`'{}'::text[]`), // hosts that belong to this source
+  termsUrl: text("terms_url"),
+  termsCheckedAt: date("terms_checked_at"),
+  robotsNote: text("robots_note"),
+  conditions: text("conditions"), // conditions of use, shown wherever the source is offered
+  // Days each field may be kept: { "*": default, "<field>": days }. null = no limit, 0 = must not be stored.
+  fieldRetention: jsonb("field_retention").$type<Record<string, number | null>>().notNull().default(sql`'{"*": null}'::jsonb`),
+  ratePerMinute: integer("rate_per_minute"),
+  ratePerDay: integer("rate_per_day"),
+  personalData: boolean("personal_data").notNull().default(false), // may return data about individuals
+  notes: text("notes"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+/** Sign-off of the source matrix by the business owner and the legal advisor. */
+export const prospectPolicyApprovals = pgTable("prospect_policy_approvals", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  role: text("role").notNull(), // business_owner | legal_advisor
+  name: text("name").notNull(),
+  matrixVersion: text("matrix_version").notNull(), // hash of the matrix that was approved
+  note: text("note"),
+  approvedByUserId: varchar("approved_by_user_id"),
+  approvedAt: timestamp("approved_at").notNull().defaultNow(),
+});
+
+/** Domains no prospecting may collect from (except a source's own official domains). */
+export const prospectBlockedDomains = pgTable("prospect_blocked_domains", {
+  domain: text("domain").primaryKey(), // lower-case host, subdomains included
+  reason: text("reason").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+/** Calls made to each source, per minute and per day, for its rate limits. */
+export const prospectSourceUsage = pgTable("prospect_source_usage", {
+  sourceKey: text("source_key").notNull(),
+  window: text("window").notNull(), // minute | day
+  windowStart: timestamp("window_start").notNull(),
+  count: integer("count").notNull().default(0),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.sourceKey, table.window, table.windowStart] }),
+}));
+
+/** A person or company found by prospecting. Source and capture date are required. */
+export const prospects = pgTable("prospects", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull().default("company"), // company | person
+  displayName: text("display_name").notNull(),
+  sourceKey: text("source_key").notNull().references(() => prospectSources.key),
+  sourceUrl: text("source_url"),
+  sourceRecordId: text("source_record_id"),
+  capturedAt: timestamp("captured_at").notNull(),
+  status: text("status").notNull().default("new"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  userCreatedIdx: index("idx_prospects_user_created").on(table.userId, table.createdAt.desc()),
+  sourceRecordUnique: uniqueIndex("uq_prospects_source_record").on(table.userId, table.sourceKey, table.sourceRecordId).where(sql`source_record_id IS NOT NULL`),
+}));
+
+/** Every value on a prospect, with where it came from and when; purged when its retention ends. */
+export const prospectDataPoints = pgTable("prospect_data_points", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  prospectId: varchar("prospect_id").notNull().references(() => prospects.id, { onDelete: "cascade" }),
+  field: text("field").notNull(), // name | company | email | phone | website | title | address | linkedin_url | place_id | …
+  value: text("value").notNull(),
+  sourceKey: text("source_key").notNull().references(() => prospectSources.key),
+  sourceUrl: text("source_url"),
+  capturedAt: timestamp("captured_at").notNull(),
+  expiresAt: timestamp("expires_at"), // from the source's field retention; null = kept
+  // Hashes of the identifiers in this value (email, phone, domain, LinkedIn), as in prospect_suppressions.
+  matchHashes: text("match_hashes").array().notNull().default(sql`'{}'::text[]`),
+}, (table) => ({
+  prospectIdx: index("idx_prospect_data_points_prospect").on(table.prospectId),
+  matchHashesIdx: index("idx_prospect_data_points_match").using("gin", table.matchHashes),
+  expiresIdx: index("idx_prospect_data_points_expires").on(table.expiresAt).where(sql`expires_at IS NOT NULL`),
+}));
+
+/**
+ * People and companies that must never be prospected again. Only a hash of the identifier is
+ * kept (plus a masked hint). user_id NULL = platform-wide (e.g. the public opt-out page).
+ */
+export const prospectSuppressions = pgTable("prospect_suppressions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // email | phone | domain | linkedin
+  valueHash: text("value_hash").notNull(), // sha256 of the normalised value
+  hint: text("hint").notNull(), // masked, for display: j***@acme.com
+  source: text("source").notNull(), // manual | import | public_request | reply | admin
+  reason: text("reason"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  scopeUnique: uniqueIndex("uq_prospect_suppressions_scope").on(sql`coalesce(${table.userId}, '')`, table.kind, table.valueHash),
+  hashIdx: index("idx_prospect_suppressions_hash").on(table.kind, table.valueHash),
+}));
+
+export type ProspectSource = typeof prospectSources.$inferSelect;
+export type Prospect = typeof prospects.$inferSelect;
+export type ProspectDataPoint = typeof prospectDataPoints.$inferSelect;
+
+// ── CMP-02: unsubscribe, suppression and consent for all messaging ──────────────────
+// Every marketing / outreach send goes through server/messaging-compliance/precheck.ts.
+// See docs/CMP-01-02_EMAIL_SENDING_AND_CONSENT.md.
+
+/**
+ * Addresses a workspace must not message. scope "marketing" (an unsubscribe) still allows
+ * transactional messages; scope "all" (STOP, hard bounce, complaint, manual) blocks everything.
+ * channel "all" = every channel.
+ */
+export const messagingSuppressions = pgTable("messaging_suppressions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  channel: text("channel").notNull(), // email | sms | whatsapp | all
+  address: text("address").notNull(), // as received: email, or phone number
+  matchKey: text("match_key").notNull(), // lower-case email, or last 10 digits of a phone
+  scope: text("scope").notNull().default("all"), // marketing | all
+  reason: text("reason").notNull(), // unsubscribe | stop | hard_bounce | complaint | manual | import | preference_centre
+  source: text("source"), // where it came from: one-click link, Twilio inbound, Resend webhook, staff name …
+  detail: text("detail"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  keyUnique: uniqueIndex("uq_messaging_suppressions_key").on(table.userId, table.channel, table.matchKey),
+  lookupIdx: index("idx_messaging_suppressions_lookup").on(table.userId, table.matchKey),
+}));
+
+/** History of consent per contact and channel: the exportable proof. */
+export const consentEvents = pgTable("consent_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
+  channel: text("channel").notNull(), // email | sms | whatsapp | call
+  address: text("address").notNull(),
+  matchKey: text("match_key").notNull(),
+  status: text("status").notNull(), // granted | denied | pending
+  // single_opt_in | double_opt_in | confirmed | import | manual | form | unsubscribe | resubscribe | stop | start | hard_bounce | complaint
+  method: text("method").notNull(),
+  source: text("source"),
+  proof: text("proof"),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  contactIdx: index("idx_consent_events_contact").on(table.globalContactId, table.createdAt),
+  keyIdx: index("idx_consent_events_key").on(table.userId, table.matchKey, table.createdAt),
+}));
+
+// ── CMP-01: bulk email sending (separate from system email) ──────────────────────────
+
+/** A workspace's own sending domain on the bulk email provider. */
+export const emailSendingDomains = pgTable("email_sending_domains", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  domain: text("domain").notNull(),
+  provider: text("provider").notNull().default("resend"),
+  providerDomainId: text("provider_domain_id"),
+  status: text("status").notNull().default("pending"), // pending | verified | failed
+  // DNS records to publish, with their last check: [{ purpose, type, name, value, priority?, required, status, checkedValue? }]
+  records: jsonb("records").$type<Record<string, unknown>[]>().notNull().default(sql`'[]'::jsonb`),
+  trackingSubdomain: text("tracking_subdomain"), // e.g. links → links.example.com CNAME to the app
+  fromName: text("from_name"),
+  fromLocalPart: text("from_local_part").notNull().default("hello"),
+  maxPerMinute: integer("max_per_minute").notNull().default(60),
+  lastCheckedAt: timestamp("last_checked_at"),
+  verifiedAt: timestamp("verified_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  domainUnique: uniqueIndex("uq_email_sending_domains_domain").on(table.domain),
+  userIdx: index("idx_email_sending_domains_user").on(table.userId),
+}));
+
+/** Sends per domain per minute / day, for throttling and warm-up. */
+export const emailDomainUsage = pgTable("email_domain_usage", {
+  domainId: varchar("domain_id").notNull().references(() => emailSendingDomains.id, { onDelete: "cascade" }),
+  window: text("window").notNull(), // minute | day
+  windowStart: timestamp("window_start").notNull(),
+  count: integer("count").notNull().default(0),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.domainId, table.window, table.windowStart] }),
+}));
+
+/** Every marketing / outreach email sent on the bulk stream, and what happened to it. */
+export const bulkEmailMessages = pgTable("bulk_email_messages", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  domainId: varchar("domain_id").references(() => emailSendingDomains.id, { onDelete: "set null" }),
+  providerMessageId: text("provider_message_id"),
+  fromAddress: text("from_address").notNull(),
+  toAddress: text("to_address").notNull(),
+  subject: text("subject").notNull(),
+  category: text("category").notNull().default("marketing"), // marketing | transactional
+  status: text("status").notNull(), // sent | delivered | bounced | complained | failed | blocked
+  error: text("error"),
+  reference: text("reference"), // what sent it: automation run, broadcast, test …
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  providerIdx: index("idx_bulk_email_messages_provider").on(table.providerMessageId),
+  userCreatedIdx: index("idx_bulk_email_messages_user").on(table.userId, table.createdAt.desc()),
+}));
+
+export type MessagingSuppression = typeof messagingSuppressions.$inferSelect;
+export type ConsentEvent = typeof consentEvents.$inferSelect;
+export type EmailSendingDomain = typeof emailSendingDomains.$inferSelect;
+
+// ── HHO-02: holiday-home operations: properties, owners, reservations ────────────────
+// Reservations come from manual entry, a PMS (HHO-03, server/integrations/providers/hostaway.ts)
+// or iCal (HHO-04). See docs/HHO-02-04_PROPERTIES_AND_BOOKINGS.md.
+
+export type ApplianceItem = { name: string; brand?: string; model?: string; serial?: string; warrantyUntil?: string; notes?: string };
+export type PropertyPhoto = { url: string; caption?: string };
+export type EmergencyContact = { name: string; role?: string; phone?: string; email?: string };
+
+/** A property owner (the person behind it is a unified contact) and how the management fee works. */
+export const propertyOwners = pgTable("property_owners", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  email: text("email"),
+  phone: text("phone"),
+  feeType: text("fee_type").notNull().default("percentage"), // percentage | fixed_per_booking | fixed_monthly
+  feeValue: decimal("fee_value", { precision: 12, scale: 2 }).notNull().default("0"),
+  feeBasis: text("fee_basis").notNull().default("net"), // gross | net (after channel fees)
+  notes: text("notes"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_property_owners_user").on(table.userId),
+}));
+
+export const properties = pgTable("properties", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  ownerId: varchar("owner_id").references(() => propertyOwners.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  addressLine: text("address_line"),
+  city: text("city"),
+  country: text("country"), // ISO alpha-2
+  postalCode: text("postal_code"),
+  latitude: doublePrecision("latitude"),
+  longitude: doublePrecision("longitude"),
+  timezone: text("timezone"),
+  bedrooms: integer("bedrooms"),
+  bathrooms: decimal("bathrooms", { precision: 4, scale: 1 }),
+  maxGuests: integer("max_guests"),
+  accessMethod: text("access_method"), // lockbox | smart_lock | keypad | key_handover | concierge | other
+  accessDetailsEnc: text("access_details_enc"), // codes / where the key is: encrypted
+  wifiName: text("wifi_name"),
+  wifiPasswordEnc: text("wifi_password_enc"), // encrypted
+  houseRules: text("house_rules"),
+  checkInTime: text("check_in_time"), // HH:MM
+  checkOutTime: text("check_out_time"),
+  checkInInstructions: text("check_in_instructions"),
+  checkOutInstructions: text("check_out_instructions"),
+  parking: text("parking"),
+  appliances: jsonb("appliances").$type<ApplianceItem[]>().notNull().default(sql`'[]'::jsonb`),
+  photos: jsonb("photos").$type<PropertyPhoto[]>().notNull().default(sql`'[]'::jsonb`),
+  emergencyContacts: jsonb("emergency_contacts").$type<EmergencyContact[]>().notNull().default(sql`'[]'::jsonb`),
+  notes: text("notes"),
+  // occupied | vacant_dirty | cleaning | ready | blocked | maintenance
+  status: text("status").notNull().default("ready"),
+  statusChangedAt: timestamp("status_changed_at").notNull().defaultNow(),
+  archivedAt: timestamp("archived_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_properties_user").on(table.userId),
+}));
+
+/** A property as it is known in an outside system (a PMS listing). */
+export const propertyExternalLinks = pgTable("property_external_links", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  propertyId: varchar("property_id").notNull().references(() => properties.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  source: text("source").notNull(), // hostaway | guesty | …
+  connectionId: varchar("connection_id").references(() => integrationConnections.id, { onDelete: "set null" }),
+  externalId: text("external_id").notNull(),
+  lastSyncedAt: timestamp("last_synced_at"),
+}, (table) => ({
+  externalUnique: uniqueIndex("uq_property_external_links").on(table.userId, table.source, table.externalId),
+  propertyIdx: index("idx_property_external_links_property").on(table.propertyId),
+}));
+
+export const reservations = pgTable("reservations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  propertyId: varchar("property_id").notNull().references(() => properties.id, { onDelete: "cascade" }),
+  source: text("source").notNull().default("manual"), // manual | hostaway | ical
+  sourceRef: varchar("source_ref"), // the connection or iCal feed it came from
+  externalId: text("external_id"), // id in the PMS, or the iCal event UID
+  channel: text("channel").notNull().default("direct"), // airbnb | booking_com | vrbo | direct | other
+  kind: text("kind").notNull().default("booking"), // booking | block (owner stay, not available)
+  status: text("status").notNull().default("confirmed"), // inquiry | pending | confirmed | cancelled
+  guestContactId: varchar("guest_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
+  guestName: text("guest_name"),
+  guestEmail: text("guest_email"),
+  guestPhone: text("guest_phone"),
+  guestsCount: integer("guests_count"),
+  checkIn: date("check_in", { mode: "string" }).notNull(), // property-local date
+  checkOut: date("check_out", { mode: "string" }).notNull(),
+  totalAmount: decimal("total_amount", { precision: 12, scale: 2 }),
+  payoutAmount: decimal("payout_amount", { precision: 12, scale: 2 }),
+  currency: text("currency"),
+  notes: text("notes"),
+  /** Another active reservation of the same property that overlaps this one (double booking). */
+  conflictWithId: varchar("conflict_with_id"),
+  cancelledAt: timestamp("cancelled_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  externalUnique: uniqueIndex("uq_reservations_external").on(table.userId, table.source, table.externalId).where(sql`external_id IS NOT NULL`),
+  propertyDatesIdx: index("idx_reservations_property_dates").on(table.propertyId, table.checkIn, table.checkOut),
+  userDatesIdx: index("idx_reservations_user_dates").on(table.userId, table.checkIn),
+}));
+
+/** HHO-04: iCal links per property and channel, polled every 15 minutes. */
+export const propertyIcalFeeds = pgTable("property_ical_feeds", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  propertyId: varchar("property_id").notNull().references(() => properties.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  channel: text("channel").notNull(), // airbnb | booking_com | vrbo | other
+  urlEnc: text("url_enc").notNull(), // the link contains a secret token: encrypted
+  urlHint: text("url_hint").notNull(), // host + masked path, for display
+  lastPolledAt: timestamp("last_polled_at"),
+  lastStatus: text("last_status"), // ok | failed
+  lastError: text("last_error"),
+  eventCount: integer("event_count").notNull().default(0),
+  nextPollAt: timestamp("next_poll_at").notNull().defaultNow(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  propertyIdx: index("idx_property_ical_feeds_property").on(table.propertyId),
+  dueIdx: index("idx_property_ical_feeds_due").on(table.nextPollAt),
+}));
+
+export type Property = typeof properties.$inferSelect;
+export type Reservation = typeof reservations.$inferSelect;
+export type PropertyOwner = typeof propertyOwners.$inferSelect;
+
+// ── HHO-07 / HHO-12: guest issues, maintenance tickets, suppliers, expenses, spend rules ──
+// Core of HHO-08 (tickets), HHO-09 (suppliers) and FIN-01 (expenses), built so those cards extend
+// these tables. See docs/HHO-07-12_ISSUES_AND_APPROVALS.md.
+
+/** HHO-09 core: a company or person who fixes things (plumber, AC technician, locksmith …). */
+export const suppliers = pgTable("suppliers", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
+  name: text("name").notNull(), // company
+  contactName: text("contact_name"),
+  phone: text("phone"),
+  whatsapp: text("whatsapp"), // E.164; job requests go here first
+  email: text("email"),
+  categories: text("categories").array().notNull().default(sql`'{}'::text[]`), // ticket categories they cover
+  serviceArea: text("service_area"),
+  calloutFee: decimal("callout_fee", { precision: 12, scale: 2 }),
+  currency: text("currency"),
+  preferred: boolean("preferred").notNull().default(false),
+  notes: text("notes"),
+  archivedAt: timestamp("archived_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_suppliers_user").on(table.userId),
+}));
+
+/** HHO-08 core: one operational issue from report to fix. */
+export const maintenanceTickets = pgTable("maintenance_tickets", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  number: integer("number").notNull(), // per account: #1, #2 …
+  propertyId: varchar("property_id").notNull().references(() => properties.id, { onDelete: "cascade" }),
+  reservationId: varchar("reservation_id").references(() => reservations.id, { onDelete: "set null" }),
+  conversationId: varchar("conversation_id").references(() => conversations.id, { onDelete: "set null" }),
+  guestContactId: varchar("guest_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
+  // ac | wifi | plumbing | electrical | appliance | lock_access | cleaning | pest | other
+  category: text("category").notNull(),
+  urgency: text("urgency").notNull(), // emergency | same_day | can_wait
+  safetyFlags: text("safety_flags").array().notNull().default(sql`'{}'::text[]`),
+  title: text("title").notNull(),
+  description: text("description"),
+  appliance: jsonb("appliance").$type<ApplianceItem | null>(), // the property's appliance it is about
+  photos: jsonb("photos").$type<Array<{ url: string; caption?: string | null }>>().notNull().default(sql`'[]'::jsonb`),
+  // reported → triaged → quoting → awaiting_approval → scheduled → in_progress → resolved → verified → closed (+ cancelled)
+  status: text("status").notNull().default("reported"),
+  supplierId: varchar("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
+  scheduledFor: timestamp("scheduled_for"),
+  etaNote: text("eta_note"), // what the guest is told, e.g. "today between 4 and 6 pm"
+  source: text("source").notNull().default("staff"), // ai | staff
+  resolvedAt: timestamp("resolved_at"),
+  closedAt: timestamp("closed_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  numberUnique: uniqueIndex("uq_maintenance_tickets_number").on(table.userId, table.number),
+  userStatusIdx: index("idx_maintenance_tickets_user_status").on(table.userId, table.status),
+  propertyIdx: index("idx_maintenance_tickets_property").on(table.propertyId),
+}));
+
+/** The ticket's timeline: every status change, note, guest update, approval and booking. */
+export const maintenanceTicketEvents = pgTable("maintenance_ticket_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  ticketId: varchar("ticket_id").notNull().references(() => maintenanceTickets.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  type: text("type").notNull(), // created | status | note | guest_update | approval | supplier_booked | expense | alert
+  message: text("message").notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  actorType: text("actor_type").notNull().default("system"), // system | ai | user | team_member
+  actorId: varchar("actor_id"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  ticketIdx: index("idx_maintenance_ticket_events_ticket").on(table.ticketId, table.createdAt),
+}));
+
+/**
+ * HHO-07: a problem a guest reported in a conversation. Some categories (Wi-Fi, AC) get
+ * troubleshooting steps first; a ticket is opened only if they don't help.
+ */
+export const guestIssues = pgTable("guest_issues", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  conversationId: varchar("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+  propertyId: varchar("property_id").notNull().references(() => properties.id, { onDelete: "cascade" }),
+  reservationId: varchar("reservation_id").references(() => reservations.id, { onDelete: "set null" }),
+  category: text("category").notNull(),
+  urgency: text("urgency").notNull(),
+  safetyFlags: text("safety_flags").array().notNull().default(sql`'{}'::text[]`),
+  report: text("report").notNull(), // the guest's words
+  status: text("status").notNull(), // troubleshooting | ticketed | solved_by_guest
+  ticketId: varchar("ticket_id").references(() => maintenanceTickets.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  openIdx: index("idx_guest_issues_open").on(table.conversationId).where(sql`status = 'troubleshooting'`),
+}));
+
+/** FIN-01 core: money spent on a property (repairs first), with how it was approved. */
+export const expenses = pgTable("expenses", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  propertyId: varchar("property_id").references(() => properties.id, { onDelete: "set null" }),
+  ownerId: varchar("owner_id").references(() => propertyOwners.id, { onDelete: "set null" }),
+  ticketId: varchar("ticket_id").references(() => maintenanceTickets.id, { onDelete: "set null" }),
+  supplierId: varchar("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
+  category: text("category").notNull(), // the ticket category, or cleaning / supplies / other
+  description: text("description").notNull(),
+  amount: decimal("amount", { precision: 14, scale: 2 }).notNull(),
+  currency: text("currency").notNull(),
+  // pending_approval → approved | rejected | expired;  approved → cancelled
+  status: text("status").notNull(),
+  approvalRequestId: varchar("approval_request_id").references(() => approvalRequests.id, { onDelete: "set null" }),
+  approvedVia: text("approved_via"), // auto_rule | approval | staff
+  spendRuleId: varchar("spend_rule_id"),
+  incurredOn: date("incurred_on", { mode: "string" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_expenses_user").on(table.userId, table.createdAt),
+  ticketIdx: index("idx_expenses_ticket").on(table.ticketId),
+}));
+
+/** Who approves property spending (in escalation order). property_owner = that property's owner. */
+export type SpendApprover = { type: "user" } | { type: "team_member"; id: string } | { type: "property_owner" };
+
+/**
+ * HHO-12: auto-approve thresholds and approvers, per account, owner or property, optionally per
+ * category. The most specific rule wins: property > owner > account, a category rule > any category.
+ */
+export const spendRules = pgTable("spend_rules", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  propertyId: varchar("property_id").references(() => properties.id, { onDelete: "cascade" }),
+  ownerId: varchar("owner_id").references(() => propertyOwners.id, { onDelete: "cascade" }),
+  category: text("category"), // NULL = every category
+  autoApproveBelow: decimal("auto_approve_below", { precision: 14, scale: 2 }), // NULL = always ask
+  approvers: jsonb("approvers").$type<SpendApprover[]>().notNull().default(sql`'[]'::jsonb`), // empty = account owner
+  escalateAfterMinutes: integer("escalate_after_minutes").notNull().default(60),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  scopeUnique: uniqueIndex("uq_spend_rules_scope").on(table.userId, sql`coalesce(${table.propertyId}, '')`, sql`coalesce(${table.ownerId}, '')`, sql`coalesce(${table.category}, '')`),
+}));
+
+export type MaintenanceTicket = typeof maintenanceTickets.$inferSelect;
+export type Supplier = typeof suppliers.$inferSelect;
+export type Expense = typeof expenses.$inferSelect;
 
 /** CHT-05: saved answers staff insert into a reply ("/shortcut" in the composer). */
 export const cannedReplies = pgTable("canned_replies", {

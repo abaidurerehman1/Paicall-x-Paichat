@@ -35,6 +35,16 @@ const PLATFORM_ACTIONS: CatalogAction[] = [
     source: "platform",
   },
   {
+    key: "maintenance.book_supplier",
+    label: "Book a supplier for a repair",
+    description: "Holiday homes: book a supplier for a maintenance ticket. Spend rules (Maintenance → Spend rules) set the amounts that go ahead on their own and who approves the rest.",
+    category: "Holiday homes",
+    risk: "high",
+    defaultMode: "needs_approval",
+    hasAmount: true,
+    source: "platform",
+  },
+  {
     key: "decision.request",
     label: "Other decisions",
     description: "An agent asks a person to approve or choose between options before it continues.",

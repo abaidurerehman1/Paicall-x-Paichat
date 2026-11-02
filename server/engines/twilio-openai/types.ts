@@ -106,6 +106,8 @@ export interface AgentConfig {
   knowledgeBaseIds?: string[];
   flowConfig?: CompiledFlowConfig;
   vadSettings?: VADSettings;
+  /** CAL-02: AI disclosure / recording notice, spoken before the first message. */
+  complianceGreeting?: string;
 }
 
 export interface CompiledFlowConfig {

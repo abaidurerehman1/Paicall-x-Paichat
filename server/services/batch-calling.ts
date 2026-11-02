@@ -10,6 +10,9 @@
 import { ExternalServiceError } from "../utils/errors";
 import { enrichDynamicDataWithContactInfo } from "../utils/contact-variable-substitution";
 import FormData from "form-data";
+import { dncKeysAmong } from "../calling/dnc";
+import { phoneMatchKey } from "../calling/compliance";
+import { getCallingRules } from "../calling/settings";
 
 // ElevenLabs Batch Calling API base URL (global endpoint - batch calling not available on regional endpoints)
 const ELEVENLABS_API_BASE_URL = "https://api.elevenlabs.io/v1";
@@ -41,6 +44,8 @@ export interface CreateBatchRequest {
   recipients: BatchRecipient[];
   scheduled_time_unix?: number | null;
   agent_phone_number_id: string;
+  /** CAL-01: the account submitting the batch; numbers on its do-not-call lists are dropped. Not sent to ElevenLabs. */
+  ownerUserId?: string | null;
 }
 
 // Recipient in batch response (with status)
@@ -170,8 +175,23 @@ export class BatchCallingService {
       );
     }
 
+    // CAL-01: last-line do-not-call check. Campaigns screen contacts before this; anything that
+    // still reaches here on a DNC list is dropped rather than sent to ElevenLabs.
+    let requested = request.recipients;
+    if (request.ownerUserId) {
+      const rules = await getCallingRules(request.ownerUserId);
+      const listed = await dncKeysAmong(request.ownerUserId, requested.map((r) => r.phone_number), rules.platformDnc);
+      if (listed.size) {
+        requested = requested.filter((r) => !listed.has(phoneMatchKey(r.phone_number) ?? ""));
+        console.warn(`[BatchCalling] Dropped ${request.recipients.length - requested.length} recipient(s) on a do-not-call list`);
+      }
+      if (!requested.length) {
+        throw new ExternalServiceError("ElevenLabs", "Every recipient is on a do-not-call list; no batch was submitted", undefined, { operation: "createBatch" });
+      }
+    }
+
     // Build recipients array with dynamic_data for variable substitution
-    const recipients = request.recipients.map(r => {
+    const recipients = requested.map(r => {
       // All dynamic variables go into conversation_initiation_client_data.dynamic_variables
       // This is the correct structure per ElevenLabs batch calling API
       const dynamic_variables: Record<string, string> = {};

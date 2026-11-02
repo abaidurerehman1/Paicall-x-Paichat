@@ -6,6 +6,7 @@
  *     Meta only delivers free-form messages within 24 hours of the owner's last message to
  *     the business number; outside that window the email and dashboard still work.
  * Every channel is best effort: a failed channel never blocks the request.
+ * A property owner approver (HHO-12) gets the email link and WhatsApp buttons on their own number.
  */
 import { pool } from "../db";
 import { NotificationService } from "../services/notification-service";
@@ -18,6 +19,10 @@ const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 async function contactOf(userId: string, approver: Approver): Promise<{ email: string | null; name: string | null }> {
+  if (approver.type === "property_owner") {
+    const { rows } = await pool.query(`SELECT email, name FROM property_owners WHERE id = $1 AND user_id = $2`, [approver.id, userId]);
+    return rows[0] ?? { email: null, name: null };
+  }
   if (approver.type === "team_member") {
     const { rows } = await pool.query(
       `SELECT tm.email, nullif(btrim(concat_ws(' ', tm.first_name, tm.last_name)), '') AS name
@@ -68,10 +73,12 @@ export async function notifyApprovers(r: any, token: string, index: number) {
     if (!res.success) console.warn("[Approvals] approval email not sent:", res.error);
   })());
 
-  if (approver.type === "user") {
+  if (approver.type === "user" || approver.type === "property_owner") {
     tasks.push((async () => {
-      const { rows } = await pool.query(`SELECT approval_whatsapp FROM workspaces WHERE user_id = $1`, [r.user_id]);
-      const to = rows[0]?.approval_whatsapp;
+      const { rows } = approver.type === "user"
+        ? await pool.query(`SELECT approval_whatsapp AS phone FROM workspaces WHERE user_id = $1`, [r.user_id])
+        : await pool.query(`SELECT phone FROM property_owners WHERE id = $1 AND user_id = $2`, [approver.id, r.user_id]);
+      const to = rows[0]?.phone;
       if (!to) return;
       const { metaWhatsAppService } = await importPlugin("plugins/messaging/services/meta-whatsapp.service.ts");
       if (typeof metaWhatsAppService?.sendButtons !== "function") return;

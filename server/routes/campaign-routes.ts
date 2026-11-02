@@ -12,6 +12,13 @@ import { BatchCallingService } from "../services/batch-calling";
 import { PlanLimitExceededError } from "../services/contact-upload-service";
 import { getPluginStatus } from "../plugins/loader";
 import { strictRateLimiter } from "../middleware/rateLimiter";
+import { checkDial, phoneMatchKey } from "../calling/compliance";
+import { dncKeysAmong } from "../calling/dnc";
+import { getCallingRules } from "../calling/settings";
+import { applyImportedCompliance } from "../calling/consent";
+import { campaignPreflight } from "../calling/preflight";
+import { callGreeting, ensureElevenLabsGreeting, firstWords } from "../calling/greeting";
+import { pool } from "../db";
 
 export function createCampaignRoutes(ctx: RouteContext): Router {
   const router = Router();
@@ -511,7 +518,13 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
       }
 
       const fileContent = await contactUploadService.readFileContent(req.file);
-      const parsedContacts = contactUploadService.parseContactsFromCSV(fileContent, req.params.campaignId);
+      const parsedAll = contactUploadService.parseContactsFromCSV(fileContent, req.params.campaignId);
+
+      // CAL-01: numbers on a do-not-call list are removed before they reach the campaign.
+      const callingRules = await getCallingRules(campaign.userId);
+      const dnc = await dncKeysAmong(campaign.userId, parsedAll.map((c) => c.phone), callingRules.platformDnc);
+      const parsedContacts = parsedAll.filter((c) => !dnc.has(phoneMatchKey(c.phone) ?? ""));
+      const removedDnc = parsedAll.length - parsedContacts.length;
 
       contactUploadService.validateContactsAgainstPlanLimit(
         parsedContacts.length,
@@ -526,7 +539,21 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
         campaign.totalContacts
       );
 
-      res.json({ count: createdContacts.length, contacts: createdContacts });
+      // CAL-02: consent basis / source / date / proof and time zone columns go onto the person.
+      const complianceByPhone = new Map(parsedContacts.filter((c) => c.compliance).map((c) => [c.phone, c.compliance!]));
+      const consent = complianceByPhone.size
+        ? await applyImportedCompliance(pool, campaign.userId, createdContacts
+            .filter((c) => complianceByPhone.has(c.phone))
+            .map((c) => ({ globalContactId: c.globalContactId ?? null, data: complianceByPhone.get(c.phone)! })))
+        : { updated: 0, invalid: [] as string[] };
+
+      res.json({
+        count: createdContacts.length,
+        contacts: createdContacts,
+        removedDnc,
+        consentUpdated: consent.updated,
+        invalidComplianceValues: consent.invalid,
+      });
     } catch (error: any) {
       if (error instanceof PlanLimitExceededError) {
         return res.status(403).json({
@@ -661,15 +688,11 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
         return res.status(500).json({ error: "No credential found for agent" });
       }
 
-      const batchService = new BatchCallingService(credential.apiKey);
-      const result = await batchService.retryBatch(campaign.batchJobId);
+      // CAL-01/02: a new screened batch of the contacts not reached yet, instead of ElevenLabs
+      // re-dialing its own list (which would skip DNC, call caps and calling hours).
+      const { batchJob: result, contactsToCall } = await campaignExecutor.resumeWithNewBatch(campaign.id);
 
-      await storage.updateCampaign(campaign.id, {
-        status: "in-progress",
-        batchJobStatus: "in_progress",
-      });
-
-      res.json({ success: true, result });
+      res.json({ success: true, result, contactsToCall });
     } catch (error: any) {
       console.error("Retry batch job error:", error);
       res.status(500).json({ error: "Failed to retry batch job" });
@@ -844,8 +867,14 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
         });
       }
       
+      // CAL-01/02: DNC / opt-outs are skipped per contact; missing consent blocks launch when the policy says so.
+      const compliance = await campaignPreflight(campaign.userId, id);
+      if (compliance.blocked) {
+        return res.status(409).json({ error: compliance.warnings.join(" "), code: "CONSENT_REQUIRED", compliance });
+      }
+
       const result = await campaignExecutor.executeCampaign(id);
-      
+
       webhookDeliveryService.triggerEvent(req.userId!, "campaign.started", {
         campaign: { 
           id: campaign.id, 
@@ -869,11 +898,14 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
         batchJobStatus: result.batchJob.status,
         totalCallsScheduled: result.batchJob.total_calls_scheduled,
         estimatedCredits,
-        availableCredits: user.credits
+        availableCredits: user.credits,
+        compliance,
       });
     } catch (error: any) {
       console.error("Campaign execution error:", error);
-      res.status(500).json({ error: "Failed to execute campaign" });
+      // CAL-02: say why when the AI disclosure could not be put in place.
+      const disclosure = typeof error?.message === "string" && error.message.startsWith("Could not add the AI disclosure");
+      res.status(500).json({ error: disclosure ? error.message : "Failed to execute campaign" });
     }
   });
 
@@ -1115,6 +1147,12 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
         return res.status(400).json({ error: "Phone number must include country code (e.g., +1234567890)" });
       }
 
+      // CAL-01: never place a call to a number on a do-not-call list, test calls included.
+      const verdict = await checkDial({ userId: campaign.userId, purpose: "test", phone: phoneNumber, campaignId: campaign.id });
+      if (!verdict.allowed) {
+        return res.status(409).json({ error: verdict.detail, code: "DIAL_BLOCKED", reason: verdict.reason });
+      }
+
       if (!campaign.phoneNumberId) {
         return res.status(400).json({ error: "Campaign must have a phone number configured" });
       }
@@ -1250,13 +1288,17 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
         .returning();
 
       const elevenLabsSvc = new ElevenLabsService(credential.apiKey);
+      // CAL-02: the agent opens with the account's AI disclosure / recording notice.
+      await ensureElevenLabsGreeting(agent, elevenLabsSvc);
       
       try {
         const callResult = await elevenLabsSvc.initiateOutboundCall({
           phoneNumberId: campaignPhone.elevenLabsPhoneNumberId ?? "",
           toNumber: phoneNumber,
+          ownerUserId: campaign.userId,
           agentId: agent.elevenLabsAgentId,
-          firstMessage: agent.firstMessage || undefined,
+          // An override replaces the agent's first message, so it carries the notices too (CAL-02).
+          firstMessage: agent.firstMessage ? firstWords(await callGreeting(campaign.userId), agent.firstMessage) : undefined,
         });
 
         console.log(`✅ [Test Call] ElevenLabs call initiated`);

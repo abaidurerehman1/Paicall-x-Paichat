@@ -38,6 +38,8 @@ import {
 import { webhookDeliveryService } from "../../../services/webhook-delivery";
 import type { AgentConfig, OpenAIVoice, OpenAIRealtimeModel, CompiledFlowConfig } from "../types";
 import type { CompiledFunctionTool, CompiledConversationState } from "@shared/schema";
+import { assertDialable } from "../../../calling/compliance";
+import { callGreeting } from "../../../calling/greeting";
 
 export interface InitiateCallParams {
   userId: string;
@@ -62,6 +64,13 @@ export class TwilioOpenAICallService {
     const { userId, agentId, toNumber, fromNumberId, campaignId, contactId, flowId: overrideFlowId, metadata } = params;
 
     logger.info(`Initiating call to ${toNumber} from number ${fromNumberId}`, undefined, "TwilioOpenAICall");
+
+    // CAL-01: last-line do-not-call check, whatever asked for this call.
+    try {
+      await assertDialable(userId, toNumber);
+    } catch (err: any) {
+      return { success: false, error: err.message };
+    }
 
     try {
       const [agent] = await db
@@ -294,7 +303,7 @@ export class TwilioOpenAICallService {
       await TwilioOpenAIAudioBridge.createSession({
         callSid: callId,
         openaiApiKey: openaiCredential.apiKey,
-        agentConfig: agentConfig as any,
+        agentConfig: { ...(agentConfig as any), complianceGreeting: await callGreeting(userId) },
         fromNumber: normalizedFromNumber,
         toNumber: normalizedToNumber,
         callDirection: "outbound",

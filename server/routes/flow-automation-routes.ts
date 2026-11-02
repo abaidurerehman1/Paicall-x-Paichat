@@ -36,6 +36,8 @@ import { OpenAIVoiceAgentCompiler } from "../services/openai-voice-agent";
 import type { FlowNode, FlowEdge } from "../services/openai-voice-agent";
 import { getPluginStatus } from "../plugins/loader";
 import { strictRateLimiter } from "../middleware/rateLimiter";
+import { checkDial } from "../calling/compliance";
+import { ensureElevenLabsGreeting } from "../calling/greeting";
 
 const router = Router();
 
@@ -765,6 +767,12 @@ router.post("/flows/:id/test", strictRateLimiter, async (req: AuthRequest, res: 
       });
     }
     
+    // CAL-01: never place a call to a number on a do-not-call list, test calls included.
+    const verdict = await checkDial({ userId, purpose: "test", phone: phoneNumber });
+    if (!verdict.allowed) {
+      return res.status(409).json({ error: verdict.detail, code: "DIAL_BLOCKED", reason: verdict.reason });
+    }
+
     const [flow] = await db
       .select()
       .from(flows)
@@ -1650,6 +1658,8 @@ router.post("/flows/:id/test", strictRateLimiter, async (req: AuthRequest, res: 
     
     // Create OutboundCallService with the agent's credential (separate from ElevenLabsService)
     const outboundCallService = new OutboundCallService(credential.apiKey);
+    // CAL-02: the agent opens with the account's AI disclosure / recording notice.
+    await ensureElevenLabsGreeting(agent, new ElevenLabsService(credential.apiKey));
     
     let conversationId: string;
     let callSid: string | undefined;
@@ -1715,6 +1725,7 @@ router.post("/flows/:id/test", strictRateLimiter, async (req: AuthRequest, res: 
         agentId: agent.elevenLabsAgentId!,
         agentPhoneNumberId: currentPhoneElevenLabsId!,
         toNumber: phoneNumber,
+        ownerUserId: userId,
         dynamicData: Object.keys(dynamicData).length > 0 ? dynamicData : undefined,
       });
       

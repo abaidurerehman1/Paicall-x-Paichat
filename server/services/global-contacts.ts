@@ -7,6 +7,7 @@
  * merges. Everything is scoped to the account owner (userId).
  */
 import { pool } from "../db";
+import { normalizeConsent, normalizeTimezone, ConsentInputError } from "../calling/consent";
 
 export class GlobalContactError extends Error {
   constructor(public status: number, message: string, public details?: Record<string, unknown>) {
@@ -43,6 +44,7 @@ function contactRow(r: any) {
     tags: r.tags ?? [],
     customFields: r.custom_fields ?? {},
     consent: r.consent ?? {},
+    timezone: r.timezone ?? null,
     ownerMemberId: r.owner_member_id,
     source: r.source,
     mergedIntoId: r.merged_into_id,
@@ -267,11 +269,22 @@ export async function updateContact(userId: string, id: string, input: any) {
         delete consent[channel];
         continue;
       }
-      const status = (value as any)?.status;
-      if (status !== "granted" && status !== "denied") throw new GlobalContactError(400, "Consent status must be granted or denied");
-      consent[channel] = { status, at: new Date().toISOString(), source: "manual" };
+      try {
+        consent[channel] = normalizeConsent(value, { source: "manual" }); // CAL-02: basis, source, date, proof
+      } catch (err) {
+        if (err instanceof ConsentInputError) throw new GlobalContactError(400, err.message);
+        throw err;
+      }
     }
     set("consent", JSON.stringify(consent));
+  }
+  if (input?.timezone !== undefined) {
+    try {
+      set("timezone", normalizeTimezone(input.timezone));
+    } catch (err) {
+      if (err instanceof ConsentInputError) throw new GlobalContactError(400, err.message);
+      throw err;
+    }
   }
   if (input?.ownerMemberId !== undefined) {
     if (input.ownerMemberId !== null) {

@@ -24,6 +24,8 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { formatWhen, type PersonListItem } from "@/components/contacts/PeopleList";
 import { ContactConversations } from "@/components/conversations/ContactConversations";
+import { CallConsentEditor, type CallConsent } from "@/components/calling/CallConsentEditor";
+import { MessagingConsentPanel } from "@/components/calling/MessagingConsentPanel";
 
 type Identity = { id: string; type: string; value: string; isPrimary: boolean; source: string | null };
 type Contact = {
@@ -33,7 +35,8 @@ type Contact = {
   lastName: string | null;
   company: string | null;
   tags: string[];
-  consent: Record<string, { status: "granted" | "denied"; at?: string }>;
+  consent: Record<string, CallConsent>;
+  timezone: string | null;
   source: string | null;
   redirectedFrom: string | null;
   lastActivityAt: string | null;
@@ -223,7 +226,10 @@ export default function ContactDetail() {
                 </div>
               );
             })}
+            <CallConsentEditor consent={contact.consent?.call} timezone={contact.timezone} saving={patch.isPending} onSave={(body) => patch.mutate(body)} />
           </Card>
+
+          <MessagingConsentPanel contactId={contact.id} />
 
           <Card className="space-y-2 p-4">
             <h3 className="font-medium">Campaigns</h3>

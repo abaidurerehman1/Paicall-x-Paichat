@@ -8,10 +8,14 @@
  * @see https://elevenlabs.io/docs/api-reference/twilio/outbound-call
  */
 
+import { assertDialable } from "../calling/compliance";
+
 export interface OutboundCallParams {
   agentId: string;
   agentPhoneNumberId: string;
   toNumber: string;
+  /** CAL-01: the account placing the call, for its do-not-call list. */
+  ownerUserId?: string | null;
   dynamicData?: Record<string, string>;
   conversationInitiationClientData?: {
     conversationConfigOverride?: {
@@ -49,6 +53,8 @@ export class OutboundCallService {
    * @returns Call response with conversation ID and call SID
    */
   async initiateCall(params: OutboundCallParams): Promise<OutboundCallResponse> {
+    // CAL-01: last-line do-not-call check (workspace list when the owner is known, platform list always).
+    await assertDialable(params.ownerUserId ?? null, params.toNumber);
     console.log(`📞 [OutboundCallService] Initiating outbound call`);
     console.log(`   Agent ID: ${params.agentId}`);
     console.log(`   Phone Number ID: ${params.agentPhoneNumberId}`);

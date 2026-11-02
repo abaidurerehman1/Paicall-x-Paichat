@@ -30,7 +30,7 @@ type ApprovalRequest = {
 };
 type Action = { key: string; label: string; description: string; category: string; risk: "low" | "medium" | "high"; defaultMode: Mode; hasAmount: boolean };
 type Mode = "autonomous" | "needs_approval" | "forbidden";
-type Approver = { type: "user" | "team_member"; id: string };
+type Approver = { type: "user" | "team_member" | "property_owner"; id: string };
 type Rule = { id: string; actionKey: string; agentId: string | null; mode: Mode; autoApproveBelow: number | null; approvers: Approver[]; escalateAfterMinutes: number };
 type AuditEntry = { id: string; actorType: string; actorLabel: string | null; action: string; actionLabel: string; outcome: string; data: Record<string, unknown>; createdAt: string };
 

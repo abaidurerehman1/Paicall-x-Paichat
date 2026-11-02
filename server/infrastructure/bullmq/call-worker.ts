@@ -77,7 +77,18 @@ async function initiateCall(data: CampaignCallJob): Promise<CallResult> {
       status: "initiated",
     };
   }
-  
+
+  // CAL-01: final do-not-call check in the call worker, before any engine dials.
+  const { assertDialable } = await import("../../calling/compliance");
+  try {
+    await assertDialable(userId, phone);
+  } catch (err: any) {
+    await db.update(calls).set({ status: "cancelled", metadata: { ...((existingCall?.metadata as object) || {}), blockedReason: err.message } }).where(eq(calls.id, callId));
+    await db.update(contacts).set({ status: "skipped" }).where(eq(contacts.id, contactId));
+    console.warn(`[CallWorker] ${err.message}`);
+    return { success: false, callId, status: "failed", error: err.message };
+  }
+
   try {
     let success = false;
     let errorMessage: string | undefined;

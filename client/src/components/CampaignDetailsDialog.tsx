@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { describeUpload } from "@/components/calling/messages";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
@@ -76,10 +77,10 @@ export function CampaignDetailsDialog({ campaign, open, onOpenChange }: Campaign
 
       return res.json();
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["/api/campaigns", campaign?.id, "contacts"] });
       queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
-      toast({ title: "Contacts uploaded successfully!" });
+      toast({ title: "Contacts uploaded successfully!", description: describeUpload(result) ?? undefined });
       setCsvFile(null);
     },
     onError: (error: any) => {

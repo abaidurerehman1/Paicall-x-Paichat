@@ -176,6 +176,8 @@ export interface AgentConfig {
   flowConfig?: CompiledFlowConfig;
   vadSettings?: VADSettings;
   transferPhoneNumber?: string;
+  /** CAL-02: AI disclosure / recording notice, spoken before the first message. */
+  complianceGreeting?: string;
 }
 
 export interface CompiledFlowConfig {

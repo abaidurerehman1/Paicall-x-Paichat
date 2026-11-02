@@ -1,0 +1,2 @@
+ALTER TABLE "prospect_data_points" ADD COLUMN "match_hashes" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
+CREATE INDEX "idx_prospect_data_points_match" ON "prospect_data_points" USING gin ("match_hashes");

@@ -188,6 +188,7 @@ export {
   ArrowCounterClockwise as RotateCcw,
   FloppyDisk as Save,
   MagnifyingGlass as Search,
+  Binoculars as Binoculars,
   PaperPlaneTilt as Send,
   HardDrives as Server,
   Gear as Settings,
@@ -250,4 +251,8 @@ export {
   Checks as CheckCheck,
   SidebarSimple as PanelRight,
   Note as StickyNote,
+  // HHO-02 properties
+  WifiHigh as Wifi,
+  Bed as BedDouble,
+  Archive as Archive,
 } from "@phosphor-icons/react";

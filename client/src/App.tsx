@@ -39,6 +39,18 @@ const AllContacts = lazy(() => import("@/pages/AllContacts"));
 const ContactDetail = lazy(() => import("@/pages/ContactDetail"));
 const AppIntegrationsPage = lazy(() => import("@/pages/IntegrationsPage"));
 const ApprovalsPage = lazy(() => import("@/pages/ApprovalsPage"));
+const CallingCompliancePage = lazy(() => import("@/pages/CallingCompliancePage"));
+const ProspectingPage = lazy(() => import("@/pages/ProspectingPage"));
+const PropertiesPage = lazy(() => import("@/pages/PropertiesPage"));
+const PropertyDetailPage = lazy(() => import("@/pages/PropertyDetailPage"));
+const ReservationsPage = lazy(() => import("@/pages/ReservationsPage"));
+const MaintenancePage = lazy(() => import("@/pages/MaintenancePage"));
+const TicketDetailPage = lazy(() => import("@/pages/TicketDetailPage"));
+const ProspectingOptOutPage = lazy(() => import("@/pages/ProspectingOptOutPage"));
+const EmailSendingPage = lazy(() => import("@/pages/EmailSendingPage"));
+const MessagingConsentPage = lazy(() => import("@/pages/MessagingConsentPage"));
+const PreferenceCentrePage = lazy(() => import("@/pages/EmailPreferencesPage").then((m) => ({ default: m.PreferenceCentrePage })));
+const ConfirmSubscriptionPage = lazy(() => import("@/pages/EmailPreferencesPage").then((m) => ({ default: m.ConfirmSubscriptionPage })));
 const AutomationsPage = lazy(() => import("@/pages/AutomationsPage"));
 const AutomationEditorPage = lazy(() => import("@/pages/AutomationEditorPage"));
 const InboxPage = lazy(() => import("@/pages/InboxPage"));
@@ -283,6 +295,9 @@ function PublicRouter() {
           <Route path="/privacy" component={PrivacyPolicy} />
           <Route path="/terms" component={TermsOfService} />
           <Route path="/cookies" component={CookiePolicy} />
+          <Route path="/prospecting/opt-out" component={ProspectingOptOutPage} />
+          <Route path="/u/:token" component={PreferenceCentrePage} />
+          <Route path="/confirm/:token" component={ConfirmSubscriptionPage} />
 
           {/* Chat platform (merged from PaiChat) */}
           <Route path="/chatbot/:chatbotId" component={ChatPublicBot} />
@@ -374,6 +389,15 @@ function UserRouter() {
                   <Route path="/app/calls" component={Calls} />
                   <Route path="/app/integrations" component={AppIntegrationsPage} />
                   <Route path="/app/approvals" component={ApprovalsPage} />
+                  <Route path="/app/calling-compliance" component={CallingCompliancePage} />
+                  <Route path="/app/prospecting" component={ProspectingPage} />
+                  <Route path="/app/properties/:id" component={PropertyDetailPage} />
+                  <Route path="/app/properties" component={PropertiesPage} />
+                  <Route path="/app/reservations" component={ReservationsPage} />
+                  <Route path="/app/maintenance/:id" component={TicketDetailPage} />
+                  <Route path="/app/maintenance" component={MaintenancePage} />
+                  <Route path="/app/email-sending" component={EmailSendingPage} />
+                  <Route path="/app/messaging-consent" component={MessagingConsentPage} />
                   <Route path="/app/inbox" component={InboxPage} />
                   <Route path="/app/automations" component={AutomationsPage} />
                   <Route path="/app/automations/:id" component={AutomationEditorPage} />
@@ -460,6 +484,15 @@ function TeamMemberRouter() {
                   <Route path="/app/calls" component={Calls} />
                   <Route path="/app/integrations" component={AppIntegrationsPage} />
                   <Route path="/app/approvals" component={ApprovalsPage} />
+                  <Route path="/app/calling-compliance" component={CallingCompliancePage} />
+                  <Route path="/app/prospecting" component={ProspectingPage} />
+                  <Route path="/app/properties/:id" component={PropertyDetailPage} />
+                  <Route path="/app/properties" component={PropertiesPage} />
+                  <Route path="/app/reservations" component={ReservationsPage} />
+                  <Route path="/app/maintenance/:id" component={TicketDetailPage} />
+                  <Route path="/app/maintenance" component={MaintenancePage} />
+                  <Route path="/app/email-sending" component={EmailSendingPage} />
+                  <Route path="/app/messaging-consent" component={MessagingConsentPage} />
                   <Route path="/app/inbox" component={InboxPage} />
                   <Route path="/app/automations" component={AutomationsPage} />
                   <Route path="/app/automations/:id" component={AutomationEditorPage} />

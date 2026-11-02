@@ -4,6 +4,7 @@
  * Signed in (owner, or team member with Settings access):
  *   GET    /api/integrations                         catalogue + this account's connections
  *   POST   /api/integrations/:provider/connect        → { authorizeUrl } (browser goes there)
+ *   POST   /api/integrations/:provider/connect-credentials  { <field>: value } for API-key providers
  *   POST   /api/integrations/connections/:id/sync     { mode?: "full" | "incremental" }
  *   DELETE /api/integrations/connections/:id          revoke + stop syncing
  *   GET    /api/integrations/connections/:id/logs
@@ -16,9 +17,10 @@
  */
 import { Router, type Request, type RequestHandler, type Response } from "express";
 import { checkAdminOrTeamMember, requireAdminPermission } from "../middleware/admin-auth";
+import { strictRateLimiter } from "../middleware/rateLimiter";
 import { getProvider } from "./registry";
 import {
-  adminListProviders, adminUpdateProvider, callbackUrl, contextForConnection, disconnect, getLogs, handleCallback,
+  adminListProviders, adminUpdateProvider, callbackUrl, connectWithCredentials, contextForConnection, disconnect, getLogs, handleCallback,
   IntegrationError, listForUser, requestSync, startConnect,
 } from "./service";
 import { cancelSyncJobs } from "./sync";
@@ -68,6 +70,9 @@ export function createIntegrationRoutes(auth: RequestHandler): Router {
   }));
   router.post("/:provider/connect", auth, wrap(async (req, res) => {
     res.json({ success: true, data: await startConnect(uid(req), req.params.provider) });
+  }));
+  router.post("/:provider/connect-credentials", auth, strictRateLimiter, wrap(async (req, res) => {
+    res.status(201).json({ success: true, data: await connectWithCredentials(uid(req), req.params.provider, req.body) });
   }));
   router.post("/connections/:id/sync", auth, wrap(async (req, res) => {
     const mode = req.body?.mode === "full" || req.body?.mode === "incremental" ? req.body.mode : undefined;

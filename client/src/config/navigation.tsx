@@ -39,6 +39,11 @@ import {
   Inbox,
   Zap,
   ShieldCheck,
+  PhoneOff,
+  Binoculars,
+  Mail,
+  UserX,
+  CalendarDays,
 } from "lucide-react";
 
 export interface NavItem {
@@ -117,6 +122,7 @@ export const NAV_GROUPS: NavGroup[] = [
       item("contacts", "nav.allContacts", "Contacts", "/app/contacts", ContactRound),
       item("chat-leads", "nav.chatLeads", "Chat Leads", "/app/chat/leads", Users),
       item("appointments", "nav.appointments", "Appointments", "/app/flows/appointments", Calendar),
+      item("prospecting", "nav.prospecting", "Prospecting", "/app/prospecting", Binoculars),
     ],
   },
   {
@@ -124,6 +130,9 @@ export const NAV_GROUPS: NavGroup[] = [
     labelKey: "sidebar.operations",
     fallbackLabel: "Operations",
     items: [
+      item("properties", "nav.properties", "Properties", "/app/properties", Home),
+      item("reservations", "nav.reservations", "Reservations", "/app/reservations", CalendarDays),
+      item("maintenance", "nav.maintenance", "Maintenance", "/app/maintenance", Wrench),
       item("analytics", "nav.analytics", "Analytics", "/app/analytics", BarChart3),
       item("chat-home", "nav.chatHome", "Chat Overview", "/app/chat", LayoutDashboard, { exact: true }),
       item("chat-analytics", "nav.chatAnalytics", "Chat Analytics", "/app/chat/analytics", BarChart3),
@@ -147,6 +156,9 @@ export const NAV_GROUPS: NavGroup[] = [
       item("settings", "nav.settings", "Settings", "/app/settings", Settings),
       item("integrations", "nav.integrations", "Integrations", "/app/integrations", Plug),
       item("phone-numbers", "nav.phoneNumbers", "Phone Numbers", "/app/phone-numbers", Phone),
+      item("calling-compliance", "nav.callingCompliance", "Calling Compliance", "/app/calling-compliance", PhoneOff),
+      item("email-sending", "nav.emailSending", "Email Sending", "/app/email-sending", Mail),
+      item("messaging-consent", "nav.messagingConsent", "Unsubscribes & Consent", "/app/messaging-consent", UserX),
       item("incoming-connections", "nav.incomingConnections", "Incoming Connections", "/app/incoming-connections", LinkIcon),
       item("chat-settings", "nav.chatSettings", "Chat Settings", "/app/chat/settings", SlidersHorizontal),
       item("chat-api-keys", "nav.chatApiKeys", "Chat API Keys", "/app/chat/api-keys", KeyRound),

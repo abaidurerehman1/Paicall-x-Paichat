@@ -12,6 +12,7 @@
  * ============================================================
  */
 
+import { firstWords } from "../../../calling/greeting";
 import WebSocket from "ws";
 import axios from "axios";
 import { exec } from "child_process";
@@ -387,11 +388,13 @@ BACKGROUND NOISE HANDLING:
     if (session.firstMessageSent) return;
     if (!session.twilioStreamReady) return;
     if (session.status !== "connected") return;
-    if (!session.agentConfig.firstMessage) return;
+    // CAL-02: the AI disclosure / recording notice comes first, on every call.
+    const text = firstWords(session.agentConfig.complianceGreeting, session.agentConfig.firstMessage);
+    if (!text) return;
 
     session.firstMessageSent = true;
     console.log(`[TwilioOpenAI Bridge] Twilio stream ready, sending first message for ${session.callSid}`);
-    this.sendAgentMessage(session, session.agentConfig.firstMessage);
+    this.sendAgentMessage(session, text);
   }
 
   /**

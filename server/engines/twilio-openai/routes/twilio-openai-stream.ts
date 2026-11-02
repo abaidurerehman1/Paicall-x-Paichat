@@ -27,6 +27,7 @@ import { TWILIO_OPENAI_CONFIG } from "../config/twilio-openai-config";
 import { CallInsightsService } from "../../../services/call-insights.service";
 import type { TwilioMediaStreamEvent } from "../types";
 import type { OpenAIVoice, OpenAIRealtimeModel, AgentTool } from "../types";
+import { callGreeting } from "../../../calling/greeting";
 
 let sharedWss: WebSocketServer | null = null;
 
@@ -402,7 +403,7 @@ async function initializeSession(
     await TwilioOpenAIAudioBridge.createSession({
       callSid,
       openaiApiKey: credential.apiKey,
-      agentConfig,
+      agentConfig: { ...agentConfig, complianceGreeting: await callGreeting(callRecord.userId) },
       twilioWs,
       streamSid: streamSid || undefined,
       fromNumber: callRecord.fromNumber || undefined,

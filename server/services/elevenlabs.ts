@@ -17,6 +17,7 @@ function redactSecretsForLogging(payload: string): string {
 
 import { db } from "../db";
 import { sql } from "drizzle-orm";
+import { assertDialable } from "../calling/compliance";
 
 const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY;
 
@@ -3118,6 +3119,8 @@ You are a script reader, not a conversational AI. Execute the workflow mechanica
     phoneNumberId: string;
     toNumber: string;
     agentId: string;
+    /** CAL-01: the account placing the call, for its do-not-call list. */
+    ownerUserId?: string | null;
     customSystemPrompt?: string;
     firstMessage?: string;
     dynamicData?: Record<string, string>;
@@ -3125,6 +3128,8 @@ You are a script reader, not a conversational AI. Execute the workflow mechanica
     conversation_id: string;
     call_sid?: string;
   }> {
+    // CAL-01: last-line do-not-call check (workspace list when the owner is known, platform list always).
+    await assertDialable(params.ownerUserId ?? null, params.toNumber);
     console.log(`📞 Initiating outbound call via ElevenLabs Twilio API`);
     console.log(`   From (phone_number_id): ${params.phoneNumberId}`);
     console.log(`   To: ${params.toNumber}`);

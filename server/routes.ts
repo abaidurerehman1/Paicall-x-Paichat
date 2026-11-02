@@ -115,6 +115,14 @@ import { createWhatsAppRoutes } from "./whatsapp/routes";
 import { setupInboxRealtime } from "./inbox/realtime";
 import { startConversationMaintenance } from "./services/conversations";
 import { createApprovalRoutes, createPublicApprovalRoutes } from "./approvals/routes";
+import { createCallingRoutes, createAdminCallingRoutes } from "./calling/routes";
+import { createProspectingRoutes, createPublicProspectingRoutes, createAdminProspectingRoutes } from "./prospecting/routes";
+import { startProspectMaintenance } from "./prospecting/records";
+import { createHolidayHomesRoutes } from "./holiday-homes/routes";
+import { createMaintenanceRoutes } from "./holiday-homes/maintenance/routes";
+import { startHolidayHomesJobs } from "./holiday-homes/jobs";
+import { createMessagingComplianceRoutes, createPublicMessagingRoutes, inboundSmsHandler, oneClickUnsubscribe } from "./messaging-compliance/routes";
+import { createEmailSendingRoutes, createBulkEmailWebhookRoutes } from "./bulk-email/routes";
 import { startApprovalScheduler } from "./approvals/service";
 import { registerMcpExecutor } from "./approvals/mcp";
 import { createAutomationRoutes } from "./automations/routes";
@@ -1827,7 +1835,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/approvals/act", createPublicApprovalRoutes());
   app.use("/api/approvals", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createApprovalRoutes());
   registerMcpExecutor().catch((e) => console.error("[Approvals] could not register the MCP executor:", e));
+
+  // CAL-01 / CAL-02: DNC lists, calling hours in the contact's time, consent policy, call caps
+  app.use("/api/calling", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCallingRoutes());
+  app.use("/api/admin/calling", createAdminCallingRoutes());
+
+  // PRO-01: prospecting policy (allowed sources, provenance, opt-outs). Public opt-out first.
+  app.use("/api/public/prospecting", createPublicProspectingRoutes());
+  app.use("/api/prospecting", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createProspectingRoutes());
+  app.use("/api/admin/prospecting", createAdminProspectingRoutes());
+  startProspectMaintenance();
+
+  // CMP-01: bulk email (workspace sending domains, separate from system email) + provider events
+  app.use("/api/webhooks/bulk-email", createBulkEmailWebhookRoutes());
+  app.use("/api/email-sending", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createEmailSendingRoutes());
+
+  // CMP-02: unsubscribe (RFC 8058 one-click), preference centre, suppressions, consent, SMS STOP
+  app.post("/u/:token", oneClickUnsubscribe());
+  app.use("/api/public/messaging", createPublicMessagingRoutes());
+  app.post("/api/webhooks/twilio/sms", validateTwilioWebhook, inboundSmsHandler());
+  app.use("/api/messaging-compliance", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createMessagingComplianceRoutes());
   startApprovalScheduler();
+
+  // HHO-02 / HHO-04: properties, owners, reservations, iCal links (+ polling and occupancy jobs).
+  // HHO-03 (Hostaway) is an integrations provider: server/integrations/providers/hostaway.ts.
+  app.use("/api/holiday-homes", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createHolidayHomesRoutes());
+  // HHO-07 / HHO-12: guest issues → maintenance tickets, suppliers, expenses, spend rules and approvals
+  app.use("/api/holiday-homes", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createMaintenanceRoutes());
+  startHolidayHomesJobs();
 
   // PLT-09: cross-channel automations (API + the engine loop)
   app.use("/api/automations", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createAutomationRoutes());

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { describeLaunch, isConsentBlock } from "@/components/calling/messages";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -244,9 +245,9 @@ export default function Campaigns() {
       if (!started.ok) throw new Error((await started.json().catch(() => ({}))).error || "Failed to start");
       return started.json();
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
-      toast({ title: t("campaigns.toast.started", "Campaign started") });
+      toast({ title: t("campaigns.toast.started", "Campaign started"), description: describeLaunch(data) ?? undefined });
     },
     onError: (e: any) => {
       toast({ title: t("campaigns.toast.startFailed", "Could not start"), description: e.message, variant: "destructive" });
@@ -258,11 +259,15 @@ export default function Campaigns() {
       const res = await apiRequest("POST", `/api/campaigns/${id}/execute`);
       return res.json();
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
-      toast({ title: t("campaigns.toast.startedSuccess", "Campaign started successfully") });
+      toast({ title: t("campaigns.toast.startedSuccess", "Campaign started successfully"), description: describeLaunch(data) ?? undefined });
     },
     onError: (error: any) => {
+      if (isConsentBlock(error)) {
+        toast({ title: "Consent needed before launch", description: error.message, variant: "destructive" });
+        return;
+      }
       if (error.status === 409 || error.conflictType) {
         setConflictDialog({
           isOpen: true,

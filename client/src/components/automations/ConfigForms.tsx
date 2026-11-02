@@ -182,6 +182,17 @@ export function StepConfigForm({ type, label, config, onChange }: {
           </Field>
         </>
       )}
+      {(type === "send_email" || type === "send_sms" || type === "send_whatsapp") && (
+        <Field label="Message type" hint="Marketing messages respect unsubscribes, opt-outs and consent, and carry an unsubscribe link (email) or STOP line (SMS). Transactional is only for messages the person needs, such as a booking confirmation.">
+          <Select value={config.category ?? "marketing"} onValueChange={(v) => set({ category: v })}>
+            <SelectTrigger data-testid="select-message-category"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="marketing">Marketing</SelectItem>
+              <SelectItem value="transactional">Transactional</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
       {type === "place_call" && (
         <Field label="Call with campaign" hint="The call uses this campaign's agent and phone number.">
           <Picker value={config.campaignId ?? ""} onChange={(v) => set({ campaignId: v })} placeholder="Choose a campaign"

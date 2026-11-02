@@ -3,9 +3,10 @@
  */
 import type { IntegrationProvider } from "./types";
 import { googleCalendar } from "./providers/google-calendar";
+import { hostaway } from "./providers/hostaway";
 import { createTestProvider } from "./providers/test-provider";
 
-const providers: IntegrationProvider[] = [googleCalendar];
+const providers: IntegrationProvider[] = [googleCalendar, hostaway];
 
 if (process.env.INTEGRATIONS_TEST_PROVIDER_URL && process.env.NODE_ENV !== "production") {
   providers.push(createTestProvider(process.env.INTEGRATIONS_TEST_PROVIDER_URL.replace(/\/+$/, "")));

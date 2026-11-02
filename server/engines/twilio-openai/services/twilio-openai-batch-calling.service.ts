@@ -13,6 +13,7 @@
  */
 
 import { db } from "../../../db";
+import { dialableContacts, gateQueuedContact, nextDeferredAt, queueContext, type QueueContext } from "../../../calling/campaign-queue";
 import { campaigns, contacts, twilioOpenaiCalls, agents, phoneNumbers } from "@shared/schema";
 import { eq, inArray, ne, and, sql } from "drizzle-orm";
 import { TwilioOpenAICallService } from "./twilio-openai-call.service";
@@ -56,7 +57,8 @@ interface ActiveCall {
 
 interface BatchJobResult {
   campaignId: string;
-  status: "completed" | "failed" | "cancelled";
+  /** waiting = CAL-02: contacts postponed to their calling hours remain; the scheduler restarts the run. */
+  status: "completed" | "failed" | "cancelled" | "waiting";
   totalCalls: number;
   completedCalls: number;
   failedCalls: number;
@@ -76,6 +78,9 @@ export class TwilioOpenAIBatchCallingService {
   private isProcessing: boolean = false;
   private isPaused: boolean = false;
   private isCancelled: boolean = false;
+  /** CAL-01/02: compliance context for this run, and dials still being checked or placed. */
+  private compliance: QueueContext | null = null;
+  private initiating = 0;
   private isCapacityFailed: boolean = false; // Flag for graceful capacity failure
   private config: BatchCallConfig | null = null;
   private agent: Agent | null = null;
@@ -120,6 +125,7 @@ export class TwilioOpenAIBatchCallingService {
       if (!campaign) {
         throw new Error("Campaign not found");
       }
+      this.compliance = queueContext(campaign.userId, campaign);
 
       if (!campaign.agentId) {
         throw new Error("Campaign has no agent configured");
@@ -179,11 +185,7 @@ export class TwilioOpenAIBatchCallingService {
       const firstBatch = await db
         .select()
         .from(contacts)
-        .where(and(
-          eq(contacts.campaignId, campaignId),
-          ne(contacts.status, "completed"),
-          ne(contacts.status, "failed")
-        ))
+        .where(dialableContacts(campaignId, { includeInProgress: true }))
         .limit(CONTACT_BATCH_SIZE);
 
       this.agent = agent;
@@ -255,13 +257,16 @@ export class TwilioOpenAIBatchCallingService {
 
       const dbCompletedCount = finalStatusCounts.find(s => s.status === "completed")?.count || 0;
       const dbFailedCount = finalStatusCounts.find(s => s.status === "failed")?.count || 0;
+      const dbSkippedCount = finalStatusCounts.find(s => s.status === "skipped")?.count || 0; // CAL-01/02: never dialed
 
       // Determine final status: cancelled > capacity_failed > completed
-      let finalStatus: "completed" | "failed" | "cancelled" = "completed";
+      let finalStatus: "completed" | "failed" | "cancelled" | "waiting" = "completed";
       if (this.isCancelled) {
         finalStatus = "cancelled";
       } else if (this.isCapacityFailed) {
         finalStatus = "failed";
+      } else if (await nextDeferredAt(campaignId)) {
+        finalStatus = "waiting";
       }
 
       const result: BatchJobResult = {
@@ -276,9 +281,11 @@ export class TwilioOpenAIBatchCallingService {
       await db
         .update(campaigns)
         .set({
-          status: finalStatus,
-          completedAt: new Date(),
-          completedCalls: dbCompletedCount + dbFailedCount,
+          // CAL-02: with contacts waiting for their calling hours the campaign stays running.
+          ...(finalStatus === "waiting"
+            ? { status: "running", completedAt: null, batchJobStatus: "waiting_for_calling_hours" }
+            : { status: finalStatus, completedAt: new Date() }),
+          completedCalls: dbCompletedCount + dbFailedCount + dbSkippedCount,
           successfulCalls: dbCompletedCount,
           failedCalls: dbFailedCount,
         })
@@ -384,12 +391,7 @@ export class TwilioOpenAIBatchCallingService {
         const moreContacts = await db
           .select()
           .from(contacts)
-          .where(and(
-            eq(contacts.campaignId, this.config.campaignId),
-            ne(contacts.status, "completed"),
-            ne(contacts.status, "failed"),
-            ne(contacts.status, "in_progress")
-          ))
+          .where(dialableContacts(this.config.campaignId))
           .limit(CONTACT_BATCH_SIZE);
         
         if (moreContacts.length > 0) {
@@ -404,7 +406,8 @@ export class TwilioOpenAIBatchCallingService {
       }
 
       // Exit if no more work to do
-      if (this.callQueue.length === 0 && this.activeCalls.size === 0) {
+      // Dials still being checked or placed count as work (CAL-01/02 checks run before the dial).
+      if (this.callQueue.length === 0 && this.activeCalls.size === 0 && this.initiating === 0) {
         break;
       }
 
@@ -440,7 +443,8 @@ export class TwilioOpenAIBatchCallingService {
         this.capacityWaitStartTime = null;
 
         const contact = this.callQueue.shift()!;
-        this.initiateCallForContact(contact).catch(err => {
+        this.initiating++;
+        this.initiateCallForContact(contact).finally(() => { this.initiating--; }).catch(err => {
           logger.error(`Failed to initiate call for ${contact.phone}`, err, "TwilioOpenAIBatch");
           this.failedCount++;
         });
@@ -466,6 +470,12 @@ export class TwilioOpenAIBatchCallingService {
   private async initiateCallForContact(contact: Contact): Promise<void> {
     if (!this.config || !this.agent || !this.phoneNumber) {
       throw new Error("Batch calling service not properly initialized");
+    }
+
+    // CAL-01/02: DNC, opt-out / consent, call cap and the contact's local calling hours.
+    if (this.compliance) {
+      const verdict = await gateQueuedContact(this.compliance, contact);
+      if (!verdict.allowed) return;
     }
 
     logger.info(`Initiating call to ${contact.phone}`, undefined, "TwilioOpenAIBatch");
@@ -771,6 +781,7 @@ export class TwilioOpenAIBatchCallingService {
 
     const dbCompletedCount = campaignContacts.filter(c => c.status === "completed").length;
     const dbFailedCount = campaignContacts.filter(c => c.status === "failed").length;
+    const dbSkippedCount = campaignContacts.filter(c => c.status === "skipped").length; // CAL-01/02: never dialed
 
     this.completedCount = dbCompletedCount;
     this.failedCount = dbFailedCount;
@@ -778,7 +789,7 @@ export class TwilioOpenAIBatchCallingService {
     await db
       .update(campaigns)
       .set({
-        completedCalls: dbCompletedCount + dbFailedCount,
+        completedCalls: dbCompletedCount + dbFailedCount + dbSkippedCount,
         successfulCalls: dbCompletedCount,
         failedCalls: dbFailedCount,
       })

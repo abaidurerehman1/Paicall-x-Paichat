@@ -11,6 +11,8 @@
  * Every outgoing message ends up in conversation_messages through the channel's own table or
  * recordMessage(), so the inbox, the contact history and the automations see it like any other.
  */
+import { precheckRecipient } from "../messaging-compliance/precheck";
+import { GuestMessageError, sendGuestMessage } from "../holiday-homes/guest-messages";
 import crypto from "crypto";
 import OpenAI from "openai";
 import pg from "pg";
@@ -90,6 +92,7 @@ export async function reply(userId: string, conversationId: string, actor: Actor
     case "sms": await replySms(userId, conv, actor, text); break;
     case "email": await replyEmail(userId, conv, actor, text, input.subject); break;
     case "web_chat": await replyWebChat(userId, conv, actor, text); break;
+    case "pms": await replyGuest(userId, conv, actor, text); break;
     case "call": throw new InboxError(400, "Calls cannot be answered with a message. Open the contact to call back.", "NOT_REPLYABLE");
     default: throw new InboxError(400, `Replies on ${conv.channel} are not available yet`, "NOT_REPLYABLE");
   }
@@ -99,6 +102,7 @@ export async function reply(userId: string, conversationId: string, actor: Actor
 
 async function replyWhatsApp(userId: string, conv: any, actor: Actor, text: string, template?: ReplyInput["template"]) {
   if (conv.source_type !== "messaging_conversation") throw new InboxError(400, "This WhatsApp thread cannot be answered from here");
+  if (conv.contact_address) await assertReplyAllowed(userId, "whatsapp", conv.contact_address);
   let svc: any, store: any;
   try {
     ({ metaWhatsAppService: svc } = await importPlugin("plugins/messaging/services/meta-whatsapp.service.ts"));
@@ -128,8 +132,15 @@ async function replyWhatsApp(userId: string, conv: any, actor: Actor, text: stri
   });
 }
 
+/** CMP-02: replies are transactional; STOP, bounces, complaints and manual suppressions still block them. */
+async function assertReplyAllowed(userId: string, channel: "email" | "sms" | "whatsapp", to: string) {
+  const check = await precheckRecipient(userId, channel, to, "transactional");
+  if (!check.allowed) throw new InboxError(409, `Not sent: ${check.detail}`, "SUPPRESSED");
+}
+
 async function replySms(userId: string, conv: any, actor: Actor, text: string) {
   const to = conv.contact_address || conv.source_id;
+  await assertReplyAllowed(userId, "sms", to);
   const { rows } = await pool.query(
     `SELECT id, phone_number FROM phone_numbers WHERE user_id = $1 AND coalesce(status, 'active') IN ('active', 'assigned') ORDER BY created_at LIMIT 1`, [userId],
   );
@@ -151,6 +162,7 @@ async function replySms(userId: string, conv: any, actor: Actor, text: string) {
 async function replyEmail(userId: string, conv: any, actor: Actor, text: string, subject?: string) {
   const to = conv.contact_address || conv.source_id;
   if (!to || !to.includes("@")) throw new InboxError(400, "This conversation has no email address");
+  await assertReplyAllowed(userId, "email", to);
   const subj = (subject?.trim() || conv.subject || "Re: your message").slice(0, 200);
   const html = `<div style="font-family:Arial,sans-serif;line-height:1.5">${text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!).replace(/\n/g, "<br>")}</div>`;
   const res = await emailService.sendEmail(to, subj, html, undefined, { text });
@@ -173,6 +185,16 @@ async function replyWebChat(userId: string, conv: any, actor: Actor, text: strin
     `INSERT INTO chat_messages (chatbot_id, user_id, session_id, role, content, sources) VALUES ($1, $2, $3, 'assistant', $4, $5::jsonb)`,
     [chatbotId, userId, sessionId, text, JSON.stringify([{ type: "staff", senderId: senderIdOf(actor, userId), memberId: actor.type === "team_member" ? actor.id : undefined, name: actor.name }])],
   );
+}
+
+/** HHO-03: booking guest (Airbnb, Booking.com … through the PMS): the reply goes back through the PMS. */
+async function replyGuest(userId: string, conv: any, actor: Actor, text: string) {
+  try {
+    await sendGuestMessage(userId, conv.id, text, { senderType: "staff", senderId: senderIdOf(actor, userId), metadata: senderMeta(actor) });
+  } catch (e: any) {
+    if (e instanceof GuestMessageError) throw new InboxError(e.status, e.message);
+    throw e;
+  }
 }
 
 // ── Internal notes & @mentions ───────────────────────────────────────────────────────

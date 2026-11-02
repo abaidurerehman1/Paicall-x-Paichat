@@ -1,5 +1,7 @@
 /**
  * /app/integrations (PLT-08): connect outside services, see their health, sync and logs.
+ * OAuth providers open the provider's sign-in page; API-key providers (e.g. Hostaway, HHO-03)
+ * open a dialog for the account id and key.
  */
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -9,6 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -23,7 +27,11 @@ type Conn = {
   nextSyncAt: string | null;
   connectedAt: string;
 };
-type Provider = { id: string; name: string; description: string; category: string; available: boolean; connections: Conn[] };
+type CredentialField = { key: string; label: string; secret: boolean; placeholder: string | null; help: string | null };
+type Provider = {
+  id: string; name: string; description: string; category: string; available: boolean; connections: Conn[];
+  auth?: "oauth" | "credentials"; credentialFields?: CredentialField[]; instructions?: string | null;
+};
 type Log = { id: string; level: string; event: string; message: string; createdAt: string };
 
 const KEY = "/api/integrations";
@@ -43,6 +51,7 @@ export default function IntegrationsPage() {
   const { data, isLoading } = useQuery<{ data: { providers: Provider[] } }>({ queryKey: [KEY], refetchInterval: 30_000 });
   const [logsFor, setLogsFor] = useState<Conn | null>(null);
   const [disconnecting, setDisconnecting] = useState<{ provider: Provider; conn: Conn } | null>(null);
+  const [credentialsFor, setCredentialsFor] = useState<Provider | null>(null);
 
   // Result of the OAuth round trip (?result=connected|error&provider=…&message=…)
   useEffect(() => {
@@ -55,6 +64,7 @@ export default function IntegrationsPage() {
     queryClient.invalidateQueries({ queryKey: [KEY] });
   }, [search]);
 
+  const startConnect = (p: Provider) => (p.auth === "credentials" ? setCredentialsFor(p) : connect.mutate(p.id));
   const connect = useMutation({
     mutationFn: async (provider: string) => (await apiRequest("POST", `${KEY}/${provider}/connect`)).json(),
     onSuccess: (r: { data: { authorizeUrl: string } }) => {
@@ -93,12 +103,12 @@ export default function IntegrationsPage() {
                 <div>
                   <div className="flex items-center gap-2 font-semibold">
                     {p.name}
-                    <Badge variant="outline" className="capitalize">{p.category}</Badge>
+                    <Badge variant="outline" className={p.category === "pms" || p.category === "crm" ? "uppercase" : "capitalize"}>{p.category}</Badge>
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">{p.description}</p>
                 </div>
                 <Button
-                  onClick={() => connect.mutate(p.id)}
+                  onClick={() => startConnect(p)}
                   disabled={!p.available || connect.isPending}
                   variant={p.connections.length ? "outline" : "default"}
                   data-testid={`button-connect-${p.id}`}
@@ -129,7 +139,7 @@ export default function IntegrationsPage() {
                     </span>
                     <div className="flex gap-1">
                       {c.status === "error" ? (
-                        <Button size="sm" onClick={() => connect.mutate(p.id)} data-testid={`button-reconnect-${c.id}`}>Reconnect</Button>
+                        <Button size="sm" onClick={() => startConnect(p)} data-testid={`button-reconnect-${c.id}`}>Reconnect</Button>
                       ) : (
                         <Button size="sm" variant="ghost" onClick={() => sync.mutate(c.id)} disabled={sync.isPending} data-testid={`button-sync-${c.id}`}>
                           <RefreshCw className={`mr-1 h-4 w-4 ${sync.isPending && sync.variables === c.id ? "animate-spin" : ""}`} />Sync now
@@ -155,6 +165,7 @@ export default function IntegrationsPage() {
       )}
 
       {logsFor && <LogsDialog conn={logsFor} onClose={() => setLogsFor(null)} />}
+      {credentialsFor && <CredentialsDialog provider={credentialsFor} onClose={() => setCredentialsFor(null)} />}
       <Dialog open={Boolean(disconnecting)} onOpenChange={(o) => !o && setDisconnecting(null)}>
         <DialogContent>
           <DialogHeader>
@@ -172,6 +183,56 @@ export default function IntegrationsPage() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** API-key providers: the owner pastes their account id and key; the server checks them with the provider. */
+function CredentialsDialog({ provider, onClose }: { provider: Provider; onClose: () => void }) {
+  const { toast } = useToast();
+  const fields = provider.credentialFields ?? [];
+  const [values, setValues] = useState<Record<string, string>>({});
+  const save = useMutation({
+    mutationFn: async () => (await apiRequest("POST", `${KEY}/${provider.id}/connect-credentials`, values)).json(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [KEY] });
+      toast({ title: `${provider.name} connected`, description: "The first import starts within a minute." });
+      onClose();
+    },
+    onError: (e) => toast({ title: "Not connected", description: errorMessage(e).replace(/^\d+:\s*/, ""), variant: "destructive" }),
+  });
+  const complete = fields.every((f) => values[f.key]?.trim());
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Connect {provider.name}</DialogTitle>
+          {provider.instructions && <DialogDescription>{provider.instructions}</DialogDescription>}
+        </DialogHeader>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (complete) save.mutate(); }}>
+          {fields.map((f) => (
+            <div key={f.key} className="space-y-1.5">
+              <Label htmlFor={`cred-${f.key}`}>{f.label}</Label>
+              <Input
+                id={`cred-${f.key}`}
+                type={f.secret ? "password" : "text"}
+                autoComplete="off"
+                placeholder={f.placeholder ?? undefined}
+                value={values[f.key] ?? ""}
+                onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+                data-testid={`input-cred-${f.key}`}
+              />
+              {f.help && <p className="text-xs text-muted-foreground">{f.help}</p>}
+            </div>
+          ))}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={!complete || save.isPending} data-testid="button-save-credentials">
+              {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Connect
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

@@ -1,7 +1,7 @@
 /**
  * CHT-05: types and labels shared by the inbox panes (API: /api/conversations, PLT-06 + CHT-05).
  */
-import { Globe, Mail, MessageCircle, MessageSquare, Phone, type LucideIcon } from "lucide-react";
+import { Globe, Home, Mail, MessageCircle, MessageSquare, Phone, type LucideIcon } from "lucide-react";
 
 export type Person = { type: "user" | "team_member"; id: string; name: string };
 
@@ -38,6 +38,8 @@ export const CHANNELS: Record<string, { label: string; icon: LucideIcon; canRepl
   call: { label: "Call", icon: Phone, canReply: false },
   messenger: { label: "Messenger", icon: MessageCircle, canReply: false },
   instagram: { label: "Instagram", icon: MessageCircle, canReply: false },
+  // HHO-03: Airbnb / Booking.com guests through the PMS (the reply goes back through the PMS).
+  pms: { label: "Booking guest", icon: Home, canReply: true },
 };
 
 export const STATUS_LABEL: Record<string, string> = {

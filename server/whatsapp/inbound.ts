@@ -6,7 +6,9 @@
  *      Any other first message records the opt-in.
  *   2. Media is downloaded to private storage; voice notes are transcribed (Whisper) and the
  *      transcript becomes the message text.
- *   3. If the account switched the AI on and no person handles the conversation (CHT-04):
+ *   3. HHO-07: a holiday-home guest (phone matches a current stay) reporting a problem gets
+ *      troubleshooting steps or a maintenance ticket, and the host is alerted for emergencies.
+ *   4. If the account switched the AI on and no person handles the conversation (CHT-04):
  *      the handover rules may pass it to staff; otherwise the AI answers from the chatbot's
  *      knowledge base. Quick bursts of messages are answered once, conversations one at a time.
  */
@@ -18,6 +20,10 @@ import { runChat } from "../modules/chat/chat-engine";
 import { NO_CONTEXT_REPLY, getOpenAIBaseUrl, getOpenAIKey } from "../modules/chat/chat-text";
 import { detectHandover } from "../handover/detect";
 import { getHandoverSettings, isAiPaused, startHandover } from "../handover/service";
+import { addDnc } from "../calling/dnc";
+import { resubscribe, suppress } from "../messaging-compliance/suppressions";
+import { stayForPhone } from "../holiday-homes/guest-channel";
+import { triageGuestMessage } from "../holiday-homes/issues/triage";
 
 export interface InboundEvent { userId: string; messagingConversationId: string; messageId: string; from: string; message: any }
 
@@ -207,12 +213,20 @@ export async function handleInbound(e: InboundEvent) {
 
   if (STOP.test(text)) {
     await setConsent(e.userId, contactId, "denied", "whatsapp_stop");
+    // CMP-02: on the WhatsApp suppression list, so every sender (campaigns, automations, inbox) skips them.
+    await suppress(e.userId, { channel: "whatsapp", address: String(e.from), reason: "stop", source: "WhatsApp reply", detail: text.trim().slice(0, 40) })
+      .catch((err) => console.warn("[WhatsApp] STOP not added to the suppression list:", err?.message ?? err));
+    // CAL-01: STOP also means "don't call me": the number goes on the workspace's DNC list.
+    await addDnc(e.userId, `+${String(e.from).replace(/\D/g, "")}`, { source: "whatsapp_stop", reason: "Replied STOP on WhatsApp", sourceRef: `whatsapp:${e.messageId}` })
+      .catch((err) => console.warn("[WhatsApp] STOP not added to the do-not-call list:", err?.message ?? err));
     await sendAndStore(e, "You are unsubscribed and will not get more WhatsApp messages from us. Reply START to subscribe again.", "system",
       { source: "opt_out" }, { allowOptedOut: true }).catch((err) => console.warn("[WhatsApp] STOP confirmation not sent:", err?.message ?? err));
     return;
   }
   if (START.test(text)) {
     await setConsent(e.userId, contactId, "granted", "whatsapp_start");
+    await resubscribe(e.userId, "whatsapp", String(e.from), { method: "start", source: "WhatsApp reply", proof: text.trim().slice(0, 40) })
+      .catch((err) => console.warn("[WhatsApp] START not recorded:", err?.message ?? err));
     await sendAndStore(e, "You are subscribed again. How can we help?", "system", { source: "opt_in" })
       .catch((err) => console.warn("[WhatsApp] START confirmation not sent:", err?.message ?? err));
     return;
@@ -230,6 +244,16 @@ export async function handleInbound(e: InboundEvent) {
     }
   } else if (m.type === "location") {
     text = `My location: ${m.location?.name ?? ""} ${m.location?.address ?? ""} (${m.location?.latitude}, ${m.location?.longitude})`.trim();
+  }
+
+  // HHO-07: a guest with a current stay reporting a problem → troubleshooting / ticket / host alert first.
+  if (conv && text.trim()) {
+    const stay = await stayForPhone(e.userId, String(e.from)).catch(() => null);
+    if (stay) {
+      const triage = await triageGuestMessage({ userId: e.userId, conversationId: conv.id, propertyId: stay.propertyId, reservationId: stay.reservationId, text })
+        .catch((err) => { console.error("[WhatsApp] issue triage failed:", err?.message ?? err); return { handled: false }; });
+      if (triage.handled) return;
+    }
   }
 
   const ai = await aiSettings(e.userId);

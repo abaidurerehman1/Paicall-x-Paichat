@@ -1,4 +1,6 @@
 "use strict";
+import { getCallingRules } from "../calling/settings";
+import { pool } from "../db";
 import { Campaign, campaigns, calls } from "@shared/schema";
 import { db } from "../db";
 import { eq, and, or, isNotNull, sql, lte } from "drizzle-orm";
@@ -96,8 +98,11 @@ export class CampaignScheduler {
         );
 
       for (const campaign of runningCampaigns) {
+        // CAL-02: with local calling hours each contact is checked in its own time zone when
+        // dialed, so the campaign is not paused by the campaign's time zone.
+        if ((await getCallingRules(campaign.userId)).localHours) continue;
         const isWithinWindow = this.isWithinCallWindow(campaign);
-        
+
         if (!isWithinWindow) {
           console.log(`⏸️ [Campaign Scheduler] Auto-pausing campaign "${campaign.name}" (outside time window)`);
           try {
@@ -127,8 +132,8 @@ export class CampaignScheduler {
           continue;
         }
 
-        const isWithinWindow = this.isWithinCallWindow(campaign);
-        
+        const isWithinWindow = this.isWithinCallWindow(campaign) || (await getCallingRules(campaign.userId)).localHours;
+
         if (isWithinWindow) {
           console.log(`▶️ [Campaign Scheduler] Auto-resuming campaign "${campaign.name}" (inside time window)`);
           try {
@@ -139,10 +144,62 @@ export class CampaignScheduler {
         }
       }
 
+      await this.dispatchDeferredContacts(campaignExecutor);
+
     } catch (error) {
       console.error("[Campaign Scheduler] Error checking campaigns:", error);
     } finally {
       this.isRunning = false;
+    }
+  }
+
+  /**
+   * CAL-02: ElevenLabs batches only get contacts that may be called at submission. Contacts
+   * postponed to their own calling hours (or the call cap) go into a new batch once they are
+   * due and the campaign's previous batch has finished (one batch is tracked per campaign).
+   * Plivo and Twilio + OpenAI runs wait for their postponed contacts themselves.
+   */
+  private static async dispatchDeferredContacts(campaignExecutor: any): Promise<void> {
+    const { rows } = await pool.query(
+      `SELECT c.id, array_agg(ct.id) AS due
+       FROM campaigns c
+       JOIN agents a ON a.id = c.agent_id
+       JOIN contacts ct ON ct.campaign_id = c.id AND ct.status = 'pending' AND ct.next_call_at <= now()
+       WHERE c.status = 'running'
+         AND coalesce(a.telephony_provider, '') NOT IN ('plivo', 'twilio_openai')
+         AND NOT EXISTS (
+           SELECT 1 FROM calls k WHERE k.campaign_id = c.id
+             AND k.status NOT IN ('completed', 'failed', 'no-answer', 'busy', 'cancelled'))
+       GROUP BY c.id
+       LIMIT 20`,
+    );
+    for (const r of rows) {
+      try {
+        const { contactsToCall } = await campaignExecutor.resumeWithNewBatch(r.id, { onlyContactIds: r.due });
+        console.log(`[Campaign Scheduler] Campaign ${r.id}: ${contactsToCall} postponed contact(s) submitted in a new batch`);
+      } catch (err: any) {
+        console.error(`[Campaign Scheduler] Postponed contacts of campaign ${r.id} not submitted: ${err.message}`);
+      }
+    }
+
+    // Plivo / Twilio + OpenAI: a run ends "waiting" when only postponed contacts remain; start it
+    // again (in the background, it dials one by one) once one is due and no run is active.
+    const queued = await pool.query(
+      `SELECT DISTINCT c.id, a.telephony_provider AS provider
+       FROM campaigns c
+       JOIN agents a ON a.id = c.agent_id
+       JOIN contacts ct ON ct.campaign_id = c.id AND ct.status = 'pending' AND ct.next_call_at <= now()
+       WHERE c.status = 'running' AND a.telephony_provider IN ('plivo', 'twilio_openai')
+       LIMIT 20`,
+    );
+    for (const r of queued.rows) {
+      const Service = r.provider === "plivo"
+        ? (await import("../engines/plivo/services/plivo-batch-calling.service")).PlivoBatchCallingService
+        : (await import("../engines/twilio-openai/services/twilio-openai-batch-calling.service")).TwilioOpenAIBatchCallingService;
+      if (Service.getActiveInstances().includes(r.id)) continue; // a run is already dialing
+      console.log(`[Campaign Scheduler] Campaign ${r.id}: postponed contacts are due, restarting the ${r.provider} run`);
+      Service.getInstance(r.id).executeCampaign(r.id).catch((err: any) =>
+        console.error(`[Campaign Scheduler] Run for postponed contacts of campaign ${r.id} failed: ${err.message}`));
     }
   }
 
@@ -556,6 +613,16 @@ export class CampaignScheduler {
     
     if (pendingCalls.length > 0) {
       console.log(`   Campaign ${campaignId}: ${pendingCalls.length}/${campaignCalls.length} calls still pending`);
+      return;
+    }
+
+    // CAL-02: contacts postponed to their calling hours (or the call cap) still have to be called.
+    const waiting = await pool.query(
+      `SELECT count(*)::int AS n FROM contacts WHERE campaign_id = $1 AND status = 'pending' AND next_call_at IS NOT NULL`,
+      [campaignId],
+    );
+    if (waiting.rows[0].n > 0) {
+      console.log(`   Campaign ${campaignId}: ${waiting.rows[0].n} contact(s) waiting for their calling hours`);
       return;
     }
 

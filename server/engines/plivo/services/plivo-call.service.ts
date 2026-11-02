@@ -24,6 +24,7 @@ import { CallInsightsService } from "../../../services/call-insights.service";
 import { getDomain } from "../../../utils/domain";
 import { webhookDeliveryService } from "../../../services/webhook-delivery";
 import { CRMLeadService } from "../../../services/crm-lead.service";
+import { assertDialable } from "../../../calling/compliance";
 
 type InsertPlivoCall = typeof plivoCalls.$inferInsert;
 type PlivoCallRecord = typeof plivoCalls.$inferSelect;
@@ -113,6 +114,9 @@ export class PlivoCallService {
     };
   }): Promise<{ callUuid: string; plivoCall: PlivoCallRecord }> {
     logger.info(`Initiating call ${params.fromNumber} -> ${params.toNumber}`, undefined, "PlivoCall");
+
+    // CAL-01: last-line do-not-call check, whatever asked for this call.
+    await assertDialable(params.userId, params.toNumber);
 
     const [user] = await db
       .select()

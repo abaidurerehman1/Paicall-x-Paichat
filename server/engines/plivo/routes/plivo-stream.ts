@@ -24,6 +24,7 @@ import { eq } from "drizzle-orm";
 import { logger } from "../../../utils/logger";
 import { PlivoEngineConfig } from "../config/plivo-config";
 import type { OpenAIVoice, OpenAIRealtimeModel, AgentTool } from "../types";
+import { callGreeting } from "../../../calling/greeting";
 
 interface PlivoStreamMessage {
   event: string;
@@ -724,6 +725,7 @@ async function initializeSession(
         systemPrompt: agentConfig.systemPrompt,
         firstMessage: agentConfig.firstMessage,
         tools: agentConfig.tools,
+        complianceGreeting: await callGreeting(call.userId),
       },
       plivoWs,
       streamSid: streamSid || undefined,

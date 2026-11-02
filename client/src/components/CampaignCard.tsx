@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { describeLaunch, isConsentBlock } from "@/components/calling/messages";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge, Status } from "./StatusBadge";
@@ -64,11 +65,15 @@ export function CampaignCard({
       const res = await apiRequest("POST", `/api/campaigns/${id}/execute`);
       return res.json();
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
-      toast({ title: "Campaign started successfully" });
+      toast({ title: "Campaign started successfully", description: describeLaunch(data) ?? undefined });
     },
     onError: (error: any) => {
+      if (isConsentBlock(error)) {
+        toast({ title: "Consent needed before launch", description: error.message, variant: "destructive" });
+        return;
+      }
       // Check for phone conflict (409)
       if (error.status === 409 || error.conflictType) {
         setConflictDialog({

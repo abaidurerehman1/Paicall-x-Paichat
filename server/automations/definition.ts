@@ -61,10 +61,13 @@ const conditionRule = z.object({
 });
 export type ConditionRule = z.infer<typeof conditionRule>;
 
+/** CMP-02: marketing (default) honours unsubscribes and consent; transactional only STOP / bounces / complaints. */
+const messageCategory = z.enum(["marketing", "transactional"]).optional();
+
 export const nodeConfigSchemas: Record<NodeType, z.ZodTypeAny> = {
-  send_email: z.object({ subject: shortText(200), body: shortText(10_000) }),
-  send_sms: z.object({ fromPhoneNumberId: shortText(100), body: shortText(1_600) }),
-  send_whatsapp: z.object({ templateName: shortText(512), language: z.string().max(20).optional() }),
+  send_email: z.object({ subject: shortText(200), body: shortText(10_000), category: messageCategory }),
+  send_sms: z.object({ fromPhoneNumberId: shortText(100), body: shortText(1_600), category: messageCategory }),
+  send_whatsapp: z.object({ templateName: shortText(512), language: z.string().max(20).optional(), category: messageCategory }),
   place_call: z.object({ campaignId: shortText(100) }),
   wait: z.object({ amount: z.number().int().min(1).max(525_600), unit: z.enum(["minutes", "hours", "days"]) })
     .refine((w) => toMinutes(w.amount, w.unit) <= 525_600, "Waits can be at most 365 days"),

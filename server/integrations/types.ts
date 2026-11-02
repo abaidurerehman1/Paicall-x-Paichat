@@ -2,7 +2,7 @@
  * PLT-08: the contract for one provider adapter (one file in ./providers).
  *
  * The framework (service.ts, sync.ts, routes.ts) does everything generic: OAuth2 with PKCE and
- * state, token encryption, refresh before expiry, health status, notifying the owner,
+ * state (or an API-key connection, see CredentialsAuth), token encryption, refresh before expiry, health status, notifying the owner,
  * scheduled sync with retries and backoff, revoke on disconnect, webhook routing and logs.
  * An adapter only describes the provider and implements what is specific to it.
  *
@@ -28,6 +28,21 @@ export interface OAuth2Config {
   clientSecretEnv: string;
 }
 
+/**
+ * For providers that connect with an API key / account id instead of OAuth (e.g. Hostaway's
+ * client-credentials grant). The fields are stored encrypted and exchanged again for a new
+ * access token when the old one expires.
+ */
+export interface CredentialsAuth {
+  fields: { key: string; label: string; secret?: boolean; placeholder?: string; help?: string }[];
+  /** Where the owner finds these values (shown in the connect dialog). */
+  instructions?: string;
+  /** Fields → access token and the account it belongs to. Throw CredentialsRejectedError when the provider refuses them. */
+  exchange(fields: Record<string, string>): Promise<{ accessToken: string; expiresIn?: number; account: { externalAccountId: string; label: string } }>;
+  /** Optional: invalidate the token at the provider on disconnect. */
+  revoke?(accessToken: string, fields: Record<string, string>): Promise<boolean>;
+}
+
 /** What the framework gives an adapter while it runs. */
 export interface ProviderContext {
   connectionId: string;
@@ -50,6 +65,9 @@ export interface SyncResult {
 /** Thrown by adapters when the connection itself is broken (revoked access, missing scope). */
 export class ConnectionBrokenError extends Error {}
 
+/** Thrown by CredentialsAuth.exchange when the provider refuses the account id / key. */
+export class CredentialsRejectedError extends Error {}
+
 export interface IntegrationProvider {
   /** Stable id used in URLs and the database, e.g. "google_calendar". */
   id: string;
@@ -58,7 +76,9 @@ export interface IntegrationProvider {
   category: ProviderCategory;
   /** Help text for the admin registering the OAuth app (redirect URL is shown by the UI). */
   setupHint?: string;
-  oauth: OAuth2Config;
+  /** Exactly one of oauth / credentials. */
+  oauth?: OAuth2Config;
+  credentials?: CredentialsAuth;
 
   /** Called right after connecting: who is this account? */
   getAccountInfo(ctx: ProviderContext): Promise<{ externalAccountId: string; label: string }>;
@@ -67,6 +87,11 @@ export interface IntegrationProvider {
   sync?(ctx: ProviderContext, mode: "full" | "incremental", cursor: Record<string, unknown> | null): Promise<SyncResult>;
   /** Minutes between scheduled syncs (default 15). */
   syncIntervalMinutes?: number;
+
+  /** Optional: after (re)connecting, e.g. register webhooks at the provider. Failures are logged, not fatal. */
+  onConnected?(ctx: ProviderContext): Promise<void>;
+  /** Optional: before disconnecting, while the token still works, e.g. remove those webhooks. */
+  onDisconnect?(ctx: ProviderContext): Promise<void>;
 
   /** Optional inbound webhooks at POST /api/integrations/webhooks/<id>. */
   webhook?: {

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { describeUpload } from "@/components/calling/messages";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
@@ -201,6 +202,9 @@ export function CreateCampaignDialog({ open, onOpenChange }: CreateCampaignDialo
           if (!res.ok) {
             throw new Error("Failed to upload CSV contacts");
           }
+          // CAL-01/02: numbers on the do-not-call list are not added; say so.
+          const note = describeUpload(await res.json().catch(() => null));
+          if (note) toast({ title: "Contact list checked", description: note });
         } catch (error) {
           toast({
             title: t("campaigns.toast.csvUploadFailed"),

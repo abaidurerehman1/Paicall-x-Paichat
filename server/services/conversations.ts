@@ -26,7 +26,8 @@ export class ConversationError extends Error {
   }
 }
 
-export const CHANNELS = ["call", "web_chat", "whatsapp", "sms", "email", "messenger", "instagram"] as const;
+// "pms": booking guests writing through a property-management system (HHO-03, server/holiday-homes/guest-messages.ts).
+export const CHANNELS = ["call", "web_chat", "whatsapp", "sms", "email", "messenger", "instagram", "pms"] as const;
 export const STATUSES = ["open", "waiting_customer", "waiting_staff", "closed"] as const;
 export const HANDLERS = ["ai", "human"] as const;
 export const RETENTION_CHOICES = [30, 90, 180, 365, 730] as const;

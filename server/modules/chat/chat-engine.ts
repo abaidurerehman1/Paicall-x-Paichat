@@ -247,6 +247,11 @@ export type RunChatOptions = {
   trustedChannel?: boolean;
   /** CHT-04: team members replied in this conversation (trusted channels label their turns themselves). */
   conversationHasStaff?: boolean;
+  /**
+   * HHO-03: facts a trusted channel knows about this conversation (the guest's booking and the
+   * property's details). Added to the context, so the AI can answer from it with no documents.
+   */
+  extraContext?: string | null;
 };
 
 export async function runChat({
@@ -260,6 +265,7 @@ export async function runChat({
   res = null,
   trustedChannel = false,
   conversationHasStaff = false,
+  extraContext = null,
 }: RunChatOptions): Promise<{ streamed: true } | { response: string; sources: unknown[] }> {
   const { rows: bots } = await pool.query(
     `SELECT c.*, s.is_public, s.welcome_message
@@ -404,7 +410,7 @@ export async function runChat({
     return reply(formatKnowledgeCatalog(catalog));
   }
   // With team members in the conversation the AI may still answer from the conversation itself.
-  if (hasLinkedKnowledge && chunks.length === 0 && !conversationHasStaff) {
+  if (hasLinkedKnowledge && chunks.length === 0 && !conversationHasStaff && !extraContext) {
     // CHT-04: low confidence — after N "could not find it" answers in a row, a person takes over.
     if (handoverEligible) {
       const settings = await getHandoverSettings(ownerId);
@@ -454,7 +460,12 @@ export async function runChat({
     (hasLinkedKnowledge && exactQuote ? RAG_FACT_INSTRUCTION : "") +
     (hasLinkedKnowledge && bot.system_prompt ? `\n\nAdditional instructions:\n${bot.system_prompt}` : "") +
     (conversationHasStaff ? CONVERSATION_HISTORY_INSTRUCTION : "") +
-    ragContext;
+    ragContext +
+    (extraContext
+      ? "\n\n---CONTEXT FROM THE BOOKING---\n(This is part of the context: use it for questions about the guest's stay and the property.)\n" +
+        extraContext.slice(0, 8000) +
+        "\n---END BOOKING CONTEXT---\n"
+      : "");
 
   const temperature = exactQuote
     ? 0

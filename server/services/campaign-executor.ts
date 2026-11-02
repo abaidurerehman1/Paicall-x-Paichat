@@ -2,8 +2,12 @@
 import { ElevenLabsService } from "./elevenlabs";
 import { ElevenLabsPoolService } from "./elevenlabs-pool";
 import { BatchCallingService, BatchJob, BatchJobStatus, BatchJobWithRecipients } from "./batch-calling";
+import { screenContacts, scheduleOf, type ScreenResult } from "../calling/compliance";
+import { getCallingRules } from "../calling/settings";
+import { ensureElevenLabsGreeting } from "../calling/greeting";
 import { db } from "../db";
 import { campaigns, contacts, calls, agents, phoneNumbers, plivoPhoneNumbers, sipPhoneNumbers, flowExecutions, flows } from "../../shared/schema";
+import type { Campaign, Contact } from "../../shared/schema";
 import { nanoid } from "nanoid";
 import { eq, and, inArray, sql } from "drizzle-orm";
 import { CampaignScheduler } from "./campaign-scheduler";
@@ -211,6 +215,77 @@ export class CampaignExecutor {
    * This creates a single batch job with all contacts instead of queuing individual calls.
    * ElevenLabs handles the orchestration, rate limiting, and parallel execution.
    */
+  /**
+   * CAL-01/02: which of these contacts may go into an ElevenLabs batch now. Contacts already
+   * skipped, or postponed to a later time, are left out; the rest are screened (DNC, opt-out /
+   * consent, call cap, the contact's local calling hours) and the outcome is recorded.
+   */
+  private async screenForBatch<T extends Contact>(campaign: Campaign, list: T[]): Promise<ScreenResult<T> & { waiting: number }> {
+    const now = new Date();
+    const waitingAlready = list.filter((c) => c.status !== "skipped" && c.nextCallAt && c.nextCallAt > now).length;
+    const candidates = list.filter((c) => c.status !== "skipped" && !(c.nextCallAt && c.nextCallAt > now));
+    const result = await screenContacts(campaign.userId, { id: campaign.id, ...scheduleOf(campaign) }, candidates, now);
+    if (result.blocked.length || result.deferred.length) {
+      console.log(`[Campaign Executor] Compliance: ${result.dial.length} to call now, ${result.deferred.length} postponed, ${result.blocked.length} not called (campaign ${campaign.id})`);
+    }
+    return { ...result, waiting: waitingAlready + result.deferred.length };
+  }
+
+  /** CAL-02: the ElevenLabs agent opens with the account's AI disclosure / recording notice. */
+  private async prepareElevenLabsGreeting(agent: { id: string; userId: string; elevenLabsAgentId: string | null; config?: unknown }, apiKey: string) {
+    try {
+      await ensureElevenLabsGreeting(agent, new ElevenLabsService(apiKey));
+    } catch (err: any) {
+      throw new Error(`Could not add the AI disclosure to the ElevenLabs agent, so no calls were placed: ${err.message}`);
+    }
+  }
+
+  /** When contacts are screened in each one's own time, the batch starts now instead of at the campaign window. */
+  private async batchStartTime(campaign: Campaign): Promise<number | undefined> {
+    if (!campaign.scheduleEnabled || (await getCallingRules(campaign.userId)).localHours) return undefined;
+    const nextWindow = CampaignScheduler.getNextCallWindow(campaign);
+    if (!nextWindow) return undefined;
+    console.log(`   Scheduled for: ${nextWindow.toISOString()}`);
+    return Math.floor(nextWindow.getTime() / 1000);
+  }
+
+  /**
+   * Nobody can be called right now. With contacts waiting for their calling hours the campaign
+   * stays running and the scheduler submits them when due; otherwise it is finished.
+   */
+  private async noBatchToSubmit(campaign: Campaign, agentName: string, screened: { waiting: number; blocked: unknown[] }): Promise<BatchJob> {
+    const waiting = screened.waiting > 0;
+    await db
+      .update(campaigns)
+      .set(waiting
+        ? { status: "running", startedAt: campaign.startedAt ?? new Date(), batchJobStatus: "waiting_for_calling_hours", completedAt: null }
+        : { status: "completed", completedAt: new Date(), batchJobStatus: "completed" })
+      .where(eq(campaigns.id, campaign.id));
+    console.log(`[Campaign Executor] No contact can be called now for campaign ${campaign.id}: ${waiting ? `${screened.waiting} waiting for their calling hours` : "all were screened out"}`);
+    const now = Math.floor(Date.now() / 1000);
+    return {
+      id: `waiting-${campaign.id}`,
+      name: campaign.name,
+      agent_id: campaign.agentId ?? "",
+      agent_name: agentName,
+      created_at_unix: now,
+      scheduled_time_unix: 0,
+      last_updated_at_unix: now,
+      total_calls_scheduled: 0,
+      total_calls_dispatched: 0,
+      status: waiting ? "pending" : "completed",
+    };
+  }
+
+  /** Old "pending" call rows of contacts that go into a new batch belong to a finished or cancelled batch. */
+  private async supersedePendingCalls(campaignId: string, contactIds: string[]) {
+    if (!contactIds.length) return;
+    await db
+      .update(calls)
+      .set({ status: "cancelled", metadata: sql`COALESCE(${calls.metadata}, '{}'::jsonb) || '{"supersededByNewBatch": true}'::jsonb` })
+      .where(and(eq(calls.campaignId, campaignId), inArray(calls.contactId, contactIds), eq(calls.status, "pending")));
+  }
+
   async executeCampaign(campaignId: string): Promise<{ batchJob: BatchJob }> {
     try {
       // Get campaign details
@@ -414,7 +489,7 @@ export class CampaignExecutor {
             total_calls_scheduled: result.totalCalls,
             total_calls_dispatched: result.completedCalls + result.failedCalls,
             status: result.status === "completed" ? "completed" as const : 
-                   result.status === "cancelled" ? "cancelled" as const : "failed" as const,
+                   result.status === "cancelled" ? "cancelled" as const : result.status === "waiting" ? "pending" as const : "failed" as const,
           }
         };
       }
@@ -549,7 +624,7 @@ export class CampaignExecutor {
             total_calls_scheduled: result.totalCalls,
             total_calls_dispatched: result.completedCalls + result.failedCalls,
             status: result.status === "completed" ? "completed" as const : 
-                   result.status === "cancelled" ? "cancelled" as const : "failed" as const,
+                   result.status === "cancelled" ? "cancelled" as const : result.status === "waiting" ? "pending" as const : "failed" as const,
           }
         };
       }
@@ -616,6 +691,11 @@ export class CampaignExecutor {
           throw new Error("Campaign has no contacts");
         }
 
+        // CAL-01/02: only contacts that may be called now go into the batch.
+        const screened = await this.screenForBatch(campaign, campaignContacts);
+        if (!screened.dial.length) return { batchJob: await this.noBatchToSubmit(campaign, agent.name, screened) };
+        const contactsToDial = screened.dial;
+
         console.log(`[Campaign Executor] Creating ElevenLabs SIP batch job for campaign ${campaignId} with ${campaignContacts.length} contacts`);
         console.log(`   Agent: ${agent.name} (ElevenLabs ID: ${agent.elevenLabsAgentId})`);
         console.log(`   SIP Phone: ${sipPhoneNumber.phoneNumber} (ElevenLabs ID: ${sipPhoneNumber.externalElevenLabsPhoneId})`);
@@ -639,7 +719,7 @@ export class CampaignExecutor {
         }
 
         // PRE-CREATE CALL RECORDS using batch insert for scalability (10,000+ contacts)
-        const callInsertsSip = campaignContacts.map(contact => ({
+        const callInsertsSip = contactsToDial.map(contact => ({
           userId: campaign.userId,
           campaignId: campaign.id,
           contactId: contact.id,
@@ -677,7 +757,7 @@ export class CampaignExecutor {
 
         // Convert contacts to batch recipients format
         const recipients = BatchCallingService.contactsToBatchRecipients(
-          campaignContacts.map(c => ({
+          contactsToDial.map(c => ({
             firstName: c.firstName,
             lastName: c.lastName,
             phone: c.phone,
@@ -690,17 +770,12 @@ export class CampaignExecutor {
         const batchService = new BatchCallingService(credential.apiKey);
 
         // Calculate scheduled time if campaign has scheduling enabled
-        let scheduledTimeUnix: number | undefined;
-        if (campaign.scheduleEnabled) {
-          const nextWindow = CampaignScheduler.getNextCallWindow(campaign);
-          if (nextWindow) {
-            scheduledTimeUnix = Math.floor(nextWindow.getTime() / 1000);
-            console.log(`   Scheduled for: ${nextWindow.toISOString()}`);
-          }
-        }
+        await this.prepareElevenLabsGreeting(agent, credential.apiKey);
+        const scheduledTimeUnix = await this.batchStartTime(campaign);
 
         // Create the batch job using ElevenLabs Batch Calling API with SIP phone number
         const batchJob = await batchService.createBatch({
+          ownerUserId: campaign.userId,
           call_name: campaign.name,
           agent_id: agent.elevenLabsAgentId,
           recipients: recipients,
@@ -841,6 +916,11 @@ export class CampaignExecutor {
         throw new Error("Campaign has no contacts");
       }
 
+      // CAL-01/02: only contacts that may be called now go into the batch.
+      const screened = await this.screenForBatch(campaign, campaignContacts);
+      if (!screened.dial.length) return { batchJob: await this.noBatchToSubmit(campaign, agent.name, screened) };
+      const contactsToDial = screened.dial;
+
       console.log(`[Campaign Executor] Creating batch job for campaign ${campaignId} with ${campaignContacts.length} contacts`);
       console.log(`   Agent: ${agent.name} (ElevenLabs ID: ${agent.elevenLabsAgentId})`);
       console.log(`   Phone: ${phoneNumber.phoneNumber} (ElevenLabs ID: ${currentPhoneElevenLabsId})`);
@@ -864,7 +944,7 @@ export class CampaignExecutor {
       }
 
       // PRE-CREATE CALL RECORDS using batch insert for scalability (10,000+ contacts)
-      const callInsertsElevenLabs = campaignContacts.map(contact => ({
+      const callInsertsElevenLabs = contactsToDial.map(contact => ({
         userId: campaign.userId,
         campaignId: campaign.id,
         contactId: contact.id,
@@ -898,7 +978,7 @@ export class CampaignExecutor {
 
       // Convert contacts to batch recipients format
       const recipients = BatchCallingService.contactsToBatchRecipients(
-        campaignContacts.map(c => ({
+        contactsToDial.map(c => ({
           firstName: c.firstName,
           lastName: c.lastName,
           phone: c.phone,
@@ -911,17 +991,12 @@ export class CampaignExecutor {
       const batchService = new BatchCallingService(credential.apiKey);
 
       // Calculate scheduled time if campaign has scheduling enabled
-      let scheduledTimeUnix: number | undefined;
-      if (campaign.scheduleEnabled) {
-        const nextWindow = CampaignScheduler.getNextCallWindow(campaign);
-        if (nextWindow) {
-          scheduledTimeUnix = Math.floor(nextWindow.getTime() / 1000);
-          console.log(`   Scheduled for: ${nextWindow.toISOString()}`);
-        }
-      }
+      await this.prepareElevenLabsGreeting(agent, credential.apiKey);
+      const scheduledTimeUnix = await this.batchStartTime(campaign);
 
       // Create the batch job with verified/migrated phone number
       const batchJob = await batchService.createBatch({
+        ownerUserId: campaign.userId,
         call_name: campaign.name,
         agent_id: agent.elevenLabsAgentId,
         recipients: recipients,
@@ -1855,7 +1930,7 @@ export class CampaignExecutor {
         total_calls_scheduled: result.totalCalls,
         total_calls_dispatched: result.completedCalls + result.failedCalls,
         status: result.status === "completed" ? "completed" as const : 
-               result.status === "cancelled" ? "cancelled" as const : "failed" as const,
+               result.status === "cancelled" ? "cancelled" as const : result.status === "waiting" ? "pending" as const : "failed" as const,
       };
     }
 
@@ -1908,7 +1983,7 @@ export class CampaignExecutor {
         total_calls_scheduled: result.totalCalls,
         total_calls_dispatched: result.completedCalls + result.failedCalls,
         status: result.status === "completed" ? "completed" as const : 
-               result.status === "cancelled" ? "cancelled" as const : "failed" as const,
+               result.status === "cancelled" ? "cancelled" as const : result.status === "waiting" ? "pending" as const : "failed" as const,
       };
     }
 
@@ -1922,18 +1997,18 @@ export class CampaignExecutor {
       throw new Error("No ElevenLabs credential found for agent");
     }
 
-    const batchService = new BatchCallingService(credential.apiKey);
-    
     try {
-      const batchJob = await batchService.retryBatch(campaign.batchJobId);
+      // CAL-01/02: ElevenLabs' own retry re-dials its list without our checks (numbers added to a
+      // DNC list since, call caps, calling hours). A new batch of the remaining contacts is screened.
+      const { batchJob } = await this.resumeWithNewBatch(campaignId);
       console.log(`▶️ [Campaign Executor] Resumed campaign ${campaignId} (reason: ${reason})`);
 
       // Update campaign status back to running
       await db
         .update(campaigns)
-        .set({ 
+        .set({
           status: "running",
-          batchJobStatus: batchJob.status,
+          batchJobStatus: batchJob?.status ?? "waiting_for_calling_hours",
           completedAt: null,
           config: sql`jsonb_set(COALESCE(config, '{}'::jsonb), '{resumeReason}', ${JSON.stringify(reason)}::jsonb)`
         })
@@ -1958,7 +2033,10 @@ export class CampaignExecutor {
    * Resume a campaign by creating a new batch job for pending/failed contacts only
    * Use this when the campaign has no existing batchJobId to retry
    */
-  async resumeWithNewBatch(campaignId: string): Promise<{ batchJob: BatchJob | null; contactsToCall: number }> {
+  async resumeWithNewBatch(
+    campaignId: string,
+    options: { onlyContactIds?: string[] } = {},
+  ): Promise<{ batchJob: BatchJob | null; contactsToCall: number }> {
     console.log(`▶️ [Campaign Executor] resumeWithNewBatch for campaign ${campaignId}`);
     
     const [campaign] = await db
@@ -2120,18 +2198,27 @@ export class CampaignExecutor {
       }
 
       // Filter to only contacts that need to be called
-      const contactsToCall = campaignContacts.filter(contact => {
+      const resumable = campaignContacts.filter(contact => {
         const status = contactCallStatus.get(contact.id);
         if (status === "success" || status === "in-progress") {
           return false;
         }
-        return true;
+        return !options.onlyContactIds || options.onlyContactIds.includes(contact.id);
       });
 
-      if (contactsToCall.length === 0) {
+      if (resumable.length === 0) {
         console.log(`[Campaign Executor] All contacts already called successfully, nothing to resume`);
         return { batchJob: null, contactsToCall: 0 };
       }
+
+      // CAL-01/02: only contacts that may be called now go into the batch.
+      const screened = await this.screenForBatch(campaign, resumable);
+      if (!screened.dial.length) {
+        await this.noBatchToSubmit(campaign, agent.name, screened);
+        return { batchJob: null, contactsToCall: 0 };
+      }
+      const contactsToCall = screened.dial;
+      await this.supersedePendingCalls(campaign.id, contactsToCall.map((c) => c.id));
 
       console.log(`[Campaign Executor] Resuming ElevenLabs SIP campaign ${campaignId} with ${contactsToCall.length} pending/failed contacts`);
       console.log(`   Agent: ${agent.name} (ElevenLabs ID: ${agent.elevenLabsAgentId})`);
@@ -2205,17 +2292,12 @@ export class CampaignExecutor {
       const batchService = new BatchCallingService(credential.apiKey);
 
       // Calculate scheduled time if campaign has scheduling enabled
-      let scheduledTimeUnix: number | undefined;
-      if (campaign.scheduleEnabled) {
-        const nextWindow = CampaignScheduler.getNextCallWindow(campaign);
-        if (nextWindow) {
-          scheduledTimeUnix = Math.floor(nextWindow.getTime() / 1000);
-          console.log(`   Scheduled for: ${nextWindow.toISOString()}`);
-        }
-      }
+      await this.prepareElevenLabsGreeting(agent, credential.apiKey);
+      const scheduledTimeUnix = await this.batchStartTime(campaign);
 
       // Create the batch job using ElevenLabs Batch Calling API with SIP phone number
       const batchJob = await batchService.createBatch({
+        ownerUserId: campaign.userId,
         call_name: `${campaign.name} (Resume)`,
         agent_id: agent.elevenLabsAgentId,
         recipients: recipients,
@@ -2333,20 +2415,29 @@ export class CampaignExecutor {
     // Filter to only contacts that need to be called
     // Exclude: successfully completed calls, in-progress calls
     // Include: no call, pending, failed, no-answer, busy, cancelled
-    const contactsToCall = campaignContacts.filter(contact => {
+    const resumable = campaignContacts.filter(contact => {
       const status = contactCallStatus.get(contact.id);
       // Exclude if already successful or currently in progress
       if (status === "success" || status === "in-progress") {
         return false;
       }
       // Include all other cases (no call, failed, pending, no-answer, busy, etc.)
-      return true;
+      return !options.onlyContactIds || options.onlyContactIds.includes(contact.id);
     });
 
-    if (contactsToCall.length === 0) {
+    if (resumable.length === 0) {
       console.log(`[Campaign Executor] All contacts already called successfully, nothing to resume`);
       return { batchJob: null, contactsToCall: 0 };
     }
+
+    // CAL-01/02: only contacts that may be called now go into the batch.
+    const screened = await this.screenForBatch(campaign, resumable);
+    if (!screened.dial.length) {
+      await this.noBatchToSubmit(campaign, agent.name, screened);
+      return { batchJob: null, contactsToCall: 0 };
+    }
+    const contactsToCall = screened.dial;
+    await this.supersedePendingCalls(campaign.id, contactsToCall.map((c) => c.id));
 
     console.log(`[Campaign Executor] Resuming campaign ${campaignId} with ${contactsToCall.length} pending/failed contacts (of ${campaignContacts.length} total)`);
 
@@ -2400,17 +2491,12 @@ export class CampaignExecutor {
     const batchService = new BatchCallingService(credential.apiKey);
 
     // Calculate scheduled time if campaign has scheduling enabled
-    let scheduledTimeUnix: number | undefined;
-    if (campaign.scheduleEnabled) {
-      const nextWindow = CampaignScheduler.getNextCallWindow(campaign);
-      if (nextWindow) {
-        scheduledTimeUnix = Math.floor(nextWindow.getTime() / 1000);
-        console.log(`   Scheduled for: ${nextWindow.toISOString()}`);
-      }
-    }
+    await this.prepareElevenLabsGreeting(agent, credential.apiKey);
+    const scheduledTimeUnix = await this.batchStartTime(campaign);
 
     // Create the batch job
     const batchJob = await batchService.createBatch({
+      ownerUserId: campaign.userId,
       call_name: `${campaign.name} (Resume)`,
       agent_id: agent.elevenLabsAgentId,
       recipients: recipients,

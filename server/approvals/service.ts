@@ -8,6 +8,10 @@
  *   executeApproved() runs the stored action exactly once after approval
  *   tick()          every 15 s: resumes approved work, escalates or expires late requests
  *
+ * Approvers are the account owner, a team member, or (HHO-12) a property owner, who decides by
+ * WhatsApp button from their own number or by the email link. Features that create requests can
+ * pass their own approvers and react to rejected / expired requests (registerOutcomeListener).
+ *
  * An action that needs approval only runs through executeApproved(), which requires an
  * approved request row (claimed with a conditional UPDATE, so it runs once).
  * Every step is written to the append-only audit_log.
@@ -27,7 +31,7 @@ export class ApprovalError extends Error {
   }
 }
 
-export type ActorType = "ai_agent" | "api_key" | "workflow" | "user" | "team_member" | "system";
+export type ActorType = "ai_agent" | "api_key" | "workflow" | "user" | "team_member" | "property_owner" | "system";
 export interface Actor { type: ActorType; id?: string | null; label?: string | null }
 
 const ID = /^[0-9a-f-]{36}$/i;
@@ -222,6 +226,9 @@ export interface CreateRequestInput {
   payload?: Record<string, unknown>;
   entity?: { type: string; id: string } | null;
   policyId?: string | null;
+  /** Instead of a policy's: approvers in escalation order and minutes before moving on. */
+  approvers?: Approver[];
+  escalateAfterMinutes?: number;
 }
 
 export async function createRequest(input: CreateRequestInput) {
@@ -231,6 +238,8 @@ export async function createRequest(input: CreateRequestInput) {
     const { rows } = await pool.query(`SELECT approvers, escalate_after_minutes FROM approval_policies WHERE id = $1`, [input.policyId]);
     if (rows[0]) { approvers = rows[0].approvers ?? []; minutes = rows[0].escalate_after_minutes; }
   }
+  if (input.approvers) approvers = input.approvers.slice(0, 5);
+  if (input.escalateAfterMinutes != null) minutes = Math.min(Math.max(Math.round(input.escalateAfterMinutes), 1), 7 * 24 * 60);
   const token = crypto.randomBytes(32).toString("base64url");
   const { rows } = await query(
     `INSERT INTO approval_requests (user_id, action_key, agent_id, requested_by_type, requested_by_id, title, reason, options, amount, currency,
@@ -278,6 +287,7 @@ export async function guard(input: Omit<CreateRequestInput, "policyId">) {
 const NAME_SQL = `CASE r.decided_by_type
     WHEN 'user' THEN (SELECT coalesce(u.name, u.email) FROM users u WHERE u.id = r.decided_by_id)
     WHEN 'team_member' THEN (SELECT nullif(btrim(concat_ws(' ', tm.first_name, tm.last_name)), '') FROM team_members tm WHERE tm.id::text = r.decided_by_id)
+    WHEN 'property_owner' THEN (SELECT o.name FROM property_owners o WHERE o.id = r.decided_by_id)
   END AS decided_by_name`;
 
 export async function listRequests(userId: string, opts: { status?: string; limit?: number; before?: string } = {}) {
@@ -319,7 +329,7 @@ export interface DecideInput {
   decision: "approve" | "reject";
   optionId?: string | null;
   note?: string | null;
-  actor: { type: "user" | "team_member"; id: string; label?: string | null };
+  actor: { type: "user" | "team_member" | "property_owner"; id: string; label?: string | null };
   via: "dashboard" | "email" | "whatsapp" | "api";
 }
 
@@ -345,11 +355,12 @@ export async function decide(input: DecideInput) {
     entityType: "approval_request", entityId: input.requestId, data: { via: input.via, option, note: input.note ?? null, title: current.title },
   });
   if (input.decision === "approve") setImmediate(() => executeApproved(input.requestId).catch((e) => console.error("[Approvals] execute failed:", e)));
+  else notifyOutcome(rows[0], "rejected");
   return getRequest(input.userId, input.requestId);
 }
 
 /** Approver of a one-tap link / WhatsApp button: the current approver, or the owner. */
-function currentApprover(r: any): { type: "user" | "team_member"; id: string } {
+function currentApprover(r: any): Approver {
   const list: Approver[] = r.approvers ?? [];
   return list[r.approver_index] ?? { type: "user", id: r.user_id };
 }
@@ -366,19 +377,34 @@ export async function decideByToken(token: string, decision: "approve" | "reject
   return decide({ userId: r.user_id, requestId: r.id, decision, optionId, actor: currentApprover(r), via });
 }
 
-/** WhatsApp button reply "apr:<requestId>:<approve|reject|opt-<optionId>>" from the owner's approval number. */
+/**
+ * WhatsApp button reply "apr:<requestId>:<approve|reject|opt-<optionId>>". Accepted from the
+ * owner's approval number, or from the property owner's own number while they are the request's
+ * current approver (HHO-12).
+ */
 export async function decideByWhatsAppButton(userId: string, fromPhone: string, buttonId: string) {
   const m = /^apr:([0-9a-f-]{36}):(approve|reject|opt-([A-Za-z0-9_-]{1,40}))$/.exec(buttonId);
   if (!m) return { handled: false as const };
-  const { rows } = await pool.query(`SELECT approval_whatsapp FROM workspaces WHERE user_id = $1`, [userId]);
   const digits = (s: string | null | undefined) => String(s ?? "").replace(/\D/g, "").slice(-10);
-  if (!rows[0]?.approval_whatsapp || digits(rows[0].approval_whatsapp) !== digits(fromPhone)) {
-    console.warn("[Approvals] WhatsApp approval from a number that is not the approval number; ignored");
+  const from = digits(fromPhone);
+  let actor: DecideInput["actor"] | null = null;
+  const { rows } = await pool.query(`SELECT approval_whatsapp FROM workspaces WHERE user_id = $1`, [userId]);
+  if (rows[0]?.approval_whatsapp && digits(rows[0].approval_whatsapp) === from) actor = { type: "user", id: userId };
+  if (!actor) {
+    const { rows: req } = await query(`SELECT approvers, approver_index, user_id FROM approval_requests WHERE id = $1 AND user_id = $2`, [m[1], userId]);
+    const current = req[0] ? currentApprover(req[0]) : null;
+    if (current?.type === "property_owner") {
+      const { rows: o } = await pool.query(`SELECT phone FROM property_owners WHERE id = $1 AND user_id = $2`, [current.id, userId]);
+      if (o[0]?.phone && from.length >= 8 && digits(o[0].phone) === from) actor = { type: "property_owner", id: current.id };
+    }
+  }
+  if (!actor) {
+    console.warn("[Approvals] WhatsApp approval from a number that is not an approver of this request; ignored");
     return { handled: false as const };
   }
   const decision = m[2] === "reject" ? "reject" : "approve";
   try {
-    const r = await decide({ userId, requestId: m[1], decision, optionId: m[3] ?? null, actor: { type: "user", id: userId }, via: "whatsapp" });
+    const r = await decide({ userId, requestId: m[1], decision, optionId: m[3] ?? null, actor, via: "whatsapp" });
     return { handled: true as const, request: r };
   } catch (e) {
     return { handled: true as const, error: e instanceof Error ? e.message : String(e) };
@@ -394,6 +420,21 @@ const executors: Array<{ match: (key: string) => boolean; run: Executor }> = [];
 
 export function registerExecutor(match: (key: string) => boolean, run: Executor) {
   executors.push({ match, run });
+}
+
+/** Called when a request ends without running (rejected or expired), e.g. to release what it held. */
+type OutcomeListener = (request: ExecutableRequest, outcome: "rejected" | "expired") => Promise<void>;
+const outcomeListeners: Array<{ match: (key: string) => boolean; run: OutcomeListener }> = [];
+
+export function registerOutcomeListener(match: (key: string) => boolean, run: OutcomeListener) {
+  outcomeListeners.push({ match, run });
+}
+
+function notifyOutcome(row: any, outcome: "rejected" | "expired") {
+  const request: ExecutableRequest = { ...requestRow(row), userId: row.user_id, payload: row.payload ?? {} };
+  for (const l of outcomeListeners.filter((x) => x.match(request.actionKey))) {
+    setImmediate(() => l.run(request, outcome).catch((e) => console.error("[Approvals] outcome listener failed:", e)));
+  }
 }
 
 /** Runs an approved request once. Without an executor (platform decisions) the decision is the result. */
@@ -468,9 +509,10 @@ export async function tick(): Promise<{ resumed: number; escalated: number; expi
           counts.escalated++;
         } else {
           const upd = await client.query(
-            `UPDATE approval_requests SET status = 'expired', updated_at = now() WHERE id = $1 AND status = 'pending' RETURNING id`, [r.id],
+            `UPDATE approval_requests SET status = 'expired', updated_at = now() WHERE id = $1 AND status = 'pending' RETURNING *`, [r.id],
           );
           if (!upd.rows[0]) continue;
+          notifyOutcome(upd.rows[0], "expired");
           await audit({ userId: r.user_id, actor: { type: "system", label: "Approvals engine" }, action: r.action_key, outcome: "expired",
             entityType: "approval_request", entityId: r.id, data: { title: r.title } });
           await notifyOwner(r.user_id, `Approval request expired: ${r.title}`, "Nobody answered in time, so the action did not run.", `/app/approvals?id=${r.id}`).catch(() => {});

@@ -1,6 +1,7 @@
 /**
  * Admin → Integrations (PLT-08): the OAuth app (client id / secret) for each provider.
- * The secret is stored encrypted and never sent back.
+ * The secret is stored encrypted and never sent back. API-key providers (e.g. Hostaway) need no
+ * platform app: each account brings its own key, so only the on/off switch is shown.
  */
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -15,7 +16,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
 type P = {
-  id: string; name: string; description: string; category: string; setupHint: string | null; redirectUri: string;
+  id: string; name: string; description: string; category: string; auth?: "oauth" | "credentials"; setupHint: string | null; redirectUri: string;
   enabled: boolean; clientId: string | null; hasClientSecret: boolean; credentialsFrom: "admin" | "env" | null;
   connections: { connected: number; broken: number };
 };
@@ -26,8 +27,9 @@ function ProviderForm({ p }: { p: P }) {
   const [clientId, setClientId] = useState(p.clientId ?? "");
   const [secret, setSecret] = useState("");
   const [enabled, setEnabled] = useState(p.enabled);
+  const oauth = p.auth !== "credentials";
   const save = useMutation({
-    mutationFn: async () => (await apiRequest("PATCH", `${KEY}/${p.id}`, { enabled, clientId, ...(secret ? { clientSecret: secret } : {}) })).json(),
+    mutationFn: async () => (await apiRequest("PATCH", `${KEY}/${p.id}`, oauth ? { enabled, clientId, ...(secret ? { clientSecret: secret } : {}) } : { enabled })).json(),
     onSuccess: () => {
       setSecret("");
       queryClient.invalidateQueries({ queryKey: [KEY] });
@@ -35,7 +37,7 @@ function ProviderForm({ p }: { p: P }) {
     },
     onError: (e) => toast({ title: "Could not save", description: e instanceof Error ? e.message : "Error", variant: "destructive" }),
   });
-  const configured = Boolean(p.clientId && p.hasClientSecret);
+  const configured = !oauth || Boolean(p.clientId && p.hasClientSecret);
   return (
     <DataCard
       icon={Plug}
@@ -45,6 +47,8 @@ function ProviderForm({ p }: { p: P }) {
     >
       <div className="space-y-4" data-testid={`admin-integration-${p.id}`}>
         {p.setupHint && <p className="text-sm text-muted-foreground">{p.setupHint}</p>}
+        {!oauth && <p className="text-sm text-muted-foreground">Each account connects with its own {p.name} API key. Nothing to set up here.</p>}
+        {oauth && <>
         <div className="space-y-1">
           <Label className="text-xs text-muted-foreground">Redirect URI (add this to the provider's OAuth app)</Label>
           <div className="flex gap-2">
@@ -65,6 +69,7 @@ function ProviderForm({ p }: { p: P }) {
           </div>
         </div>
         {p.credentialsFrom === "env" && <p className="text-xs text-muted-foreground">Currently using credentials from the server environment. Saving here overrides them.</p>}
+        </>}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <label className="flex items-center gap-2 text-sm">
             <Switch checked={enabled} onCheckedChange={setEnabled} /> Available to accounts

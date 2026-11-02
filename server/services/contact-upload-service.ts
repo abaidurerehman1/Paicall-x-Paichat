@@ -2,6 +2,7 @@
 import Papa from "papaparse";
 import { storage } from "../storage";
 import type { Contact, InsertContact } from "@shared/schema";
+import { COMPLIANCE_COLUMNS, complianceFromRow, type ImportedCompliance } from "../calling/consent";
 import { batchInsertContacts } from "../utils/batch-utils";
 
 /**
@@ -16,6 +17,8 @@ export interface ParsedContact {
   email: string | null;
   customFields: Record<string, any> | null;
   status: string;
+  /** CAL-02: consent / time zone columns, written onto the person after upload. */
+  compliance?: ImportedCompliance | null;
 }
 
 /**
@@ -52,7 +55,9 @@ const STANDARD_FIELD_NAMES = [
   "name", "Name",
   "contact_name", "contactName", "Contact_Name",
   "phone", "Phone", "phone_number",
-  "email", "Email"
+  "email", "Email",
+  // CAL-02: compliance columns are stored on the person, not as custom fields
+  ...COMPLIANCE_COLUMNS,
 ];
 
 /**
@@ -123,6 +128,7 @@ export class ContactUploadService {
       email: email,
       customFields: Object.keys(customFields).length > 0 ? customFields : null,
       status: "pending",
+      compliance: complianceFromRow(row),
     };
   }
 

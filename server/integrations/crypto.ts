@@ -39,3 +39,15 @@ export function randomToken(bytes = 32): string {
 export function pkceChallenge(verifier: string): string {
   return crypto.createHash("sha256").update(verifier).digest("base64url");
 }
+
+/** A stable secret for one purpose and id (e.g. the password a provider sends with webhooks). */
+export function derivedSecret(purpose: string, id: string): string {
+  return crypto.createHmac("sha256", key()).update(`${purpose}:${id}`).digest("base64url");
+}
+
+/** Constant-time string comparison. */
+export function safeEqual(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}

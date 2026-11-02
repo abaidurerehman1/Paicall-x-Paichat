@@ -127,6 +127,76 @@
       "when": 1793601835426,
       "tag": "0017_whatsapp_channel",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793606748993,
+      "tag": "0018_calling_compliance",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1793606777480,
+      "tag": "0019_calling_compliance_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1793610512441,
+      "tag": "0020_prospecting_policy",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1793610524908,
+      "tag": "0021_prospecting_source_matrix",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1793610604429,
+      "tag": "0022_prospect_match_hashes",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1793612684813,
+      "tag": "0023_email_sending_and_consent",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1793617010555,
+      "tag": "0024_holiday_homes",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1793617023366,
+      "tag": "0025_holiday_homes_contacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1793621399784,
+      "tag": "0026_hho_issues_approvals",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1793621422329,
+      "tag": "0027_hho_suppliers_contacts",
+      "breakpoints": true
     }
   ]
 }
