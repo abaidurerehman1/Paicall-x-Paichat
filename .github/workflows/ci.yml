@@ -56,5 +56,8 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      # A full type check needs ~2.5 GB, above Node's default heap.
       - run: npx tsc --noEmit -p .
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
       - run: npx vitest run
