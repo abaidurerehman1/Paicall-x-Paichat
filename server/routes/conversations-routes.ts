@@ -51,6 +51,9 @@ export function createConversationsRoutes(): Router {
       handledBy: q(req.query.handledBy),
       contactId: q(req.query.contactId),
       assigneeId: q(req.query.assigneeId),
+      agentId: q(req.query.agentId),
+      unread: req.query.unread === "true",
+      search: q(req.query.search),
       limit: Number(req.query.limit) || undefined,
       before: q(req.query.before),
     });

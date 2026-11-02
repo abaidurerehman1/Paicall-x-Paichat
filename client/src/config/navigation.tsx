@@ -37,6 +37,7 @@ import {
   BookText,
   SlidersHorizontal,
   Plug,
+  Inbox,
   Zap,
   ShieldCheck,
 } from "lucide-react";
@@ -64,6 +65,7 @@ export interface NavGroup {
 export const PRIMARY_NAV: NavItem[] = [
   { key: "dashboard", titleKey: "nav.home", fallbackTitle: "Dashboard", url: "/app", icon: Home },
   { key: "calls", titleKey: "nav.calls", fallbackTitle: "Calls", url: "/app/calls", icon: Phone },
+  { key: "inbox", titleKey: "nav.inbox", fallbackTitle: "Inbox", url: "/app/inbox", icon: Inbox },
   {
     key: "conversations",
     titleKey: "nav.conversations",

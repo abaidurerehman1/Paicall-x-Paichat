@@ -41,6 +41,7 @@ const AppIntegrationsPage = lazy(() => import("@/pages/IntegrationsPage"));
 const ApprovalsPage = lazy(() => import("@/pages/ApprovalsPage"));
 const AutomationsPage = lazy(() => import("@/pages/AutomationsPage"));
 const AutomationEditorPage = lazy(() => import("@/pages/AutomationEditorPage"));
+const InboxPage = lazy(() => import("@/pages/InboxPage"));
 const Settings = lazy(() => import("@/pages/Settings"));
 const LandingPage = lazy(() => import("@/pages/LandingPage"));
 const ProductPage = lazy(() => import("@/pages/marketing/ProductPage"));
@@ -371,6 +372,7 @@ function UserRouter() {
                   <Route path="/app/calls" component={Calls} />
                   <Route path="/app/integrations" component={AppIntegrationsPage} />
                   <Route path="/app/approvals" component={ApprovalsPage} />
+                  <Route path="/app/inbox" component={InboxPage} />
                   <Route path="/app/automations" component={AutomationsPage} />
                   <Route path="/app/automations/:id" component={AutomationEditorPage} />
                   <Route path="/app/contacts/:id" component={ContactDetail} />
@@ -456,6 +458,7 @@ function TeamMemberRouter() {
                   <Route path="/app/calls" component={Calls} />
                   <Route path="/app/integrations" component={AppIntegrationsPage} />
                   <Route path="/app/approvals" component={ApprovalsPage} />
+                  <Route path="/app/inbox" component={InboxPage} />
                   <Route path="/app/automations" component={AutomationsPage} />
                   <Route path="/app/automations/:id" component={AutomationEditorPage} />
                   <Route path="/app/contacts/:id" component={ContactDetail} />

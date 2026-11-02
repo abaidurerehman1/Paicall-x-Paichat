@@ -1,0 +1,60 @@
+/**
+ * CHT-05: unified inbox API, next to the conversations API (same permission: Messaging → Conversations).
+ *
+ *   GET    /api/conversations/me                      who is acting (owner or team member)
+ *   GET    /api/conversations/people                  people who can be assigned or @mentioned
+ *   GET    /api/conversations/canned-replies          POST · PATCH /:id · DELETE /:id
+ *   POST   /api/conversations/:id/reply               { text, subject? (email), template?: { name, language } (WhatsApp) }
+ *   POST   /api/conversations/:id/notes               { text, mentions?: [{ type, id }] }
+ *   POST   /api/conversations/:id/snooze              { until: ISO time | null }
+ *   GET    /api/conversations/:id/panel               contact, lead, bookings, open tasks, other conversations
+ *   POST   /api/conversations/:id/suggest             AI-drafted reply
+ * Realtime: ws /ws/inbox (server/inbox/realtime.ts).
+ */
+import { Router, type Request, type Response } from "express";
+import {
+  addNote, createCanned, deleteCanned, InboxError, listCanned, listPeople, panel, reply, resolveActor, snooze, suggest, updateCanned,
+} from "./service";
+
+type AuthedRequest = Request & { userId?: string; isTeamMember?: boolean; teamMember?: { memberId: string } };
+
+function userIdOf(req: AuthedRequest) {
+  if (!req.userId) throw new InboxError(401, "Authentication required");
+  return req.userId;
+}
+const actorOf = (req: AuthedRequest) => resolveActor(userIdOf(req), req.isTeamMember ? req.teamMember?.memberId : null);
+
+const wrap = (fn: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: Request, res: Response) => {
+  fn(req as AuthedRequest, res).catch((e: unknown) => {
+    if (e instanceof InboxError) return res.status(e.status).json({ success: false, error: e.message, code: e.code });
+    console.error("[Inbox]", e);
+    res.status(500).json({ success: false, error: "Something went wrong. Please try again." });
+  });
+};
+
+export function createInboxRoutes(): Router {
+  const router = Router();
+  router.get("/me", wrap(async (req, res) => res.json({ success: true, data: await actorOf(req) })));
+  router.get("/people", wrap(async (req, res) => {
+    res.json({ success: true, data: (await listPeople(userIdOf(req))).map(({ email: _e, ...p }) => p) });
+  }));
+
+  router.get("/canned-replies", wrap(async (req, res) => res.json({ success: true, data: await listCanned(userIdOf(req)) })));
+  router.post("/canned-replies", wrap(async (req, res) => res.status(201).json({ success: true, data: await createCanned(userIdOf(req), req.body) })));
+  router.patch("/canned-replies/:cid", wrap(async (req, res) => res.json({ success: true, data: await updateCanned(userIdOf(req), req.params.cid, req.body) })));
+  router.delete("/canned-replies/:cid", wrap(async (req, res) => {
+    await deleteCanned(userIdOf(req), req.params.cid);
+    res.json({ success: true });
+  }));
+
+  router.post("/:id/reply", wrap(async (req, res) => {
+    const b = req.body ?? {};
+    const template = b.template && typeof b.template.name === "string" ? { name: String(b.template.name).slice(0, 512), language: b.template.language ? String(b.template.language).slice(0, 20) : undefined } : undefined;
+    res.json({ success: true, data: await reply(userIdOf(req), req.params.id, await actorOf(req), { text: b.text, subject: typeof b.subject === "string" ? b.subject : undefined, template }) });
+  }));
+  router.post("/:id/notes", wrap(async (req, res) => res.json({ success: true, data: await addNote(userIdOf(req), req.params.id, await actorOf(req), req.body ?? {}) })));
+  router.post("/:id/snooze", wrap(async (req, res) => res.json({ success: true, data: await snooze(userIdOf(req), req.params.id, req.body?.until ?? null) })));
+  router.get("/:id/panel", wrap(async (req, res) => res.json({ success: true, data: await panel(userIdOf(req), req.params.id) })));
+  router.post("/:id/suggest", wrap(async (req, res) => res.json({ success: true, data: await suggest(userIdOf(req), req.params.id) })));
+  return router;
+}

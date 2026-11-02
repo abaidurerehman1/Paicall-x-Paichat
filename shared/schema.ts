@@ -482,6 +482,8 @@ export const conversations = pgTable("conversations", {
   messageCount: integer("message_count").notNull().default(0),
   unreadCount: integer("unread_count").notNull().default(0),
   closedAt: timestamp("closed_at"),
+  // CHT-05: hidden from the inbox until then; a new customer message wakes it up.
+  snoozedUntil: timestamp("snoozed_until"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
@@ -715,6 +717,19 @@ export type AutomationRun = typeof automationRuns.$inferSelect;
 
 export type ApprovalPolicy = typeof approvalPolicies.$inferSelect;
 export type ApprovalRequest = typeof approvalRequests.$inferSelect;
+
+/** CHT-05: saved answers staff insert into a reply ("/shortcut" in the composer). */
+export const cannedReplies = pgTable("canned_replies", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  shortcut: text("shortcut"),
+  body: text("body").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_canned_replies_user").on(table.userId),
+}));
 
 export type Conversation = typeof conversations.$inferSelect;
 export type ConversationMessage = typeof conversationMessages.$inferSelect;

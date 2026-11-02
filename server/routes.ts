@@ -110,6 +110,8 @@ import { safeErrorMessage } from "./utils/safe-error";
 import { checkPlugins } from "./utils/plugin-check";
 import { createGlobalContactsRoutes } from "./routes/global-contacts-routes";
 import { createConversationsRoutes } from "./routes/conversations-routes";
+import { createInboxRoutes } from "./inbox/routes";
+import { setupInboxRealtime } from "./inbox/realtime";
 import { startConversationMaintenance } from "./services/conversations";
 import { createApprovalRoutes, createPublicApprovalRoutes } from "./approvals/routes";
 import { startApprovalScheduler } from "./approvals/service";
@@ -1812,7 +1814,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/global-contacts", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createGlobalContactsRoutes());
 
   // PLT-06: unified conversations (every channel) + housekeeping (close finished threads, retention)
-  app.use("/api/conversations", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createConversationsRoutes());
+  // CHT-05: unified inbox (reply, notes, snooze, panel, AI suggestion, canned replies) + realtime socket
+  app.use("/api/conversations", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createInboxRoutes(), createConversationsRoutes());
+  setupInboxRealtime(httpServer);
   startConversationMaintenance();
 
   // PLT-07: approvals & guardrails (public one-tap page first, then the authenticated API)

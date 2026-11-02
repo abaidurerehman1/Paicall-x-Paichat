@@ -245,4 +245,9 @@ export {
   XCircle as XCircle,
   X as XIcon,
   Lightning as Zap,
+  // CHT-05 inbox
+  Tray as Inbox,
+  Checks as CheckCheck,
+  SidebarSimple as PanelRight,
+  Note as StickyNote,
 } from "@phosphor-icons/react";

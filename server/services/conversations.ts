@@ -61,6 +61,7 @@ function conversationRow(r: any) {
     messageCount: r.message_count,
     unreadCount: r.unread_count,
     closedAt: r.closed_at,
+    snoozedUntil: r.snoozed_until ?? null,
     createdAt: r.created_at,
   };
 }
@@ -99,11 +100,14 @@ const NAMES_SQL = `
   END AS assignee_name`;
 
 export interface ListOptions {
-  status?: string; // one status, "active" (everything not closed) or "all"
+  status?: string; // one status, "active" (everything not closed), "snoozed" or "all"
   channel?: string;
   handledBy?: string;
   contactId?: string;
-  assigneeId?: string;
+  assigneeId?: string; // an id, or "unassigned"
+  agentId?: string;
+  unread?: boolean;
+  search?: string; // contact name or address
   limit?: number;
   before?: string; // cursor from the previous page
 }
@@ -117,10 +121,14 @@ export async function listConversations(userId: string, opts: ListOptions = {}) 
     where.push(cond.replace("?", `$${params.length}`));
   };
   const status = opts.status ?? "active";
-  if (status === "active") where.push("c.status <> 'closed'");
+  // Snoozed conversations (CHT-05) stay out of the working lists until they wake up.
+  const awake = "(c.snoozed_until IS NULL OR c.snoozed_until <= now())";
+  if (status === "active") where.push("c.status <> 'closed'", awake);
+  else if (status === "snoozed") where.push("c.snoozed_until > now()");
   else if (status !== "all") {
     if (!oneOf(STATUSES, status)) throw new ConversationError(400, "Unknown status");
     add("c.status = ?", status);
+    if (status !== "closed") where.push(awake);
   }
   if (opts.channel) {
     if (!oneOf(CHANNELS, opts.channel)) throw new ConversationError(400, "Unknown channel");
@@ -134,7 +142,16 @@ export async function listConversations(userId: string, opts: ListOptions = {}) 
     if (!ID.test(opts.contactId)) throw new ConversationError(400, "Invalid contact id");
     add("c.global_contact_id = ?", opts.contactId);
   }
-  if (opts.assigneeId) add("c.assignee_id = ?", opts.assigneeId);
+  if (opts.assigneeId === "unassigned") where.push("c.assignee_id IS NULL");
+  else if (opts.assigneeId) add("c.assignee_id = ?", opts.assigneeId);
+  if (opts.agentId) add("c.agent_id = ?", opts.agentId);
+  if (opts.unread) where.push("c.unread_count > 0");
+  if (opts.search?.trim()) {
+    // Escape LIKE wildcards so the text is matched literally.
+    params.push(`%${opts.search.trim().slice(0, 100).replace(/[\\%_]/g, (m) => "\\" + m)}%`);
+    const p = `$${params.length}`;
+    where.push(`(gc.display_name ILIKE ${p} OR c.contact_name ILIKE ${p} OR c.contact_address ILIKE ${p})`);
+  }
   if (opts.before) {
     const [at, id] = opts.before.split("|");
     if (!at || !id || Number.isNaN(Date.parse(at))) throw new ConversationError(400, "Invalid cursor");

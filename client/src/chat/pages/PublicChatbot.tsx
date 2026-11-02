@@ -31,6 +31,8 @@ const PublicChatbot = () => {
   const streamingRef = useRef(false);
   const sendTextRef = useRef<(text: string) => Promise<void>>(async () => {});
   const messagesRef = useRef<Msg[]>([]);
+  // CHT-05: replies typed by staff in the inbox, already shown (by message id).
+  const seenStaffIds = useRef<Set<string> | null>(null);
 
   const {
     isListening,
@@ -86,11 +88,12 @@ const PublicChatbot = () => {
         if (preferVoice) setAutoSpeak(true);
 
         try {
-          const hist = await api<{ data: Array<{ role?: string; content?: string }> }>(
+          const hist = await api<{ data: Array<{ id?: string; role?: string; content?: string }> }>(
             `/api/chatbots/${chatbotId}/messages?session_id=${encodeURIComponent(sessionId.current)}`,
             { auth: false },
           );
           if (cancelled) return;
+          seenStaffIds.current = new Set((hist.data || []).map((r) => String(r.id)));
           const mapped = mapApiMessages(hist.data || []);
           setMessages(mapped.length ? mapped : [{ role: "assistant", content: welcomeMsg }]);
         } catch {
@@ -104,6 +107,29 @@ const PublicChatbot = () => {
     return () => {
       cancelled = true;
     };
+  }, [chatbotId]);
+
+  // CHT-05: a person may answer from the inbox. Every few seconds (tab visible, not mid-answer),
+  // append staff replies this visitor has not seen yet.
+  useEffect(() => {
+    if (!chatbotId) return;
+    const timer = setInterval(async () => {
+      if (!seenStaffIds.current || streamingRef.current || !sessionId.current || document.visibilityState !== "visible") return;
+      try {
+        const hist = await api<{ data: Array<{ id?: string; role?: string; content?: string; sources?: Array<{ type?: string }> }> }>(
+          `/api/chatbots/${chatbotId}/messages?session_id=${encodeURIComponent(sessionId.current)}`,
+          { auth: false },
+        );
+        const seen = seenStaffIds.current;
+        const fresh = (hist.data || []).filter((r) => r.id && !seen.has(String(r.id)) && r.role === "assistant" && r.content
+          && Array.isArray(r.sources) && r.sources.some((x) => x?.type === "staff"));
+        for (const r of hist.data || []) seen.add(String(r.id));
+        if (fresh.length) setMessages((m) => [...m, ...fresh.map((r) => ({ role: "assistant" as const, content: String(r.content) }))]);
+      } catch {
+        // offline for a moment: try again next round
+      }
+    }, 4000);
+    return () => clearInterval(timer);
   }, [chatbotId]);
 
   useEffect(() => {

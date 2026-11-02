@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EmptyState } from "@/components/layout/EmptyState";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { ApiError, apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { AutomationBuilder, type FlowGraph } from "@/components/automations/AutomationBuilder";
 import type { TriggerType } from "@/components/automations/catalog";
@@ -40,15 +40,10 @@ const RUN_VARIANT: Record<string, "default" | "secondary" | "outline" | "destruc
 const STEP_VARIANT: Record<string, "default" | "secondary" | "outline" | "destructive"> = { ok: "secondary", running: "default", waiting: "outline", deferred: "outline", skipped: "outline", failed: "destructive", interrupted: "destructive", exited: "destructive" };
 const errText = (e: unknown) => (e instanceof Error ? e.message.replace(/^\d+:\s*/, "") : "Something went wrong");
 
-/** Server answers 400 with { error, nodeId } when activation finds a problem. */
+/** Server answers 400 with { error, nodeId } when activation finds a problem (ApiError keeps the body in .data). */
 function parseApiError(e: unknown): { message: string; nodeId?: string } {
-  const raw = e instanceof Error ? e.message.replace(/^\d+:\s*/, "") : "";
-  try {
-    const j = JSON.parse(raw);
-    return { message: j.error ?? raw, nodeId: j.nodeId };
-  } catch {
-    return { message: raw || "Something went wrong" };
-  }
+  const data = e instanceof ApiError ? e.data : null;
+  return { message: data?.error ?? (e instanceof Error ? e.message : "Something went wrong"), nodeId: data?.nodeId ?? undefined };
 }
 
 function SettingsTab({ value, onChange }: { value: Settings; onChange: (s: Settings) => void }) {
