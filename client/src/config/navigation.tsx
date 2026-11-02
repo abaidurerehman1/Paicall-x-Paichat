@@ -37,6 +37,7 @@ import {
   BookText,
   SlidersHorizontal,
   Plug,
+  Zap,
   ShieldCheck,
 } from "lucide-react";
 
@@ -77,6 +78,7 @@ export const PRIMARY_NAV: NavItem[] = [
   { key: "analytics", titleKey: "nav.analytics", fallbackTitle: "Analytics", url: "/app/analytics", icon: BarChart3 },
   { key: "appointments", titleKey: "nav.appointments", fallbackTitle: "Appointments", url: "/app/flows/appointments", icon: Calendar },
   { key: "flows", titleKey: "nav.flowBuilder", fallbackTitle: "Flows", url: "/app/flows", icon: Workflow },
+  { key: "automations", titleKey: "nav.automations", fallbackTitle: "Automations", url: "/app/automations", icon: Zap },
 ];
 
 /** Things you build/configure with, used less frequently than the primary surfaces. */

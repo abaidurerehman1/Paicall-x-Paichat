@@ -114,6 +114,8 @@ import { startConversationMaintenance } from "./services/conversations";
 import { createApprovalRoutes, createPublicApprovalRoutes } from "./approvals/routes";
 import { startApprovalScheduler } from "./approvals/service";
 import { registerMcpExecutor } from "./approvals/mcp";
+import { createAutomationRoutes } from "./automations/routes";
+import { startAutomationEngine } from "./automations/dispatcher";
 import { createWorkspaceRoutes, createAdminWorkspaceRoutes, createModuleAccessRoute } from "./routes/workspace-routes";
 import { moduleGate } from "./middleware/module-gate";
 import { createIntegrationRoutes, createAdminIntegrationRoutes } from "./integrations/routes";
@@ -1818,6 +1820,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/approvals", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createApprovalRoutes());
   registerMcpExecutor().catch((e) => console.error("[Approvals] could not register the MCP executor:", e));
   startApprovalScheduler();
+
+  // PLT-09: cross-channel automations (API + the engine loop)
+  app.use("/api/automations", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createAutomationRoutes());
+  startAutomationEngine();
 
   // PLT-04: business profile and module switches
   app.use("/api/workspace", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createWorkspaceRoutes());

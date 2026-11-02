@@ -614,6 +614,105 @@ export const auditLog = pgTable("audit_log", {
   entityIdx: index("idx_audit_log_entity").on(table.entityType, table.entityId),
 }));
 
+// ── PLT-09: cross-channel automations (triggers → conditions → actions) ─────────
+// Engine: server/automations/*. See docs/PLT-09_AUTOMATIONS.md.
+
+export const automations = pgTable("automations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  description: text("description"),
+  status: text("status").notNull().default("draft"), // draft | active | paused
+  // The editable draft. Activating publishes it as a new automation_versions row.
+  trigger: jsonb("trigger").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  graph: jsonb("graph").$type<{ nodes: unknown[]; edges: unknown[] }>().notNull().default(sql`'{"nodes":[],"edges":[]}'::jsonb`),
+  settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  publishedVersionId: varchar("published_version_id"),
+  nextScheduleAt: timestamp("next_schedule_at"), // schedule triggers only
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_automations_user").on(table.userId),
+  liveIdx: index("idx_automations_live").on(table.userId).where(sql`status <> 'draft'`),
+  scheduleIdx: index("idx_automations_schedule").on(table.nextScheduleAt).where(sql`status = 'active' AND next_schedule_at IS NOT NULL`),
+}));
+
+/** Immutable snapshot that runs execute, so editing an automation never breaks contacts already in it. */
+export const automationVersions = pgTable("automation_versions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  automationId: varchar("automation_id").notNull().references(() => automations.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  trigger: jsonb("trigger").$type<Record<string, unknown>>().notNull(),
+  graph: jsonb("graph").$type<{ nodes: unknown[]; edges: unknown[] }>().notNull(),
+  settings: jsonb("settings").$type<Record<string, unknown>>().notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  versionUnique: unique("uq_automation_versions").on(table.automationId, table.version),
+}));
+
+/** One contact going through one automation. */
+export const automationRuns = pgTable("automation_runs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  automationId: varchar("automation_id").notNull().references(() => automations.id, { onDelete: "cascade" }),
+  versionId: varchar("version_id").notNull().references(() => automationVersions.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull(),
+  globalContactId: varchar("global_contact_id").notNull().references(() => globalContacts.id, { onDelete: "cascade" }),
+  // active (due now) | waiting (until next_run_at) | completed | exited | failed | cancelled
+  status: text("status").notNull().default("active"),
+  currentNodeId: text("current_node_id"),
+  nextRunAt: timestamp("next_run_at").notNull().defaultNow(),
+  lockedUntil: timestamp("locked_until"), // lease while a worker processes it
+  lockToken: varchar("lock_token"), // owner of the lease; a worker whose token changed stops
+  stepsTaken: integer("steps_taken").notNull().default(0),
+  exitReason: text("exit_reason"), // replied | unsubscribed | booked | max_steps | cancelled | automation_deleted
+  context: jsonb("context").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`), // trigger data + step results
+  startedAt: timestamp("started_at").notNull().defaultNow(),
+  finishedAt: timestamp("finished_at"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  // A contact is in an automation at most once at a time.
+  oneLiveRun: uniqueIndex("uq_automation_runs_live").on(table.automationId, table.globalContactId).where(sql`status IN ('active', 'waiting')`),
+  dueIdx: index("idx_automation_runs_due").on(table.nextRunAt).where(sql`status IN ('active', 'waiting')`),
+  automationIdx: index("idx_automation_runs_automation").on(table.automationId, table.startedAt.desc()),
+  contactIdx: index("idx_automation_runs_contact").on(table.globalContactId).where(sql`status IN ('active', 'waiting')`),
+}));
+
+/** The run log: every step with its time and result. */
+export const automationRunSteps = pgTable("automation_run_steps", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  runId: varchar("run_id").notNull().references(() => automationRuns.id, { onDelete: "cascade" }),
+  nodeId: text("node_id").notNull(),
+  nodeType: text("node_type").notNull(),
+  // running | ok | skipped | deferred | waiting | failed | interrupted | exited
+  status: text("status").notNull(),
+  message: text("message"),
+  result: jsonb("result").$type<Record<string, unknown>>(),
+  startedAt: timestamp("started_at").notNull().defaultNow(),
+  finishedAt: timestamp("finished_at"),
+}, (table) => ({
+  runIdx: index("idx_automation_run_steps_run").on(table.runId, table.startedAt),
+}));
+
+/**
+ * Outbox written by database triggers (migrations/0011_automations_events.sql): leads, forms,
+ * messages, calls, bookings, consent. The dispatcher enrolls contacts and applies exits.
+ */
+export const automationEvents = pgTable("automation_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  type: text("type").notNull(), // lead_created | form_submitted | message_received | call_completed | booking | unsubscribed | task_overdue
+  globalContactId: varchar("global_contact_id"),
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  processedAt: timestamp("processed_at"),
+}, (table) => ({
+  pendingIdx: index("idx_automation_events_pending").on(table.createdAt).where(sql`processed_at IS NULL`),
+  processedIdx: index("idx_automation_events_processed").on(table.processedAt).where(sql`processed_at IS NOT NULL`),
+}));
+
+export type Automation = typeof automations.$inferSelect;
+export type AutomationRun = typeof automationRuns.$inferSelect;
+
 export type ApprovalPolicy = typeof approvalPolicies.$inferSelect;
 export type ApprovalRequest = typeof approvalRequests.$inferSelect;
 
