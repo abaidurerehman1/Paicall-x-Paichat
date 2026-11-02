@@ -2,7 +2,11 @@
  * HHO-07 / HHO-12: pure parts — the guest-issue classifier, follow-up detection, troubleshooting
  * text and choosing the spend rule.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// spend-rules.ts imports the database pool; these tests only use its pure parts.
+vi.mock("../db", () => ({ pool: { query: vi.fn() }, db: {} }));
+
 import { classifyFollowUp, classifyIssue } from "../holiday-homes/issues/classify";
 import { troubleshootingSteps } from "../holiday-homes/issues/troubleshoot";
 import { pickSpendRule } from "../holiday-homes/maintenance/spend-rules";

@@ -3,7 +3,11 @@
  * (Database behaviour — double bookings, cancellations, sync — is covered by the e2e run in
  * docs/HHO-02-04_PROPERTIES_AND_BOOKINGS.md.)
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// settings.ts imports the database pool; these tests only use its pure parts.
+vi.mock("../db", () => ({ pool: { query: vi.fn() }, db: {} }));
+
 import { eventKind, eventNote, parseIcal } from "../holiday-homes/ical";
 import { hourToTime, mapChannel, mapListing, mapMessage, mapReservation, mapStatus, parseHostawayTime } from "../integrations/providers/hostaway-map";
 import { DEFAULT_HOLIDAY_HOMES_SETTINGS, resolveHolidayHomesSettings } from "../holiday-homes/settings";
