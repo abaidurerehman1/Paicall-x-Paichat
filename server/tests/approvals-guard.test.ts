@@ -4,6 +4,8 @@ const checkAction = vi.fn();
 const audit = vi.fn(async () => {});
 const createRequest = vi.fn(async () => ({ id: "req-1" }));
 vi.mock("../approvals/service", () => ({ checkAction, audit, createRequest }));
+// The MCP tool modules import the database; CI has none, and this test never touches it.
+vi.mock("../db", () => ({ db: {}, pool: {} }));
 vi.mock("../approvals/catalog", () => ({ getAction: (key: string) => ({ key, risk: key.includes("list_") ? "low" : "high" }) }));
 
 const { guardMcpTools } = await import("../approvals/mcp");
