@@ -1356,6 +1356,82 @@ export const financeRecords = pgTable("finance_records", {
 
 export type FinanceAttachment = { id: string; name: string; mime: string; size: number; uploadedAt: string };
 
+/**
+ * OPS-01: the task engine, one for every industry (cleaners, technicians, sales, support).
+ * Rules: shared/tasks.ts. A task is linked to what it is about (property, reservation, ticket,
+ * contact, campaign) and shows on that page. Every change is a task_events row (append-only).
+ */
+export const tasks = pgTable("tasks", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  number: integer("number").notNull(), // per account, shown as #12
+  type: text("type").notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  status: text("status").notNull().default("pending"),
+  statusReason: text("status_reason"), // why it is delayed / blocked / cancelled
+  priority: text("priority").notNull().default("normal"),
+  source: text("source").notNull(), // user | automation | ai | system
+  assigneeType: text("assignee_type"), // user | team_member (OPS-02 adds field staff)
+  assigneeId: varchar("assignee_id"),
+  dueAt: timestamp("due_at"),
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+  // What it is about
+  propertyId: varchar("property_id").references(() => properties.id, { onDelete: "set null" }),
+  reservationId: varchar("reservation_id").references(() => reservations.id, { onDelete: "set null" }),
+  ticketId: varchar("ticket_id").references(() => maintenanceTickets.id, { onDelete: "set null" }),
+  contactId: varchar("contact_id").references(() => globalContacts.id, { onDelete: "set null" }), // lead / customer
+  campaignId: varchar("campaign_id").references(() => campaigns.id, { onDelete: "set null" }),
+  location: text("location"),
+  latitude: doublePrecision("latitude"),
+  longitude: doublePrecision("longitude"),
+  checklist: jsonb("checklist").$type<Array<{ id: string; text: string; done: boolean; doneAt?: string | null; doneBy?: string | null }>>().notNull().default(sql`'[]'::jsonb`),
+  attachments: jsonb("attachments").$type<FinanceAttachment[]>().notNull().default(sql`'[]'::jsonb`),
+  createdByType: text("created_by_type").notNull(), // user | team_member | ai | automation | system
+  createdById: varchar("created_by_id"),
+  automationRunId: varchar("automation_run_id"),
+  overdueNotifiedAt: timestamp("overdue_notified_at"), // task_overdue automations fired
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  numberUnique: uniqueIndex("uq_tasks_number").on(table.userId, table.number),
+  // One live turnover per booking (a cancelled one may be followed by a new one).
+  turnoverUnique: uniqueIndex("uq_tasks_turnover_reservation").on(table.reservationId).where(sql`type = 'turnover' AND status <> 'cancelled'`),
+  userStatusDueIdx: index("idx_tasks_user_status_due").on(table.userId, table.status, table.dueAt),
+  assigneeIdx: index("idx_tasks_assignee").on(table.userId, table.assigneeType, table.assigneeId),
+  propertyIdx: index("idx_tasks_property").on(table.propertyId),
+  reservationIdx: index("idx_tasks_reservation").on(table.reservationId),
+  ticketIdx: index("idx_tasks_ticket").on(table.ticketId),
+  contactIdx: index("idx_tasks_contact").on(table.contactId),
+  campaignIdx: index("idx_tasks_campaign").on(table.campaignId),
+  typeCheck: check("chk_tasks_type", sql`type IN ('turnover', 'cleaning', 'maintenance', 'inspection', 'delivery', 'follow_up', 'call', 'meeting', 'support', 'general')`),
+  statusCheck: check("chk_tasks_status", sql`status IN ('pending', 'accepted', 'in_progress', 'completed', 'delayed', 'blocked', 'cancelled')`),
+  priorityCheck: check("chk_tasks_priority", sql`priority IN ('low', 'normal', 'high', 'urgent')`),
+  assigneeCheck: check("chk_tasks_assignee", sql`(assignee_type IS NULL) = (assignee_id IS NULL) AND (assignee_type IS NULL OR assignee_type IN ('user', 'team_member'))`),
+}));
+
+/** OPS-01: a task's history — created, every status change (with time and actor), comments, edits. */
+export const taskEvents = pgTable("task_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  taskId: varchar("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // created | status | assigned | updated | comment | checklist | attachment
+  fromStatus: text("from_status"),
+  toStatus: text("to_status"),
+  message: text("message").notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  actorType: text("actor_type").notNull(), // user | team_member | ai | automation | system
+  actorId: varchar("actor_id"),
+  actorLabel: text("actor_label"), // the name at the time, for the history
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  taskIdx: index("idx_task_events_task").on(table.taskId, table.createdAt),
+}));
+
+export type Task = typeof tasks.$inferSelect;
+export type TaskEvent = typeof taskEvents.$inferSelect;
+
 /** Who approves property spending (in escalation order). property_owner = that property's owner. */
 export type SpendApprover = { type: "user" } | { type: "team_member"; id: string } | { type: "property_owner" };
 

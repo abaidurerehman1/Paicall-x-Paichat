@@ -121,6 +121,7 @@ import { startProspectMaintenance } from "./prospecting/records";
 import { createHolidayHomesRoutes } from "./holiday-homes/routes";
 import { createMaintenanceRoutes } from "./holiday-homes/maintenance/routes";
 import { createFinanceRoutes } from "./finance/routes";
+import { createTaskRoutes } from "./tasks/routes";
 import { startHolidayHomesJobs } from "./holiday-homes/jobs";
 import { createMessagingComplianceRoutes, createPublicMessagingRoutes, inboundSmsHandler, oneClickUnsubscribe } from "./messaging-compliance/routes";
 import { createEmailSendingRoutes, createBulkEmailWebhookRoutes } from "./bulk-email/routes";
@@ -1867,6 +1868,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // FIN-01: operational finance ledger (estimates, quotes, approved expenses, invoices, payments)
   app.use("/api/finance", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createFinanceRoutes());
+
+  // OPS-01: task engine (staff, automations, the AI, turnovers)
+  app.use("/api/tasks", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createTaskRoutes());
 
   // PLT-09: cross-channel automations (API + the engine loop)
   app.use("/api/automations", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createAutomationRoutes());

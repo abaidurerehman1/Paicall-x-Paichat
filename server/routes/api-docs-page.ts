@@ -68,6 +68,18 @@ const TOOL_GROUPS: { category: string; tools: ToolRow[] }[] = [
     ],
   },
   {
+    category: "Tasks",
+    tools: [
+      { name: "list_tasks", scope: "tasks:read", description: "List staff tasks (turnovers, visits, follow-ups), soonest due first." },
+      { name: "get_task", scope: "tasks:read", description: "One task with its full history: status changes, comments, assignments." },
+      { name: "list_task_assignees", scope: "tasks:read", description: "The account owner and team members who can be given tasks." },
+      { name: "create_task", scope: "tasks:write", description: "Add a task linked to a contact, property, ticket or campaign." },
+      { name: "update_task", scope: "tasks:write", description: "Change title, description, priority, due time or assignee." },
+      { name: "update_task_status", scope: "tasks:write", description: "Accept, start, complete, delay, block or cancel (with a reason)." },
+      { name: "add_task_comment", scope: "tasks:write", description: "Add a comment to a task's history." },
+    ],
+  },
+  {
     category: "Webhooks & forms",
     tools: [
       { name: "list_webhooks", scope: "webhooks:read", description: "List your outbound webhook subscriptions." },

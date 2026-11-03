@@ -26,6 +26,7 @@ import { CATEGORY, SAFETY, TICKET_STATUS, URGENCY, type Supplier, type TicketDet
 import { LinkedRecords, RecordDialog } from "@/components/finance/RecordParts";
 import type { FinanceRecord } from "@/components/finance/api";
 import type { RecordType } from "@shared/finance";
+import { EntityTasks } from "@/components/tasks/TaskParts";
 
 const when = (v: string) => new Date(v).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 // A booking also writes finance records (FIN-01), so the ledger is refreshed with the ticket.
@@ -209,6 +210,7 @@ export default function TicketDetailPage() {
               </Button>
             </Card>
           )}
+          <EntityTasks link={{ ticketId: t.id, propertyId: t.propertyId }} title="Tasks" defaultType="maintenance" defaultTitle={`Fix: ${t.title}`} description="Visits and work for this ticket." />
           <Card className="p-4 space-y-3" data-testid="ticket-costs">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-semibold">Costs</h2>

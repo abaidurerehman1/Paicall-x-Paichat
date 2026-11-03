@@ -61,6 +61,8 @@ const AVAILABLE_SCOPES = [
   { id: "webhooks:read", label: "View Webhooks", description: "Read webhook subscriptions" },
   { id: "webhooks:write", label: "Manage Webhooks", description: "Configure webhooks" },
   { id: "analytics:read", label: "View Analytics", description: "Access analytics data" },
+  { id: "tasks:read", label: "View Tasks", description: "Read staff tasks and their history" },
+  { id: "tasks:write", label: "Manage Tasks", description: "Create, assign and update tasks" },
 ];
 
 export function ApiKeysTab() {

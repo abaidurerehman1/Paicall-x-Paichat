@@ -22,7 +22,7 @@ Multi-step, multi-day workflows across calls, WhatsApp, SMS and email:
 | Message received (any channel, or one) | If / else (contact tags, fields, lead stage, call outcome, message…; all / any) |
 | Call outcome (optional classification, e.g. *interested*) | Ask for approval (PLT-07; the account's approval rules apply) |
 | Booking event (booked / cancelled / completed) | Update contact (tags, custom fields) · Move CRM lead |
-| Task overdue (tasks created by automations) | Create task · Notify staff · Call webhook (JSON, optional HMAC signature) |
+| Task overdue (any task about a contact: OPS-01 task engine) | Create task (in the task engine, OPS-01) · Notify staff · Call webhook (JSON, optional HMAC signature) |
 | Schedule (daily / weekly at a time, contacts with a tag) · Manual | |
 
 Messages can use `{{contact.firstName}}`, `{{contact.name}}`, `{{contact.email}}`, `{{contact.phone}}` and `{{contact.company}}`. Messages sent by automations appear in the contact's conversations (PLT-06).

@@ -13,7 +13,7 @@ type Panel = {
   contact: { id: string; name: string; company: string | null; phone: string | null; email: string | null; tags: string[] } | null;
   lead: { id: string; stage: string | null; source: string | null; score: number | null; summary: string | null; nextAction: string | null } | null;
   bookings: Array<{ id: string; date: string; time: string; service: string | null; status: string | null }>;
-  tasks: Array<{ id: string; title: string; dueAt: string | null }>;
+  tasks: Array<{ id: string; number: number; title: string; status: string; dueAt: string | null }>;
   conversations: Array<{ id: string; channel: string; status: string; lastMessageAt: string; preview: string | null }>;
 };
 type TimelineEvent = { id: string; at: string; channel: string; title: string; detail?: string | null; status?: string | null };
@@ -65,7 +65,7 @@ export function ContactPanel({ conversationId, onOpen, onClose }: { conversation
 
           <Section title="Open tasks">
             {p.tasks.length ? p.tasks.map((t) => (
-              <div key={t.id} className="flex items-center gap-2 text-sm"><CheckSquare className="h-3.5 w-3.5 text-muted-foreground" /><span className="flex-1">{t.title}</span>{t.dueAt && <span className="text-xs text-muted-foreground">due {new Date(t.dueAt).toLocaleDateString()}</span>}</div>
+              <Link key={t.id} href={`/app/tasks/${t.id}`} className="flex items-center gap-2 rounded px-1 text-sm hover:bg-muted"><CheckSquare className="h-3.5 w-3.5 text-muted-foreground" /><span className="flex-1">#{t.number} {t.title}</span>{t.dueAt && <span className="text-xs text-muted-foreground">due {new Date(t.dueAt).toLocaleDateString()}</span>}</Link>
             )) : <p className="text-sm text-muted-foreground">None</p>}
           </Section>
 

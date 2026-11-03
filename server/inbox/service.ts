@@ -263,8 +263,9 @@ export async function panel(userId: string, conversationId: string) {
     query(`SELECT id, display_name, first_name, last_name, company, primary_phone, primary_email, tags, consent, created_at, last_activity_at FROM global_contacts WHERE id = $1 AND user_id = $2`, [gc, userId]),
     query(`SELECT id, stage, source_type, lead_score, ai_summary, ai_next_action, created_at FROM leads WHERE global_contact_id = $1 AND user_id = $2 ORDER BY created_at DESC LIMIT 1`, [gc, userId]),
     query(`SELECT id, appointment_date, appointment_time, service_name, status FROM appointments WHERE global_contact_id = $1 AND user_id = $2 ORDER BY appointment_date DESC, appointment_time DESC LIMIT 5`, [gc, userId]),
-    query(`SELECT a.id, a.title, a.metadata ->> 'dueAt' AS due_at, a.created_at FROM lead_activities a JOIN leads l ON l.id = a.lead_id
-           WHERE l.global_contact_id = $1 AND a.user_id = $2 AND a.activity_type = 'task' AND coalesce(a.metadata ->> 'status', 'open') = 'open' ORDER BY a.created_at DESC LIMIT 10`, [gc, userId]),
+    query(`SELECT id, number, title, status, due_at FROM tasks
+           WHERE contact_id = $1 AND user_id = $2 AND status IN ('pending', 'accepted', 'in_progress', 'delayed', 'blocked')
+           ORDER BY due_at ASC NULLS LAST, number DESC LIMIT 10`, [gc, userId]),
     query(`SELECT id, channel, status, last_message_at, last_message_preview FROM conversations WHERE global_contact_id = $1 AND user_id = $2 ORDER BY last_message_at DESC LIMIT 20`, [gc, userId]),
   ]);
   const c = contact.rows[0];
@@ -275,7 +276,7 @@ export async function panel(userId: string, conversationId: string) {
     } : null,
     lead: lead.rows[0] ? { id: lead.rows[0].id, stage: lead.rows[0].stage, source: lead.rows[0].source_type, score: lead.rows[0].lead_score, summary: lead.rows[0].ai_summary, nextAction: lead.rows[0].ai_next_action } : null,
     bookings: bookings.rows.map((b) => ({ id: b.id, date: b.appointment_date, time: b.appointment_time, service: b.service_name, status: b.status })),
-    tasks: tasks.rows.map((t) => ({ id: t.id, title: t.title, dueAt: t.due_at })),
+    tasks: tasks.rows.map((t) => ({ id: t.id, number: t.number, title: t.title, status: t.status, dueAt: t.due_at })),
     conversations: convs.rows.map((x) => ({ id: x.id, channel: x.channel, status: x.status, lastMessageAt: x.last_message_at, preview: x.last_message_preview })),
   };
 }

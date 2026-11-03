@@ -23,6 +23,7 @@ import { errText } from "@/components/calling/api";
 import { IcalFeeds } from "@/components/holiday-homes/IcalFeeds";
 import { ReservationTable } from "@/components/holiday-homes/ReservationTable";
 import { ACCESS_METHOD, HH, STATUS, todayLocal, type Appliance, type EmergencyContact, type Owner, type Photo, type Property, type Reservation } from "@/components/holiday-homes/shared";
+import { EntityTasks } from "@/components/tasks/TaskParts";
 
 type Form = Record<string, string>;
 const TEXT_FIELDS = [
@@ -272,6 +273,7 @@ export default function PropertyDetailPage() {
             </div>
             <ReservationTable rows={upcoming?.data ?? []} hideProperty empty="No upcoming bookings." />
           </Card>
+          <EntityTasks link={{ propertyId: p.id }} title="Tasks" defaultType="cleaning" description="Turnover cleans, visits and other work at this property." />
         </>
       )}
 

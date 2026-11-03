@@ -23,6 +23,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { ReservationTable } from "@/components/holiday-homes/ReservationTable";
 import { CHANNEL, HH, RES_STATUS, SOURCE, addDays, day, money, todayLocal, type Property, type Reservation } from "@/components/holiday-homes/shared";
+import { EntityTasks } from "@/components/tasks/TaskParts";
 
 const DAYS = 21;
 const CELL = 44;
@@ -196,6 +197,9 @@ function ReservationDialog({ open, properties, onClose }: { open: Reservation | 
           </fieldset>
           {existing && !editable && existing.totalAmount !== null && (
             <p className="text-sm sm:col-span-2">Total {money(existing.totalAmount, existing.currency)}{existing.payoutAmount !== null && ` · payout ${money(existing.payoutAmount, existing.currency)}`}</p>
+          )}
+          {existing && existing.kind === "booking" && (
+            <div className="sm:col-span-2"><EntityTasks link={{ reservationId: existing.id }} title="Tasks for this booking" defaultType="turnover" /></div>
           )}
           <DialogFooter className="sm:col-span-2 gap-2">
             {existing && editable && existing.status !== "cancelled" && (

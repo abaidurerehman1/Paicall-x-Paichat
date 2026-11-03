@@ -23,7 +23,7 @@ export const STEPS: Record<StepType, { label: string; group: "Send" | "Flow" | "
   request_approval: { label: "Ask for approval", group: "Flow", icon: ShieldCheck, defaults: { title: "", waitHours: 48 }, handles: ["approved", "rejected"] },
   update_contact: { label: "Update contact", group: "Update", icon: Pencil, defaults: { addTags: [], removeTags: [] } },
   update_lead: { label: "Move CRM lead", group: "Update", icon: UserPlus, defaults: { stage: "" } },
-  create_task: { label: "Create task", group: "Team", icon: CheckSquare, defaults: { title: "", dueInHours: 24 } },
+  create_task: { label: "Create task", group: "Team", icon: CheckSquare, defaults: { title: "", dueInHours: 24, type: "follow_up", priority: "normal" } },
   notify_staff: { label: "Notify staff", group: "Team", icon: Bell, defaults: { title: "", message: "" } },
   webhook: { label: "Call webhook", group: "Team", icon: Globe, defaults: { url: "https://" } },
 };
@@ -34,7 +34,7 @@ export const TRIGGERS: Record<TriggerType, { label: string; icon: LucideIcon; hi
   message_received: { label: "Message received", icon: MessageCircle, hint: "The contact writes on chat, WhatsApp, SMS or email." },
   call_completed: { label: "Call outcome", icon: Phone, hint: "A call ends, optionally with a given outcome (e.g. interested)." },
   booking: { label: "Booking event", icon: CalendarCheck, hint: "An appointment is booked, cancelled or completed." },
-  task_overdue: { label: "Task overdue", icon: ClipboardList, hint: "A task created by an automation passes its due time." },
+  task_overdue: { label: "Task overdue", icon: ClipboardList, hint: "A task about a contact (from Tasks, an automation or the AI) passes its due time." },
   schedule: { label: "Schedule", icon: Sparkles, hint: "Every day or week at a set time, for contacts with a tag." },
   manual: { label: "Manual", icon: UserCheck, hint: "You choose who to enroll (contacts, a tag, or everyone)." },
 };

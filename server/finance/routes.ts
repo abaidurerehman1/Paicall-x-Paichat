@@ -17,12 +17,13 @@ import {
   FinanceError, balanceOf, createRecord, getRecord, linkedRecords, listRecords, recordHistory, setStatus, updateRecord, type FinanceActor,
 } from "./records";
 import { addAttachment, receiveAttachment, removeAttachment, sendAttachment } from "./attachments";
+import { FileError } from "../files/private-files";
 
 type AuthedRequest = Request & { userId?: string; isTeamMember?: boolean; teamMember?: { memberId: string } };
 
 const wrap = (fn: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: Request, res: Response) => {
   fn(req as AuthedRequest, res).catch((e: any) => {
-    if (e instanceof FinanceError) return res.status(e.status).json({ success: false, error: e.message });
+    if (e instanceof FinanceError || e instanceof FileError) return res.status(e.status).json({ success: false, error: e.message });
     if (e instanceof z.ZodError) return res.status(400).json({ success: false, error: e.errors.map((x) => (x.path.length ? `${x.path.join(".")}: ${x.message}` : x.message)).join("; ") });
     console.error("[Finance]", e);
     res.status(500).json({ success: false, error: "Something went wrong. Please try again." });

@@ -45,6 +45,7 @@ export const USER_SECTIONS: { id: string; label: string; subsections: { id: stri
   { id: "api_keys", label: "API Keys", subsections: [{ id: "api_keys", label: "API keys" }] },
   { id: "approvals", label: "Approvals", subsections: [{ id: "approvals", label: "Approve or reject AI actions" }] },
   { id: "automations", label: "Automations", subsections: [{ id: "automations", label: "Automations" }] },
+  { id: "tasks", label: "Tasks", subsections: [{ id: "tasks", label: "Tasks (see, create, update)" }] },
   { id: "settings", label: "Settings", subsections: [{ id: "settings", label: "Settings" }] },
   { id: "team", label: "Team Management", subsections: [{ id: "members", label: "Members & roles" }] },
 ];
@@ -88,10 +89,10 @@ export const DEFAULT_ROLES: { name: string; displayName: string; description: st
   {
     name: "agent",
     displayName: "Agent",
-    description: "Work the CRM and contacts, view calls, campaigns and analytics",
+    description: "Work the CRM, contacts and tasks, view calls, campaigns and analytics",
     isDefault: true,
     permissions: build((id) =>
-      ["crm", "contacts"].includes(id) ? WRITE : ["dashboard", "campaigns", "calls", "analytics", "messaging"].includes(id) ? READ : NONE,
+      ["crm", "contacts", "tasks"].includes(id) ? WRITE : ["dashboard", "campaigns", "calls", "analytics", "messaging"].includes(id) ? READ : NONE,
     ),
   },
   {
@@ -170,6 +171,7 @@ const ROUTE_SECTIONS: { prefix: string; section: string; subsection: string }[] 
   { prefix: "/api/approvals/settings", section: "settings", subsection: "settings" },
   { prefix: "/api/approvals", section: "approvals", subsection: "approvals" },
   { prefix: "/api/automations", section: "automations", subsection: "automations" },
+  { prefix: "/api/tasks", section: "tasks", subsection: "tasks" },
   { prefix: "/api/analytics", section: "analytics", subsection: "analytics" },
   { prefix: "/api/widgets", section: "website_widget", subsection: "widgets" },
   { prefix: "/api/widgets-limits", section: "website_widget", subsection: "widgets" },

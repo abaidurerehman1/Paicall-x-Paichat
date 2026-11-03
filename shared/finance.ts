@@ -178,12 +178,6 @@ export const PAYMENT_METHOD_LABEL: Record<(typeof PAYMENT_METHODS)[number], stri
   bank_transfer: "Bank transfer", card: "Card", cash: "Cash", cheque: "Cheque", online: "Online", other: "Other",
 };
 
-/** Files kept with a record (supplier quote PDF, invoice, receipt photo). */
-export const ATTACHMENT_TYPES: Record<string, string> = {
-  "application/pdf": ".pdf",
-  "image/jpeg": ".jpg",
-  "image/png": ".png",
-  "image/webp": ".webp",
-};
-export const MAX_ATTACHMENT_MB = 10;
+/** Files kept with a record (supplier quote PDF, invoice, receipt photo): shared/files.ts. */
+export { FILE_TYPES as ATTACHMENT_TYPES, MAX_FILE_MB as MAX_ATTACHMENT_MB } from "./files";
 export const MAX_ATTACHMENTS = 10;

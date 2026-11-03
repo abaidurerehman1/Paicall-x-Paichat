@@ -26,6 +26,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "react-i18next";
 import { AuthStorage } from "@/lib/auth-storage";
+import { EntityTasks } from "@/components/tasks/TaskParts";
 
 interface Contact {
   id: string;
@@ -643,6 +644,8 @@ export default function CampaignDetail() {
               </div>
             </div>
           </DataCard>
+
+          <EntityTasks link={{ campaignId: campaign.id }} title="Tasks" defaultType="follow_up" description="Follow-ups and other work for this campaign." />
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <DataCard title={t("campaignDetail.schedule.title", "Campaign Schedule")} icon={CalendarCheck}>

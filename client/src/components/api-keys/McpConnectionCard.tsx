@@ -10,7 +10,7 @@ const FULL_ACCESS_SCOPES = [
   "agents:read", "agents:write", "campaigns:read", "campaigns:write", "calls:read",
   "contacts:read", "contacts:write", "phone-numbers:read", "phone-numbers:write",
   "knowledge:read", "knowledge:write", "credits:read", "flows:read", "flows:write",
-  "appointments:read", "webhooks:read", "webhooks:write", "forms:read", "forms:write",
+  "appointments:read", "webhooks:read", "webhooks:write", "forms:read", "forms:write", "tasks:read", "tasks:write",
 ];
 
 const TOOL_CATEGORIES = [
@@ -24,6 +24,7 @@ const TOOL_CATEGORIES = [
   { name: "Appointments", count: 1, detail: "list" },
   { name: "Webhooks", count: 3, detail: "list, create, delete" },
   { name: "Forms", count: 4, detail: "list, get, create, delete" },
+  { name: "Tasks", count: 7, detail: "list, get (with history), assignees, create, update, change status, comment" },
   { name: "Account", count: 1, detail: "get credit balance" },
 ];
 

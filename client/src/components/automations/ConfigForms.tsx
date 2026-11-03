@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { CONDITION_FIELDS, OPS, PLACEHOLDERS, STEPS, TRIGGERS, type StepType, type TriggerType } from "./catalog";
+import { TASK_PRIORITIES, TASK_PRIORITY_LABEL, TASK_TYPES, TASK_TYPE_LABEL } from "@shared/tasks";
 
 type Opt = { value: string; label: string };
 const list = (raw: any): any[] => (Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : []);
@@ -150,6 +151,7 @@ export function StepConfigForm({ type, label, config, onChange }: {
   const { data: campaigns } = useQuery<any>({ queryKey: ["/api/campaigns"], enabled: type === "place_call" });
   const { data: numbers } = useQuery<any>({ queryKey: ["/api/phone-numbers"], enabled: type === "send_sms" });
   const { data: templates } = useQuery<any>({ queryKey: ["/api/messaging/meta-whatsapp/templates"], enabled: type === "send_whatsapp", retry: false });
+  const { data: assignees } = useQuery<{ data: Array<{ type: string; id: string; name: string }> }>({ queryKey: ["/api/tasks/assignees"], enabled: type === "create_task", retry: false });
 
   return (
     <div className="space-y-4" data-testid={`step-form-${type}`}>
@@ -229,10 +231,36 @@ export function StepConfigForm({ type, label, config, onChange }: {
       {type === "update_lead" && <Field label="Move the CRM lead to stage"><Input value={config.stage ?? ""} onChange={(e) => set({ stage: e.target.value })} placeholder="e.g. Qualified" /></Field>}
       {type === "create_task" && (
         <>
-          <Field label="Task"><Input value={config.title ?? ""} onChange={(e) => set({ title: e.target.value })} placeholder="Call {{contact.firstName}} back" /></Field>
+          <Field label="Task" hint="Added to Tasks and to the contact's page.">
+            <Input value={config.title ?? ""} onChange={(e) => set({ title: e.target.value })} placeholder="Call {{contact.firstName}} back" data-testid="input-task-step-title" />
+          </Field>
+          <Field label="Type">
+            <Select value={config.type ?? "follow_up"} onValueChange={(v) => set({ type: v })}>
+              <SelectTrigger data-testid="select-task-step-type"><SelectValue /></SelectTrigger>
+              <SelectContent>{TASK_TYPES.map((t) => <SelectItem key={t} value={t}>{TASK_TYPE_LABEL[t]}</SelectItem>)}</SelectContent>
+            </Select>
+          </Field>
+          <Field label="Priority">
+            <Select value={config.priority ?? "normal"} onValueChange={(v) => set({ priority: v })}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>{TASK_PRIORITIES.map((p) => <SelectItem key={p} value={p}>{TASK_PRIORITY_LABEL[p]}</SelectItem>)}</SelectContent>
+            </Select>
+          </Field>
+          <Field label="Assign to">
+            <Select value={config.assignee ? `${config.assignee.type}:${config.assignee.id}` : "none"}
+              onValueChange={(v) => { const [t, id] = v.split(":"); set({ assignee: v === "none" ? null : { type: t, id } }); }}>
+              <SelectTrigger data-testid="select-task-step-assignee"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Nobody (assign later)</SelectItem>
+                {(assignees?.data ?? []).map((a) => <SelectItem key={`${a.type}:${a.id}`} value={`${a.type}:${a.id}`}>{a.name}{a.type === "user" ? " (owner)" : ""}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </Field>
           <Field label="Due in (hours)" hint="Overdue tasks can start a 'Task overdue' automation.">
             <Input type="number" min={0} value={config.dueInHours ?? 24} onChange={(e) => set({ dueInHours: Number(e.target.value) })} />
           </Field>
+          <Field label="Details (optional)"><Textarea rows={2} value={config.description ?? ""} onChange={(e) => set({ description: e.target.value || undefined })} /></Field>
+          <Placeholders />
         </>
       )}
       {type === "notify_staff" && (

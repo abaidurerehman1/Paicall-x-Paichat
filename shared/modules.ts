@@ -102,7 +102,15 @@ export const MODULES: ModuleDefinition[] = [
     routes: ["/app/properties", "/app/reservations", "/app/maintenance"],
     apiPrefixes: ["/api/holiday-homes"],
   },
-  { id: "tasks", label: "Tasks & teams", description: "Tasks for staff and field teams, with reminders.", status: "coming_soon", navKeys: [], routes: [], apiPrefixes: [] },
+  {
+    id: "tasks",
+    label: "Tasks",
+    description: "Tasks for staff and field teams: turnovers, visits, follow-ups, with their history.",
+    status: "live",
+    navKeys: ["tasks"],
+    routes: ["/app/tasks"],
+    apiPrefixes: ["/api/tasks"],
+  },
   {
     id: "finance",
     label: "Finance",

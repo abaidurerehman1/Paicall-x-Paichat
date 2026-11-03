@@ -8,6 +8,7 @@
  * Every other node follows its single outgoing edge; no edge = the run is complete.
  */
 import { z } from "zod";
+import { ASSIGNEE_TYPES, TASK_PRIORITIES, TASK_TYPES } from "@shared/tasks";
 
 export const TRIGGER_TYPES = [
   "lead_created", "form_submitted", "message_received", "call_completed", "booking", "task_overdue", "schedule", "manual",
@@ -78,7 +79,15 @@ export const nodeConfigSchemas: Record<NodeType, z.ZodTypeAny> = {
     fields: z.record(z.string().max(500)).optional(),
   }).refine((c) => c.addTags?.length || c.removeTags?.length || Object.keys(c.fields ?? {}).length, "Choose something to update"),
   update_lead: z.object({ stage: shortText(100) }),
-  create_task: z.object({ title: shortText(300), dueInHours: z.number().min(0).max(8_760).optional() }),
+  // OPS-01: a task in the task engine, linked to the run's contact (a sales follow-up by default).
+  create_task: z.object({
+    title: shortText(300),
+    dueInHours: z.number().min(0).max(8_760).optional(),
+    type: z.enum(TASK_TYPES).default("follow_up"),
+    priority: z.enum(TASK_PRIORITIES).default("normal"),
+    description: z.string().max(5_000).optional(),
+    assignee: z.object({ type: z.enum(ASSIGNEE_TYPES), id: z.string().min(1).max(64) }).nullable().optional(),
+  }),
   notify_staff: z.object({ title: shortText(200), message: shortText(2_000) }),
   request_approval: z.object({
     title: shortText(300),

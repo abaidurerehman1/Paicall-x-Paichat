@@ -131,6 +131,7 @@
     "properties": "Properties",
     "reservations": "Reservations",
     "maintenance": "Maintenance",
+    "tasks": "Tasks",
     "financeLedger": "Ledger",
     "emailSending": "Email Sending",
     "messagingConsent": "Unsubscribes & Consent",

@@ -45,6 +45,7 @@ import {
   UserX,
   CalendarDays,
   Receipt,
+  ListChecks,
 } from "lucide-react";
 
 export interface NavItem {
@@ -131,6 +132,7 @@ export const NAV_GROUPS: NavGroup[] = [
     labelKey: "sidebar.operations",
     fallbackLabel: "Operations",
     items: [
+      item("tasks", "nav.tasks", "Tasks", "/app/tasks", ListChecks),
       item("properties", "nav.properties", "Properties", "/app/properties", Home),
       item("reservations", "nav.reservations", "Reservations", "/app/reservations", CalendarDays),
       item("maintenance", "nav.maintenance", "Maintenance", "/app/maintenance", Wrench),

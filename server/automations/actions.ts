@@ -18,6 +18,7 @@ import { getTwilioClientForPhoneNumberId } from "../services/twilio-connector";
 import { callInternalApi } from "../mcp/internal-api-client";
 import { importPlugin } from "../utils/plugin-import";
 import { getRequest, guard } from "../approvals/service";
+import { TaskError, assertTasksOn, createTask as createEngineTask } from "../tasks/service";
 import { toMinutes, type NodeType } from "./definition";
 import { evaluateCondition, renderTemplate } from "./logic";
 import { checkDial } from "../calling/compliance";
@@ -259,25 +260,29 @@ async function updateLead(input: ActionInput): Promise<ActionOutcome> {
   return { status: "ok", message: `Lead moved to "${stage}"`, result: { leadId: input.ctx.lead.id, stage } };
 }
 
-/** A to-do for staff on the contact's lead (CRM activity "task"); overdue tasks trigger task_overdue automations. */
+/** OPS-01: a task in the task engine, linked to the contact (overdue ones trigger task_overdue automations). */
 async function createTask(input: ActionInput): Promise<ActionOutcome> {
-  const title = text(input.config.title, input);
-  const dueAt = input.config.dueInHours != null ? new Date(Date.now() + input.config.dueInHours * 3600_000).toISOString() : null;
-  let taskId: string | null = null;
-  if (input.ctx.lead) {
-    const { rows } = await pool.query(
-      `INSERT INTO lead_activities (lead_id, user_id, activity_type, title, description, metadata)
-       VALUES ($1, $2, 'task', $3, $4, $5) RETURNING id`,
-      [input.ctx.lead.id, input.userId, title, `From automation "${input.run.automationName}"`,
-        JSON.stringify({ status: "open", dueAt, automationId: input.run.automationId, runId: input.run.id })],
-    );
-    taskId = rows[0].id;
+  try {
+    await assertTasksOn(input.userId);
+  } catch (e) {
+    if (e instanceof TaskError) return { status: "skipped", message: e.message };
+    throw e;
   }
-  await NotificationService.create({
-    userId: input.userId, type: "automation_task", title: `Task: ${title}`.slice(0, 200),
-    message: `${input.ctx.contact.name}${dueAt ? ` · due ${new Date(dueAt).toUTCString()}` : ""}`, link: `/app/contacts/${input.ctx.contact.id}`,
-  });
-  return { status: "ok", message: taskId ? "Task created on the lead" : "Task sent as a notification (no lead)", result: { taskId, dueAt } };
+  const dueAt = input.config.dueInHours != null ? new Date(Date.now() + input.config.dueInHours * 3600_000).toISOString() : null;
+  const description = input.config.description ? text(input.config.description, input) : null;
+  const base = {
+    type: input.config.type ?? "follow_up", title: text(input.config.title, input), priority: input.config.priority ?? "normal",
+    description, dueAt, contactId: input.ctx.contact.id,
+  };
+  const actor = { type: "automation" as const, id: input.run.automationId, label: `Automation "${input.run.automationName}"` };
+  let task;
+  try {
+    task = await createEngineTask(input.userId, { ...base, assignee: input.config.assignee ?? null }, actor, { automationRunId: input.run.id });
+  } catch (e) {
+    if (!(e instanceof TaskError) || !input.config.assignee) throw e;
+    task = await createEngineTask(input.userId, base, actor, { automationRunId: input.run.id }); // the assignee left the team
+  }
+  return { status: "ok", message: `Task #${task.number} created${task.assignee ? ` for ${task.assignee.name}` : ""}`, result: { taskId: task.id, number: task.number, dueAt } };
 }
 
 async function notifyStaff(input: ActionInput): Promise<ActionOutcome> {

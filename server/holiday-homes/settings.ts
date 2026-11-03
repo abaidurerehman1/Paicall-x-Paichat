@@ -4,16 +4,24 @@
  *   shareAccessDays  how many days before check-in the AI may give door / lockbox codes
  *   issueTriage      HHO-07: spot problems in guest messages and open tickets (enabled); answer the
  *                    guest automatically with troubleshooting steps / "reported" / status updates (replyToGuest)
+ *   turnoverTasks    OPS-01: a turnover-clean task for every checkout (enabled), given to `assignee`,
+ *                    with this checklist (server/holiday-homes/turnovers.ts)
  */
 import { z } from "zod";
 import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import { HolidayHomesError } from "./properties";
+import { DEFAULT_TURNOVER_CHECKLIST, MAX_CHECKLIST_ITEMS } from "@shared/tasks";
 
 export const holidayHomesSettingsSchema = z.object({
   aiGuestReplies: z.object({ enabled: z.boolean(), chatbotId: z.string().nullable() }),
   shareAccessDays: z.number().int().min(0).max(14),
   issueTriage: z.object({ enabled: z.boolean(), replyToGuest: z.boolean() }),
+  turnoverTasks: z.object({
+    enabled: z.boolean(),
+    assignee: z.object({ type: z.enum(["user", "team_member"]), id: z.string().min(1).max(64) }).nullable(),
+    checklist: z.array(z.string().trim().min(1).max(300)).max(MAX_CHECKLIST_ITEMS),
+  }),
 });
 export type HolidayHomesSettings = z.infer<typeof holidayHomesSettingsSchema>;
 
@@ -21,6 +29,7 @@ export const DEFAULT_HOLIDAY_HOMES_SETTINGS: HolidayHomesSettings = {
   aiGuestReplies: { enabled: false, chatbotId: null },
   shareAccessDays: 1,
   issueTriage: { enabled: true, replyToGuest: true },
+  turnoverTasks: { enabled: true, assignee: null, checklist: [...DEFAULT_TURNOVER_CHECKLIST] },
 };
 
 export function resolveHolidayHomesSettings(stored: unknown): HolidayHomesSettings {
@@ -29,6 +38,7 @@ export function resolveHolidayHomesSettings(stored: unknown): HolidayHomesSettin
     ...DEFAULT_HOLIDAY_HOMES_SETTINGS, ...s,
     aiGuestReplies: { ...DEFAULT_HOLIDAY_HOMES_SETTINGS.aiGuestReplies, ...(s.aiGuestReplies ?? {}) },
     issueTriage: { ...DEFAULT_HOLIDAY_HOMES_SETTINGS.issueTriage, ...(s.issueTriage ?? {}) },
+    turnoverTasks: { ...DEFAULT_HOLIDAY_HOMES_SETTINGS.turnoverTasks, ...(s.turnoverTasks ?? {}) },
   });
   return parsed.success ? parsed.data : DEFAULT_HOLIDAY_HOMES_SETTINGS;
 }
@@ -47,6 +57,11 @@ export async function saveHolidayHomesSettings(userId: string, raw: unknown): Pr
   if (valid.aiGuestReplies.chatbotId) {
     const { rows } = await utcQuery(pool, `SELECT 1 FROM chat_chatbots WHERE id = $1 AND user_id = $2`, [valid.aiGuestReplies.chatbotId, userId]);
     if (!rows[0]) throw new HolidayHomesError(400, "That chatbot is not in this account");
+  }
+  const cleaner = valid.turnoverTasks.assignee;
+  if (cleaner) {
+    const { listAssignees } = await import("../tasks/service");
+    if (!(await listAssignees(userId)).some((a) => a.type === cleaner.type && a.id === cleaner.id)) throw new HolidayHomesError(400, "That person is not in this account's team");
   }
   await utcQuery(pool,
     `INSERT INTO workspaces (user_id, holiday_homes) VALUES ($1, $2::jsonb)

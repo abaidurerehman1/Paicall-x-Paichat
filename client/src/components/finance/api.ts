@@ -1,11 +1,11 @@
 /** FIN-01: client types and helpers for the finance ledger (rules: shared/finance.ts). */
-import { ensureValidToken, queryClient } from "@/lib/queryClient";
-import { AuthStorage } from "@/lib/auth-storage";
+import { queryClient } from "@/lib/queryClient";
+import { openPrivateFile, uploadPrivateFile, type StoredFile } from "@/lib/private-files";
 import type { Direction, RecordType } from "@shared/finance";
 
 export const FIN = "/api/finance";
 
-export type FinanceAttachment = { id: string; name: string; mime: string; size: number; uploadedAt: string };
+export type FinanceAttachment = StoredFile;
 
 export type FinanceRecord = {
   id: string; number: number; type: RecordType; direction: Direction; status: string; parentId: string | null;
@@ -41,32 +41,8 @@ export const day = (v: string) => new Date(`${v}T00:00:00`).toLocaleDateString(u
 export const isOverdue = (r: Pick<FinanceRecord, "type" | "status" | "dueDate">) =>
   r.type === "invoice" && (r.status === "unpaid" || r.status === "part_paid") && Boolean(r.dueDate) && r.dueDate! < new Date().toISOString().slice(0, 10);
 
-/** fetch with the signed-in user's token (uploads and private files, which apiRequest cannot send). */
-async function authedFetch(url: string, init: RequestInit = {}) {
-  await ensureValidToken();
-  const auth = AuthStorage.getAuthHeader();
-  return fetch(url, { ...init, credentials: "include", headers: { ...(init.headers ?? {}), ...(auth ? { Authorization: auth } : {}) } });
-}
-
-export async function uploadAttachment(recordId: string, file: File) {
-  const form = new FormData();
-  form.append("file", file);
-  const res = await authedFetch(`${FIN}/records/${recordId}/attachments`, { method: "POST", body: form });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error ?? "Upload failed");
-  return body.data as FinanceAttachment;
-}
-
-/** Opens a private file in a new tab (PDFs and images display; nothing else is accepted). */
-export async function openAttachment(recordId: string, fileId: string) {
-  const tab = window.open("", "_blank");
-  const res = await authedFetch(`${FIN}/records/${recordId}/attachments/${fileId}`);
-  if (!res.ok) { tab?.close(); throw new Error("The file could not be opened"); }
-  const url = URL.createObjectURL(await res.blob());
-  if (tab) tab.location.href = url;
-  else window.location.assign(url);
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
+export const uploadAttachment = (recordId: string, file: File) => uploadPrivateFile(`${FIN}/records/${recordId}/attachments`, file);
+export const openAttachment = (recordId: string, fileId: string) => openPrivateFile(`${FIN}/records/${recordId}/attachments/${fileId}`);
 
 /** Refreshes every finance query, and the maintenance ones that show finance records. */
 export const refreshFinance = () =>

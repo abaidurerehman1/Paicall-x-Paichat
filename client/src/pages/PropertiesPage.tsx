@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -22,6 +23,8 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { HH, STATUS, type Owner, type Property } from "@/components/holiday-homes/shared";
+import { useAssignees } from "@/components/tasks/TaskParts";
+import { assigneeKey, parseAssigneeKey } from "@/components/tasks/api";
 
 function PropertiesTab() {
   const [archived, setArchived] = useState(false);
@@ -163,7 +166,10 @@ function OwnersTab() {
   );
 }
 
-type HhSettings = { aiGuestReplies: { enabled: boolean; chatbotId: string | null }; shareAccessDays: number; issueTriage: { enabled: boolean; replyToGuest: boolean } };
+type HhSettings = {
+  aiGuestReplies: { enabled: boolean; chatbotId: string | null }; shareAccessDays: number; issueTriage: { enabled: boolean; replyToGuest: boolean };
+  turnoverTasks: { enabled: boolean; assignee: { type: "user" | "team_member"; id: string } | null; checklist: string[] };
+};
 
 function GuestAiTab() {
   const { toast } = useToast();
@@ -236,6 +242,60 @@ function GuestAiTab() {
   );
 }
 
+/** OPS-01: a turnover-clean task for every checkout, for the chosen cleaner, with this checklist. */
+function TurnoversTab() {
+  const { toast } = useToast();
+  const people = useAssignees();
+  const { data } = useQuery<{ data: HhSettings }>({ queryKey: [`${HH}/settings`] });
+  const [enabled, setEnabled] = useState(true);
+  const [cleaner, setCleaner] = useState("");
+  const [checklist, setChecklist] = useState("");
+  useEffect(() => {
+    if (!data?.data) return;
+    setEnabled(data.data.turnoverTasks.enabled);
+    setCleaner(assigneeKey(data.data.turnoverTasks.assignee));
+    setChecklist(data.data.turnoverTasks.checklist.join("\n"));
+  }, [data?.data]);
+  const save = useMutation({
+    mutationFn: async () => (await apiRequest("PUT", `${HH}/settings`, {
+      turnoverTasks: { enabled, assignee: parseAssigneeKey(cleaner), checklist: checklist.split("\n").map((x) => x.trim()).filter(Boolean) },
+    })).json(),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`${HH}/settings`] }); toast({ title: "Turnover settings saved" }); },
+    onError: (e) => toast({ title: "Not saved", description: errText(e), variant: "destructive" }),
+  });
+  return (
+    <Card className="p-4 space-y-4 max-w-2xl">
+      <div>
+        <h2 className="font-semibold">Turnover cleans</h2>
+        <p className="text-sm text-muted-foreground">
+          Every booking gets a cleaning task in Tasks, due at the property's check-out time. If the booking moves the task moves too, and if it is
+          cancelled the task is cancelled, unless the clean has already started.
+        </p>
+      </div>
+      <label className="flex items-center gap-2 text-sm"><Switch checked={enabled} onCheckedChange={setEnabled} data-testid="switch-turnover-tasks" /> Create a turnover task for every checkout</label>
+      <div className="space-y-1.5">
+        <Label>Give them to</Label>
+        <Select value={cleaner || "none"} onValueChange={(v) => setCleaner(v === "none" ? "" : v)}>
+          <SelectTrigger className="max-w-sm" data-testid="select-turnover-cleaner"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">Nobody (assign each one in Tasks)</SelectItem>
+            {people.map((p) => <SelectItem key={assigneeKey(p)} value={assigneeKey(p)}>{p.name}{p.type === "user" ? " (owner)" : ""}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-1.5">
+        <Label>Checklist (one item per line)</Label>
+        <Textarea rows={7} value={checklist} onChange={(e) => setChecklist(e.target.value)} data-testid="input-turnover-checklist" />
+      </div>
+      <div className="flex justify-end">
+        <Button onClick={() => save.mutate()} disabled={save.isPending} data-testid="button-save-turnovers">
+          {save.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}Save
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
 export default function PropertiesPage() {
   return (
     <div className="space-y-6">
@@ -250,10 +310,12 @@ export default function PropertiesPage() {
           <TabsTrigger value="properties">Properties</TabsTrigger>
           <TabsTrigger value="owners" data-testid="tab-owners">Owners</TabsTrigger>
           <TabsTrigger value="ai" data-testid="tab-guest-ai">Guest messages</TabsTrigger>
+          <TabsTrigger value="turnovers" data-testid="tab-turnovers">Turnovers</TabsTrigger>
         </TabsList>
         <TabsContent value="properties" className="mt-4"><PropertiesTab /></TabsContent>
         <TabsContent value="owners" className="mt-4"><OwnersTab /></TabsContent>
         <TabsContent value="ai" className="mt-4"><GuestAiTab /></TabsContent>
+        <TabsContent value="turnovers" className="mt-4"><TurnoversTab /></TabsContent>
       </Tabs>
     </div>
   );

@@ -13,6 +13,7 @@ import { registerWebhookTools } from "./tools/webhooks";
 import { registerFormTools } from "./tools/forms";
 import { registerContactTools } from "./tools/contacts";
 import { registerApprovalTools } from "./tools/approvals";
+import { registerTaskTools } from "./tools/tasks";
 import { guardMcpTools } from "../approvals/mcp";
 import { registerResources } from "./resources/index";
 import { registerPrompts } from "./prompts/index";
@@ -23,7 +24,7 @@ export function createSessionMcpServer(ctx: McpAuthContext): McpServer {
     { name: "agentlabs", version: "1.1.0" },
     {
       instructions:
-        "Tools, resources, and prompts for creating and managing AI voice agents, outbound calling campaigns, conversation flows, phone numbers, knowledge base items, CRM leads, calls, appointments, webhooks, and forms on this platform. " +
+        "Tools, resources, and prompts for creating and managing AI voice agents, outbound calling campaigns, conversation flows, phone numbers, knowledge base items, CRM leads, calls, appointments, webhooks, forms and staff tasks (turnovers, visits, sales follow-ups) on this platform. " +
         "Typical order for a new use case: generate_flow (if the agent needs a scripted multi-step conversation) -> create_agent -> create_campaign -> test_call_campaign (verify it sounds right) -> execute_campaign. " +
         "search_available_phone_numbers -> buy_phone_number and test_call_campaign place real calls / spend real money - always confirm with the user before calling these. " +
         "Read-only account data (agents, campaigns, flows, calls, credits) is also available as resources (see resources/list) for direct inspection without an explicit tool call.",
@@ -46,6 +47,7 @@ export function createSessionMcpServer(ctx: McpAuthContext): McpServer {
   registerAppointmentTools(server, ctx);
   registerWebhookTools(server, ctx);
   registerFormTools(server, ctx);
+  registerTaskTools(server, ctx);
   registerResources(server, ctx);
   registerPrompts(server, ctx);
 

@@ -145,17 +145,17 @@ async function runSchedules() {
 
 // ── 3. Overdue tasks ─────────────────────────────────────────────────────────────────
 
+/** OPS-01: open tasks past their due time, once each (until the due time changes); runs are per contact. */
 async function scanOverdueTasks() {
   await pool.query(
     `WITH due AS (
-       UPDATE lead_activities SET metadata = metadata || '{"overdueNotified": true}'::jsonb
-       WHERE activity_type = 'task' AND metadata ->> 'status' = 'open' AND metadata ? 'dueAt' AND metadata ->> 'dueAt' IS NOT NULL
-         AND (metadata ->> 'dueAt')::timestamptz < now() AND NOT (metadata ? 'overdueNotified')
-       RETURNING id, lead_id, user_id, title)
+       UPDATE tasks SET overdue_notified_at = now()
+       WHERE status IN ('pending', 'accepted', 'in_progress', 'delayed', 'blocked') AND due_at < (now() AT TIME ZONE 'UTC') AND overdue_notified_at IS NULL
+       RETURNING id, user_id, contact_id, number, title, type)
      INSERT INTO automation_events (user_id, type, global_contact_id, payload)
-     SELECT d.user_id, 'task_overdue', l.global_contact_id, jsonb_build_object('taskId', d.id, 'title', d.title)
-     FROM due d JOIN leads l ON l.id = d.lead_id
-     WHERE EXISTS (SELECT 1 FROM automations WHERE user_id = d.user_id AND status = 'active')`,
+     SELECT d.user_id, 'task_overdue', d.contact_id, jsonb_build_object('taskId', d.id, 'number', d.number, 'title', d.title, 'taskType', d.type)
+     FROM due d
+     WHERE d.contact_id IS NOT NULL AND EXISTS (SELECT 1 FROM automations WHERE user_id = d.user_id AND status = 'active')`,
   );
 }
 

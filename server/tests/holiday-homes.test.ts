@@ -134,7 +134,7 @@ describe("Hostaway mapping", () => {
 describe("holiday-home settings", () => {
   it("falls back to defaults for missing or invalid values", () => {
     expect(resolveHolidayHomesSettings(null)).toEqual(DEFAULT_HOLIDAY_HOMES_SETTINGS);
-    expect(resolveHolidayHomesSettings({ aiGuestReplies: { enabled: true } })).toEqual({ aiGuestReplies: { enabled: true, chatbotId: null }, shareAccessDays: 1, issueTriage: { enabled: true, replyToGuest: true } });
+    expect(resolveHolidayHomesSettings({ aiGuestReplies: { enabled: true } })).toEqual({ ...DEFAULT_HOLIDAY_HOMES_SETTINGS, aiGuestReplies: { enabled: true, chatbotId: null } });
     expect(resolveHolidayHomesSettings({ shareAccessDays: 99 })).toEqual(DEFAULT_HOLIDAY_HOMES_SETTINGS);
   });
 });

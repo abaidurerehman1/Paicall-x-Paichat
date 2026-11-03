@@ -26,6 +26,7 @@ import { formatWhen, type PersonListItem } from "@/components/contacts/PeopleLis
 import { ContactConversations } from "@/components/conversations/ContactConversations";
 import { CallConsentEditor, type CallConsent } from "@/components/calling/CallConsentEditor";
 import { MessagingConsentPanel } from "@/components/calling/MessagingConsentPanel";
+import { EntityTasks } from "@/components/tasks/TaskParts";
 
 type Identity = { id: string; type: string; value: string; isPrimary: boolean; source: string | null };
 type Contact = {
@@ -160,6 +161,7 @@ export default function ContactDetail() {
 
       <div className="grid gap-6 lg:grid-cols-[340px_1fr]">
         <div className="space-y-6">
+          <EntityTasks link={{ contactId: contact.id }} title="Tasks and follow-ups" defaultType="follow_up" defaultTitle={`Follow up with ${contact.displayName ?? "this contact"}`} />
           <Card className="space-y-3 p-4">
             <h3 className="font-medium">Phones & emails</h3>
             <ul className="space-y-2" data-testid="list-identities">
