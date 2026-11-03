@@ -65,7 +65,8 @@ export function taskRow(r: any) {
     id: r.id as string, number: r.number as number, type: r.type as string, title: r.title as string, description: r.description as string | null,
     status: r.status as TaskStatus, statusReason: r.status_reason as string | null, priority: r.priority as string, source: r.source as TaskSource,
     assignee: r.assignee_type ? { type: r.assignee_type as AssigneeType, id: r.assignee_id as string, name: (r.assignee_name ?? null) as string | null } : null,
-    dueAt: r.due_at as Date | null, startedAt: r.started_at as Date | null, completedAt: r.completed_at as Date | null,
+    dueAt: r.due_at as Date | null, deadlineAt: r.deadline_at as Date | null, deadlineLabel: r.deadline_label as string | null,
+    startedAt: r.started_at as Date | null, completedAt: r.completed_at as Date | null,
     propertyId: r.property_id as string | null, propertyName: (r.property_name ?? null) as string | null,
     reservationId: r.reservation_id as string | null,
     reservation: r.reservation_id ? { checkIn: r.reservation_check_in as string, checkOut: r.reservation_check_out as string, guestName: r.reservation_guest as string | null } : null,
@@ -201,6 +202,8 @@ export const taskInput = z.object({
   priority: z.enum(TASK_PRIORITIES).default("normal"),
   assignee: assigneeSchema.nullable().optional(),
   dueAt: dueAtSchema,
+  deadlineAt: dueAtSchema,
+  deadlineLabel: z.string().trim().max(120).nullable().optional(),
   propertyId: optId, reservationId: optId, ticketId: optId, contactId: optId, campaignId: optId,
   location: z.string().trim().max(300).nullable().optional(),
   latitude: z.number().min(-90).max(90).nullable().optional(),
@@ -255,6 +258,7 @@ export async function createTask(userId: string, raw: unknown, actor: TaskActor,
     type: input.type, title: input.title, description: input.description ?? null, status: "pending", priority: input.priority, source,
     assignee_type: input.assignee?.type ?? null, assignee_id: input.assignee?.id ?? null,
     due_at: input.dueAt ? new Date(input.dueAt) : null,
+    deadline_at: input.deadlineAt ? new Date(input.deadlineAt) : null, deadline_label: input.deadlineAt ? input.deadlineLabel ?? null : null,
     property_id: links.propertyId, reservation_id: links.reservationId, ticket_id: links.ticketId, contact_id: links.contactId, campaign_id: links.campaignId,
     location: input.location ?? place?.location ?? null, latitude: input.latitude ?? place?.latitude ?? null, longitude: input.longitude ?? place?.longitude ?? null,
     checklist: JSON.stringify(checklist), created_by_type: actor.type, created_by_id: actor.id ?? null, automation_run_id: opts.automationRunId ?? null,
@@ -318,12 +322,14 @@ const updateSchema = z.object({
   priority: z.enum(TASK_PRIORITIES).optional(),
   assignee: assigneeSchema.nullable().optional(),
   dueAt: dueAtSchema,
+  deadlineAt: dueAtSchema,
+  deadlineLabel: z.string().trim().max(120).nullable().optional(),
   location: z.string().trim().max(300).nullable().optional(),
   propertyId: optId, reservationId: optId, ticketId: optId, contactId: optId, campaignId: optId,
 }).strict();
 
 const FIELD_LABEL: Record<string, string> = {
-  title: "title", description: "description", type: "type", priority: "priority", dueAt: "due time", location: "location",
+  title: "title", description: "description", type: "type", priority: "priority", dueAt: "due time", deadlineAt: "deadline", deadlineLabel: "deadline", location: "location",
   propertyId: "property", reservationId: "booking", ticketId: "ticket", contactId: "contact", campaignId: "campaign",
 };
 
@@ -338,7 +344,7 @@ export async function updateTask(userId: string, id: string, raw: unknown, actor
   const set = (col: string, v: unknown) => { params.push(v); sets.push(`${col} = $${params.length}`); };
   const changed: string[] = [];
   const cols: Record<string, string> = {
-    title: "title", description: "description", type: "type", priority: "priority", location: "location",
+    title: "title", description: "description", type: "type", priority: "priority", location: "location", deadlineLabel: "deadline_label",
     propertyId: "property_id", reservationId: "reservation_id", ticketId: "ticket_id", contactId: "contact_id", campaignId: "campaign_id",
   };
   for (const [k, col] of Object.entries(cols)) {
@@ -355,6 +361,13 @@ export async function updateTask(userId: string, id: string, raw: unknown, actor
       changed.push("dueAt");
     }
   }
+  if (input.deadlineAt !== undefined) {
+    const next = input.deadlineAt ? new Date(input.deadlineAt) : null;
+    if ((next?.getTime() ?? null) !== (task.deadlineAt ? new Date(task.deadlineAt).getTime() : null)) {
+      set("deadline_at", next);
+      changed.push("deadlineAt");
+    }
+  }
   const assigneeChanged = input.assignee !== undefined
     && (input.assignee?.type ?? null) + ":" + (input.assignee?.id ?? null) !== (task.assignee?.type ?? null) + ":" + (task.assignee?.id ?? null);
   if (assigneeChanged) {
@@ -369,7 +382,7 @@ export async function updateTask(userId: string, id: string, raw: unknown, actor
     emitChange("assigned", { userId, taskId: id, from: task.assignee, to: after.assignee });
   }
   if (changed.length) {
-    await addEvent(userId, id, { kind: "updated", message: `Changed ${changed.map((k) => FIELD_LABEL[k] ?? k).join(", ")}`, data: { changed } }, actor);
+    await addEvent(userId, id, { kind: "updated", message: `Changed ${[...new Set(changed.map((k) => FIELD_LABEL[k] ?? k))].join(", ")}`, data: { changed } }, actor);
   }
   return after;
 }

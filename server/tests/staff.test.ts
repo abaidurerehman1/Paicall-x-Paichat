@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 // service.ts / settings.ts import the database pool; these tests only use their pure parts.
 vi.mock("../db", () => ({ pool: { query: vi.fn() }, db: {} }));
 
-import { classifyStaffReply, coversArea, isAvailable, skillsForTask } from "@shared/staff";
+import { classifyStaffReply, coversArea, deadlinePriority, isAvailable, isHigherPriority, skillsForTask } from "@shared/staff";
 import { normalizePhone } from "../staff/service";
 import { resolveDispatchSettings } from "../staff/settings";
 
@@ -82,11 +82,34 @@ describe("normalizePhone", () => {
 });
 
 describe("dispatch settings", () => {
-  it("default to WhatsApp, on, with a 60-minute confirmation and no template", () => {
-    expect(resolveDispatchSettings(null)).toMatchObject({ enabled: true, channel: "whatsapp", whatsappTemplate: null, confirmWithinMinutes: 60 });
+  it("default to WhatsApp, accepted within 30 min then reassigned, reminders 1 h before, alerts", () => {
+    expect(resolveDispatchSettings(null)).toMatchObject({
+      enabled: true, channel: "whatsapp", whatsappTemplate: null, confirmWithinMinutes: 30, autoReassign: true,
+      remindBeforeMinutes: [60], overdueGraceMinutes: 15, deadlineAlertMinutes: 120,
+    });
   });
-  it("keep saved values and fill the rest", () => {
+  it("keep saved values and fill the rest (older saved settings get the new defaults)", () => {
     expect(resolveDispatchSettings({ confirmWithinMinutes: 15 }).confirmWithinMinutes).toBe(15);
-    expect(resolveDispatchSettings({ confirmWithinMinutes: -3 }).confirmWithinMinutes).toBe(60);
+    expect(resolveDispatchSettings({ confirmWithinMinutes: -3 }).confirmWithinMinutes).toBe(30);
+    expect(resolveDispatchSettings({ enabled: true, channel: "whatsapp", confirmWithinMinutes: 45 }).autoReassign).toBe(true);
+  });
+  it("reminder times: unique, latest first", () => {
+    expect(resolveDispatchSettings({ remindBeforeMinutes: [60, 1440, 60] }).remindBeforeMinutes).toEqual([1440, 60]);
+  });
+});
+
+describe("deadlines (OPS-04)", () => {
+  const h = 3_600_000;
+  it("priority rises as a hard deadline nears", () => {
+    expect(deadlinePriority(30 * h)).toBeNull();
+    expect(deadlinePriority(23 * h)).toBe("high");
+    expect(deadlinePriority(2 * h)).toBe("urgent");
+    expect(deadlinePriority(-1 * h)).toBe("urgent");
+  });
+  it("is only ever raised", () => {
+    expect(isHigherPriority("urgent", "high")).toBe(true);
+    expect(isHigherPriority("high", "urgent")).toBe(false);
+    expect(isHigherPriority("high", "high")).toBe(false);
+    expect(isHigherPriority("high", "low")).toBe(true);
   });
 });

@@ -26,6 +26,8 @@ import type { DispatchSettings, StaffIntent } from "@shared/staff";
 import { TaskError, addEvent, getTask, setTaskStatus, taskChanges, updateTask, type TaskActor, type TaskView } from "../tasks/service";
 import { getStaff, type StaffView } from "./service";
 import { getDispatchSettings } from "./settings";
+import { alertCoordinator } from "./coordinator";
+import { reassignNext } from "./escalation";
 
 export const LINK_DAYS = 14;
 const SYSTEM: TaskActor = { type: "system", label: "Dispatch" };
@@ -235,26 +237,6 @@ async function withdraw(userId: string, taskId: string, staffId: string, why: st
   }
 }
 
-// ── Coordinator ──────────────────────────────────────────────────────────────────────
-
-export async function alertCoordinator(userId: string, task: TaskView, title: string, message: string) {
-  await NotificationService.create({ userId, type: "task_problem", title: title.slice(0, 200), message: message.slice(0, 1000), link: `/app/tasks/${task.id}`, priority: 1, displayType: "both" });
-  const settings = await getDispatchSettings(userId);
-  const { rows } = await utcQuery(pool, `SELECT approval_whatsapp FROM workspaces WHERE user_id = $1`, [userId]);
-  const phone = settings.coordinatorPhone ?? rows[0]?.approval_whatsapp ?? null;
-  let via = "the app";
-  if (phone) {
-    try {
-      const { metaWhatsAppService: wa } = await meta();
-      await wa.sendText(userId, phone, `${title}\n${message}\n${getDomain().replace(/\/$/, "")}/app/tasks/${task.id}`);
-      via = "the app and WhatsApp";
-    } catch (e: any) {
-      console.warn("[Dispatch] coordinator WhatsApp not sent:", e?.message ?? e);
-    }
-  }
-  await addEvent(userId, task.id, { kind: "dispatch", message: `Coordinator alerted on ${via}: ${title}` }, SYSTEM);
-}
-
 // ── What staff do ────────────────────────────────────────────────────────────────────
 
 export type StaffAction = StaffIntent | "problem";
@@ -305,8 +287,9 @@ export async function applyAction(d: DispatchRow, action: StaffAction, detail: {
         await stamp("status = 'closed'"); // before unassigning, so they are not also told it went to someone else
         await updateTask(d.user_id, task.id, { assignee: null }, actor);
         if (task.status === "accepted") await move("pending");
-        await alertCoordinator(d.user_id, task, `${staff.name} declined task #${task.number}`, `${task.title}${detail.text ? `: "${detail.text}"` : ""}. It needs someone else.`);
-        return { reply: `No problem, #${task.number} goes back to your coordinator.`, buttons: [] };
+        // OPS-04: offered to the next suitable person, else the coordinator decides.
+        await reassignNext(d.user_id, task.id, `${staff.name} declined${detail.text ? `: "${detail.text}"` : ""}`);
+        return { reply: `No problem, #${task.number} goes to someone else.`, buttons: [] };
       case "problem":
         await stamp("awaiting = 'problem'");
         return { reply: `What is the problem with #${task.number}? Reply with a short message (a photo helps too).`, buttons: [] };
@@ -361,37 +344,58 @@ export function listenForTaskChanges() {
   });
 }
 
-/** Unconfirmed pending tasks: one reminder after confirmWithinMinutes, the coordinator after twice that. */
+/**
+ * OPS-04: a task must be accepted within confirmWithinMinutes (default 30): a reminder half-way,
+ * then it is offered to the next suitable staff member (escalation.ts); nobody → the coordinator.
+ */
 export async function runDispatchReminders() {
   const { rows } = await utcQuery(pool,
     `SELECT d.* FROM task_dispatches d JOIN tasks t ON t.id = d.task_id
      WHERE d.status = 'sent' AND d.confirmed_at IS NULL AND d.escalated_at IS NULL AND d.sent_at IS NOT NULL AND t.status = 'pending'
-       AND d.sent_at < now() - interval '1 minute'
+       AND t.assignee_type = 'staff' AND t.assignee_id = d.staff_id AND d.sent_at < now() - interval '1 minute'
      ORDER BY d.sent_at LIMIT 200`);
   let done = 0;
   for (const d of rows as DispatchRow[]) {
-    const settings = await getDispatchSettings(d.user_id);
-    const minutes = settings.confirmWithinMinutes;
-    if (!minutes) continue;
-    const age = (Date.now() - new Date(d.sent_at!).getTime()) / 60_000;
-    const task = await getTask(d.user_id, d.task_id);
-    if (!d.reminded_at && age >= minutes) {
-      await utcQuery(pool, `UPDATE task_dispatches SET reminded_at = now(), updated_at = now() WHERE id = $1 AND reminded_at IS NULL`, [d.id]);
-      try {
-        const sent = await sendToStaff(d.user_id, settings, { id: d.id, channel: d.channel, to: d.to_address },
-          `Reminder: please confirm task #${task.number} ${task.title}.`, NEXT_BUTTONS.pending!);
-        await utcQuery(pool, `UPDATE task_dispatches SET message_id = $2 WHERE id = $1`, [d.id, sent.messageId]);
-        await addEvent(d.user_id, d.task_id, { kind: "dispatch", message: "Reminder sent: not confirmed yet" }, SYSTEM);
-      } catch (e: any) {
-        await addEvent(d.user_id, d.task_id, { kind: "dispatch", message: `Reminder not sent: ${e?.message ?? e}` }, SYSTEM);
+    try {
+      const settings = await getDispatchSettings(d.user_id);
+      const minutes = settings.confirmWithinMinutes;
+      if (!minutes) continue;
+      const age = (Date.now() - new Date(d.sent_at!).getTime()) / 60_000;
+      if (age >= minutes) {
+        const { rowCount } = await utcQuery(pool, `UPDATE task_dispatches SET escalated_at = now(), updated_at = now() WHERE id = $1 AND escalated_at IS NULL`, [d.id]);
+        if (!rowCount) continue; // another run took it
+        const staff = await getStaff(d.user_id, d.staff_id);
+        await reassignNext(d.user_id, d.task_id, `Not accepted by ${staff.name} within ${minutes} min`);
+        done++;
+      } else if (!d.reminded_at && age >= minutes / 2) {
+        const { rowCount } = await utcQuery(pool, `UPDATE task_dispatches SET reminded_at = now(), updated_at = now() WHERE id = $1 AND reminded_at IS NULL`, [d.id]);
+        if (!rowCount) continue;
+        const task = await getTask(d.user_id, d.task_id);
+        try {
+          const sent = await sendToStaff(d.user_id, settings, { id: d.id, channel: d.channel, to: d.to_address },
+            `Reminder: please accept task #${task.number} ${task.title} — otherwise it goes to someone else in ${Math.ceil(minutes - age)} min.`, NEXT_BUTTONS.pending!);
+          await utcQuery(pool, `UPDATE task_dispatches SET message_id = $2 WHERE id = $1`, [d.id, sent.messageId]);
+          await addEvent(d.user_id, d.task_id, { kind: "reminder", message: "Reminder sent: not accepted yet" }, SYSTEM);
+        } catch (e: any) {
+          await addEvent(d.user_id, d.task_id, { kind: "reminder", message: `Reminder not sent: ${e?.message ?? e}` }, SYSTEM);
+        }
+        done++;
       }
-      done++;
-    } else if (d.reminded_at && age >= minutes * 2) {
-      await utcQuery(pool, `UPDATE task_dispatches SET escalated_at = now(), updated_at = now() WHERE id = $1 AND escalated_at IS NULL`, [d.id]);
-      const staff = await getStaff(d.user_id, d.staff_id);
-      await alertCoordinator(d.user_id, task, `${staff.name} has not confirmed task #${task.number}`, `${task.title}: sent ${Math.round(age)} min ago, reminded once.`);
-      done++;
+    } catch (e: any) {
+      console.error("[Dispatch] acceptance check failed:", e?.message ?? e);
     }
   }
   return done;
+}
+
+/** OPS-04: a reminder to field staff before a task is due (the follow-up job decides when). */
+export async function remindStaff(userId: string, taskId: string, text: string) {
+  const task = await getTask(userId, taskId);
+  if (task.assignee?.type !== "staff") return false;
+  const d = (await openDispatches(taskId)).find((x) => x.staff_id === task.assignee!.id);
+  if (!d) return false;
+  const settings = await getDispatchSettings(userId);
+  const sent = await sendToStaff(userId, settings, { id: d.id, channel: d.channel, to: d.to_address }, text, NEXT_BUTTONS[task.status] ?? []);
+  await utcQuery(pool, `UPDATE task_dispatches SET message_id = $2, updated_at = now() WHERE id = $1`, [d.id, sent.messageId]);
+  return true;
 }

@@ -1,5 +1,6 @@
 /**
- * OPS-03: how tasks are sent to field staff (workspaces.task_dispatch); missing keys fall back to
+ * OPS-03 / OPS-04: how tasks are sent to field staff and followed up (acceptance time, reassigning,
+ * reminders, overdue and deadline alerts) — workspaces.task_dispatch; missing keys fall back to
  * DEFAULT_DISPATCH_SETTINGS (shared/staff.ts).
  */
 import { z } from "zod";
@@ -14,6 +15,10 @@ const schema = z.object({
   whatsappTemplate: z.object({ name: z.string().trim().min(1).max(512), language: z.string().trim().min(2).max(20) }).nullable(),
   smsFromPhoneNumberId: z.string().trim().min(1).max(100).nullable(),
   confirmWithinMinutes: z.number().int().min(0).max(24 * 60),
+  autoReassign: z.boolean(),
+  remindBeforeMinutes: z.array(z.number().int().min(5).max(7 * 24 * 60)).max(5).transform((a) => [...new Set(a)].sort((x, y) => y - x)),
+  overdueGraceMinutes: z.number().int().min(0).max(24 * 60),
+  deadlineAlertMinutes: z.number().int().min(0).max(24 * 60),
   coordinatorPhone: z.string().trim().max(30).nullable(),
 });
 

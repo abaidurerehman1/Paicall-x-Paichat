@@ -20,7 +20,7 @@ export type Dispatch = {
 export type Task = {
   id: string; number: number; type: TaskType; title: string; description: string | null; status: TaskStatus; statusReason: string | null;
   priority: "low" | "normal" | "high" | "urgent"; source: TaskSource; assignee: Assignee | null;
-  dueAt: string | null; startedAt: string | null; completedAt: string | null;
+  dueAt: string | null; deadlineAt: string | null; deadlineLabel: string | null; startedAt: string | null; completedAt: string | null;
   propertyId: string | null; propertyName: string | null; reservationId: string | null; reservation: { checkIn: string; checkOut: string; guestName: string | null } | null;
   ticketId: string | null; ticketNumber: number | null; contactId: string | null; contactName: string | null; campaignId: string | null; campaignName: string | null;
   location: string | null; checklist: ChecklistItem[]; attachments: StoredFile[]; createdByType: string; createdAt: string; updatedAt: string;

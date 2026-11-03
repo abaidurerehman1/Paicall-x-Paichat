@@ -239,6 +239,13 @@
       "when": 1793690048962,
       "tag": "0033_ops03_link_opened",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1793693508419,
+      "tag": "0034_ops04_followups",
+      "breakpoints": true
     }
   ]
 }

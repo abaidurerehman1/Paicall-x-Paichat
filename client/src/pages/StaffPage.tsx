@@ -275,9 +275,12 @@ function DispatchTab() {
   const { data } = useQuery<{ data: DispatchSettings }>({ queryKey: [`${STAFF}/settings`] });
   const { data: numbers } = useQuery<{ data: Array<{ id: string; phoneNumber: string; name: string | null }> }>({ queryKey: [`${STAFF}/sms-numbers`] });
   const [s, setS] = useState<DispatchSettings | null>(null);
-  useEffect(() => { if (data?.data) setS(data.data); }, [data?.data]);
+  const [remind, setRemind] = useState("");
+  useEffect(() => { if (data?.data) { setS(data.data); setRemind(data.data.remindBeforeMinutes.join(", ")); } }, [data?.data]);
   const save = useMutation({
-    mutationFn: async () => (await apiRequest("PUT", `${STAFF}/settings`, s)).json(),
+    mutationFn: async () => (await apiRequest("PUT", `${STAFF}/settings`, {
+      ...s, remindBeforeMinutes: remind.split(",").map((x) => Number(x.trim())).filter((x) => Number.isFinite(x) && x > 0),
+    })).json(),
     onSuccess: () => { refreshStaff(); toast({ title: "Dispatch settings saved" }); },
     onError: (e) => toast({ title: "Not saved", description: errText(e), variant: "destructive" }),
   });
@@ -286,7 +289,7 @@ function DispatchTab() {
   return (
     <Card className="max-w-2xl space-y-4 p-4">
       <div>
-        <h2 className="font-semibold">Sending tasks to staff</h2>
+        <h2 className="font-semibold">Sending tasks to staff and following them up</h2>
         <p className="text-sm text-muted-foreground">
           When a task is given to field staff they get it on WhatsApp with Accept / Start / Done buttons and a private link for the checklist and photos.
           They can also just reply ("running 30 min late", "stuck, no key"); every reply is kept on the task.
@@ -315,10 +318,29 @@ function DispatchTab() {
           </Select>
         </div>
         <div className="space-y-1.5">
-          <Label>Remind if not confirmed after (minutes)</Label>
+          <Label>Must be accepted within (minutes)</Label>
           <Input type="number" min={0} value={s.confirmWithinMinutes} onChange={(e) => set("confirmWithinMinutes", Number(e.target.value) || 0)} data-testid="input-dispatch-confirm" />
-          <p className="text-xs text-muted-foreground">One reminder; after twice as long the coordinator is told. 0 = off.</p>
+          <p className="text-xs text-muted-foreground">A reminder half-way; then the task goes to the next suitable person (or the coordinator). 0 = no limit.</p>
         </div>
+        <div className="space-y-1.5">
+          <Label>Remind before the due time (minutes, comma separated)</Label>
+          <Input value={remind} onChange={(e) => setRemind(e.target.value)} placeholder="1440, 60" data-testid="input-dispatch-remind" />
+          <p className="text-xs text-muted-foreground">E.g. 1440, 60 = a day before and an hour before. Empty = no reminders.</p>
+        </div>
+        <div className="space-y-1.5">
+          <Label>Alert when overdue by (minutes)</Label>
+          <Input type="number" min={0} value={s.overdueGraceMinutes} onChange={(e) => set("overdueGraceMinutes", Number(e.target.value) || 0)} data-testid="input-dispatch-overdue" />
+          <p className="text-xs text-muted-foreground">The coordinator gets the task with the best alternative staff.</p>
+        </div>
+        <div className="space-y-1.5">
+          <Label>Alert before a hard deadline (minutes)</Label>
+          <Input type="number" min={0} value={s.deadlineAlertMinutes} onChange={(e) => set("deadlineAlertMinutes", Number(e.target.value) || 0)} data-testid="input-dispatch-deadline" />
+          <p className="text-xs text-muted-foreground">E.g. 120: a turnover not finished 2 hours before the next guests arrive.</p>
+        </div>
+        <label className="flex items-center gap-2 text-sm sm:col-span-2">
+          <Switch checked={s.autoReassign} onCheckedChange={(v) => set("autoReassign", v)} data-testid="switch-auto-reassign" />
+          Not accepted in time, or declined: offer it to the next suitable person (skill, area, available)
+        </label>
         <div className="space-y-1.5 sm:col-span-2">
           <Label>Coordinator's WhatsApp (problems, declines, no confirmation)</Label>
           <Input value={s.coordinatorPhone ?? ""} onChange={(e) => set("coordinatorPhone", e.target.value.trim() || null)} placeholder="Empty: your approvals number, and the app" data-testid="input-dispatch-coordinator" />

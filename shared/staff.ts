@@ -90,19 +90,41 @@ export function classifyStaffReply(text: string): { intent: StaffIntent; minutes
   return { intent: "comment", minutesLate: null };
 }
 
-/** Account settings for sending tasks to staff (Operations → Team → Dispatch). */
+/** Account settings for sending tasks to staff and following them up (Operations → Staff → Dispatch). */
 export type DispatchSettings = {
   enabled: boolean;
   channel: DispatchChannel;
   /** Approved WhatsApp template for staff who have not written in 24 hours: body {{1}} name, {{2}} task, {{3}} when, {{4}} link. */
   whatsappTemplate: { name: string; language: string } | null;
   smsFromPhoneNumberId: string | null;
-  /** Unconfirmed after this many minutes → one reminder; after twice as long → the coordinator is told. 0 = off. */
+  /** OPS-04: a task must be accepted within this many minutes (one reminder half-way). 0 = no limit. */
   confirmWithinMinutes: number;
+  /** OPS-04: not accepted in time, or declined → offered to the next suitable staff member (else the coordinator decides). */
+  autoReassign: boolean;
+  /** OPS-04: reminders this many minutes before a task is due (e.g. [1440, 60]). */
+  remindBeforeMinutes: number[];
+  /** OPS-04: still open this long after its due time → the coordinator is alerted, with alternative staff. */
+  overdueGraceMinutes: number;
+  /** OPS-04: a task with a hard deadline (a turnover's next arrival) still unfinished this long before it → the owner is alerted. */
+  deadlineAlertMinutes: number;
   /** Who is told about problems (WhatsApp, E.164). Empty = the approvals number, then only the app. */
   coordinatorPhone: string | null;
 };
 
 export const DEFAULT_DISPATCH_SETTINGS: DispatchSettings = {
-  enabled: true, channel: "whatsapp", whatsappTemplate: null, smsFromPhoneNumberId: null, confirmWithinMinutes: 60, coordinatorPhone: null,
+  enabled: true, channel: "whatsapp", whatsappTemplate: null, smsFromPhoneNumberId: null, confirmWithinMinutes: 30, autoReassign: true,
+  remindBeforeMinutes: [60], overdueGraceMinutes: 15, deadlineAlertMinutes: 120, coordinatorPhone: null,
 };
+
+/**
+ * OPS-04: how urgent a task with a hard deadline is now. Within 3 hours → urgent, within 24 →
+ * high; null = no change. Priority is only ever raised by this, never lowered.
+ */
+export function deadlinePriority(msLeft: number): "urgent" | "high" | null {
+  if (msLeft <= 3 * 3600_000) return "urgent";
+  if (msLeft <= 24 * 3600_000) return "high";
+  return null;
+}
+
+const PRIORITY_RANK: Record<string, number> = { low: 0, normal: 1, high: 2, urgent: 3 };
+export const isHigherPriority = (next: string, current: string) => (PRIORITY_RANK[next] ?? 0) > (PRIORITY_RANK[current] ?? 0);

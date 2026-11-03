@@ -225,6 +225,10 @@ export default function TaskDetailPage() {
                 {t.location && <div className="flex gap-2 sm:col-span-2"><dt className="w-20 shrink-0 text-muted-foreground">Where</dt><dd className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{t.location}</dd></div>}
               </dl>
             )}
+            {t.deadlineAt && (
+              <p className="text-sm" data-testid="task-deadline"><span className="text-muted-foreground">Hard deadline: </span>{t.deadlineLabel ?? "Deadline"} {when(t.deadlineAt)}
+                <span className="text-xs text-muted-foreground"> — priority rises as it nears; you are alerted if it is not finished in time</span></p>
+            )}
             <p className="text-xs text-muted-foreground">
               Created {when(t.createdAt)}{t.startedAt ? ` · started ${when(t.startedAt)}` : ""}{t.completedAt ? ` · completed ${when(t.completedAt)}` : ""}
             </p>
@@ -261,7 +265,7 @@ export default function TaskDetailPage() {
             </form>
             <ol className="space-y-3" data-testid="task-history">
               {history.map((h) => (
-                <li key={h.id} className={`border-l-2 pl-3 text-sm ${h.kind === "comment" ? "border-primary" : h.kind === "staff_reply" ? "border-emerald-500 bg-emerald-500/5" : "border-muted"}`} data-testid={`history-${h.kind}`}>
+                <li key={h.id} className={`border-l-2 pl-3 text-sm ${h.kind === "comment" ? "border-primary" : h.kind === "staff_reply" ? "border-emerald-500 bg-emerald-500/5" : h.kind === "escalation" ? "border-amber-500 bg-amber-500/5" : "border-muted"}`} data-testid={`history-${h.kind}`}>
                   <div className="text-xs text-muted-foreground">{when(h.createdAt)} · {h.actorLabel ?? h.actorType}{h.actorType !== "user" ? ` (${ACTOR_KIND[h.actorType] ?? h.actorType})` : ""}</div>
                   <div className="whitespace-pre-wrap">{h.message}</div>
                 </li>

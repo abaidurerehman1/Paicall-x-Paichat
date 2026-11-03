@@ -174,6 +174,7 @@ export function TaskLine({ task, showLinks = false }: { task: Task; showLinks?: 
         <span>{TASK_TYPE_LABEL[task.type]}</span>
         <span>{task.assignee?.name ?? "Unassigned"}</span>
         {task.dueAt && <span>Due {dueText(task.dueAt)}</span>}
+        {task.deadlineAt && task.status !== "completed" && task.status !== "cancelled" && <span className="font-medium text-foreground">{task.deadlineLabel ?? "Deadline"} {dueText(task.deadlineAt)}</span>}
         {task.checklist.length > 0 && <span className="inline-flex items-center gap-1"><CheckSquare className="h-3 w-3" />{done}/{task.checklist.length}</span>}
         {showLinks && [task.propertyName, task.contactName, task.ticketNumber ? `Ticket #${task.ticketNumber}` : null, task.campaignName].filter(Boolean).map((x) => <span key={x}>{x}</span>)}
         {(task.status === "delayed" || task.status === "blocked") && task.statusReason && <span className="inline-flex items-center gap-1 text-destructive"><AlertTriangle className="h-3 w-3" />{task.statusReason}</span>}

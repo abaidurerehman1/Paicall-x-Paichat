@@ -68,7 +68,7 @@ Button taps count only from the number the task was sent to.
 | A button | That action. |
 | A problem: "stuck", "no key", "no access", "locked", "no water", "broken", … | **Blocked**, with their words as the reason, and the **coordinator is alerted**. |
 | Late: "running 30 min late", "traffic", "be there in 1 hour" | **Delayed**, with the minutes. |
-| "can't make it", "sick", … | **Declined**: the task is unassigned and the coordinator alerted. |
+| "can't make it", "sick", … | **Declined**: offered to the next suitable person (OPS-04), else the coordinator is alerted. |
 | "done", "finished", "ready for check-in" | **Completed**. |
 | "on my way", "arrived", "starting" | **In progress**. |
 | "ok", "yes", "got it" | **Accepted**. |
@@ -92,7 +92,7 @@ Button taps count only from the number the task was sent to.
 **Tracking and follow-up:**
 - **Read status:** the task page's **Sent to staff** card shows the channel, Meta's sent → delivered → read status (from the WhatsApp thread), whether they've confirmed, and any reminder. It has a **Send again** button that makes a new link.
 - **Reassigned or cancelled:** the previous staff member is told the task is no longer theirs.
-- **Confirmation:** if a new task isn't confirmed within *N* minutes (default 60), one reminder is sent. After twice that, the coordinator is told.
+- **Confirmation:** a new task must be accepted within *N* minutes (default 30): one reminder half-way, then it goes to the next suitable person, else the coordinator is told. See docs/OPS-04_REMINDERS_ESCALATION.md.
 - **Coordinator alerts:** a notification in the app (banner) plus WhatsApp to the coordinator's number (Staff → Dispatch, else the approvals number). It's also recorded on the task.
 
 **Settings** (Staff → Dispatch; `workspaces.task_dispatch`):

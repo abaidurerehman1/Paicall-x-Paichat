@@ -7,7 +7,9 @@
  *
  * Kept in step with the bookings: a new booking gets its task, a moved checkout moves the task's
  * due time, a next arrival on the same day makes it high priority, a cancelled booking cancels its
- * task — unless work has started (then staff decide).
+ * task — unless work has started (then staff decide). The next guests' check-in (property
+ * check-in time, default 15:00) is the task's hard deadline (OPS-04: priority rises as it nears,
+ * the owner is alerted if the clean is unfinished shortly before).
  * Runs shortly after any booking change (manual, PMS, iCal) and every 5 minutes.
  */
 import { pool } from "../db";
@@ -27,6 +29,12 @@ const DUE_SQL = `((r.check_out + coalesce(nullif(p.check_out_time, ''), '11:00')
 const NEXT_ARRIVAL_SQL = `(SELECT min(n.check_in) FROM reservations n
   WHERE n.property_id = r.property_id AND n.id <> r.id AND n.kind = 'booking' AND n.status IN ('confirmed', 'pending') AND n.check_in >= r.check_out)`;
 
+/** The next guests' check-in on or after this booking's checkout, as UTC (NULL when none is booked). */
+const ARRIVAL_SQL = `(SELECT ((n.check_in + coalesce(nullif(p.check_in_time, ''), '15:00')::time) AT TIME ZONE coalesce(nullif(p.timezone, ''), 'UTC')) AT TIME ZONE 'UTC'
+  FROM reservations n WHERE n.property_id = r.property_id AND n.id <> r.id AND n.kind = 'booking' AND n.status IN ('confirmed', 'pending') AND n.check_in >= r.check_out
+  ORDER BY n.check_in LIMIT 1)`;
+const ARRIVAL_LABEL = "Next guests arrive";
+
 function describeTurnover(guest: string | null, checkOut: string, nextCheckIn: string | null) {
   return [
     `${guest ? `${guest} checks` : "Guests check"} out on ${checkOut}.`,
@@ -42,7 +50,8 @@ export async function syncTurnovers(userId: string) {
 
   // 1. Bookings checking out soon without a live turnover task
   const { rows: missing } = await utcQuery(pool,
-    `SELECT r.id, r.property_id, r.check_out, r.guest_name, p.name AS property_name, ${DUE_SQL} AS due_at, ${NEXT_ARRIVAL_SQL} AS next_check_in
+    `SELECT r.id, r.property_id, r.check_out, r.guest_name, p.name AS property_name, ${DUE_SQL} AS due_at, ${NEXT_ARRIVAL_SQL} AS next_check_in,
+            ${ARRIVAL_SQL} AS next_arrival_at
      FROM reservations r JOIN properties p ON p.id = r.property_id
      WHERE r.user_id = $1 AND r.kind = 'booking' AND r.status IN ('confirmed', 'pending') AND p.archived_at IS NULL
        AND r.check_out BETWEEN current_date - 1 AND current_date + ${WINDOW_DAYS}
@@ -54,6 +63,8 @@ export async function syncTurnovers(userId: string) {
       description: describeTurnover(r.guest_name, r.check_out, r.next_check_in),
       priority: r.next_check_in === r.check_out ? "high" : "normal",
       dueAt: new Date(r.due_at).toISOString(),
+      deadlineAt: r.next_arrival_at ? new Date(r.next_arrival_at).toISOString() : null,
+      deadlineLabel: r.next_arrival_at ? ARRIVAL_LABEL : null,
       propertyId: r.property_id, reservationId: r.id,
       checklist: settings.checklist,
       assignee: settings.assignee ?? (settings.autoAssign ? await bestCleaner(userId, r.property_id, new Date(r.due_at).toISOString()) : null),
@@ -70,8 +81,8 @@ export async function syncTurnovers(userId: string) {
 
   // 2. Live turnover tasks not started yet: booking cancelled, checkout moved, or a same-day arrival booked
   const { rows: live } = await utcQuery(pool,
-    `SELECT t.id, t.due_at, t.priority, t.description, r.status AS booking_status, r.kind, r.guest_name, r.check_out,
-            ${DUE_SQL} AS booking_due, ${NEXT_ARRIVAL_SQL} AS next_check_in
+    `SELECT t.id, t.due_at, t.deadline_at, t.priority, t.description, r.status AS booking_status, r.kind, r.guest_name, r.check_out,
+            ${DUE_SQL} AS booking_due, ${NEXT_ARRIVAL_SQL} AS next_check_in, ${ARRIVAL_SQL} AS next_arrival_at
      FROM tasks t JOIN reservations r ON r.id = t.reservation_id JOIN properties p ON p.id = r.property_id
      WHERE t.user_id = $1 AND t.type = 'turnover' AND t.status IN ('pending', 'accepted', 'delayed', 'blocked')`, [userId]);
   for (const t of live) {
@@ -80,8 +91,13 @@ export async function syncTurnovers(userId: string) {
       result.cancelled++;
       continue;
     }
-    const changes: Record<string, string> = {};
+    const changes: Record<string, string | null> = {};
     if (new Date(t.booking_due).getTime() !== new Date(t.due_at).getTime()) changes.dueAt = new Date(t.booking_due).toISOString();
+    const arrival = t.next_arrival_at ? new Date(t.next_arrival_at).getTime() : null;
+    if (arrival !== (t.deadline_at ? new Date(t.deadline_at).getTime() : null)) {
+      changes.deadlineAt = arrival ? new Date(arrival).toISOString() : null;
+      changes.deadlineLabel = arrival ? ARRIVAL_LABEL : null;
+    }
     const description = describeTurnover(t.guest_name, t.check_out, t.next_check_in);
     if (description !== t.description) changes.description = description;
     if (t.next_check_in === t.check_out && (t.priority === "low" || t.priority === "normal")) changes.priority = "high";

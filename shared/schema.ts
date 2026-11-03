@@ -1377,6 +1377,10 @@ export const tasks = pgTable("tasks", {
   assigneeType: text("assignee_type"), // user | team_member | staff (OPS-02 field staff, no login)
   assigneeId: varchar("assignee_id"),
   dueAt: timestamp("due_at"),
+  // OPS-04: a hard deadline the task depends on (a turnover: the next guests' arrival). Priority
+  // rises as it nears; the owner is alerted if the task is unfinished shortly before it.
+  deadlineAt: timestamp("deadline_at"),
+  deadlineLabel: text("deadline_label"), // e.g. "Next guests arrive"
   startedAt: timestamp("started_at"),
   completedAt: timestamp("completed_at"),
   // What it is about
@@ -1506,6 +1510,20 @@ export const taskDispatches = pgTable("task_dispatches", {
   tokenUnique: uniqueIndex("uq_task_dispatches_token").on(table.tokenHash),
   taskIdx: index("idx_task_dispatches_task").on(table.taskId),
   staffIdx: index("idx_task_dispatches_staff").on(table.staffId, table.status),
+}));
+
+/**
+ * OPS-04: follow-ups already done for a task — a reminder before it is due, an overdue alert, a
+ * priority raise or alert before its deadline — so each happens once. The history (task_events,
+ * kind "escalation" / "reminder") is what people read; this is only the bookkeeping.
+ */
+export const taskFollowups = pgTable("task_followups", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  taskId: varchar("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // remind:<minutes>:<due> | overdue:<due> | deadline_alert:<deadline> | priority:<level>
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  kindUnique: uniqueIndex("uq_task_followups_kind").on(table.taskId, table.kind),
 }));
 
 export type FieldStaff = typeof fieldStaff.$inferSelect;
