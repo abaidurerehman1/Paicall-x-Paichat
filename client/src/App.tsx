@@ -54,6 +54,7 @@ const TaskLinkPage = lazy(() => import("@/pages/TaskLinkPage"));
 const StaffAppPage = lazy(() => import("@/pages/StaffAppPage"));
 const TaskTemplatesPage = lazy(() => import("@/pages/TaskTemplatesPage"));
 const TeamPerformancePage = lazy(() => import("@/pages/TeamPerformancePage"));
+const OperationsPage = lazy(() => import("@/pages/OperationsPage"));
 const FinanceRecordPage = lazy(() => import("@/pages/FinanceRecordPage"));
 const ProspectingOptOutPage = lazy(() => import("@/pages/ProspectingOptOutPage"));
 const EmailSendingPage = lazy(() => import("@/pages/EmailSendingPage"));
@@ -405,6 +406,7 @@ function UserRouter() {
                   <Route path="/app/properties/:id" component={PropertyDetailPage} />
                   <Route path="/app/properties" component={PropertiesPage} />
                   <Route path="/app/reservations" component={ReservationsPage} />
+                  <Route path="/app/operations" component={OperationsPage} />
                   <Route path="/app/maintenance/:id" component={TicketDetailPage} />
                   <Route path="/app/maintenance" component={MaintenancePage} />
                   <Route path="/app/finance/:id" component={FinanceRecordPage} />
@@ -507,6 +509,7 @@ function TeamMemberRouter() {
                   <Route path="/app/properties/:id" component={PropertyDetailPage} />
                   <Route path="/app/properties" component={PropertiesPage} />
                   <Route path="/app/reservations" component={ReservationsPage} />
+                  <Route path="/app/operations" component={OperationsPage} />
                   <Route path="/app/maintenance/:id" component={TicketDetailPage} />
                   <Route path="/app/maintenance" component={MaintenancePage} />
                   <Route path="/app/finance/:id" component={FinanceRecordPage} />

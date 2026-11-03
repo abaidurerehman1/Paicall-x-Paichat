@@ -25,6 +25,7 @@ import { resubscribe, suppress } from "../messaging-compliance/suppressions";
 import { stayForPhone } from "../holiday-homes/guest-channel";
 import { triageGuestMessage } from "../holiday-homes/issues/triage";
 import { handleStaffMessage } from "../staff/replies";
+import { handleBackupButton } from "../holiday-homes/cleaning";
 
 export interface InboundEvent { userId: string; messagingConversationId: string; messageId: string; from: string; message: any }
 
@@ -247,6 +248,13 @@ export async function handleInbound(e: InboundEvent) {
     }
   } else if (m.type === "location") {
     text = `My location: ${m.location?.name ?? ""} ${m.location?.address ?? ""} (${m.location?.latitude}, ${m.location?.longitude})`.trim();
+  }
+
+  // HHO-15: the host handing a turnover to the suggested backup cleaner ("Give to Rita").
+  const tapped = m.interactive?.button_reply?.id;
+  if (typeof tapped === "string" && tapped.startsWith("tbk:")) {
+    await handleBackupButton(e.userId, String(e.from), tapped).catch((err) => console.error("[WhatsApp] backup button failed:", err?.message ?? err));
+    return;
   }
 
   // OPS-03: field staff answering about their task (buttons, "running late", photos) — never the customer AI.

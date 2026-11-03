@@ -29,6 +29,8 @@ type TaskView = {
   dueAt: string | null; deadlineAt: string | null; deadlineLabel: string | null; location: string | null; propertyName: string | null; mapsUrl: string | null;
   checklist: Array<{ id: string; text: string; done: boolean }>; photos: Array<{ id: string; name: string }>;
   timeEntries: Array<{ id: string; clockInAt: string; clockOutAt: string | null; minutes: number | null }>; clockedIn: boolean; actions: string[];
+  /** HHO-15: photos still needed before Done counts (turnover cleans); damage / missing items can be reported. */
+  photosNeeded: number; canReport: boolean;
 };
 
 const LABEL: Record<string, string> = { accept: "Accept", decline: "I can't do it", start: "Start", done: "Done", delayed: "Running late", blocked: "Problem" };
@@ -138,8 +140,23 @@ export default function StaffAppPage() {
     send();
   };
 
+  /** Photos still to send before Done counts — those waiting for signal count as sent. */
+  const photosMissing = (t: TaskView) => Math.max(0, t.photosNeeded - waiting.filter((w) => w.kind === "photo" && w.url.includes(`/tasks/${t.id}/`)).length);
+
   const act = (action: string, why?: string) => {
     if (!task) return;
+    if (action === "done" && photosMissing(task) > 0) {
+      const n = photosMissing(task);
+      setNotice(`Please add ${n} more photo${n === 1 ? "" : "s"} of the finished clean first, then tap Done.`);
+      return;
+    }
+    if (action === "report") {
+      queue({ url: `${base}/tasks/${task.id}/report`, kind: "json", body: { text: why ?? "" }, label: "Damage report" });
+      setNotice("Thanks — your host will be told. A photo helps: add one below.");
+      setAsk(null);
+      setText("");
+      return;
+    }
     const status: Record<string, [string, string]> = { accept: ["accepted", "Accepted"], start: ["in_progress", "In progress"], done: ["completed", "Completed"], delayed: ["delayed", "Delayed"], blocked: ["blocked", "Blocked"] };
     queue({ url: `${base}/tasks/${task.id}/action`, kind: "json", body: { action, text: why ?? null }, label: LABEL[action] },
       (t) => (status[action] ? { ...t, status: status[action][0], statusLabel: status[action][1], statusReason: why ?? t.statusReason, actions: actionsFor(status[action][0]) } : t));
@@ -245,9 +262,21 @@ export default function StaffAppPage() {
             ))}
           </div>
         ) : <p className="text-sm text-muted-foreground" data-testid="app-task-closed">This task is {t.statusLabel.toLowerCase()}. Thank you!</p>}
+        {t.actions.length > 0 && photosMissing(t) > 0 && (
+          <p className="flex items-center gap-1 text-sm text-amber-600 dark:text-amber-400" data-testid="app-photos-needed">
+            <Camera className="h-4 w-4" />Send {photosMissing(t)} more photo{photosMissing(t) === 1 ? "" : "s"} of the finished clean before Done.
+          </p>
+        )}
+        {t.canReport && !ask && (
+          <Button variant="ghost" className="w-full" onClick={() => setAsk("report")} data-testid="app-report">
+            <AlertTriangle className="mr-2 h-4 w-4" />Report damage or a missing item
+          </Button>
+        )}
         {ask && (
           <Card className="space-y-2 p-3">
-            <div className="text-sm font-medium">{ask === "delayed" ? "How late, and why?" : ask === "blocked" ? "What is the problem?" : "Why can't you do it? (optional)"}</div>
+            <div className="text-sm font-medium">
+              {ask === "delayed" ? "How late, and why?" : ask === "blocked" ? "What is the problem?" : ask === "report" ? "What is damaged or missing?" : "Why can't you do it? (optional)"}
+            </div>
             <Textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} data-testid="app-reason" />
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => { setAsk(null); setText(""); }}>Back</Button>

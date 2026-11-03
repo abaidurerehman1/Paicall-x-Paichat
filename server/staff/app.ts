@@ -33,6 +33,8 @@ import { addTaskFile, receiveTaskFile } from "../tasks/files";
 import { applyAction, hashToken, messageStaff, type StaffAction } from "./dispatch";
 import { getStaff, type StaffView } from "./service";
 import { removeSubscription, saveSubscription, vapidPublicKey } from "./push";
+import { photosStillNeeded } from "../holiday-homes/cleaning-rules";
+import { reportDamage } from "../holiday-homes/cleaning";
 
 export class AppError extends Error {
   constructor(public status: number, message: string) {
@@ -139,6 +141,9 @@ async function taskView(userId: string, staff: StaffView, taskId: string) {
     checklist: t.checklist.map((i) => ({ id: i.id, text: i.text, done: i.done })),
     photos: t.attachments.map((a) => ({ id: a.id, name: a.name, uploadedAt: a.uploadedAt })),
     timeEntries: entries, clockedIn: entries.some((e) => !e.clockOutAt),
+    // HHO-15: photos still needed before Done counts; damage / missing items can be reported
+    photosNeeded: open ? await photosStillNeeded(userId, t) : 0,
+    canReport: open && Boolean(t.propertyId) && (t.type === "turnover" || t.type === "inspection"),
     actions: !open ? [] : t.status === "pending" ? ["accept", "decline", "blocked"] : t.status === "in_progress" ? ["done", "delayed", "blocked"] : ["start", "delayed", "blocked"],
   };
 }
@@ -267,6 +272,18 @@ export function createStaffAppRoutes(): Router {
     const { userId, staff, actor } = await staffForToken(req.params.token);
     await once(b.clientId, staff.id, () => clock(userId, staff, actor, req.params.id, b));
     res.json({ success: true, data: { view: await taskView(userId, staff, req.params.id) } });
+  }));
+
+  router.post("/:token/tasks/:id/report", wrap(async (req, res) => {
+    const b = z.object({ text: z.string().trim().min(3).max(1000), clientId }).parse(req.body);
+    const { userId, staff } = await staffForToken(req.params.token);
+    const task = await myTask(userId, staff, req.params.id);
+    let message: string | null = null;
+    await once(b.clientId, staff.id, async () => {
+      const ticket = await reportDamage(userId, task, b.text, staff);
+      message = `Reported to your host (ticket #${ticket.number}).`;
+    });
+    res.json({ success: true, data: { message, view: await taskView(userId, staff, task.id) } });
   }));
 
   router.post("/:token/tasks/:id/comment", wrap(async (req, res) => {

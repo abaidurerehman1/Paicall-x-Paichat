@@ -138,6 +138,7 @@ export {
   Lock as Lock,
   LockOpen as LockOpen,
   SignOut as LogOut,
+  SignIn as LogIn,
   EnvelopeSimple as Mail,
   MapPin as MapPin,
   Megaphone as Megaphone,

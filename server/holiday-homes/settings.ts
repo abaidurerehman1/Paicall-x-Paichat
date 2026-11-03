@@ -6,7 +6,12 @@
  *                    guest automatically with troubleshooting steps / "reported" / status updates (replyToGuest)
  *   turnoverTasks    OPS-01: a turnover-clean task for every checkout (enabled), given to `assignee`
  *                    — or, with autoAssign (OPS-02), the best available cleaner — with this checklist
- *                    (server/holiday-homes/turnovers.ts)
+ *                    (server/holiday-homes/turnovers.ts). HHO-15 / HHO-06 (server/holiday-homes/cleaning.ts):
+ *                      photosRequired            photos staff must send before "Done" counts
+ *                      inspection                after the clean, an inspection task (by `assignee`, else the
+ *                                                best inspector, else the owner); the property is ready only then
+ *                      alertBeforeCheckInMinutes the host is alerted, with a backup cleaner, if the clean is not
+ *                                                done this long before the next guests arrive
  */
 import { z } from "zod";
 import { pool } from "../db";
@@ -14,15 +19,20 @@ import { utcQuery } from "../utils/utc-query";
 import { HolidayHomesError } from "./properties";
 import { DEFAULT_TURNOVER_CHECKLIST, MAX_CHECKLIST_ITEMS } from "@shared/tasks";
 
+const assigneeSchema = z.object({ type: z.enum(["user", "team_member", "staff"]), id: z.string().min(1).max(64) });
+
 export const holidayHomesSettingsSchema = z.object({
   aiGuestReplies: z.object({ enabled: z.boolean(), chatbotId: z.string().nullable() }),
   shareAccessDays: z.number().int().min(0).max(14),
   issueTriage: z.object({ enabled: z.boolean(), replyToGuest: z.boolean() }),
   turnoverTasks: z.object({
     enabled: z.boolean(),
-    assignee: z.object({ type: z.enum(["user", "team_member", "staff"]), id: z.string().min(1).max(64) }).nullable(),
+    assignee: assigneeSchema.nullable(),
     autoAssign: z.boolean(),
     checklist: z.array(z.string().trim().min(1).max(300)).max(MAX_CHECKLIST_ITEMS),
+    photosRequired: z.number().int().min(0).max(10),
+    inspection: z.object({ required: z.boolean(), assignee: assigneeSchema.nullable() }),
+    alertBeforeCheckInMinutes: z.number().int().min(0).max(24 * 60),
   }),
 });
 export type HolidayHomesSettings = z.infer<typeof holidayHomesSettingsSchema>;
@@ -31,7 +41,10 @@ export const DEFAULT_HOLIDAY_HOMES_SETTINGS: HolidayHomesSettings = {
   aiGuestReplies: { enabled: false, chatbotId: null },
   shareAccessDays: 1,
   issueTriage: { enabled: true, replyToGuest: true },
-  turnoverTasks: { enabled: true, assignee: null, autoAssign: false, checklist: [...DEFAULT_TURNOVER_CHECKLIST] },
+  turnoverTasks: {
+    enabled: true, assignee: null, autoAssign: true, checklist: [...DEFAULT_TURNOVER_CHECKLIST],
+    photosRequired: 2, inspection: { required: true, assignee: null }, alertBeforeCheckInMinutes: 180,
+  },
 };
 
 export function resolveHolidayHomesSettings(stored: unknown): HolidayHomesSettings {
@@ -40,7 +53,10 @@ export function resolveHolidayHomesSettings(stored: unknown): HolidayHomesSettin
     ...DEFAULT_HOLIDAY_HOMES_SETTINGS, ...s,
     aiGuestReplies: { ...DEFAULT_HOLIDAY_HOMES_SETTINGS.aiGuestReplies, ...(s.aiGuestReplies ?? {}) },
     issueTriage: { ...DEFAULT_HOLIDAY_HOMES_SETTINGS.issueTriage, ...(s.issueTriage ?? {}) },
-    turnoverTasks: { ...DEFAULT_HOLIDAY_HOMES_SETTINGS.turnoverTasks, ...(s.turnoverTasks ?? {}) },
+    turnoverTasks: {
+      ...DEFAULT_HOLIDAY_HOMES_SETTINGS.turnoverTasks, ...(s.turnoverTasks ?? {}),
+      inspection: { ...DEFAULT_HOLIDAY_HOMES_SETTINGS.turnoverTasks.inspection, ...(s.turnoverTasks?.inspection ?? {}) },
+    },
   });
   return parsed.success ? parsed.data : DEFAULT_HOLIDAY_HOMES_SETTINGS;
 }
@@ -66,10 +82,10 @@ export async function saveHolidayHomesSettings(userId: string, raw: unknown): Pr
     const { rows } = await utcQuery(pool, `SELECT 1 FROM chat_chatbots WHERE id = $1 AND user_id = $2`, [valid.aiGuestReplies.chatbotId, userId]);
     if (!rows[0]) throw new HolidayHomesError(400, "That chatbot is not in this account");
   }
-  const cleaner = valid.turnoverTasks.assignee;
-  if (cleaner) {
+  for (const person of [valid.turnoverTasks.assignee, valid.turnoverTasks.inspection.assignee]) {
+    if (!person) continue;
     const { listAssignees } = await import("../tasks/service");
-    if (!(await listAssignees(userId)).some((a) => a.type === cleaner.type && a.id === cleaner.id)) throw new HolidayHomesError(400, "That person is not in this account's team");
+    if (!(await listAssignees(userId)).some((a) => a.type === person.type && a.id === person.id)) throw new HolidayHomesError(400, "That person is not in this account's team");
   }
   await utcQuery(pool,
     `INSERT INTO workspaces (user_id, holiday_homes) VALUES ($1, $2::jsonb)

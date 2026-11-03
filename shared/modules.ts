@@ -98,8 +98,8 @@ export const MODULES: ModuleDefinition[] = [
     label: "Holiday homes",
     description: "Properties, reservations, guests, cleaning and maintenance.",
     status: "live",
-    navKeys: ["properties", "reservations", "maintenance"],
-    routes: ["/app/properties", "/app/reservations", "/app/maintenance"],
+    navKeys: ["operations-calendar", "properties", "reservations", "maintenance"],
+    routes: ["/app/operations", "/app/properties", "/app/reservations", "/app/maintenance"],
     apiPrefixes: ["/api/holiday-homes"],
   },
   {

@@ -19,18 +19,19 @@ import { TaskError, createTask, setTaskStatus, updateTask, type TaskActor } from
 import { getHolidayHomesSettings } from "./settings";
 import { reservationEvents } from "./reservations";
 import { suggestAssignees } from "../staff/service";
+import { alertNoCleaner } from "./cleaning";
 
 const SYSTEM: TaskActor = { type: "system", label: "Booking sync" };
 const WINDOW_DAYS = 60;
 
-/** The task's due time: checkout date + check-out time (default 11:00) in the property's zone, as UTC. */
-const DUE_SQL = `((r.check_out + coalesce(nullif(p.check_out_time, ''), '11:00')::time) AT TIME ZONE coalesce(nullif(p.timezone, ''), 'UTC')) AT TIME ZONE 'UTC'`;
+/** The task's due time: checkout date + the guest's departure time (HHO-06 late checkout), else the property's check-out time (default 11:00), in the property's zone, as UTC. */
+const DUE_SQL = `((r.check_out + coalesce(nullif(r.departure_time, ''), nullif(p.check_out_time, ''), '11:00')::time) AT TIME ZONE coalesce(nullif(p.timezone, ''), 'UTC')) AT TIME ZONE 'UTC'`;
 /** The property's next arrival on or after this booking's checkout. */
 const NEXT_ARRIVAL_SQL = `(SELECT min(n.check_in) FROM reservations n
   WHERE n.property_id = r.property_id AND n.id <> r.id AND n.kind = 'booking' AND n.status IN ('confirmed', 'pending') AND n.check_in >= r.check_out)`;
 
-/** The next guests' check-in on or after this booking's checkout, as UTC (NULL when none is booked). */
-const ARRIVAL_SQL = `(SELECT ((n.check_in + coalesce(nullif(p.check_in_time, ''), '15:00')::time) AT TIME ZONE coalesce(nullif(p.timezone, ''), 'UTC')) AT TIME ZONE 'UTC'
+/** The next guests' check-in on or after this booking's checkout (their own arrival time when set — an early check-in), as UTC (NULL when none is booked). */
+const ARRIVAL_SQL = `(SELECT ((n.check_in + coalesce(nullif(n.arrival_time, ''), nullif(p.check_in_time, ''), '15:00')::time) AT TIME ZONE coalesce(nullif(p.timezone, ''), 'UTC')) AT TIME ZONE 'UTC'
   FROM reservations n WHERE n.property_id = r.property_id AND n.id <> r.id AND n.kind = 'booking' AND n.status IN ('confirmed', 'pending') AND n.check_in >= r.check_out
   ORDER BY n.check_in LIMIT 1)`;
 const ARRIVAL_LABEL = "Next guests arrive";
@@ -43,7 +44,7 @@ function describeTurnover(guest: string | null, checkOut: string, nextCheckIn: s
 }
 
 export async function syncTurnovers(userId: string) {
-  const result = { created: 0, moved: 0, cancelled: 0 };
+  const result = { created: 0, moved: 0, cancelled: 0, assigned: 0 };
   if (!(await isModuleEnabled(userId, "tasks")) || !(await isModuleEnabled(userId, "holiday_homes"))) return result;
   const settings = (await getHolidayHomesSettings(userId)).turnoverTasks;
   if (!settings.enabled) return result;
@@ -104,6 +105,26 @@ export async function syncTurnovers(userId: string) {
     if (Object.keys(changes).length) {
       await updateTask(userId, t.id, changes, SYSTEM);
       result.moved++;
+    }
+  }
+
+  // 3. HHO-15: every checkout gets a cleaner — turnovers still without one are tried again (a cleaner
+  //    added, back from leave…); none within a day of the checkout → the host is told once.
+  if (!settings.assignee && settings.autoAssign) {
+    const { rows: unassigned } = await utcQuery(pool,
+      `SELECT t.id, t.number, t.due_at, t.property_id FROM tasks t
+       WHERE t.user_id = $1 AND t.type = 'turnover' AND t.status = 'pending' AND t.assignee_id IS NULL AND t.property_id IS NOT NULL
+         AND t.due_at > (now() AT TIME ZONE 'UTC') - interval '1 day'
+       ORDER BY t.due_at LIMIT 100`, [userId]);
+    for (const t of unassigned) {
+      const due = new Date(t.due_at);
+      const cleaner = await bestCleaner(userId, t.property_id, due.toISOString());
+      if (cleaner) {
+        await updateTask(userId, t.id, { assignee: cleaner }, SYSTEM).catch((e) => { if (!(e instanceof TaskError)) throw e; });
+        result.assigned++;
+      } else if (due.getTime() - Date.now() < 24 * 3_600_000) {
+        await alertNoCleaner(userId, t.id);
+      }
     }
   }
   return result;

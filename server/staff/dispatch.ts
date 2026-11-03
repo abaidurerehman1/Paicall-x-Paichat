@@ -25,6 +25,7 @@ import { canMoveTask, isOpen, TASK_STATUS_LABEL, type TaskStatus } from "@shared
 import type { DispatchSettings, StaffIntent } from "@shared/staff";
 import { TaskError, addEvent, getTask, setTaskStatus, taskChanges, updateTask, type TaskActor, type TaskView } from "../tasks/service";
 import { markAccepted, markAcceptMissed } from "../tasks/assignments";
+import { photosMessage, photosStillNeeded } from "../holiday-homes/cleaning-rules";
 import { getStaff, type StaffView } from "./service";
 import { getDispatchSettings } from "./settings";
 import { alertCoordinator } from "./coordinator";
@@ -281,11 +282,18 @@ export async function applyAction(d: ActionContext, action: StaffAction, detail:
         if (task.status !== "in_progress") await move("in_progress");
         await stamp("confirmed_at = coalesce(confirmed_at, now())");
         return { reply: `Started #${task.number}. Tick the checklist and add photos on your link; tap Done when finished.`, buttons: NEXT_BUTTONS.in_progress! };
-      case "done":
+      case "done": {
+        // HHO-15: a turnover clean is done only with photos of the result.
+        const missing = await photosStillNeeded(d.user_id, task);
+        if (missing) {
+          if (canMoveTask(task.status, "in_progress") && task.status !== "in_progress") await move("in_progress");
+          return { reply: photosMessage(missing), buttons: NEXT_BUTTONS[task.status] ?? [] };
+        }
         if (!canMoveTask(task.status, "completed") && canMoveTask(task.status, "in_progress")) await move("in_progress");
         await move("completed");
         await stamp("confirmed_at = coalesce(confirmed_at, now()), status = 'closed'");
         return { reply: `Task #${task.number} is done. Thank you!`, buttons: [] };
+      }
       case "delayed": {
         const reason = detail.text?.trim() || (detail.minutesLate ? `Running ${detail.minutesLate} min late` : "Running late");
         if (canMoveTask(task.status, "delayed")) await move("delayed", reason);

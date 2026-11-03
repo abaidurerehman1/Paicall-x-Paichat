@@ -8,12 +8,14 @@ import { startIcalPoller } from "./ical";
 import { updateOccupancy } from "./reservations";
 import { registerBookingApprovals } from "./maintenance/booking";
 import { listenForBookingChanges, syncAllTurnovers } from "./turnovers";
+import { listenForCleaningChanges } from "./cleaning";
 
 let occupancy: NodeJS.Timeout | null = null;
 
 export function startHolidayHomesJobs() {
   registerBookingApprovals(); // HHO-12: book the supplier once a booking is approved
   listenForBookingChanges(); // OPS-01: turnover tasks follow booking changes
+  listenForCleaningChanges(); // HHO-06 / HHO-15: property status follows the clean and its inspection
   startIcalPoller();
   if (occupancy) return;
   const run = async () => {

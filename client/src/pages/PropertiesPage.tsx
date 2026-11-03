@@ -166,9 +166,13 @@ function OwnersTab() {
   );
 }
 
+type TeamPerson = { type: "user" | "team_member" | "staff"; id: string };
 type HhSettings = {
   aiGuestReplies: { enabled: boolean; chatbotId: string | null }; shareAccessDays: number; issueTriage: { enabled: boolean; replyToGuest: boolean };
-  turnoverTasks: { enabled: boolean; assignee: { type: "user" | "team_member" | "staff"; id: string } | null; autoAssign: boolean; checklist: string[] };
+  turnoverTasks: {
+    enabled: boolean; assignee: TeamPerson | null; autoAssign: boolean; checklist: string[];
+    photosRequired: number; inspection: { required: boolean; assignee: TeamPerson | null }; alertBeforeCheckInMinutes: number;
+  };
 };
 
 function GuestAiTab() {
@@ -251,16 +255,30 @@ function TurnoversTab() {
   const [cleaner, setCleaner] = useState("");
   const [autoAssign, setAutoAssign] = useState(false);
   const [checklist, setChecklist] = useState("");
+  const [photos, setPhotos] = useState("2");
+  const [inspect, setInspect] = useState(true);
+  const [inspector, setInspector] = useState("");
+  const [alertHours, setAlertHours] = useState("3");
   useEffect(() => {
     if (!data?.data) return;
-    setEnabled(data.data.turnoverTasks.enabled);
-    setCleaner(assigneeKey(data.data.turnoverTasks.assignee));
-    setAutoAssign(data.data.turnoverTasks.autoAssign);
-    setChecklist(data.data.turnoverTasks.checklist.join("\n"));
+    const t = data.data.turnoverTasks;
+    setEnabled(t.enabled);
+    setCleaner(assigneeKey(t.assignee));
+    setAutoAssign(t.autoAssign);
+    setChecklist(t.checklist.join("\n"));
+    setPhotos(String(t.photosRequired));
+    setInspect(t.inspection.required);
+    setInspector(assigneeKey(t.inspection.assignee));
+    setAlertHours(String(t.alertBeforeCheckInMinutes / 60));
   }, [data?.data]);
   const save = useMutation({
     mutationFn: async () => (await apiRequest("PUT", `${HH}/settings`, {
-      turnoverTasks: { enabled, assignee: parseAssigneeKey(cleaner), autoAssign, checklist: checklist.split("\n").map((x) => x.trim()).filter(Boolean) },
+      turnoverTasks: {
+        enabled, assignee: parseAssigneeKey(cleaner), autoAssign, checklist: checklist.split("\n").map((x) => x.trim()).filter(Boolean),
+        photosRequired: Math.max(0, Math.min(10, Math.round(Number(photos) || 0))),
+        inspection: { required: inspect, assignee: parseAssigneeKey(inspector) },
+        alertBeforeCheckInMinutes: Math.max(0, Math.min(1440, Math.round((Number(alertHours) || 0) * 60))),
+      },
     })).json(),
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`${HH}/settings`] }); toast({ title: "Turnover settings saved" }); },
     onError: (e) => toast({ title: "Not saved", description: errText(e), variant: "destructive" }),
@@ -292,6 +310,36 @@ function TurnoversTab() {
       <div className="space-y-1.5">
         <Label>Checklist (one item per line)</Label>
         <Textarea rows={7} value={checklist} onChange={(e) => setChecklist(e.target.value)} data-testid="input-turnover-checklist" />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label>Photos the cleaner must send before Done</Label>
+          <Input type="number" min={0} max={10} value={photos} onChange={(e) => setPhotos(e.target.value)} className="max-w-[120px]" data-testid="input-turnover-photos" />
+          <p className="text-xs text-muted-foreground">On WhatsApp or the staff app. 0 = none. The office can still complete it by hand.</p>
+        </div>
+        <div className="space-y-1.5">
+          <Label>Alert me if not done this many hours before check-in</Label>
+          <Input type="number" min={0} max={24} step="0.5" value={alertHours} onChange={(e) => setAlertHours(e.target.value)} className="max-w-[120px]" data-testid="input-turnover-alert" />
+          <p className="text-xs text-muted-foreground">With a suggested backup cleaner you can hand it to in one tap on WhatsApp. 0 = off.</p>
+        </div>
+      </div>
+      <div className="space-y-2 rounded-md border p-3">
+        <label className="flex items-center gap-2 text-sm">
+          <Switch checked={inspect} onCheckedChange={setInspect} data-testid="switch-turnover-inspection" />
+          Inspect after each clean: the property turns "Ready" only once the inspection is done
+        </label>
+        {inspect && (
+          <div className="space-y-1.5">
+            <Label>Inspector</Label>
+            <Select value={inspector || "auto"} onValueChange={(v) => setInspector(v === "auto" ? "" : v)}>
+              <SelectTrigger className="max-w-sm" data-testid="select-turnover-inspector"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="auto">Best available inspector, else me</SelectItem>
+                {people.map((p) => <SelectItem key={assigneeKey(p)} value={assigneeKey(p)}>{personLabel(p)}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
       </div>
       <div className="flex justify-end">
         <Button onClick={() => save.mutate()} disabled={save.isPending} data-testid="button-save-turnovers">

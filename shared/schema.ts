@@ -1123,7 +1123,7 @@ export const properties = pgTable("properties", {
   photos: jsonb("photos").$type<PropertyPhoto[]>().notNull().default(sql`'[]'::jsonb`),
   emergencyContacts: jsonb("emergency_contacts").$type<EmergencyContact[]>().notNull().default(sql`'[]'::jsonb`),
   notes: text("notes"),
-  // occupied | vacant_dirty | cleaning | ready | blocked | maintenance
+  // occupied | vacant_dirty | cleaning | inspecting | ready | blocked | maintenance
   status: text("status").notNull().default("ready"),
   statusChangedAt: timestamp("status_changed_at").notNull().defaultNow(),
   archivedAt: timestamp("archived_at"),
@@ -1164,6 +1164,9 @@ export const reservations = pgTable("reservations", {
   guestsCount: integer("guests_count"),
   checkIn: date("check_in", { mode: "string" }).notNull(), // property-local date
   checkOut: date("check_out", { mode: "string" }).notNull(),
+  /** HHO-06: this guest's own times (early check-in / late checkout), HH:MM; else the property's. */
+  arrivalTime: text("arrival_time"),
+  departureTime: text("departure_time"),
   totalAmount: decimal("total_amount", { precision: 12, scale: 2 }),
   payoutAmount: decimal("payout_amount", { precision: 12, scale: 2 }),
   currency: text("currency"),
@@ -1408,6 +1411,8 @@ export const tasks = pgTable("tasks", {
   numberUnique: uniqueIndex("uq_tasks_number").on(table.userId, table.number),
   // One live turnover per booking (a cancelled one may be followed by a new one).
   turnoverUnique: uniqueIndex("uq_tasks_turnover_reservation").on(table.reservationId).where(sql`type = 'turnover' AND status <> 'cancelled'`),
+  // HHO-06: the inspection after a booking's turnover clean, at most one live one
+  inspectionUnique: uniqueIndex("uq_tasks_inspection_reservation").on(table.reservationId).where(sql`type = 'inspection' AND status <> 'cancelled'`),
   // OPS-06: a schedule makes each occurrence once per property / customer.
   occurrenceUnique: uniqueIndex("uq_tasks_schedule_occurrence").on(table.scheduleId, table.occurrenceOn, sql`coalesce(${table.propertyId}, '')`, sql`coalesce(${table.contactId}, '')`).where(sql`schedule_id IS NOT NULL`),
   userStatusDueIdx: index("idx_tasks_user_status_due").on(table.userId, table.status, table.dueAt),

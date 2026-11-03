@@ -105,6 +105,18 @@ export async function listAssignees(userId: string) {
   return rows.map((r) => ({ type: r.type as AssigneeType, id: r.id as string, name: r.name as string, email: r.email as string | null, role: r.role as string | null }));
 }
 
+/** Everyone who can hold or ever held a task here — archived staff and former team members too (gone) — by "<type>:<id>". */
+export async function assigneeDirectory(userId: string) {
+  const { rows } = await utcQuery(pool,
+    `SELECT 'user' AS type, u.id::text AS id, coalesce(nullif(u.name, ''), u.email) AS name, NULL AS role, false AS gone FROM users u WHERE u.id = $1
+     UNION ALL
+     SELECT 'team_member', tm.id::text, coalesce(nullif(btrim(concat_ws(' ', tm.first_name, tm.last_name)), ''), tm.email), NULL, tm.status <> 'active'
+     FROM team_members tm JOIN teams tt ON tt.id = tm.team_id WHERE tt.user_id = $1
+     UNION ALL
+     SELECT 'staff', fs.id, fs.name, fs.role, fs.archived_at IS NOT NULL FROM field_staff fs WHERE fs.user_id = $1`, [userId]);
+  return new Map(rows.map((r) => [`${r.type}:${r.id}`, { type: r.type as AssigneeType, id: r.id as string, name: r.name as string, role: r.role as string | null, gone: r.gone as boolean }]));
+}
+
 async function assertAssignee(userId: string, a: Assignee) {
   const ok = a.type === "user"
     ? a.id === userId
@@ -282,6 +294,7 @@ export async function createTask(userId: string, raw: unknown, actor: TaskActor,
     } catch (e: any) {
       if (e?.code === "23505" && e?.constraint === "uq_tasks_number" && attempt < 4) continue; // another task took the number
       if (e?.code === "23505" && e?.constraint === "uq_tasks_turnover_reservation") throw new TaskError(409, "This booking already has a turnover task");
+      if (e?.code === "23505" && e?.constraint === "uq_tasks_inspection_reservation") throw new TaskError(409, "This booking already has an inspection task");
       if (e?.code === "23505" && e?.constraint === "uq_tasks_schedule_occurrence") throw new TaskError(409, "This occurrence was already made");
       throw e;
     }

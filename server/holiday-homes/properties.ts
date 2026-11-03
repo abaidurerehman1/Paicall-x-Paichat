@@ -16,7 +16,7 @@ export class HolidayHomesError extends Error {
   }
 }
 
-export const PROPERTY_STATUSES = ["occupied", "vacant_dirty", "cleaning", "ready", "blocked", "maintenance"] as const;
+export const PROPERTY_STATUSES = ["occupied", "vacant_dirty", "cleaning", "inspecting", "ready", "blocked", "maintenance"] as const;
 export const ACCESS_METHODS = ["lockbox", "smart_lock", "keypad", "key_handover", "concierge", "other"] as const;
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM");
@@ -143,6 +143,14 @@ export async function updateProperty(userId: string, id: string, raw: unknown) {
 
 export async function setPropertyStatus(userId: string, id: string, status: string) {
   if (!(PROPERTY_STATUSES as readonly string[]).includes(status)) throw new HolidayHomesError(400, `Status must be one of: ${PROPERTY_STATUSES.join(", ")}`);
+  if (status === "ready") {
+    // HHO-06: ready only once the clean is completed and inspected — not while either is still open.
+    const { rows } = await utcQuery(pool,
+      `SELECT number, type FROM tasks WHERE user_id = $1 AND property_id = $2 AND status IN ('pending', 'accepted', 'in_progress', 'delayed', 'blocked')
+         AND (type = 'inspection' AND reservation_id IS NOT NULL OR type = 'turnover' AND due_at <= (now() AT TIME ZONE 'UTC'))
+       ORDER BY due_at LIMIT 1`, [userId, id]);
+    if (rows[0]) throw new HolidayHomesError(409, `Not ready yet: ${rows[0].type === "inspection" ? "inspection" : "turnover clean"} task #${rows[0].number} is still open. Complete it (or cancel it) first.`);
+  }
   const { rowCount } = await utcQuery(pool,
     `UPDATE properties SET status = $3, status_changed_at = now(), updated_at = now() WHERE id = $1 AND user_id = $2 AND status <> $3`,
     [id, userId, status]);

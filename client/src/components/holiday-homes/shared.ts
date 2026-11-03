@@ -29,7 +29,7 @@ export type Owner = {
 export type Reservation = {
   id: string; propertyId: string; propertyName: string | null; source: string; channel: string; kind: "booking" | "block"; status: string;
   guestName: string | null; guestEmail: string | null; guestPhone: string | null; guestsCount: number | null;
-  checkIn: string; checkOut: string; nights: number; totalAmount: number | null; payoutAmount: number | null; currency: string | null;
+  checkIn: string; checkOut: string; arrivalTime: string | null; departureTime: string | null; nights: number; totalAmount: number | null; payoutAmount: number | null; currency: string | null;
   notes: string | null; conflictWithId: string | null; cancelledAt: string | null;
 };
 
@@ -43,6 +43,7 @@ export const STATUS: Record<string, { label: string; tone: "default" | "secondar
   occupied: { label: "Occupied", tone: "secondary" },
   vacant_dirty: { label: "Needs cleaning", tone: "destructive" },
   cleaning: { label: "Cleaning", tone: "outline" },
+  inspecting: { label: "Inspecting", tone: "outline" },
   blocked: { label: "Blocked", tone: "outline" },
   maintenance: { label: "Maintenance", tone: "destructive" },
 };

@@ -43,6 +43,7 @@ import {
   Binoculars,
   Mail,
   UserX,
+  CalendarClock,
   CalendarDays,
   Receipt,
   ListChecks,
@@ -135,6 +136,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       item("tasks", "nav.tasks", "Tasks", "/app/tasks", ListChecks),
       item("staff", "nav.staff", "Staff", "/app/staff", HardHat),
+      item("operations-calendar", "nav.operationsCalendar", "Operations calendar", "/app/operations", CalendarClock),
       item("properties", "nav.properties", "Properties", "/app/properties", Home),
       item("reservations", "nav.reservations", "Reservations", "/app/reservations", CalendarDays),
       item("maintenance", "nav.maintenance", "Maintenance", "/app/maintenance", Wrench),

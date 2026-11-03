@@ -92,15 +92,16 @@ function Timeline({ properties, reservations, start, onOpen }: { properties: Pro
 
 type Draft = {
   id: string | null; propertyId: string; channel: string; kind: string; status: string; guestName: string; guestEmail: string; guestPhone: string;
-  guestsCount: string; checkIn: string; checkOut: string; totalAmount: string; currency: string; notes: string;
+  guestsCount: string; checkIn: string; checkOut: string; arrivalTime: string; departureTime: string; totalAmount: string; currency: string; notes: string;
 };
 const newDraft = (propertyId = ""): Draft => ({
   id: null, propertyId, channel: "direct", kind: "booking", status: "confirmed", guestName: "", guestEmail: "", guestPhone: "", guestsCount: "",
-  checkIn: todayLocal(), checkOut: addDays(todayLocal(), 2), totalAmount: "", currency: "", notes: "",
+  checkIn: todayLocal(), checkOut: addDays(todayLocal(), 2), arrivalTime: "", departureTime: "", totalAmount: "", currency: "", notes: "",
 });
 const fromReservation = (r: Reservation): Draft => ({
   id: r.id, propertyId: r.propertyId, channel: r.channel, kind: r.kind, status: r.status, guestName: r.guestName ?? "", guestEmail: r.guestEmail ?? "",
   guestPhone: r.guestPhone ?? "", guestsCount: r.guestsCount === null ? "" : String(r.guestsCount), checkIn: r.checkIn, checkOut: r.checkOut,
+  arrivalTime: r.arrivalTime ?? "", departureTime: r.departureTime ?? "",
   totalAmount: r.totalAmount === null ? "" : String(r.totalAmount), currency: r.currency ?? "", notes: r.notes ?? "",
 });
 
@@ -116,6 +117,7 @@ function ReservationDialog({ open, properties, onClose }: { open: Reservation | 
       const body = {
         propertyId: d.propertyId, channel: d.channel, kind: d.kind, status: d.status, guestName: d.guestName.trim() || null, guestEmail: d.guestEmail.trim() || null,
         guestPhone: d.guestPhone.trim() || null, guestsCount: d.guestsCount ? Number(d.guestsCount) : null, checkIn: d.checkIn, checkOut: d.checkOut,
+        arrivalTime: d.arrivalTime || null, departureTime: d.departureTime || null,
         totalAmount: d.totalAmount ? Number(d.totalAmount) : null, currency: d.currency.trim() || null, notes: d.notes.trim() || null,
       };
       return (await apiRequest(d.id ? "PATCH" : "POST", d.id ? `${HH}/reservations/${d.id}` : `${HH}/reservations`, body)).json();
@@ -179,6 +181,14 @@ function ReservationDialog({ open, properties, onClose }: { open: Reservation | 
             {d.kind === "booking" && (
               <>
                 <div className="space-y-1.5"><Label>Guest name</Label><Input value={d.guestName} onChange={(e) => set("guestName", e.target.value)} data-testid="input-guest-name" /></div>
+                <div className="space-y-1.5">
+                  <Label>Arrival time <span className="text-muted-foreground">(early check-in)</span></Label>
+                  <Input type="time" value={d.arrivalTime} onChange={(e) => set("arrivalTime", e.target.value)} disabled={!editable} data-testid="input-arrival-time" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Departure time <span className="text-muted-foreground">(late checkout)</span></Label>
+                  <Input type="time" value={d.departureTime} onChange={(e) => set("departureTime", e.target.value)} disabled={!editable} data-testid="input-departure-time" />
+                </div>
                 <div className="space-y-1.5"><Label>Guests</Label><Input type="number" min={0} value={d.guestsCount} onChange={(e) => set("guestsCount", e.target.value)} /></div>
                 <div className="space-y-1.5"><Label>Email</Label><Input type="email" value={d.guestEmail} onChange={(e) => set("guestEmail", e.target.value)} /></div>
                 <div className="space-y-1.5"><Label>Phone</Label><Input value={d.guestPhone} onChange={(e) => set("guestPhone", e.target.value)} data-testid="input-guest-phone" /></div>

@@ -98,6 +98,15 @@ export type TaskLinkKey = (typeof TASK_LINKS)[number];
 export type ChecklistItem = { id: string; text: string; done: boolean; doneAt?: string | null; doneBy?: string | null };
 export const MAX_CHECKLIST_ITEMS = 50;
 
+/** HHO-06: what an inspector checks after a turnover clean (the property is ready only then). */
+export const DEFAULT_INSPECTION_CHECKLIST = [
+  "Rooms, kitchen and bathrooms clean",
+  "Beds made, fresh towels out",
+  "Supplies restocked (toilet paper, soap, coffee)",
+  "Nothing broken or missing",
+  "Windows and doors locked, AC set for arrival",
+];
+
 /** Starting checklist of a turnover clean (editable per account in holiday-home settings). */
 export const DEFAULT_TURNOVER_CHECKLIST = [
   "Strip beds and put on fresh linen",

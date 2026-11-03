@@ -25,6 +25,7 @@ export const reservationEvents = new EventEmitter();
 reservationEvents.setMaxListeners(50);
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Dates are YYYY-MM-DD");
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Times are HH:MM").nullable().optional().or(z.literal("").transform(() => null));
 export const reservationInput = z.object({
   propertyId: z.string().uuid(),
   channel: z.enum(CHANNELS).default("direct"),
@@ -36,6 +37,9 @@ export const reservationInput = z.object({
   guestsCount: z.number().int().min(0).max(500).nullable().optional(),
   checkIn: day,
   checkOut: day,
+  /** HHO-06: this guest's own arrival / departure time (early check-in, late checkout); empty = the property's. */
+  arrivalTime: hhmm,
+  departureTime: hhmm,
   totalAmount: z.number().min(0).max(100_000_000).nullable().optional(),
   payoutAmount: z.number().min(0).max(100_000_000).nullable().optional(),
   currency: z.string().trim().regex(/^[A-Za-z]{3}$/, "Currency is a 3-letter code").nullable().optional(),
@@ -48,6 +52,7 @@ export function reservationRow(r: any) {
     id: r.id, propertyId: r.property_id, propertyName: r.property_name ?? null, source: r.source, sourceRef: r.source_ref, externalId: r.external_id,
     channel: r.channel, kind: r.kind, status: r.status, guestContactId: r.guest_contact_id, guestName: r.guest_name, guestEmail: r.guest_email,
     guestPhone: r.guest_phone, guestsCount: r.guests_count, checkIn: r.check_in, checkOut: r.check_out,
+    arrivalTime: (r.arrival_time ?? null) as string | null, departureTime: (r.departure_time ?? null) as string | null,
     nights: Math.round((Date.parse(r.check_out) - Date.parse(r.check_in)) / 86_400_000),
     totalAmount: r.total_amount == null ? null : Number(r.total_amount), payoutAmount: r.payout_amount == null ? null : Number(r.payout_amount),
     currency: r.currency, notes: r.notes, conflictWithId: r.conflict_with_id, cancelledAt: r.cancelled_at, createdAt: r.created_at, updatedAt: r.updated_at,
@@ -103,10 +108,10 @@ export async function createReservation(userId: string, raw: unknown) {
   await assertProperty(userId, r.propertyId);
   const { rows } = await utcQuery(pool,
     `INSERT INTO reservations (user_id, property_id, source, channel, kind, status, guest_name, guest_email, guest_phone, guests_count,
-                               check_in, check_out, total_amount, payout_amount, currency, notes)
-     VALUES ($1, $2, 'manual', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
+                               check_in, check_out, total_amount, payout_amount, currency, notes, arrival_time, departure_time)
+     VALUES ($1, $2, 'manual', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
     [userId, r.propertyId, r.channel, r.kind, r.status, r.guestName ?? null, r.guestEmail ?? null, r.guestPhone ?? null, r.guestsCount ?? null,
-     r.checkIn, r.checkOut, r.totalAmount ?? null, r.payoutAmount ?? null, r.currency?.toUpperCase() ?? null, r.notes ?? null]);
+     r.checkIn, r.checkOut, r.totalAmount ?? null, r.payoutAmount ?? null, r.currency?.toUpperCase() ?? null, r.notes ?? null, r.arrivalTime ?? null, r.departureTime ?? null]);
   await refreshConflicts(userId, r.propertyId);
   emit({ userId, reservationId: rows[0].id, propertyId: r.propertyId, change: "created" });
   return getReservation(userId, rows[0].id);
@@ -120,10 +125,11 @@ export async function updateReservation(userId: string, id: string, raw: unknown
   await utcQuery(pool,
     `UPDATE reservations SET property_id = $3, channel = $4, kind = $5, status = $6, guest_name = $7, guest_email = $8, guest_phone = $9,
        guests_count = $10, check_in = $11, check_out = $12, total_amount = $13, payout_amount = $14, currency = $15, notes = $16,
+       arrival_time = $17, departure_time = $18,
        cancelled_at = CASE WHEN $6 = 'cancelled' THEN coalesce(cancelled_at, now()) ELSE NULL END, updated_at = now()
      WHERE id = $1 AND user_id = $2`,
     [id, userId, r.propertyId, r.channel, r.kind, r.status, r.guestName ?? null, r.guestEmail ?? null, r.guestPhone ?? null, r.guestsCount ?? null,
-     r.checkIn, r.checkOut, r.totalAmount ?? null, r.payoutAmount ?? null, r.currency?.toUpperCase() ?? null, r.notes ?? null]);
+     r.checkIn, r.checkOut, r.totalAmount ?? null, r.payoutAmount ?? null, r.currency?.toUpperCase() ?? null, r.notes ?? null, r.arrivalTime ?? null, r.departureTime ?? null]);
   await refreshConflicts(userId, r.propertyId);
   if (r.propertyId !== current.propertyId) await refreshConflicts(userId, current.propertyId);
   emit({ userId, reservationId: id, propertyId: r.propertyId, change: r.status === "cancelled" ? "cancelled" : "updated" });
@@ -136,8 +142,8 @@ export async function upsertExternalReservation(userId: string, input: Reservati
   const { rows: before } = await utcQuery(pool, `SELECT property_id FROM reservations WHERE user_id = $1 AND source = $2 AND external_id = $3`, [userId, input.source, input.externalId]);
   const { rows } = await utcQuery(pool,
     `INSERT INTO reservations AS t (user_id, property_id, source, source_ref, external_id, channel, kind, status, guest_name, guest_email, guest_phone,
-                                guests_count, check_in, check_out, total_amount, payout_amount, currency, notes, cancelled_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, CASE WHEN $8 = 'cancelled' THEN now() END)
+                                guests_count, check_in, check_out, total_amount, payout_amount, currency, notes, arrival_time, departure_time, cancelled_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, CASE WHEN $8 = 'cancelled' THEN now() END)
      ON CONFLICT (user_id, source, external_id) WHERE external_id IS NOT NULL DO UPDATE SET
        property_id = EXCLUDED.property_id, source_ref = EXCLUDED.source_ref, channel = EXCLUDED.channel, kind = EXCLUDED.kind, status = EXCLUDED.status,
        guest_name = coalesce(EXCLUDED.guest_name, t.guest_name), guest_email = coalesce(EXCLUDED.guest_email, t.guest_email),
@@ -145,15 +151,19 @@ export async function upsertExternalReservation(userId: string, input: Reservati
        check_in = EXCLUDED.check_in, check_out = EXCLUDED.check_out, total_amount = coalesce(EXCLUDED.total_amount, t.total_amount),
        payout_amount = coalesce(EXCLUDED.payout_amount, t.payout_amount), currency = coalesce(EXCLUDED.currency, t.currency),
        notes = coalesce(EXCLUDED.notes, t.notes),
+       arrival_time = coalesce(EXCLUDED.arrival_time, t.arrival_time), departure_time = coalesce(EXCLUDED.departure_time, t.departure_time),
        cancelled_at = CASE WHEN EXCLUDED.status = 'cancelled' THEN coalesce(t.cancelled_at, now()) ELSE NULL END,
        updated_at = now()
-     WHERE (t.property_id, t.channel, t.kind, t.status, t.check_in, t.check_out, t.guest_name, t.guest_email, t.guest_phone, t.guests_count, t.total_amount, t.currency)
+     WHERE (t.property_id, t.channel, t.kind, t.status, t.check_in, t.check_out, t.guest_name, t.guest_email, t.guest_phone, t.guests_count, t.total_amount, t.currency,
+            t.arrival_time, t.departure_time)
        IS DISTINCT FROM (EXCLUDED.property_id, EXCLUDED.channel, EXCLUDED.kind, EXCLUDED.status, EXCLUDED.check_in, EXCLUDED.check_out,
          coalesce(EXCLUDED.guest_name, t.guest_name), coalesce(EXCLUDED.guest_email, t.guest_email), coalesce(EXCLUDED.guest_phone, t.guest_phone),
-         coalesce(EXCLUDED.guests_count, t.guests_count), coalesce(EXCLUDED.total_amount, t.total_amount), coalesce(EXCLUDED.currency, t.currency))
+         coalesce(EXCLUDED.guests_count, t.guests_count), coalesce(EXCLUDED.total_amount, t.total_amount), coalesce(EXCLUDED.currency, t.currency),
+         coalesce(EXCLUDED.arrival_time, t.arrival_time), coalesce(EXCLUDED.departure_time, t.departure_time))
      RETURNING t.id, (xmax = 0) AS inserted`,
     [userId, r.propertyId, input.source, input.sourceRef, input.externalId, r.channel, r.kind, r.status, r.guestName ?? null, r.guestEmail ?? null,
-     r.guestPhone ?? null, r.guestsCount ?? null, r.checkIn, r.checkOut, r.totalAmount ?? null, r.payoutAmount ?? null, r.currency?.toUpperCase() ?? null, r.notes ?? null]);
+     r.guestPhone ?? null, r.guestsCount ?? null, r.checkIn, r.checkOut, r.totalAmount ?? null, r.payoutAmount ?? null, r.currency?.toUpperCase() ?? null, r.notes ?? null,
+     r.arrivalTime ?? null, r.departureTime ?? null]);
   if (!rows[0]) {
     const { rows: existing } = await utcQuery(pool, `SELECT id FROM reservations WHERE user_id = $1 AND source = $2 AND external_id = $3`, [userId, input.source, input.externalId]);
     return { id: existing[0].id, change: "unchanged" };
@@ -214,21 +224,23 @@ function localNow(zone: string | null, now: Date) {
 
 /**
  * Keeps property status in step with bookings: "occupied" from check-in time on the arrival day
- * until check-out time on the departure day, then "vacant_dirty" (cleaning, HHO-15, takes it on
- * from there). Statuses set by hand for blocked / maintenance / cleaning are left alone.
+ * until check-out time on the departure day (the guest's own times when set, HHO-06), then
+ * "vacant_dirty"; the turnover clean and inspection take it on from there (cleaning → inspecting →
+ * ready, server/holiday-homes/cleaning.ts). Guests arriving while it is still being cleaned make it
+ * "occupied". Statuses set by hand for blocked / maintenance are left alone.
  */
 export async function updateOccupancy(now = new Date()): Promise<number> {
   const { rows: props } = await utcQuery(pool,
     `SELECT p.id, p.user_id, p.status, p.timezone, coalesce(p.check_in_time, '15:00') AS cin, coalesce(p.check_out_time, '11:00') AS cout
-     FROM properties p WHERE p.archived_at IS NULL AND p.status IN ('occupied', 'vacant_dirty', 'ready')`);
+     FROM properties p WHERE p.archived_at IS NULL AND p.status IN ('occupied', 'vacant_dirty', 'cleaning', 'inspecting', 'ready')`);
   let changed = 0;
   for (const p of props) {
     const t = localNow(p.timezone, now);
     // Occupied from check-in time on the arrival day until check-out time on the departure day.
     const { rows } = await utcQuery(pool,
       `SELECT 1 FROM reservations WHERE property_id = $1 AND kind = 'booking' AND status = ANY($2::text[])
-         AND (check_in < $3::date OR (check_in = $3::date AND $4 >= $5))
-         AND (check_out > $3::date OR (check_out = $3::date AND $4 < $6))
+         AND (check_in < $3::date OR (check_in = $3::date AND $4 >= coalesce(arrival_time, $5)))
+         AND (check_out > $3::date OR (check_out = $3::date AND $4 < coalesce(departure_time, $6)))
        LIMIT 1`,
       [p.id, ACTIVE, t.date, t.time, p.cin, p.cout]);
     const occupied = rows.length > 0;

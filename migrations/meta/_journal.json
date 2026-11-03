@@ -267,6 +267,13 @@
       "when": 1793700760990,
       "tag": "0037_ops07_task_assignments",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1793704615017,
+      "tag": "0038_hho06_15_operations",
+      "breakpoints": true
     }
   ]
 }

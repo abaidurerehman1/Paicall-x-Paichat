@@ -78,6 +78,10 @@ describe("turnover settings", () => {
     const old = resolveHolidayHomesSettings({ shareAccessDays: 2 });
     expect(old.turnoverTasks).toEqual(DEFAULT_HOLIDAY_HOMES_SETTINGS.turnoverTasks);
     const saved = resolveHolidayHomesSettings({ turnoverTasks: { enabled: false, assignee: { type: "staff", id: "s1" }, checklist: ["Mop"] } });
-    expect(saved.turnoverTasks).toEqual({ enabled: false, assignee: { type: "staff", id: "s1" }, autoAssign: false, checklist: ["Mop"] });
+    // HHO-15 defaults fill what older saved settings lack: auto-assign, 2 photos, inspection, alert 3 h before check-in
+    expect(saved.turnoverTasks).toEqual({
+      enabled: false, assignee: { type: "staff", id: "s1" }, autoAssign: true, checklist: ["Mop"],
+      photosRequired: 2, inspection: { required: true, assignee: null }, alertBeforeCheckInMinutes: 180,
+    });
   });
 });

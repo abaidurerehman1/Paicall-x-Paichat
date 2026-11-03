@@ -11,7 +11,7 @@ import { getWorkspaceSettings } from "../services/workspace";
 import { STAFF_ROLES, type StaffRole } from "@shared/staff";
 import { ASSIGNEE_TYPES, TASK_TYPES } from "@shared/tasks";
 import { EMPTY_COUNTS, MAX_REPORT_DAYS, REPORT_COLUMNS, rollUp, type PerformanceCounts, type PerformanceRow, type PersonCounts } from "@shared/task-reports";
-import { TaskError } from "./service";
+import { TaskError, assigneeDirectory } from "./service";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ID = /^[0-9a-f-]{36}$/i;
@@ -107,17 +107,10 @@ async function timeOnSite(userId: string, zone: string, q: ReportQuery) {
 
 /** Names and teams of everyone who ever held a task here (archived staff and former members too). */
 async function people(userId: string) {
-  const { rows } = await utcQuery(pool,
-    `SELECT 'user' AS type, u.id::text AS id, coalesce(nullif(u.name, ''), u.email) AS name, NULL AS role, false AS gone FROM users u WHERE u.id = $1
-     UNION ALL
-     SELECT 'team_member', tm.id::text, coalesce(nullif(btrim(concat_ws(' ', tm.first_name, tm.last_name)), ''), tm.email), NULL, tm.status <> 'active'
-     FROM team_members tm JOIN teams tt ON tt.id = tm.team_id WHERE tt.user_id = $1
-     UNION ALL
-     SELECT 'staff', fs.id, fs.name, fs.role, fs.archived_at IS NOT NULL FROM field_staff fs WHERE fs.user_id = $1`, [userId]);
   const map = new Map<string, { name: string; team: string }>();
-  for (const r of rows) {
-    const team = r.type === "staff" ? TEAM_OF_ROLE[(STAFF_ROLES as readonly string[]).includes(r.role) ? r.role as StaffRole : "other"] : "Office";
-    map.set(`${r.type}:${r.id}`, { name: `${r.name}${r.gone ? r.type === "staff" ? " (archived)" : " (left)" : ""}`, team });
+  for (const [key, p] of await assigneeDirectory(userId)) {
+    const team = p.type === "staff" ? TEAM_OF_ROLE[(STAFF_ROLES as readonly string[]).includes(p.role ?? "") ? p.role as StaffRole : "other"] : "Office";
+    map.set(key, { name: `${p.name}${p.gone ? p.type === "staff" ? " (archived)" : " (left)" : ""}`, team });
   }
   return map;
 }

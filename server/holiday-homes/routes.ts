@@ -21,6 +21,7 @@ import {
 } from "./properties";
 import { createReservation, getReservation, listReservations, updateReservation } from "./reservations";
 import { addFeed, listFeeds, refreshFeedNow, removeFeed } from "./ical";
+import { operationsCalendar } from "./operations";
 import { getHolidayHomesSettings, saveHolidayHomesSettings } from "./settings";
 
 type AuthedRequest = Request & { userId?: string };
@@ -89,6 +90,9 @@ export function createHolidayHomesRoutes(): Router {
   router.post("/reservations/:id/cancel", wrap(async (req, res) => res.json({ success: true, data: await updateReservation(userIdOf(req), req.params.id, { status: "cancelled" }) })));
 
   // Settings
+  // HHO-06: operations calendar (today / week / status board)
+  router.get("/operations", wrap(async (req, res) => res.json({ success: true, data: await operationsCalendar(userIdOf(req), req.query) })));
+
   router.get("/settings", wrap(async (req, res) => res.json({ success: true, data: await getHolidayHomesSettings(userIdOf(req)) })));
   router.put("/settings", wrap(async (req, res) => res.json({ success: true, data: await saveHolidayHomesSettings(userIdOf(req), req.body) })));
 

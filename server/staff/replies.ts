@@ -7,6 +7,7 @@
  *                find nothing, by the AI; otherwise kept as a comment;
  *   photos       kept on the task; a caption is kept as their reply but changes nothing ("bathroom
  *                done" under a photo is about that photo, not the whole task).
+ *   damage       HHO-15: "broken …" / "missing …" during a clean or inspection opens a maintenance ticket.
  * Every message is on the task's history ("staff_reply"), and the staff member gets an answer.
  */
 import fs from "fs/promises";
@@ -17,6 +18,7 @@ import { addEvent, getTask } from "../tasks/service";
 import { keepTaskFile } from "../tasks/files";
 import { getOpenAIBaseUrl } from "../modules/chat/chat-text";
 import { answerStaff, applyAction, digitsOf, getDispatch, messageStaff, type DispatchRow, type StaffAction } from "./dispatch";
+import { DAMAGE_REPORT, reportDamage } from "../holiday-homes/cleaning";
 
 export type StaffMessage = {
   userId: string;
@@ -125,6 +127,16 @@ export async function handleStaffMessage(m: StaffMessage): Promise<boolean> {
   if (!text) {
     await answerStaff(d, { reply: "Photo received, thank you!", buttons: [] });
     return true;
+  }
+
+  // HHO-15: "broken lamp", "missing: 2 towels" during a clean / inspection → a maintenance ticket.
+  if (DAMAGE_REPORT.test(text)) {
+    const task = await getTask(m.userId, d.task_id);
+    if ((task.type === "turnover" || task.type === "inspection") && task.propertyId) {
+      const ticket = await reportDamage(m.userId, task, text, staff).catch((e) => { console.error("[Dispatch] damage report failed:", e?.message ?? e); return null; });
+      await answerStaff(d, { reply: ticket ? `Thanks, reported to the host (ticket #${ticket.number}). A photo helps: just send it here.` : "Thanks, noted on the task.", buttons: [] });
+      return true;
+    }
   }
 
   // What it means: a problem they were asked to describe, else (not for photo captions) rules, else the AI.
