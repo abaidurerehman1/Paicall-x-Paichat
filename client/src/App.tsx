@@ -46,6 +46,8 @@ const PropertyDetailPage = lazy(() => import("@/pages/PropertyDetailPage"));
 const ReservationsPage = lazy(() => import("@/pages/ReservationsPage"));
 const MaintenancePage = lazy(() => import("@/pages/MaintenancePage"));
 const TicketDetailPage = lazy(() => import("@/pages/TicketDetailPage"));
+const FinancePage = lazy(() => import("@/pages/FinancePage"));
+const FinanceRecordPage = lazy(() => import("@/pages/FinanceRecordPage"));
 const ProspectingOptOutPage = lazy(() => import("@/pages/ProspectingOptOutPage"));
 const EmailSendingPage = lazy(() => import("@/pages/EmailSendingPage"));
 const MessagingConsentPage = lazy(() => import("@/pages/MessagingConsentPage"));
@@ -396,6 +398,8 @@ function UserRouter() {
                   <Route path="/app/reservations" component={ReservationsPage} />
                   <Route path="/app/maintenance/:id" component={TicketDetailPage} />
                   <Route path="/app/maintenance" component={MaintenancePage} />
+                  <Route path="/app/finance/:id" component={FinanceRecordPage} />
+                  <Route path="/app/finance" component={FinancePage} />
                   <Route path="/app/email-sending" component={EmailSendingPage} />
                   <Route path="/app/messaging-consent" component={MessagingConsentPage} />
                   <Route path="/app/inbox" component={InboxPage} />
@@ -491,6 +495,8 @@ function TeamMemberRouter() {
                   <Route path="/app/reservations" component={ReservationsPage} />
                   <Route path="/app/maintenance/:id" component={TicketDetailPage} />
                   <Route path="/app/maintenance" component={MaintenancePage} />
+                  <Route path="/app/finance/:id" component={FinanceRecordPage} />
+                  <Route path="/app/finance" component={FinancePage} />
                   <Route path="/app/email-sending" component={EmailSendingPage} />
                   <Route path="/app/messaging-consent" component={MessagingConsentPage} />
                   <Route path="/app/inbox" component={InboxPage} />

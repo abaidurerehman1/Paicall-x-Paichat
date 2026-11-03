@@ -1,7 +1,7 @@
 /**
  * PLT-04: business profile and module switches (one workspace per account owner).
  *
- * - Profile: legal name, industry, country, currency, default language. The timezone is the
+ * - Profile: legal name, industry, country, currency, tax (FIN-01), default language. The timezone is the
  *   account's existing users.timezone, so profile, calling and new modules share one value.
  * - Modules: shared/modules.ts. A module is on unless the plan lacks it, the owner switched it
  *   off, or an admin forced it off (resolveModuleStates).
@@ -84,7 +84,7 @@ export async function isModuleEnabled(userId: string, module: ModuleId): Promise
   return (await getModuleStates(userId))[module].enabled;
 }
 
-/** Currency, timezone, language and country every new module must use for this account. */
+/** Currency, tax, timezone, language and country every new module must use for this account. */
 export async function getWorkspaceSettings(userId: string) {
   const [ws, user, d] = await Promise.all([
     getOrCreateWorkspace(userId),
@@ -93,6 +93,8 @@ export async function getWorkspaceSettings(userId: string) {
   ]);
   return {
     currency: ws.currency as string,
+    taxName: (ws.tax_name as string | null) ?? null,
+    taxRate: Number(ws.tax_rate ?? 0),
     timezone: (user.rows[0]?.timezone as string | null) || d.timezone,
     language: ws.default_language as string,
     country: (ws.country as string | null) ?? null,
@@ -114,6 +116,8 @@ export async function getWorkspace(userId: string) {
       industry: ws.industry,
       country: ws.country,
       currency: ws.currency,
+      taxName: settings.taxName,
+      taxRate: settings.taxRate,
       defaultLanguage: ws.default_language,
       timezone: settings.timezone,
     },
@@ -160,6 +164,15 @@ export async function updateProfile(userId: string, input: any) {
   if (input?.currency !== undefined) {
     if (!(CURRENCIES as readonly string[]).includes(input.currency)) throw new WorkspaceError(400, "Choose a currency from the list");
     set("currency", input.currency);
+  }
+  if (input?.taxName !== undefined) {
+    const v = input.taxName === null ? null : String(input.taxName).trim().slice(0, 20) || null;
+    set("tax_name", v);
+  }
+  if (input?.taxRate !== undefined) {
+    const v = Number(input.taxRate);
+    if (input.taxRate === null || input.taxRate === "" || !Number.isFinite(v) || v < 0 || v > 100) throw new WorkspaceError(400, "Tax rate must be a percentage from 0 to 100");
+    set("tax_rate", Math.round(v * 1000) / 1000);
   }
   if (input?.defaultLanguage !== undefined) {
     if (!LANGUAGES.some((l) => l.id === input.defaultLanguage)) throw new WorkspaceError(400, "Choose a language from the list");

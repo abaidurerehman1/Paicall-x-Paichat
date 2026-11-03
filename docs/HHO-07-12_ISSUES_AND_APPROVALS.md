@@ -9,7 +9,7 @@ These cards needed parts of later cards. Their **core** is built here so the lat
 |---|---|---|
 | HHO-08 tickets | `maintenance_tickets` (all statuses, links to property / reservation / conversation / supplier), timeline `maintenance_ticket_events`, staff tickets, status changes | SLA per urgency and overdue alerts, quotes, tasks, invoices |
 | HHO-09 suppliers | `suppliers` (contact, WhatsApp, email, trades, area, call-out fee, preferred), linked to unified contacts | ratings, stats, documents, CSV import |
-| FIN-01 ledger | `expenses` (amount, status, how it was approved, linked to ticket / supplier / property / owner) | quotes → invoice → paid, owner statements |
+| FIN-01 ledger | Done in FIN-01: bookings are quotes and approved expenses in `finance_records` (docs/FIN-01_FINANCE_LEDGER.md) | owner statements |
 
 ## HHO-07 — Guest issue detection and triage
 
@@ -28,11 +28,11 @@ Tickets and alerts are created even when the AI is off or staff handle the conve
 
 `server/holiday-homes/maintenance/booking.ts` and `spend-rules.ts`, on top of the PLT-07 approvals engine:
 
-- **Book supplier** on a ticket: 1–3 suppliers with prices, the first recommended. An expense is recorded at once.
+- **Book supplier** on a ticket: 1–3 suppliers with prices, the first recommended. Each option is recorded at once as a quote in the finance ledger (FIN-01).
 - **Spend rules** (Maintenance → Spend rules): per account, owner or property, optionally per category. The most specific rule wins. Under the rule's limit the booking **goes ahead without asking** and is recorded as "approved by rule" (audit log `auto_approved`).
 - Otherwise an **approval request** (action `maintenance.book_supplier`): WhatsApp reply buttons (one per option + Reject, labels ≤ 20 characters), email link and the Approvals page, with the issue, options, recommended choice, cost and deadline.
 - **Approvers in order**: the account owner, a team member, or the **property's owner** (new approver type: approves by WhatsApp from the phone on their owner record, or by email link). No answer before the timeout → the **backup approver** (the engine's escalation); after that, expired.
-- **On approval** the engine runs the booking exactly once: chosen supplier booked, the job sent to them (WhatsApp, else email; if neither works the ticket says "call them" and you are notified), ticket scheduled, guest told. Rejected / expired → expense marked so, ticket back to triaged.
+- **On approval** the engine runs the booking exactly once: chosen supplier booked, the job sent to them (WhatsApp, else email; if neither works the ticket says "call them" and you are notified), ticket scheduled, guest told. The chosen quote is approved and the ledger adds the approved expense; the other quotes are rejected. Rejected / expired → the quotes are marked so, ticket back to triaged.
 
 PLT-07 changes (backward compatible): property-owner approvers, per-request approvers / timeout, `registerOutcomeListener` for rejected / expired requests, the new catalogue action.
 
@@ -47,6 +47,6 @@ Migrations `0026_hho_issues_approvals.sql` (6 tables), `0027_hho_suppliers_conta
 ## Tests
 
 - Unit `server/tests/guest-issues.test.ts`: classifier (faults, Wi-Fi/AC, emergencies incl. night lockout, questions not issues), follow-up detection, troubleshooting text, spend-rule choice.
-- End to end (fake Hostaway, fake WhatsApp Graph API, fake OpenAI): 60 checks — every acceptance item of both cards, host alert ≈ 0.1 s, one-tap approval by the property owner from WhatsApp, forged taps ignored, escalation to the backup approver, rejection, expenses, isolation between accounts.
-- Browser: 11 checks (suppliers, spend rules, tickets, auto-approved and approval bookings, expenses, settings, phone width).
+- End to end (fake Hostaway, fake WhatsApp Graph API, fake OpenAI): 60 checks — every acceptance item of both cards, host alert ≈ 0.1 s, one-tap approval by the property owner from WhatsApp, forged taps ignored, escalation to the backup approver, rejection, quotes and approved expenses in the ledger, isolation between accounts.
+- Browser: 11 checks (suppliers, spend rules, tickets, auto-approved and approval bookings, the ledger, settings, phone width).
 - Regression: PLT-07 54/54, HHO-02–04 85/85, unit 209/209, UI 58.

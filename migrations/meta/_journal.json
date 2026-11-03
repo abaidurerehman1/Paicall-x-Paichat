@@ -197,6 +197,20 @@
       "when": 1793621422329,
       "tag": "0027_hho_suppliers_contacts",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1793683307233,
+      "tag": "0028_fin01_finance_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1793683310399,
+      "tag": "0029_fin01_move_expenses",
+      "breakpoints": true
     }
   ]
 }

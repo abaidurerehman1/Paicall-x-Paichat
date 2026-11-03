@@ -1,7 +1,8 @@
 /**
  * HHO-07 / HHO-12: /app/maintenance/:id. One ticket: what was reported (guest messages, photos,
  * the appliance), status with automatic guest updates, the timeline, booking a supplier (approved
- * by spend rules or the host) and its expenses.
+ * by spend rules or the host) and its costs as linked ledger records (FIN-01: quote → approved
+ * expense → invoice → payment).
  */
 import { useState } from "react";
 import { Link, useRoute } from "wouter";
@@ -21,10 +22,14 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { HH } from "@/components/holiday-homes/shared";
-import { CATEGORY, EXPENSE_STATUS, SAFETY, TICKET_STATUS, URGENCY, fmtMoney, type Supplier, type TicketDetail } from "@/components/holiday-homes/maintenance";
+import { CATEGORY, SAFETY, TICKET_STATUS, URGENCY, type Supplier, type TicketDetail } from "@/components/holiday-homes/maintenance";
+import { LinkedRecords, RecordDialog } from "@/components/finance/RecordParts";
+import type { FinanceRecord } from "@/components/finance/api";
+import type { RecordType } from "@shared/finance";
 
 const when = (v: string) => new Date(v).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-const refresh = () => queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(HH) || String(q.queryKey[0]).startsWith("/api/approvals") });
+// A booking also writes finance records (FIN-01), so the ledger is refreshed with the ticket.
+const refresh = () => queryClient.invalidateQueries({ predicate: (q) => /^\/api\/(holiday-homes|approvals|finance)/.test(String(q.queryKey[0])) });
 
 function BookDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () => void }) {
   const { toast } = useToast();
@@ -98,6 +103,7 @@ export default function TicketDetailPage() {
   const [statusDraft, setStatusDraft] = useState<{ status: string; eta: string; notify: boolean } | null>(null);
   const [note, setNote] = useState("");
   const [guestText, setGuestText] = useState("");
+  const [addingRecord, setAddingRecord] = useState<{ parent: FinanceRecord; type: RecordType } | null>(null);
   const t = data?.data;
 
   const setStatus = useMutation({
@@ -119,6 +125,7 @@ export default function TicketDetailPage() {
   if (isLoading || !t) return <div className="py-16 flex justify-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
   const closed = ["closed", "cancelled"].includes(t.status);
   const guestMessages: Array<{ text: string }> = t.timeline.find((e) => e.type === "created")?.data?.guestMessages ?? [];
+  const pendingApproval = t.finance.find((r) => r.status === "pending_approval" && r.approvalRequestId)?.approvalRequestId ?? null;
 
   return (
     <div className="space-y-6">
@@ -202,23 +209,20 @@ export default function TicketDetailPage() {
               </Button>
             </Card>
           )}
-          <Card className="p-4 space-y-3">
-            <h2 className="font-semibold">Expenses</h2>
-            {!t.expenses.length ? <p className="text-sm text-muted-foreground">None yet.</p> : t.expenses.map((x) => (
-              <div key={x.id} className="text-sm flex items-start justify-between gap-2" data-testid={`ticket-expense-${x.id}`}>
-                <div>
-                  <div>{x.supplierName ?? "—"}</div>
-                  <div className="text-xs text-muted-foreground">{EXPENSE_STATUS[x.status] ?? x.status}{x.approvedVia === "auto_rule" ? " (under the limit)" : ""}</div>
-                  {x.approvalRequestId && x.status === "pending_approval" && <Link href={`/app/approvals?id=${x.approvalRequestId}`} className="text-xs underline">Open the approval</Link>}
-                </div>
-                <div className="whitespace-nowrap">{fmtMoney(x.amount, x.currency)}</div>
-              </div>
-            ))}
+          <Card className="p-4 space-y-3" data-testid="ticket-costs">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-semibold">Costs</h2>
+              {t.finance.length > 0 && <Link href={`/app/finance?ticketId=${t.id}`} className="text-xs underline">Open in ledger</Link>}
+            </div>
+            <p className="text-xs text-muted-foreground">Quotes, the approved expense, the supplier's invoice and the payment.</p>
+            {pendingApproval && <Link href={`/app/approvals?id=${pendingApproval}`} className="text-xs underline">Open the approval</Link>}
+            <LinkedRecords records={t.finance} onAdd={(parent, type) => setAddingRecord({ parent, type })} />
           </Card>
         </div>
       </div>
 
       {booking && <BookDialog ticket={t} onClose={() => setBooking(false)} />}
+      {addingRecord && <RecordDialog parent={addingRecord.parent} type={addingRecord.type} onClose={() => setAddingRecord(null)} />}
       <Dialog open={Boolean(statusDraft)} onOpenChange={(o) => !o && setStatusDraft(null)}>
         <DialogContent>
           <DialogHeader><DialogTitle>Change status to "{statusDraft ? TICKET_STATUS[statusDraft.status] : ""}"</DialogTitle></DialogHeader>

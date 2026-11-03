@@ -1,4 +1,5 @@
-/** HHO-07 / HHO-12: types and labels for maintenance tickets, suppliers, expenses and spend rules. */
+/** HHO-07 / HHO-12: types and labels for maintenance tickets, suppliers and spend rules. */
+import type { FinanceRecord } from "@/components/finance/api";
 export type Ticket = {
   id: string; number: number; propertyId: string; propertyName: string | null; reservationId: string | null; conversationId: string | null;
   guestName: string | null; category: string; urgency: "emergency" | "same_day" | "can_wait"; safetyFlags: string[]; title: string;
@@ -7,11 +8,8 @@ export type Ticket = {
   scheduledFor: string | null; etaNote: string | null; source: "ai" | "staff"; resolvedAt: string | null; createdAt: string; updatedAt: string;
 };
 export type TicketEvent = { id: string; type: string; message: string; data: Record<string, any>; actorType: string; createdAt: string };
-export type Expense = {
-  id: string; propertyName: string | null; ticketId: string | null; ticketNumber: number | null; supplierName: string | null; category: string;
-  description: string; amount: number; currency: string; status: string; approvedVia: string | null; approvalRequestId: string | null; createdAt: string;
-};
-export type TicketDetail = Ticket & { timeline: TicketEvent[]; expenses: Expense[] };
+/** finance: the ticket's quotes, approved expense, invoices and payments (FIN-01). */
+export type TicketDetail = Ticket & { timeline: TicketEvent[]; finance: FinanceRecord[] };
 export type Supplier = {
   id: string; name: string; contactName: string | null; phone: string | null; whatsapp: string | null; email: string | null; categories: string[];
   serviceArea: string | null; calloutFee: number | null; currency: string | null; preferred: boolean; notes: string | null; archivedAt: string | null; openJobs: number;
@@ -35,10 +33,6 @@ export const URGENCY: Record<string, { label: string; tone: "destructive" | "def
 export const TICKET_STATUS: Record<string, string> = {
   reported: "Reported", triaged: "Triaged", quoting: "Getting quotes", awaiting_approval: "Awaiting approval", scheduled: "Scheduled",
   in_progress: "In progress", resolved: "Resolved", verified: "Verified", closed: "Closed", cancelled: "Cancelled",
-};
-
-export const EXPENSE_STATUS: Record<string, string> = {
-  pending_approval: "Waiting for approval", approved: "Approved", rejected: "Rejected", expired: "Expired", cancelled: "Cancelled",
 };
 
 export const SAFETY: Record<string, string> = {

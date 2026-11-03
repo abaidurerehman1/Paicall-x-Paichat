@@ -20,7 +20,11 @@ import { RetentionSetting } from "@/components/conversations/RetentionSetting";
 
 type WorkspaceModule = ModuleState & { label: string; description: string; status: "live" | "coming_soon" };
 type Workspace = {
-  profile: { legalName: string | null; industry: string; country: string | null; currency: string; defaultLanguage: string; timezone: string };
+  profile: {
+    legalName: string | null; industry: string; country: string | null; currency: string; defaultLanguage: string; timezone: string;
+    /** FIN-01: default tax on invoices and revenue. The input keeps the typed text until saved. */
+    taxName: string | null; taxRate: number | string;
+  };
   planName: string;
   modules: WorkspaceModule[];
 };
@@ -82,7 +86,7 @@ export function BusinessSettings() {
 
   return (
     <div className="space-y-6" data-testid="business-settings">
-      <DataCard icon={Building2} title="Business profile" description="Used across the platform. New modules (finance, tasks, scheduling) use this currency and timezone.">
+      <DataCard icon={Building2} title="Business profile" description="Used across the platform. New modules (finance, tasks, scheduling) use this currency, tax and timezone.">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="ws-legal">Legal business name</Label>
@@ -105,6 +109,17 @@ export function BusinessSettings() {
               <SelectTrigger data-testid="select-ws-currency"><SelectValue /></SelectTrigger>
               <SelectContent>{CURRENCIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent>
             </Select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="ws-tax-name">Tax name</Label>
+              <Input id="ws-tax-name" maxLength={20} value={form.taxName ?? ""} onChange={(e) => set("taxName", e.target.value)} placeholder="e.g. VAT" data-testid="input-ws-tax-name" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ws-tax-rate">Tax rate %</Label>
+              <Input id="ws-tax-rate" type="number" min={0} max={100} step="0.001" value={String(form.taxRate)} onChange={(e) => set("taxRate", e.target.value)} data-testid="input-ws-tax-rate" />
+            </div>
+            <p className="col-span-2 -mt-1 text-xs text-muted-foreground">Added to new invoices and revenue in Finance; you can change it on each record.</p>
           </div>
           <div className="space-y-1.5">
             <Label>Default language</Label>

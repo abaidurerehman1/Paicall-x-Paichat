@@ -44,6 +44,7 @@ import {
   Mail,
   UserX,
   CalendarDays,
+  Receipt,
 } from "lucide-react";
 
 export interface NavItem {
@@ -146,7 +147,10 @@ export const NAV_GROUPS: NavGroup[] = [
     key: "finance",
     labelKey: "sidebar.finance",
     fallbackLabel: "Finance",
-    items: [item("billing", "nav.billingCredits", "Billing & Credits", "/app/billing", CreditCard)],
+    items: [
+      item("finance-ledger", "nav.financeLedger", "Ledger", "/app/finance", Receipt),
+      item("billing", "nav.billingCredits", "Billing & Credits", "/app/billing", CreditCard),
+    ],
   },
   {
     key: "settings",

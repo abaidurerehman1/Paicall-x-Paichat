@@ -454,6 +454,9 @@ export const workspaces = pgTable("workspaces", {
   industry: text("industry").notNull().default("general"),
   country: text("country"), // ISO 3166-1 alpha-2
   currency: text("currency").notNull().default("USD"), // ISO 4217
+  // FIN-01: tax shown on invoices and revenue by default (e.g. "VAT", 5). NULL name = no tax.
+  taxName: text("tax_name"),
+  taxRate: decimal("tax_rate", { precision: 6, scale: 3 }).notNull().default("0"),
   defaultLanguage: text("default_language").notNull().default("en"),
   // Owner switches: { moduleId: false } turns a module off. Missing = on.
   modules: jsonb("modules").$type<Record<string, boolean>>().notNull().default(sql`'{}'::jsonb`),
@@ -1197,9 +1200,8 @@ export type Property = typeof properties.$inferSelect;
 export type Reservation = typeof reservations.$inferSelect;
 export type PropertyOwner = typeof propertyOwners.$inferSelect;
 
-// ── HHO-07 / HHO-12: guest issues, maintenance tickets, suppliers, expenses, spend rules ──
-// Core of HHO-08 (tickets), HHO-09 (suppliers) and FIN-01 (expenses), built so those cards extend
-// these tables. See docs/HHO-07-12_ISSUES_AND_APPROVALS.md.
+// ── HHO-07 / HHO-12: guest issues, maintenance tickets, suppliers, spend rules; FIN-01 ledger ──
+// Core of HHO-08 (tickets) and HHO-09 (suppliers), built so those cards extend these tables. See docs/HHO-07-12_ISSUES_AND_APPROVALS.md.
 
 /** HHO-09 core: a company or person who fixes things (plumber, AC technician, locksmith …). */
 export const suppliers = pgTable("suppliers", {
@@ -1294,30 +1296,65 @@ export const guestIssues = pgTable("guest_issues", {
   openIdx: index("idx_guest_issues_open").on(table.conversationId).where(sql`status = 'troubleshooting'`),
 }));
 
-/** FIN-01 core: money spent on a property (repairs first), with how it was approved. */
-export const expenses = pgTable("expenses", {
+/**
+ * FIN-01: the operational finance ledger. Every estimate, quote, approved expense, invoice, payment,
+ * refund and revenue is one row; parent_id links a record to the one it came from (quote → expense
+ * → invoice → payment). Types, statuses and transitions: shared/finance.ts. Status changes are
+ * written to audit_log (entity_type "finance_record"). Records are voided, never deleted.
+ */
+export const financeRecords = pgTable("finance_records", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  number: integer("number").notNull(), // per account, shown as #12
+  type: text("type").notNull(), // estimate | quote | expense | invoice | payment | refund | revenue
+  direction: text("direction").notNull(), // cost | income
+  status: text("status").notNull(),
+  parentId: varchar("parent_id").references((): AnyPgColumn => financeRecords.id, { onDelete: "no action" }),
+  category: text("category").notNull(),
+  description: text("description").notNull(),
+  reference: text("reference"), // supplier's invoice number, payment reference
+  amount: decimal("amount", { precision: 14, scale: 2 }).notNull(), // before tax
+  taxRate: decimal("tax_rate", { precision: 6, scale: 3 }).notNull().default("0"),
+  taxAmount: decimal("tax_amount", { precision: 14, scale: 2 }).notNull().default("0"),
+  total: decimal("total", { precision: 14, scale: 2 }).notNull(),
+  currency: text("currency").notNull(),
+  recordDate: date("record_date", { mode: "string" }).notNull(),
+  dueDate: date("due_date", { mode: "string" }),
+  paymentMethod: text("payment_method"),
+  // What it belongs to
   propertyId: varchar("property_id").references(() => properties.id, { onDelete: "set null" }),
   ownerId: varchar("owner_id").references(() => propertyOwners.id, { onDelete: "set null" }),
+  reservationId: varchar("reservation_id").references(() => reservations.id, { onDelete: "set null" }),
+  contactId: varchar("contact_id").references(() => globalContacts.id, { onDelete: "set null" }), // the customer
   ticketId: varchar("ticket_id").references(() => maintenanceTickets.id, { onDelete: "set null" }),
   supplierId: varchar("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
-  category: text("category").notNull(), // the ticket category, or cleaning / supplies / other
-  description: text("description").notNull(),
-  amount: decimal("amount", { precision: 14, scale: 2 }).notNull(),
-  currency: text("currency").notNull(),
-  // pending_approval → approved | rejected | expired;  approved → cancelled
-  status: text("status").notNull(),
+  campaignId: varchar("campaign_id").references(() => campaigns.id, { onDelete: "set null" }),
+  taskId: varchar("task_id"), // OPS-01 adds the tasks table and this foreign key
+  department: text("department"),
+  // How it was approved (quotes / expenses)
   approvalRequestId: varchar("approval_request_id").references(() => approvalRequests.id, { onDelete: "set null" }),
   approvedVia: text("approved_via"), // auto_rule | approval | staff
   spendRuleId: varchar("spend_rule_id"),
-  incurredOn: date("incurred_on", { mode: "string" }),
+  // [{ id, name, mime, size, uploadedAt }]; the files are private (server/finance/attachments.ts)
+  attachments: jsonb("attachments").$type<FinanceAttachment[]>().notNull().default(sql`'[]'::jsonb`),
+  notes: text("notes"),
+  createdByType: text("created_by_type").notNull(), // user | team_member | ai | system
+  createdById: varchar("created_by_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
-  userIdx: index("idx_expenses_user").on(table.userId, table.createdAt),
-  ticketIdx: index("idx_expenses_ticket").on(table.ticketId),
+  numberUnique: uniqueIndex("uq_finance_records_number").on(table.userId, table.number),
+  userDateIdx: index("idx_finance_records_user_date").on(table.userId, table.recordDate),
+  parentIdx: index("idx_finance_records_parent").on(table.parentId),
+  ticketIdx: index("idx_finance_records_ticket").on(table.ticketId),
+  propertyIdx: index("idx_finance_records_property").on(table.propertyId),
+  supplierIdx: index("idx_finance_records_supplier").on(table.supplierId),
+  typeCheck: check("chk_finance_records_type", sql`type IN ('estimate', 'quote', 'expense', 'invoice', 'payment', 'refund', 'revenue')`),
+  directionCheck: check("chk_finance_records_direction", sql`direction IN ('cost', 'income')`),
+  amountsCheck: check("chk_finance_records_amounts", sql`amount >= 0 AND tax_rate >= 0 AND tax_rate <= 100 AND total >= 0`),
 }));
+
+export type FinanceAttachment = { id: string; name: string; mime: string; size: number; uploadedAt: string };
 
 /** Who approves property spending (in escalation order). property_owner = that property's owner. */
 export type SpendApprover = { type: "user" } | { type: "team_member"; id: string } | { type: "property_owner" };
@@ -1343,7 +1380,7 @@ export const spendRules = pgTable("spend_rules", {
 
 export type MaintenanceTicket = typeof maintenanceTickets.$inferSelect;
 export type Supplier = typeof suppliers.$inferSelect;
-export type Expense = typeof expenses.$inferSelect;
+export type FinanceRecord = typeof financeRecords.$inferSelect;
 
 /** CHT-05: saved answers staff insert into a reply ("/shortcut" in the composer). */
 export const cannedReplies = pgTable("canned_replies", {

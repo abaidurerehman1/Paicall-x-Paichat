@@ -2,13 +2,12 @@
  * HHO-07 / HHO-12 API, under /api/holiday-homes (signed in, module "holiday_homes").
  *
  *   GET POST            /tickets                      ?status=open|<status>&propertyId&urgency / staff-reported ticket
- *   GET                 /tickets/:id                  ticket + timeline + expenses
+ *   GET                 /tickets/:id                  ticket + timeline + its finance records (FIN-01: quotes, expenses, invoices, payments)
  *   POST                /tickets/:id/status           { status, etaNote?, scheduledFor?, note?, notifyGuest? }
  *   POST                /tickets/:id/notes            { note }
  *   POST                /tickets/:id/message-guest    { text }
  *   POST                /tickets/:id/book             { options: [{ supplierId, amount, note? }], etaNote? } → auto-approved or approval request
  *   GET POST PUT        /suppliers(/:id)              ?category=;  POST /suppliers/:id/archive { archived }
- *   GET                 /expenses                     ?ticketId&propertyId
  *   GET POST PUT DELETE /spend-rules(/:id)
  */
 import { Router, type Request, type Response } from "express";
@@ -16,7 +15,8 @@ import { z } from "zod";
 import { HolidayHomesError } from "../properties";
 import { addNote, createStaffTicket, getTicket, listTickets, messageGuest, setTicketStatus, ticketTimeline, type Actor } from "./tickets";
 import { archiveSupplier, listSuppliers, saveSupplier } from "./suppliers";
-import { listExpenses, requestBooking } from "./booking";
+import { requestBooking } from "./booking";
+import { ticketRecords } from "../../finance/records";
 import { deleteSpendRule, listSpendRules, saveSpendRule } from "./spend-rules";
 
 type AuthedRequest = Request & { userId?: string; isTeamMember?: boolean; teamMember?: { memberId: string } };
@@ -47,7 +47,7 @@ export function createMaintenanceRoutes(): Router {
   router.get("/tickets/:id", wrap(async (req, res) => {
     const userId = userIdOf(req);
     const ticket = await getTicket(userId, req.params.id);
-    res.json({ success: true, data: { ...ticket, timeline: await ticketTimeline(userId, ticket.id), expenses: await listExpenses(userId, { ticketId: ticket.id }) } });
+    res.json({ success: true, data: { ...ticket, timeline: await ticketTimeline(userId, ticket.id), finance: await ticketRecords(userId, ticket.id) } });
   }));
   router.post("/tickets/:id/status", wrap(async (req, res) => res.json({ success: true, data: await setTicketStatus(userIdOf(req), req.params.id, req.body, actorOf(req)) })));
   router.post("/tickets/:id/notes", wrap(async (req, res) => { await addNote(userIdOf(req), req.params.id, req.body?.note, actorOf(req)); res.status(201).json({ success: true }); }));
@@ -58,8 +58,6 @@ export function createMaintenanceRoutes(): Router {
   router.post("/suppliers", wrap(async (req, res) => res.status(201).json({ success: true, data: await saveSupplier(userIdOf(req), null, req.body) })));
   router.put("/suppliers/:id", wrap(async (req, res) => res.json({ success: true, data: await saveSupplier(userIdOf(req), req.params.id, req.body) })));
   router.post("/suppliers/:id/archive", wrap(async (req, res) => res.json({ success: true, data: await archiveSupplier(userIdOf(req), req.params.id, req.body?.archived !== false) })));
-
-  router.get("/expenses", wrap(async (req, res) => res.json({ success: true, data: await listExpenses(userIdOf(req), { ticketId: str(req.query.ticketId), propertyId: str(req.query.propertyId) }) })));
 
   router.get("/spend-rules", wrap(async (req, res) => res.json({ success: true, data: await listSpendRules(userIdOf(req)) })));
   router.post("/spend-rules", wrap(async (req, res) => res.status(201).json({ success: true, data: await saveSpendRule(userIdOf(req), null, req.body) })));

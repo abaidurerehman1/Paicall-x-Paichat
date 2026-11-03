@@ -120,6 +120,7 @@ import { createProspectingRoutes, createPublicProspectingRoutes, createAdminPros
 import { startProspectMaintenance } from "./prospecting/records";
 import { createHolidayHomesRoutes } from "./holiday-homes/routes";
 import { createMaintenanceRoutes } from "./holiday-homes/maintenance/routes";
+import { createFinanceRoutes } from "./finance/routes";
 import { startHolidayHomesJobs } from "./holiday-homes/jobs";
 import { createMessagingComplianceRoutes, createPublicMessagingRoutes, inboundSmsHandler, oneClickUnsubscribe } from "./messaging-compliance/routes";
 import { createEmailSendingRoutes, createBulkEmailWebhookRoutes } from "./bulk-email/routes";
@@ -1860,9 +1861,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // HHO-02 / HHO-04: properties, owners, reservations, iCal links (+ polling and occupancy jobs).
   // HHO-03 (Hostaway) is an integrations provider: server/integrations/providers/hostaway.ts.
   app.use("/api/holiday-homes", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createHolidayHomesRoutes());
-  // HHO-07 / HHO-12: guest issues → maintenance tickets, suppliers, expenses, spend rules and approvals
+  // HHO-07 / HHO-12: guest issues → maintenance tickets, suppliers, spend rules and approvals
   app.use("/api/holiday-homes", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createMaintenanceRoutes());
   startHolidayHomesJobs();
+
+  // FIN-01: operational finance ledger (estimates, quotes, approved expenses, invoices, payments)
+  app.use("/api/finance", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createFinanceRoutes());
 
   // PLT-09: cross-channel automations (API + the engine loop)
   app.use("/api/automations", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createAutomationRoutes());

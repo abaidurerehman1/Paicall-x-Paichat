@@ -2,14 +2,15 @@
  * HHO-12: booking a supplier for a ticket, with the host's approval when the spend rules ask for it.
  *
  *   requestBooking()  staff (or later the AI, HHO-10/11) proposes 1–3 suppliers with prices, the
- *                     first one recommended. An expense is recorded at once.
+ *                     first one recommended. Each option is a quote in the finance ledger (FIN-01).
  *     - under the rule's auto-approve amount → approved by the rule, the supplier is booked now;
  *     - otherwise → an approval request (PLT-07): WhatsApp buttons / email link / app, with the
  *       issue, the options, the recommended choice, the cost and the deadline. No answer in time →
  *       the next approver in the rule (escalation); nobody → expired.
- *   On approval the engine runs the executor below exactly once: the chosen supplier is booked —
- *   the job is sent to them (WhatsApp, else email), the ticket is scheduled and the guest told.
- *   Rejected / expired → the expense is marked so and the ticket goes back to triaged.
+ *   On approval the engine runs the executor below exactly once: the chosen quote is approved (the
+ *   ledger adds the approved expense), the supplier is booked — the job is sent to them (WhatsApp,
+ *   else email), the ticket is scheduled and the guest told. The other quotes are rejected.
+ *   Rejected / expired → the quotes are marked so and the ticket goes back to triaged.
  */
 import { z } from "zod";
 import { pool } from "../../db";
@@ -23,6 +24,7 @@ import { HolidayHomesError } from "../properties";
 import { addEvent, getTicket, guestUpdateText, updateGuest, type Actor, type Ticket } from "./tickets";
 import { getSupplier, type Supplier } from "./suppliers";
 import { ruleFor } from "./spend-rules";
+import { createRecord, decideQuote, markPendingApproval, type FinanceActor } from "../../finance/records";
 
 export const BOOK_ACTION = "maintenance.book_supplier";
 
@@ -35,7 +37,14 @@ export const bookingInput = z.object({
   etaNote: z.string().trim().max(200).nullable().optional(),
 });
 
-type BookingOption = { id: string; supplierId: string; amount: number; note: string | null };
+/** quoteId: the option's quote in the ledger (absent in requests made before FIN-01). */
+type BookingOption = { id: string; supplierId: string; amount: number; note: string | null; quoteId?: string };
+type BookingPayload = { kind?: string; ticketId: string; quoteIds?: string[]; expenseId?: string; etaNote: string | null; currency: string; options: BookingOption[] };
+
+/** Ledger category of a repair, from the ticket's category. */
+function financeCategory(ticketCategory: string) {
+  return ticketCategory === "cleaning" ? "cleaning" : ticketCategory === "pest" ? "maintenance" : "repairs";
+}
 
 function money(amount: number, currency: string) {
   return `${currency} ${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
@@ -45,27 +54,6 @@ function money(amount: number, currency: string) {
 function buttonLabel(name: string, amount: number) {
   const price = amount.toLocaleString("en-US", { maximumFractionDigits: 0 });
   return `${name.slice(0, Math.max(3, 19 - price.length)).trim()} ${price}`;
-}
-
-export function expenseRow(r: any) {
-  return {
-    id: r.id, propertyId: r.property_id, propertyName: r.property_name ?? null, ownerId: r.owner_id, ticketId: r.ticket_id, ticketNumber: r.ticket_number ?? null,
-    supplierId: r.supplier_id, supplierName: r.supplier_name ?? null, category: r.category, description: r.description,
-    amount: Number(r.amount), currency: r.currency, status: r.status, approvalRequestId: r.approval_request_id, approvedVia: r.approved_via,
-    spendRuleId: r.spend_rule_id, incurredOn: r.incurred_on, createdAt: r.created_at, updatedAt: r.updated_at,
-  };
-}
-
-export async function listExpenses(userId: string, f: { ticketId?: string; propertyId?: string; limit?: number } = {}) {
-  const params: unknown[] = [userId];
-  const where = ["e.user_id = $1"];
-  if (f.ticketId) { params.push(f.ticketId); where.push(`e.ticket_id = $${params.length}`); }
-  if (f.propertyId) { params.push(f.propertyId); where.push(`e.property_id = $${params.length}`); }
-  const { rows } = await utcQuery(pool,
-    `SELECT e.*, p.name AS property_name, s.name AS supplier_name, t.number AS ticket_number FROM expenses e
-     LEFT JOIN properties p ON p.id = e.property_id LEFT JOIN suppliers s ON s.id = e.supplier_id LEFT JOIN maintenance_tickets t ON t.id = e.ticket_id
-     WHERE ${where.join(" AND ")} ORDER BY e.created_at DESC LIMIT ${Math.min(Math.max(f.limit ?? 200, 1), 500)}`, params);
-  return rows.map(expenseRow);
 }
 
 async function businessName(userId: string) {
@@ -141,21 +129,28 @@ export async function requestBooking(userId: string, ticketId: string, raw: unkn
   const recSupplier = suppliers[0];
   const { rule, approvers, escalateAfterMinutes } = await ruleFor(userId, { propertyId: ticket.propertyId, ownerId, category: ticket.category });
 
-  const { rows: ex } = await utcQuery(pool,
-    `INSERT INTO expenses (user_id, property_id, owner_id, ticket_id, supplier_id, category, description, amount, currency, status, spend_rule_id, incurred_on)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending_approval', $10, current_date) RETURNING id`,
-    [userId, ticket.propertyId, ownerId, ticket.id, rec.supplierId, ticket.category, `Repair: ${ticket.title} (ticket #${ticket.number})`, rec.amount, currency, rule?.id ?? null]);
-  const expenseId: string = ex[0].id;
+  const finActor: FinanceActor = { type: actor.type, id: actor.id ?? null };
+  const quoteIds: string[] = [];
+  for (const o of options) {
+    const quote = await createRecord(userId, {
+      type: "quote", category: financeCategory(ticket.category), description: `Repair: ${ticket.title} (ticket #${ticket.number})`,
+      amount: o.amount, taxRate: 0, currency, propertyId: ticket.propertyId, ownerId, ticketId: ticket.id, supplierId: o.supplierId, notes: o.note,
+    }, finActor, { spendRuleId: rule?.id ?? null });
+    o.quoteId = quote.id;
+    quoteIds.push(quote.id);
+  }
   const auditActor = { type: (actor.type === "team_member" ? "team_member" : actor.type === "ai" ? "ai_agent" : "user") as any, id: actor.id ?? null };
 
   // Under the threshold: goes ahead, recorded.
   if (rule?.autoApproveBelow != null && rec.amount < rule.autoApproveBelow) {
-    await utcQuery(pool, `UPDATE expenses SET status = 'approved', approved_via = 'auto_rule', updated_at = now() WHERE id = $1`, [expenseId]);
+    const { expense } = await decideQuote(userId, quoteIds[0], "approved", finActor, { via: "auto_rule", note: `Under the ${money(rule.autoApproveBelow, currency)} limit` });
+    for (const id of quoteIds.slice(1)) await decideQuote(userId, id, "rejected", finActor, { note: "Another quote was booked" });
     await audit({ userId, actor: auditActor, action: BOOK_ACTION, outcome: "auto_approved", entityType: "maintenance_ticket", entityId: ticket.id,
-      data: { amount: rec.amount, currency, supplier: recSupplier.name, ruleId: rule.id, limit: rule.autoApproveBelow } });
-    await addEvent(userId, ticket.id, "expense", `${money(rec.amount, currency)} approved automatically (under the ${money(rule.autoApproveBelow, currency)} limit)`, { expenseId, ruleId: rule.id }, actor);
+      data: { amount: rec.amount, currency, supplier: recSupplier.name, ruleId: rule.id, limit: rule.autoApproveBelow, quoteId: quoteIds[0] } });
+    await addEvent(userId, ticket.id, "expense", `${money(rec.amount, currency)} approved automatically (under the ${money(rule.autoApproveBelow, currency)} limit)`,
+      { quoteId: quoteIds[0], expenseId: expense?.id ?? null, ruleId: rule.id }, actor);
     const booked = await bookSupplier(userId, ticket.id, rec.supplierId, rec.amount, currency, input.etaNote ?? null, actor);
-    return { decision: "auto_approved" as const, expenseId, ticket: booked.ticket, jobSent: booked.jobSent };
+    return { decision: "auto_approved" as const, quoteIds, expenseId: expense?.id ?? null, ticket: booked.ticket, jobSent: booked.jobSent };
   }
 
   // Ask the host.
@@ -172,37 +167,59 @@ export async function requestBooking(userId: string, ticketId: string, raw: unkn
     reason: lines.join("\n"),
     options: options.length > 1 ? options.map((o, i) => ({ id: o.id, label: buttonLabel(suppliers[i].name, o.amount) })) : [],
     amount: rec.amount, currency,
-    payload: { kind: "maintenance_booking", ticketId: ticket.id, expenseId, etaNote: input.etaNote ?? null, currency, options },
+    payload: { kind: "maintenance_booking", ticketId: ticket.id, quoteIds, etaNote: input.etaNote ?? null, currency, options } satisfies BookingPayload,
     entity: { type: "maintenance_ticket", id: ticket.id },
     approvers, escalateAfterMinutes,
   });
-  await utcQuery(pool, `UPDATE expenses SET approval_request_id = $2, updated_at = now() WHERE id = $1`, [expenseId, request.id]);
+  await markPendingApproval(userId, quoteIds, request.id, finActor);
   await utcQuery(pool, `UPDATE maintenance_tickets SET status = 'awaiting_approval', updated_at = now() WHERE id = $1`, [ticket.id]);
   await addEvent(userId, ticket.id, "approval", `Approval requested for ${money(rec.amount, currency)} (${recSupplier.name}${options.length > 1 ? ` + ${options.length - 1} other option${options.length > 2 ? "s" : ""}` : ""})`,
-    { requestId: request.id, expenseId, approvers }, actor);
-  return { decision: "pending" as const, expenseId, approvalRequestId: request.id, ticket: await getTicket(userId, ticket.id) };
+    { requestId: request.id, quoteIds, approvers }, actor);
+  return { decision: "pending" as const, quoteIds, approvalRequestId: request.id, ticket: await getTicket(userId, ticket.id) };
 }
 
 // ── After the decision (approval engine) ─────────────────────────────────────────────
 
+/** The option's quote; a request made before FIN-01 had one record (the moved expense) for option 1. */
+function quoteIdOf(p: BookingPayload, index: number) {
+  return p.options[index]?.quoteId ?? (index === 0 ? p.expenseId : undefined);
+}
+
 async function onApproved(r: ExecutableRequest) {
-  const p = r.payload as { kind?: string; ticketId: string; expenseId: string; etaNote: string | null; currency: string; options: BookingOption[] };
+  const p = r.payload as BookingPayload;
   if (p.kind !== "maintenance_booking") return { ok: true, result: { decision: "approved" } };
-  const chosen = (r.chosenOption ? p.options.find((o) => o.id === r.chosenOption) : null) ?? p.options[0];
-  await utcQuery(pool,
-    `UPDATE expenses SET status = 'approved', approved_via = 'approval', supplier_id = $2, amount = $3, updated_at = now() WHERE id = $1 AND status = 'pending_approval'`,
-    [p.expenseId, chosen.supplierId, chosen.amount]);
+  const index = Math.max(r.chosenOption ? p.options.findIndex((o) => o.id === r.chosenOption) : 0, 0);
+  const chosen = p.options[index];
+  const system: FinanceActor = { type: "system" };
+  let chosenQuote = quoteIdOf(p, index);
+  if (!chosenQuote) {
+    // Pre-FIN-01 request where the approver chose another option: give that option its quote.
+    const { rows } = await utcQuery(pool, `SELECT property_id, owner_id, category, description FROM finance_records WHERE id = $1`, [p.expenseId]);
+    chosenQuote = (await createRecord(r.userId, {
+      type: "quote", category: rows[0]?.category ?? "repairs", description: rows[0]?.description ?? "Repair", amount: chosen.amount, taxRate: 0,
+      currency: p.currency, propertyId: rows[0]?.property_id ?? null, ownerId: rows[0]?.owner_id ?? null, ticketId: p.ticketId, supplierId: chosen.supplierId,
+    }, system, { approvalRequestId: r.id })).id;
+  }
+  const { expense } = await decideQuote(r.userId, chosenQuote, "approved", system, { via: "approval", fromPending: true });
+  for (const i of p.options.keys()) {
+    const other = quoteIdOf(p, i);
+    if (other && other !== chosenQuote) await decideQuote(r.userId, other, "rejected", system, { note: "Another quote was chosen", fromPending: true });
+  }
   const decided = (await getRequest(r.userId, r.id)).decidedBy;
   const by = decided?.name ?? (decided?.type === "property_owner" ? "the property owner" : decided?.type === "team_member" ? "a team member" : "the owner");
-  await addEvent(r.userId, p.ticketId, "approval", `Approved by ${by} via ${r.decidedVia ?? "app"}${r.chosenOption ? ` (option ${chosen.id})` : ""}`, { requestId: r.id, option: chosen.id });
+  await addEvent(r.userId, p.ticketId, "approval", `Approved by ${by} via ${r.decidedVia ?? "app"}${r.chosenOption ? ` (option ${chosen.id})` : ""}`,
+    { requestId: r.id, option: chosen.id, quoteId: chosenQuote, expenseId: expense?.id ?? null });
   const booked = await bookSupplier(r.userId, p.ticketId, chosen.supplierId, chosen.amount, p.currency, p.etaNote, { type: "system" });
   return { ok: true, result: { booked: true, supplierId: chosen.supplierId, amount: chosen.amount, jobSent: booked.jobSent, via: booked.via } };
 }
 
 async function onClosed(r: ExecutableRequest, outcome: "rejected" | "expired") {
-  const p = r.payload as { kind?: string; ticketId: string; expenseId: string };
+  const p = r.payload as BookingPayload;
   if (p.kind !== "maintenance_booking") return;
-  await utcQuery(pool, `UPDATE expenses SET status = $2, updated_at = now() WHERE id = $1 AND status = 'pending_approval'`, [p.expenseId, outcome]);
+  for (const i of p.options.keys()) {
+    const id = quoteIdOf(p, i);
+    if (id) await decideQuote(r.userId, id, outcome, { type: "system" }, { note: r.decisionNote ?? null, fromPending: true });
+  }
   await utcQuery(pool, `UPDATE maintenance_tickets SET status = 'triaged', updated_at = now() WHERE id = $1 AND status = 'awaiting_approval'`, [p.ticketId]);
   await addEvent(r.userId, p.ticketId, "approval",
     outcome === "rejected" ? `Booking rejected${r.decisionNote ? `: ${r.decisionNote}` : ""}` : "Nobody approved the booking in time; it expired", { requestId: r.id, outcome });

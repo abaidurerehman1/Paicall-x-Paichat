@@ -46,7 +46,8 @@ const money = (amount: number | null, currency: string | null) =>
 const errText = (e: unknown) => (e instanceof Error ? e.message.replace(/^\d+:\s*/, "") : "Something went wrong");
 
 function invalidateAll() {
-  queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("/api/approvals") });
+  // A decision can book a supplier: its ticket and finance records change too.
+  queryClient.invalidateQueries({ predicate: (q) => /^\/api\/(approvals|finance|holiday-homes)/.test(String(q.queryKey[0])) });
 }
 
 function RequestCard({ r, highlight }: { r: ApprovalRequest; highlight?: boolean }) {

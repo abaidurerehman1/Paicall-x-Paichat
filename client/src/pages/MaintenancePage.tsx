@@ -1,7 +1,7 @@
 /**
  * HHO-07 / HHO-12: /app/maintenance. Tickets (from guests' messages or added by staff), the
- * supplier directory, expenses, and spend rules (what goes ahead on its own, who approves the rest).
- * A ticket opens on /app/maintenance/:id.
+ * supplier directory and spend rules (what goes ahead on its own, who approves the rest). What
+ * repairs cost is in the finance ledger (/app/finance). A ticket opens on /app/maintenance/:id.
  */
 import { useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
@@ -26,8 +26,8 @@ import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { HH, type Owner, type Property } from "@/components/holiday-homes/shared";
 import {
-  CATEGORY, EXPENSE_STATUS, ISSUE_CATEGORY_KEYS, TICKET_STATUS, URGENCY, fmtMoney,
-  type Expense, type SpendApprover, type SpendRule, type Supplier, type Ticket,
+  CATEGORY, ISSUE_CATEGORY_KEYS, TICKET_STATUS, URGENCY, fmtMoney,
+  type SpendApprover, type SpendRule, type Supplier, type Ticket,
 } from "@/components/holiday-homes/maintenance";
 
 const refresh = () => queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(HH) });
@@ -229,41 +229,6 @@ function SuppliersTab() {
   );
 }
 
-function ExpensesTab() {
-  const { data, isLoading } = useQuery<{ data: Expense[] }>({ queryKey: [`${HH}/expenses`], refetchInterval: 30_000 });
-  const rows = data?.data ?? [];
-  return (
-    <Card className="p-4 space-y-3">
-      <div>
-        <h2 className="font-semibold">Expenses</h2>
-        <p className="text-sm text-muted-foreground">Every repair cost, with how it was approved: automatically under a spend rule's limit, or by an approver.</p>
-      </div>
-      {isLoading ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /> : !rows.length ? <p className="text-sm text-muted-foreground">No expenses yet.</p> : (
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>What</TableHead><TableHead>Property</TableHead><TableHead>Supplier</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Amount</TableHead></TableRow></TableHeader>
-            <TableBody>
-              {rows.map((x) => (
-                <TableRow key={x.id} data-testid={`row-expense-${x.id}`}>
-                  <TableCell className="text-sm whitespace-nowrap">{when(x.createdAt)}</TableCell>
-                  <TableCell className="text-sm">{x.ticketId ? <Link href={`/app/maintenance/${x.ticketId}`} className="hover:underline">{x.description}</Link> : x.description}</TableCell>
-                  <TableCell className="text-sm">{x.propertyName ?? "—"}</TableCell>
-                  <TableCell className="text-sm">{x.supplierName ?? "—"}</TableCell>
-                  <TableCell>
-                    <Badge variant={x.status === "approved" ? "default" : x.status === "pending_approval" ? "secondary" : "outline"}>{EXPENSE_STATUS[x.status] ?? x.status}</Badge>
-                    {x.approvedVia === "auto_rule" && <div className="text-xs text-muted-foreground mt-1">Under the limit</div>}
-                  </TableCell>
-                  <TableCell className="text-right whitespace-nowrap">{fmtMoney(x.amount, x.currency)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-    </Card>
-  );
-}
-
 function approverText(a: SpendApprover, members: { id: string; name: string }[]) {
   if (a.type === "user") return "You (account owner)";
   if (a.type === "property_owner") return "The property's owner";
@@ -395,17 +360,20 @@ function SpendRulesTab() {
 export default function MaintenancePage() {
   return (
     <div className="space-y-6">
-      <PageHeader icon={Wrench} title="Maintenance" description="Problems at your properties, who fixes them, what they cost and who approved it." />
+      <PageHeader
+        icon={Wrench}
+        title="Maintenance"
+        description="Problems at your properties, who fixes them, and who approves what they cost."
+        actions={<Button variant="outline" asChild><Link href="/app/finance" data-testid="button-costs-ledger">Costs in the ledger</Link></Button>}
+      />
       <Tabs defaultValue="tickets">
         <TabsList>
           <TabsTrigger value="tickets">Tickets</TabsTrigger>
           <TabsTrigger value="suppliers" data-testid="tab-suppliers">Suppliers</TabsTrigger>
-          <TabsTrigger value="expenses" data-testid="tab-expenses">Expenses</TabsTrigger>
           <TabsTrigger value="rules" data-testid="tab-spend-rules">Spend rules</TabsTrigger>
         </TabsList>
         <TabsContent value="tickets" className="mt-4"><TicketsTab /></TabsContent>
         <TabsContent value="suppliers" className="mt-4"><SuppliersTab /></TabsContent>
-        <TabsContent value="expenses" className="mt-4"><ExpensesTab /></TabsContent>
         <TabsContent value="rules" className="mt-4"><SpendRulesTab /></TabsContent>
       </Tabs>
     </div>

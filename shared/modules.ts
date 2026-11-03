@@ -103,7 +103,15 @@ export const MODULES: ModuleDefinition[] = [
     apiPrefixes: ["/api/holiday-homes"],
   },
   { id: "tasks", label: "Tasks & teams", description: "Tasks for staff and field teams, with reminders.", status: "coming_soon", navKeys: [], routes: [], apiPrefixes: [] },
-  { id: "finance", label: "Finance", description: "Quotes, invoices, expenses and approvals.", status: "coming_soon", navKeys: [], routes: [], apiPrefixes: [] },
+  {
+    id: "finance",
+    label: "Finance",
+    description: "Quotes, approved expenses, invoices and payments, linked to what they are for.",
+    status: "live",
+    navKeys: ["finance-ledger"],
+    routes: ["/app/finance"],
+    apiPrefixes: ["/api/finance"],
+  },
   { id: "assistant", label: "AI assistant", description: "Ask questions and give instructions in the dashboard.", status: "coming_soon", navKeys: [], routes: [], apiPrefixes: [] },
 ];
 
