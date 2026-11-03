@@ -15,6 +15,7 @@ import { EventEmitter } from "events";
 import { z } from "zod";
 import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
+import { markAccepted, moveAssignment, startAssignment } from "./assignments";
 import { NotificationService } from "../services/notification-service";
 import { isModuleEnabled } from "../services/workspace";
 import {
@@ -286,6 +287,7 @@ export async function createTask(userId: string, raw: unknown, actor: TaskActor,
     }
   }
   const task = await getTask(userId, id);
+  if (input.assignee) await startAssignment(userId, id, input.assignee);
   await addEvent(userId, id, { kind: "created", to: "pending", message: `Task #${task.number} created${task.assignee ? `, assigned to ${task.assignee.name}` : ""}`, data: { source } }, actor);
   if (task.assignee) emitChange("assigned", { userId, taskId: id, from: null, to: task.assignee });
   if (source === "ai" || source === "automation") {
@@ -313,6 +315,7 @@ export async function setTaskStatus(userId: string, id: string, raw: unknown, ac
      WHERE id = $1 AND user_id = $2 AND status = $5`,
     [id, userId, to, reason ?? null, from]);
   if (!rowCount) throw new TaskError(409, "The task changed meanwhile. Reload and try again.");
+  if (to === "accepted" || to === "in_progress" || to === "completed") await markAccepted(id);
   await addEvent(userId, id, {
     kind: "status", from, to, data: reason ? { reason } : {},
     message: `${TASK_STATUS_LABEL[from]} → ${TASK_STATUS_LABEL[to]}${reason ? `: ${reason}` : ""}`,
@@ -384,6 +387,7 @@ export async function updateTask(userId: string, id: string, raw: unknown, actor
   await utcQuery(pool, `UPDATE tasks SET ${sets.join(", ")}, updated_at = now() WHERE id = $1 AND user_id = $2`, params);
   const after = await getTask(userId, id);
   if (assigneeChanged) {
+    await moveAssignment(userId, id, task.assignee ? { type: task.assignee.type, id: task.assignee.id } : null, input.assignee ?? null, actor);
     await addEvent(userId, id, { kind: "assigned", message: after.assignee ? `Assigned to ${after.assignee.name}` : "Unassigned", data: { from: task.assignee, to: after.assignee } }, actor);
     emitChange("assigned", { userId, taskId: id, from: task.assignee, to: after.assignee });
   }

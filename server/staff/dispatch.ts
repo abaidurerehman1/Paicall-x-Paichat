@@ -24,6 +24,7 @@ import { recordMessage } from "../services/conversations";
 import { canMoveTask, isOpen, TASK_STATUS_LABEL, type TaskStatus } from "@shared/tasks";
 import type { DispatchSettings, StaffIntent } from "@shared/staff";
 import { TaskError, addEvent, getTask, setTaskStatus, taskChanges, updateTask, type TaskActor, type TaskView } from "../tasks/service";
+import { markAccepted, markAcceptMissed } from "../tasks/assignments";
 import { getStaff, type StaffView } from "./service";
 import { getDispatchSettings } from "./settings";
 import { alertCoordinator } from "./coordinator";
@@ -273,6 +274,7 @@ export async function applyAction(d: ActionContext, action: StaffAction, detail:
     switch (action) {
       case "accept":
         if (canMoveTask(task.status, "accepted")) await move("accepted");
+        else await markAccepted(task.id); // already accepted (by the previous holder): it counts for them now
         await stamp("confirmed_at = coalesce(confirmed_at, now())");
         return { reply: `Thanks ${staff.name.split(" ")[0]}! Task #${task.number} is yours. Tap Start when you begin.`, buttons: NEXT_BUTTONS[task.status] ?? [] };
       case "start":
@@ -379,6 +381,7 @@ export async function runDispatchReminders() {
         const { rowCount } = await utcQuery(pool, `UPDATE task_dispatches SET escalated_at = now(), updated_at = now() WHERE id = $1 AND escalated_at IS NULL`, [d.id]);
         if (!rowCount) continue; // another run took it
         const staff = await getStaff(d.user_id, d.staff_id);
+        await markAcceptMissed(d.task_id, d.staff_id);
         await reassignNext(d.user_id, d.task_id, `Not accepted by ${staff.name} within ${minutes} min`);
         done++;
       } else if (!d.reminded_at && age >= minutes / 2) {

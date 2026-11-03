@@ -123,6 +123,7 @@ import { createMaintenanceRoutes } from "./holiday-homes/maintenance/routes";
 import { createFinanceRoutes } from "./finance/routes";
 import { createTaskRoutes } from "./tasks/routes";
 import { createTaskTemplateRoutes } from "./tasks/templates-routes";
+import { createTaskReportRoutes } from "./tasks/reports-routes";
 import { createStaffRoutes } from "./staff/routes";
 import { createTaskLinkRoutes } from "./staff/link";
 import { createStaffAppRoutes } from "./staff/app";
@@ -1877,6 +1878,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // OPS-01: task engine (staff, automations, the AI, turnovers)
   // OPS-06: templates and repeating schedules (before /api/tasks/:id)
   app.use("/api/tasks/templates", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createTaskTemplateRoutes());
+  // OPS-07: team performance reports (before /api/tasks/:id)
+  app.use("/api/tasks/reports", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createTaskReportRoutes());
   app.use("/api/tasks", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createTaskRoutes());
   // OPS-02 / OPS-03: field staff, assignment suggestions, tasks sent on WhatsApp / SMS and the staff's private task page
   app.use("/api/staff", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createStaffRoutes());

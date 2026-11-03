@@ -1558,6 +1558,28 @@ export const taskTimeEntries = pgTable("task_time_entries", {
   openUnique: uniqueIndex("uq_task_time_entries_open").on(table.taskId, table.staffId).where(sql`clock_out_at IS NULL`),
 }));
 
+/**
+ * OPS-07: each stint of a person holding a task — when it was given to them, when they accepted,
+ * whether they let the accept-time limit pass (OPS-04) and how it ended. Team reports read this, so
+ * a reassigned task still counts for everyone who had it.
+ */
+export const taskAssignments = pgTable("task_assignments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  taskId: varchar("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
+  assigneeType: text("assignee_type").notNull(), // user | team_member | staff
+  assigneeId: varchar("assignee_id").notNull(),
+  assignedAt: timestamp("assigned_at").notNull().defaultNow(),
+  acceptedAt: timestamp("accepted_at"),
+  acceptMissedAt: timestamp("accept_missed_at"),
+  endedAt: timestamp("ended_at"),
+  endReason: text("end_reason"), // declined | reassigned | unassigned
+}, (table) => ({
+  userAssignedIdx: index("idx_task_assignments_user").on(table.userId, table.assignedAt),
+  personIdx: index("idx_task_assignments_person").on(table.userId, table.assigneeType, table.assigneeId),
+  openUnique: uniqueIndex("uq_task_assignments_open").on(table.taskId).where(sql`ended_at IS NULL`),
+}));
+
 /** OPS-05: actions the staff app sent (offline it retries): each client id is applied once. */
 export const staffClientActions = pgTable("staff_client_actions", {
   clientId: varchar("client_id").primaryKey(),
