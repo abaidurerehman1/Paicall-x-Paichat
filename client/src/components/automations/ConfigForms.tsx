@@ -252,7 +252,7 @@ export function StepConfigForm({ type, label, config, onChange }: {
               <SelectTrigger data-testid="select-task-step-assignee"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">Nobody (assign later)</SelectItem>
-                {(assignees?.data ?? []).map((a) => <SelectItem key={`${a.type}:${a.id}`} value={`${a.type}:${a.id}`}>{a.name}{a.type === "user" ? " (owner)" : ""}</SelectItem>)}
+                {(assignees?.data ?? []).map((a) => <SelectItem key={`${a.type}:${a.id}`} value={`${a.type}:${a.id}`}>{a.name}{a.type === "user" ? " (owner)" : a.type === "staff" ? " (field staff)" : ""}</SelectItem>)}
               </SelectContent>
             </Select>
           </Field>

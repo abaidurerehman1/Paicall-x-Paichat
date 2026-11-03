@@ -11,6 +11,7 @@
  *                    and files.
  */
 import { randomUUID } from "crypto";
+import { EventEmitter } from "events";
 import { z } from "zod";
 import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
@@ -28,8 +29,15 @@ export class TaskError extends Error {
   }
 }
 
-/** Who did something. label: shown in the history (an automation's name, say). */
-export type TaskActor = { type: "user" | "team_member" | "ai" | "automation" | "system"; id?: string | null; label?: string | null };
+/** Who did something. label: shown in the history (an automation's name, say). staff = field staff (OPS-02). */
+export type TaskActor = { type: "user" | "team_member" | "staff" | "ai" | "automation" | "system"; id?: string | null; label?: string | null };
+
+/**
+ * After a change is saved: "assigned" { userId, taskId, from, to } and "status" { userId, taskId, from, to }.
+ * OPS-03 dispatch listens (sends the task to field staff, tells them when it is cancelled).
+ */
+export const taskChanges = new EventEmitter();
+const emitChange = (event: "assigned" | "status", payload: Record<string, unknown>) => setImmediate(() => taskChanges.emit(event, payload));
 export type Assignee = { type: AssigneeType; id: string };
 
 const ID = /^[0-9a-f-]{36}$/i;
@@ -43,6 +51,7 @@ const SELECT = `SELECT t.*, p.name AS property_name, tk.number AS ticket_number,
        CASE t.assignee_type
          WHEN 'user' THEN (SELECT u.name FROM users u WHERE u.id = t.assignee_id)
          WHEN 'team_member' THEN (SELECT coalesce(nullif(btrim(concat_ws(' ', tm.first_name, tm.last_name)), ''), tm.email) FROM team_members tm WHERE tm.id::text = t.assignee_id)
+         WHEN 'staff' THEN (SELECT fs.name FROM field_staff fs WHERE fs.id = t.assignee_id)
        END AS assignee_name
   FROM tasks t
   LEFT JOIN properties p ON p.id = t.property_id
@@ -81,20 +90,24 @@ export function eventRow(r: any) {
 
 // ── People ───────────────────────────────────────────────────────────────────────────
 
-/** Who can be given tasks: the account owner and its active team members. */
+/** Who can be given tasks: the account owner, active team members and active field staff (OPS-02). */
 export async function listAssignees(userId: string) {
   const { rows } = await utcQuery(pool,
-    `SELECT 'user' AS type, u.id::text AS id, u.name AS name, u.email AS email FROM users u WHERE u.id = $1
+    `SELECT 'user' AS type, u.id::text AS id, u.name AS name, u.email AS email, NULL AS role FROM users u WHERE u.id = $1
      UNION ALL
-     SELECT 'team_member', tm.id::text, coalesce(nullif(btrim(concat_ws(' ', tm.first_name, tm.last_name)), ''), tm.email), tm.email
-     FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE t.user_id = $1 AND tm.status = 'active'`, [userId]);
-  return rows.map((r) => ({ type: r.type as AssigneeType, id: r.id as string, name: r.name as string, email: r.email as string | null }));
+     SELECT 'team_member', tm.id::text, coalesce(nullif(btrim(concat_ws(' ', tm.first_name, tm.last_name)), ''), tm.email), tm.email, NULL
+     FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE t.user_id = $1 AND tm.status = 'active'
+     UNION ALL
+     SELECT 'staff', fs.id, fs.name, fs.email, fs.role FROM field_staff fs WHERE fs.user_id = $1 AND fs.archived_at IS NULL`, [userId]);
+  return rows.map((r) => ({ type: r.type as AssigneeType, id: r.id as string, name: r.name as string, email: r.email as string | null, role: r.role as string | null }));
 }
 
 async function assertAssignee(userId: string, a: Assignee) {
   const ok = a.type === "user"
     ? a.id === userId
-    : (await utcQuery(pool, `SELECT 1 FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.id::text = $1 AND t.user_id = $2 AND tm.status = 'active'`, [a.id, userId])).rows.length > 0;
+    : a.type === "staff"
+      ? (await utcQuery(pool, `SELECT 1 FROM field_staff WHERE id = $1 AND user_id = $2 AND archived_at IS NULL`, [a.id, userId])).rows.length > 0
+      : (await utcQuery(pool, `SELECT 1 FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.id::text = $1 AND t.user_id = $2 AND tm.status = 'active'`, [a.id, userId])).rows.length > 0;
   if (!ok) throw new TaskError(400, "That person is not in this account's team");
 }
 
@@ -104,7 +117,7 @@ async function actorLabel(userId: string, a: TaskActor): Promise<string> {
   if (a.type === "system") return "Automatic";
   if (a.type === "automation") return "Automation";
   const match = (await listAssignees(userId)).find((x) => x.type === a.type && x.id === a.id);
-  return match?.name ?? (a.type === "user" ? "Account owner" : "Team member");
+  return match?.name ?? (a.type === "user" ? "Account owner" : a.type === "staff" ? "Field staff" : "Team member");
 }
 
 /** The tasks module can be switched off per account (Settings → Business). */
@@ -114,7 +127,7 @@ export async function assertTasksOn(userId: string) {
 
 // ── History ──────────────────────────────────────────────────────────────────────────
 
-async function addEvent(userId: string, taskId: string, e: { kind: string; message: string; from?: string | null; to?: string | null; data?: Record<string, unknown> }, actor: TaskActor) {
+export async function addEvent(userId: string, taskId: string, e: { kind: string; message: string; from?: string | null; to?: string | null; data?: Record<string, unknown> }, actor: TaskActor) {
   await utcQuery(pool,
     `INSERT INTO task_events (task_id, user_id, kind, from_status, to_status, message, data, actor_type, actor_id, actor_label)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
@@ -227,7 +240,7 @@ async function fillFromLinks(links: Record<TaskLinkKey, string | null>) {
   return p ? { location: [p.address_line, p.city].filter(Boolean).join(", ") || p.name, latitude: p.latitude ?? null, longitude: p.longitude ?? null } : null;
 }
 
-const SOURCE_OF: Record<TaskActor["type"], TaskSource> = { user: "user", team_member: "user", ai: "ai", automation: "automation", system: "system" };
+const SOURCE_OF: Record<TaskActor["type"], TaskSource> = { user: "user", team_member: "user", staff: "user", ai: "ai", automation: "automation", system: "system" };
 
 export async function createTask(userId: string, raw: unknown, actor: TaskActor, opts: { automationRunId?: string | null } = {}) {
   const input = taskInput.parse(raw);
@@ -264,6 +277,7 @@ export async function createTask(userId: string, raw: unknown, actor: TaskActor,
   }
   const task = await getTask(userId, id);
   await addEvent(userId, id, { kind: "created", to: "pending", message: `Task #${task.number} created${task.assignee ? `, assigned to ${task.assignee.name}` : ""}`, data: { source } }, actor);
+  if (task.assignee) emitChange("assigned", { userId, taskId: id, from: null, to: task.assignee });
   if (source === "ai" || source === "automation") {
     await NotificationService.create({
       userId, type: "task_created", title: `New task: ${task.title}`.slice(0, 200),
@@ -293,6 +307,7 @@ export async function setTaskStatus(userId: string, id: string, raw: unknown, ac
     kind: "status", from, to, data: reason ? { reason } : {},
     message: `${TASK_STATUS_LABEL[from]} → ${TASK_STATUS_LABEL[to]}${reason ? `: ${reason}` : ""}`,
   }, actor);
+  emitChange("status", { userId, taskId: id, from, to, actor });
   return getTask(userId, id);
 }
 
@@ -351,6 +366,7 @@ export async function updateTask(userId: string, id: string, raw: unknown, actor
   const after = await getTask(userId, id);
   if (assigneeChanged) {
     await addEvent(userId, id, { kind: "assigned", message: after.assignee ? `Assigned to ${after.assignee.name}` : "Unassigned", data: { from: task.assignee, to: after.assignee } }, actor);
+    emitChange("assigned", { userId, taskId: id, from: task.assignee, to: after.assignee });
   }
   if (changed.length) {
     await addEvent(userId, id, { kind: "updated", message: `Changed ${changed.map((k) => FIELD_LABEL[k] ?? k).join(", ")}`, data: { changed } }, actor);

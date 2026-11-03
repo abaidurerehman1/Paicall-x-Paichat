@@ -49,6 +49,8 @@ const TicketDetailPage = lazy(() => import("@/pages/TicketDetailPage"));
 const FinancePage = lazy(() => import("@/pages/FinancePage"));
 const TasksPage = lazy(() => import("@/pages/TasksPage"));
 const TaskDetailPage = lazy(() => import("@/pages/TaskDetailPage"));
+const StaffPage = lazy(() => import("@/pages/StaffPage"));
+const TaskLinkPage = lazy(() => import("@/pages/TaskLinkPage"));
 const FinanceRecordPage = lazy(() => import("@/pages/FinanceRecordPage"));
 const ProspectingOptOutPage = lazy(() => import("@/pages/ProspectingOptOutPage"));
 const EmailSendingPage = lazy(() => import("@/pages/EmailSendingPage"));
@@ -301,6 +303,7 @@ function PublicRouter() {
           <Route path="/cookies" component={CookiePolicy} />
           <Route path="/prospecting/opt-out" component={ProspectingOptOutPage} />
           <Route path="/u/:token" component={PreferenceCentrePage} />
+          <Route path="/t/:token" component={TaskLinkPage} />
           <Route path="/confirm/:token" component={ConfirmSubscriptionPage} />
 
           {/* Chat platform (merged from PaiChat) */}
@@ -404,6 +407,7 @@ function UserRouter() {
                   <Route path="/app/finance" component={FinancePage} />
                   <Route path="/app/tasks/:id" component={TaskDetailPage} />
                   <Route path="/app/tasks" component={TasksPage} />
+                  <Route path="/app/staff" component={StaffPage} />
                   <Route path="/app/email-sending" component={EmailSendingPage} />
                   <Route path="/app/messaging-consent" component={MessagingConsentPage} />
                   <Route path="/app/inbox" component={InboxPage} />
@@ -503,6 +507,7 @@ function TeamMemberRouter() {
                   <Route path="/app/finance" component={FinancePage} />
                   <Route path="/app/tasks/:id" component={TaskDetailPage} />
                   <Route path="/app/tasks" component={TasksPage} />
+                  <Route path="/app/staff" component={StaffPage} />
                   <Route path="/app/email-sending" component={EmailSendingPage} />
                   <Route path="/app/messaging-consent" component={MessagingConsentPage} />
                   <Route path="/app/inbox" component={InboxPage} />

@@ -14,7 +14,7 @@ One task system for every industry: turnover cleans, technician visits, sales fo
 | Type | Turnover clean, cleaning, maintenance, inspection, delivery, sales follow-up, call, meeting, support, general. |
 | Title, description | |
 | Priority | Low, normal, high, urgent. |
-| Assignee | The account owner or a team member. Field staff without a login come in OPS-02. |
+| Assignee | The account owner, a team member, or field staff without a login (OPS-02, who get the task on WhatsApp: OPS-03). |
 | Due | Date and time, stored in UTC and shown in the viewer's time zone. |
 | Linked to | Property, reservation, ticket, contact (lead or customer), campaign. The task shows on each of those pages. A ticket or booking also brings its property. |
 | Location | Defaults to the property's address and coordinates. |

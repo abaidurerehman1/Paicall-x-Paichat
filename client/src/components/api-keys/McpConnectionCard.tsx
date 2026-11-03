@@ -24,7 +24,7 @@ const TOOL_CATEGORIES = [
   { name: "Appointments", count: 1, detail: "list" },
   { name: "Webhooks", count: 3, detail: "list, create, delete" },
   { name: "Forms", count: 4, detail: "list, get, create, delete" },
-  { name: "Tasks", count: 7, detail: "list, get (with history), assignees, create, update, change status, comment" },
+  { name: "Tasks", count: 8, detail: "list, get (with history), assignees, suggest assignees, create, update, change status, comment" },
   { name: "Account", count: 1, detail: "get credit balance" },
 ];
 

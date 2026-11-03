@@ -4,8 +4,9 @@
  *   shareAccessDays  how many days before check-in the AI may give door / lockbox codes
  *   issueTriage      HHO-07: spot problems in guest messages and open tickets (enabled); answer the
  *                    guest automatically with troubleshooting steps / "reported" / status updates (replyToGuest)
- *   turnoverTasks    OPS-01: a turnover-clean task for every checkout (enabled), given to `assignee`,
- *                    with this checklist (server/holiday-homes/turnovers.ts)
+ *   turnoverTasks    OPS-01: a turnover-clean task for every checkout (enabled), given to `assignee`
+ *                    — or, with autoAssign (OPS-02), the best available cleaner — with this checklist
+ *                    (server/holiday-homes/turnovers.ts)
  */
 import { z } from "zod";
 import { pool } from "../db";
@@ -19,7 +20,8 @@ export const holidayHomesSettingsSchema = z.object({
   issueTriage: z.object({ enabled: z.boolean(), replyToGuest: z.boolean() }),
   turnoverTasks: z.object({
     enabled: z.boolean(),
-    assignee: z.object({ type: z.enum(["user", "team_member"]), id: z.string().min(1).max(64) }).nullable(),
+    assignee: z.object({ type: z.enum(["user", "team_member", "staff"]), id: z.string().min(1).max(64) }).nullable(),
+    autoAssign: z.boolean(),
     checklist: z.array(z.string().trim().min(1).max(300)).max(MAX_CHECKLIST_ITEMS),
   }),
 });
@@ -29,7 +31,7 @@ export const DEFAULT_HOLIDAY_HOMES_SETTINGS: HolidayHomesSettings = {
   aiGuestReplies: { enabled: false, chatbotId: null },
   shareAccessDays: 1,
   issueTriage: { enabled: true, replyToGuest: true },
-  turnoverTasks: { enabled: true, assignee: null, checklist: [...DEFAULT_TURNOVER_CHECKLIST] },
+  turnoverTasks: { enabled: true, assignee: null, autoAssign: false, checklist: [...DEFAULT_TURNOVER_CHECKLIST] },
 };
 
 export function resolveHolidayHomesSettings(stored: unknown): HolidayHomesSettings {
@@ -49,10 +51,16 @@ export async function getHolidayHomesSettings(userId: string): Promise<HolidayHo
 }
 
 export async function saveHolidayHomesSettings(userId: string, raw: unknown): Promise<HolidayHomesSettings> {
-  // Older clients send only part of the settings: missing parts keep their saved value.
+  // Older clients send only part of the settings: missing parts — and fields added later inside a
+  // part (e.g. turnoverTasks.autoAssign) — keep their saved value.
   const current = await getHolidayHomesSettings(userId);
   const body = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const valid = holidayHomesSettingsSchema.parse({ ...current, ...body });
+  const merged: Record<string, unknown> = { ...current };
+  for (const [k, v] of Object.entries(body)) {
+    const was = (current as Record<string, unknown>)[k];
+    merged[k] = v && typeof v === "object" && !Array.isArray(v) && was && typeof was === "object" ? { ...was, ...v } : v;
+  }
+  const valid = holidayHomesSettingsSchema.parse(merged);
   if (valid.aiGuestReplies.enabled && !valid.aiGuestReplies.chatbotId) throw new HolidayHomesError(400, "Choose the chatbot that answers guests");
   if (valid.aiGuestReplies.chatbotId) {
     const { rows } = await utcQuery(pool, `SELECT 1 FROM chat_chatbots WHERE id = $1 AND user_id = $2`, [valid.aiGuestReplies.chatbotId, userId]);

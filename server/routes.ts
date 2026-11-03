@@ -122,6 +122,9 @@ import { createHolidayHomesRoutes } from "./holiday-homes/routes";
 import { createMaintenanceRoutes } from "./holiday-homes/maintenance/routes";
 import { createFinanceRoutes } from "./finance/routes";
 import { createTaskRoutes } from "./tasks/routes";
+import { createStaffRoutes } from "./staff/routes";
+import { createTaskLinkRoutes } from "./staff/link";
+import { startStaffJobs } from "./staff/jobs";
 import { startHolidayHomesJobs } from "./holiday-homes/jobs";
 import { createMessagingComplianceRoutes, createPublicMessagingRoutes, inboundSmsHandler, oneClickUnsubscribe } from "./messaging-compliance/routes";
 import { createEmailSendingRoutes, createBulkEmailWebhookRoutes } from "./bulk-email/routes";
@@ -1871,6 +1874,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // OPS-01: task engine (staff, automations, the AI, turnovers)
   app.use("/api/tasks", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createTaskRoutes());
+  // OPS-02 / OPS-03: field staff, assignment suggestions, tasks sent on WhatsApp / SMS and the staff's private task page
+  app.use("/api/staff", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createStaffRoutes());
+  app.use("/api/public/tasks", createTaskLinkRoutes());
+  startStaffJobs();
 
   // PLT-09: cross-channel automations (API + the engine loop)
   app.use("/api/automations", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createAutomationRoutes());

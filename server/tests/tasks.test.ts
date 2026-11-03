@@ -77,7 +77,7 @@ describe("turnover settings", () => {
   it("keep saved values and fill in what older settings lack", () => {
     const old = resolveHolidayHomesSettings({ shareAccessDays: 2 });
     expect(old.turnoverTasks).toEqual(DEFAULT_HOLIDAY_HOMES_SETTINGS.turnoverTasks);
-    const saved = resolveHolidayHomesSettings({ turnoverTasks: { enabled: false, assignee: { type: "user", id: "u1" }, checklist: ["Mop"] } });
-    expect(saved.turnoverTasks).toEqual({ enabled: false, assignee: { type: "user", id: "u1" }, checklist: ["Mop"] });
+    const saved = resolveHolidayHomesSettings({ turnoverTasks: { enabled: false, assignee: { type: "staff", id: "s1" }, checklist: ["Mop"] } });
+    expect(saved.turnoverTasks).toEqual({ enabled: false, assignee: { type: "staff", id: "s1" }, autoAssign: false, checklist: ["Mop"] });
   });
 });

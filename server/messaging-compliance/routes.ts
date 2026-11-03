@@ -26,6 +26,7 @@ import { HELP_WORDS, isChannel, normalizeAddress, signLinkToken, START_WORDS, ST
 import { consentProof, getConsentSettings, recordConsent, saveConsentSettings } from "./consent";
 import { precheckRecipients } from "./precheck";
 import { exportSuppressions, importSuppressions, listSuppressions, removeSuppression, resubscribe, suppress, SuppressionError } from "./suppressions";
+import { handleStaffMessage } from "../staff/replies";
 
 type AuthedRequest = Request & { userId?: string; user?: { name?: string; email?: string } };
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
@@ -231,7 +232,7 @@ export function createPublicMessagingRoutes(): Router {
   return router;
 }
 
-/** Inbound SMS (Twilio): STOP suppresses SMS for that workspace, START lifts it. Other texts are ignored here. */
+/** Inbound SMS (Twilio): STOP suppresses SMS for that workspace, START lifts it; field staff replies go to their task (OPS-03). */
 export function inboundSmsHandler() {
   return wrap(async (req, res) => {
     const from = String(req.body?.From ?? "");
@@ -248,6 +249,9 @@ export function inboundSmsHandler() {
       await resubscribe(userId, "sms", from, { method: "start", source: "SMS reply", proof: body.trim().slice(0, 40) });
     } else if (HELP_WORDS.test(body)) {
       // Carriers / Twilio Advanced Opt-Out answer HELP; nothing to record.
+    } else {
+      // OPS-03: field staff answering about their task by SMS.
+      await handleStaffMessage({ userId, channel: "sms", from, text: body }).catch((e) => console.error("[SMS] staff reply failed:", e?.message ?? e));
     }
     // Twilio sends its own STOP / START confirmations on long codes; an empty response avoids duplicates.
     twiml();

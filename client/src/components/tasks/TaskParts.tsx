@@ -23,7 +23,7 @@ import {
   isOverdue, needsReason, taskActionLabel, type TaskStatus, type TaskType,
 } from "@shared/tasks";
 import {
-  TASKS, assigneeKey, dueText, fromLocalInput, parseAssigneeKey, refreshTasks, taskQuery,
+  TASKS, assigneeKey, dueText, fromLocalInput, parseAssigneeKey, personLabel, refreshTasks, taskQuery,
   type Person, type Task, type TaskLink, type TaskList,
 } from "./api";
 
@@ -133,7 +133,7 @@ export function NewTaskDialog({ link, defaultType = "general", defaultTitle = ""
               <SelectTrigger data-testid="select-task-assignee"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={NONE}>Nobody yet</SelectItem>
-                {people.map((p) => <SelectItem key={assigneeKey(p)} value={assigneeKey(p)}>{p.name}{p.type === "user" ? " (owner)" : ""}</SelectItem>)}
+                {people.map((p) => <SelectItem key={assigneeKey(p)} value={assigneeKey(p)}>{personLabel(p)}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>

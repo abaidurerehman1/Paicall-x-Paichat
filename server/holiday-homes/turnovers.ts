@@ -2,7 +2,8 @@
  * OPS-01: holiday-home turnovers on the task engine. Every booking that checks out (from today -1
  * to 60 days ahead) has one "Turnover clean" task, due at the property's check-out time in its
  * time zone, linked to the property and the booking, with the account's turnover checklist and
- * cleaner (Properties → settings).
+ * cleaner (Properties → Turnovers) — or the best available cleaner: cleaning skill, covers the
+ * area, working and not on leave then (OPS-02 suggestions).
  *
  * Kept in step with the bookings: a new booking gets its task, a moved checkout moves the task's
  * due time, a next arrival on the same day makes it high priority, a cancelled booking cancels its
@@ -15,6 +16,7 @@ import { isModuleEnabled } from "../services/workspace";
 import { TaskError, createTask, setTaskStatus, updateTask, type TaskActor } from "../tasks/service";
 import { getHolidayHomesSettings } from "./settings";
 import { reservationEvents } from "./reservations";
+import { suggestAssignees } from "../staff/service";
 
 const SYSTEM: TaskActor = { type: "system", label: "Booking sync" };
 const WINDOW_DAYS = 60;
@@ -54,7 +56,7 @@ export async function syncTurnovers(userId: string) {
       dueAt: new Date(r.due_at).toISOString(),
       propertyId: r.property_id, reservationId: r.id,
       checklist: settings.checklist,
-      assignee: settings.assignee,
+      assignee: settings.assignee ?? (settings.autoAssign ? await bestCleaner(userId, r.property_id, new Date(r.due_at).toISOString()) : null),
     };
     try {
       await createTask(userId, input, SYSTEM);
@@ -89,6 +91,13 @@ export async function syncTurnovers(userId: string) {
     }
   }
   return result;
+}
+
+/** The best suggestion that clearly fits (has the cleaning skill, not outside their area, available); otherwise nobody. */
+async function bestCleaner(userId: string, propertyId: string, dueAt: string) {
+  const { suggestions } = await suggestAssignees(userId, { type: "turnover", propertyId, dueAt });
+  const best = suggestions.find((s) => s.type === "staff" && s.strong);
+  return best ? { type: "staff" as const, id: best.id } : null;
 }
 
 // ── When it runs ─────────────────────────────────────────────────────────────────────

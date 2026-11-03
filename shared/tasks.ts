@@ -82,8 +82,8 @@ export const TASK_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
 export const TASK_PRIORITY_LABEL: Record<TaskPriority, string> = { low: "Low", normal: "Normal", high: "High", urgent: "Urgent" };
 
-/** Who a task is for: the account owner or a team member (field staff join in OPS-02). */
-export const ASSIGNEE_TYPES = ["user", "team_member"] as const;
+/** Who a task is for: the account owner, a team member (logs in) or field staff (OPS-02, no login). */
+export const ASSIGNEE_TYPES = ["user", "team_member", "staff"] as const;
 export type AssigneeType = (typeof ASSIGNEE_TYPES)[number];
 
 /** Where a task came from. */

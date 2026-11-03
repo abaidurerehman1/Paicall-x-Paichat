@@ -474,6 +474,8 @@ export const workspaces = pgTable("workspaces", {
   messagingConsent: jsonb("messaging_consent").$type<Record<string, unknown>>(),
   // HHO-03: { aiGuestReplies: { enabled, chatbotId } } (server/holiday-homes/settings.ts).
   holidayHomes: jsonb("holiday_homes").$type<Record<string, unknown>>(),
+  // OPS-03: sending tasks to field staff (shared/staff.ts DispatchSettings).
+  taskDispatch: jsonb("task_dispatch").$type<Record<string, unknown>>(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -1372,7 +1374,7 @@ export const tasks = pgTable("tasks", {
   statusReason: text("status_reason"), // why it is delayed / blocked / cancelled
   priority: text("priority").notNull().default("normal"),
   source: text("source").notNull(), // user | automation | ai | system
-  assigneeType: text("assignee_type"), // user | team_member (OPS-02 adds field staff)
+  assigneeType: text("assignee_type"), // user | team_member | staff (OPS-02 field staff, no login)
   assigneeId: varchar("assignee_id"),
   dueAt: timestamp("due_at"),
   startedAt: timestamp("started_at"),
@@ -1408,7 +1410,7 @@ export const tasks = pgTable("tasks", {
   typeCheck: check("chk_tasks_type", sql`type IN ('turnover', 'cleaning', 'maintenance', 'inspection', 'delivery', 'follow_up', 'call', 'meeting', 'support', 'general')`),
   statusCheck: check("chk_tasks_status", sql`status IN ('pending', 'accepted', 'in_progress', 'completed', 'delayed', 'blocked', 'cancelled')`),
   priorityCheck: check("chk_tasks_priority", sql`priority IN ('low', 'normal', 'high', 'urgent')`),
-  assigneeCheck: check("chk_tasks_assignee", sql`(assignee_type IS NULL) = (assignee_id IS NULL) AND (assignee_type IS NULL OR assignee_type IN ('user', 'team_member'))`),
+  assigneeCheck: check("chk_tasks_assignee", sql`(assignee_type IS NULL) = (assignee_id IS NULL) AND (assignee_type IS NULL OR assignee_type IN ('user', 'team_member', 'staff'))`),
 }));
 
 /** OPS-01: a task's history — created, every status change (with time and actor), comments, edits. */
@@ -1431,6 +1433,83 @@ export const taskEvents = pgTable("task_events", {
 
 export type Task = typeof tasks.$inferSelect;
 export type TaskEvent = typeof taskEvents.$inferSelect;
+
+/**
+ * OPS-02: field staff — cleaners, technicians, inspectors who may never log in. A name and a
+ * WhatsApp / phone number are enough; skills, areas and working hours drive assignment
+ * suggestions (shared/staff.ts). Office users stay in team_members (they log in).
+ */
+export const fieldStaff = pgTable("field_staff", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  role: text("role").notNull().default("cleaner"),
+  phone: text("phone"), // E.164
+  channel: text("channel").notNull().default("whatsapp"), // whatsapp | sms
+  email: text("email"),
+  languages: text("languages").array().notNull().default(sql`'{}'::text[]`),
+  skills: text("skills").array().notNull().default(sql`'{}'::text[]`),
+  areas: text("areas").array().notNull().default(sql`'{}'::text[]`),
+  workingHours: jsonb("working_hours").$type<{ days: number[]; start: string; end: string }>(), // NULL = any time
+  costRate: decimal("cost_rate", { precision: 12, scale: 2 }),
+  costUnit: text("cost_unit"), // hour | job
+  notes: text("notes"),
+  archivedAt: timestamp("archived_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_field_staff_user").on(table.userId),
+  phoneUnique: uniqueIndex("uq_field_staff_phone").on(table.userId, table.phone).where(sql`archived_at IS NULL AND phone IS NOT NULL`),
+  channelCheck: check("chk_field_staff_channel", sql`channel IN ('whatsapp', 'sms')`),
+}));
+
+/** OPS-02: days off (holiday, sick) — the availability calendar. Dates are local to the account. */
+export const staffLeave = pgTable("staff_leave", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  staffId: varchar("staff_id").notNull().references(() => fieldStaff.id, { onDelete: "cascade" }),
+  startsOn: date("starts_on", { mode: "string" }).notNull(),
+  endsOn: date("ends_on", { mode: "string" }).notNull(),
+  reason: text("reason"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  staffIdx: index("idx_staff_leave_staff").on(table.staffId, table.startsOn),
+  rangeCheck: check("chk_staff_leave_range", sql`ends_on >= starts_on`),
+}));
+
+/**
+ * OPS-03: a task sent to field staff (WhatsApp / SMS) with its private link (/t/<token>; only a
+ * hash is stored). Tracks delivery and the staff member's confirmation; replies go to task_events.
+ */
+export const taskDispatches = pgTable("task_dispatches", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  taskId: varchar("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
+  staffId: varchar("staff_id").notNull().references(() => fieldStaff.id, { onDelete: "cascade" }),
+  channel: text("channel").notNull(), // whatsapp | sms
+  toAddress: text("to_address").notNull(),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  status: text("status").notNull(), // sent | failed | closed
+  messageId: varchar("message_id"), // provider id of the last message sent (delivery / read)
+  awaiting: text("awaiting"), // "problem": the next free text is the problem description
+  error: text("error"),
+  sentAt: timestamp("sent_at"),
+  confirmedAt: timestamp("confirmed_at"),
+  linkOpenedAt: timestamp("link_opened_at"), // first time the staff member opened /t/<token>
+  lastReplyAt: timestamp("last_reply_at"),
+  remindedAt: timestamp("reminded_at"),
+  escalatedAt: timestamp("escalated_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  tokenUnique: uniqueIndex("uq_task_dispatches_token").on(table.tokenHash),
+  taskIdx: index("idx_task_dispatches_task").on(table.taskId),
+  staffIdx: index("idx_task_dispatches_staff").on(table.staffId, table.status),
+}));
+
+export type FieldStaff = typeof fieldStaff.$inferSelect;
+export type TaskDispatch = typeof taskDispatches.$inferSelect;
 
 /** Who approves property spending (in escalation order). property_owner = that property's owner. */
 export type SpendApprover = { type: "user" } | { type: "team_member"; id: string } | { type: "property_owner" };

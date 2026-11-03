@@ -1,12 +1,13 @@
 /**
  * OPS-01: /app/tasks/:id — one task: move it on (accept, start, complete, delay / block / cancel
- * with a reason), who does it and by when, what it is about, its checklist, files, comments and
- * full history (every change with its time and who made it).
+ * with a reason), who does it and by when (with suggestions: skill, area, availability — OPS-02),
+ * what it is about, its checklist, files, comments, how it was sent to field staff on WhatsApp /
+ * SMS and their replies (OPS-03), and the full history (every change with its time and who made it).
  */
 import { useRef, useState } from "react";
 import { Link, useRoute } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ListChecks, Download, Loader2, MapPin, Paperclip, Plus, Trash2 } from "lucide-react";
+import { CheckCheck, ChevronLeft, ListChecks, Download, Loader2, MapPin, Paperclip, Plus, Send, Sparkles, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -22,12 +23,80 @@ import { errText } from "@/components/calling/api";
 import { FILE_TYPES, MAX_FILE_MB } from "@shared/files";
 import { TASK_PRIORITIES, TASK_PRIORITY_LABEL, TASK_SOURCE_LABEL, TASK_TYPES, TASK_TYPE_LABEL, taskActionLabel, type TaskStatus } from "@shared/tasks";
 import {
-  TASKS, assigneeKey, fromLocalInput, openTaskFile, parseAssigneeKey, refreshTasks, toLocalInput, uploadTaskFile, when, type TaskDetail,
+  TASKS, assigneeKey, fromLocalInput, openTaskFile, parseAssigneeKey, personLabel, refreshTasks, toLocalInput, uploadTaskFile, when, type Dispatch, type TaskDetail,
 } from "@/components/tasks/api";
+import { STAFF, type Suggestions } from "@/components/staff/api";
+import { isOpen } from "@shared/tasks";
 import { PriorityBadge, StatusChangeDialog, TaskStatusBadge, useAssignees } from "@/components/tasks/TaskParts";
 
 const NONE = "__none";
-const ACTOR_KIND: Record<string, string> = { system: "automatic", ai: "AI", automation: "automation", team_member: "team", user: "owner" };
+const ACTOR_KIND: Record<string, string> = { system: "automatic", ai: "AI", automation: "automation", team_member: "team", staff: "field staff", user: "owner" };
+const DELIVERY: Record<string, string> = { sent: "Sent", delivered: "Delivered", read: "Read", failed: "Failed", received: "Received" };
+
+/** OPS-02: who suits this task, with why; one tap assigns. */
+function SuggestionsCard({ taskId, onAssign, current }: { taskId: string; onAssign: (a: { type: string; id: string }) => void; current: string }) {
+  const { data, isLoading } = useQuery<{ data: Suggestions }>({ queryKey: [`${STAFF}/suggestions?taskId=${taskId}`], refetchOnMount: "always" });
+  const top = (data?.data.suggestions ?? []).filter((s) => s.type === "staff").slice(0, 4);
+  return (
+    <Card className="space-y-3 p-4" data-testid="assign-suggestions">
+      <h2 className="flex items-center gap-2 font-semibold"><Sparkles className="h-4 w-4" />Suggested</h2>
+      {isLoading ? <Loader2 className="h-4 w-4 text-muted-foreground" /> : !top.length ? (
+        <p className="text-sm text-muted-foreground">No field staff yet. <Link href="/app/staff" className="underline">Add staff</Link></p>
+      ) : (
+        <ul className="space-y-2">
+          {top.map((s, i) => (
+            <li key={s.id} className="rounded-md border p-2 text-sm" data-testid={`suggestion-${i}`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium">{s.name}</span>
+                {assigneeKey(s) === current ? <Badge variant="secondary">Assigned</Badge>
+                  : <Button size="sm" variant="outline" className="h-7" onClick={() => onAssign({ type: s.type, id: s.id })} data-testid={`button-assign-suggestion-${i}`}>Assign</Button>}
+              </div>
+              <div className="mt-1 flex flex-wrap gap-1 text-xs">
+                <Badge variant={s.reasons.skillOk ? "outline" : "destructive"}>{s.reasons.skill}</Badge>
+                {s.reasons.area && <Badge variant={s.reasons.areaOk ? "outline" : "destructive"}>{s.reasons.area}</Badge>}
+                <Badge variant={s.reasons.available ? "outline" : "destructive"}>{s.reasons.availability}</Badge>
+                {s.reasons.tasksThatDay > 0 && <Badge variant="outline">{s.reasons.tasksThatDay} task(s) that day</Badge>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** OPS-03: how the task reached field staff, delivery / read, confirmation; send again. */
+function DispatchCard({ taskId, dispatch, canSend }: { taskId: string; dispatch: Dispatch | null; canSend: boolean }) {
+  const { toast } = useToast();
+  const send = useMutation({
+    mutationFn: async () => (await apiRequest("POST", `${TASKS}/${taskId}/dispatch`)).json(),
+    onSuccess: () => { refreshTasks(); toast({ title: "Sent again" }); },
+    onError: (e) => toast({ title: "Not sent", description: errText(e), variant: "destructive" }),
+  });
+  return (
+    <Card className="space-y-2 p-4" data-testid="task-dispatch">
+      <h2 className="flex items-center gap-2 font-semibold"><Send className="h-4 w-4" />Sent to staff</h2>
+      {!dispatch ? <p className="text-sm text-muted-foreground">Not sent yet.</p> : (
+        <div className="space-y-1 text-sm">
+          <div>{dispatch.staffName} · {dispatch.channel === "sms" ? "SMS" : "WhatsApp"} {dispatch.to}</div>
+          {dispatch.status === "failed" ? <div className="text-destructive" data-testid="dispatch-error">Not sent: {dispatch.error}</div> : (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              {dispatch.delivery && <span className="inline-flex items-center gap-1" data-testid="dispatch-delivery"><CheckCheck className="h-3.5 w-3.5" />{DELIVERY[dispatch.delivery] ?? dispatch.delivery}</span>}
+              {dispatch.sentAt && <span>sent {when(dispatch.sentAt)}</span>}
+              {dispatch.confirmedAt ? <span>· confirmed {when(dispatch.confirmedAt)}</span> : dispatch.status === "sent" && <span>· not confirmed yet</span>}
+              {dispatch.remindedAt && <span>· reminded</span>}
+            </div>
+          )}
+        </div>
+      )}
+      {canSend && (
+        <Button size="sm" variant="outline" onClick={() => send.mutate()} disabled={send.isPending} data-testid="button-send-again">
+          {send.isPending && <Loader2 className="mr-1 h-4 w-4" />}{dispatch ? "Send again" : "Send"}
+        </Button>
+      )}
+    </Card>
+  );
+}
 
 export default function TaskDetailPage() {
   const [, params] = useRoute("/app/tasks/:id");
@@ -39,7 +108,8 @@ export default function TaskDetailPage() {
   const [comment, setComment] = useState("");
   const [newItem, setNewItem] = useState("");
   const [due, setDue] = useState<string | null>(null);
-  const { data, isLoading, error } = useQuery<{ data: TaskDetail }>({ queryKey: [`${TASKS}/${id}`], enabled: Boolean(id), refetchOnMount: "always" });
+  // Staff replies (WhatsApp / SMS / their link) and the send result arrive at any time: keep the page fresh.
+  const { data, isLoading, error } = useQuery<{ data: TaskDetail }>({ queryKey: [`${TASKS}/${id}`], enabled: Boolean(id), refetchOnMount: "always", refetchInterval: 10_000 });
 
   const fail = (title: string) => (e: unknown) => toast({ title, description: errText(e), variant: "destructive" });
   const patch = useMutation({
@@ -80,7 +150,7 @@ export default function TaskDetailPage() {
 
   if (isLoading) return <Loader2 className="h-6 w-6 text-muted-foreground" />;
   if (error || !data) return <p className="text-sm text-muted-foreground">This task was not found. <Link href="/app/tasks" className="underline">Back to tasks</Link></p>;
-  const { task: t, history, nextStatuses } = data.data;
+  const { task: t, history, nextStatuses, dispatch } = data.data;
   const done = t.checklist.filter((i) => i.done).length;
 
   const links: Array<[string, React.ReactNode]> = [
@@ -122,7 +192,7 @@ export default function TaskDetailPage() {
                   <SelectTrigger data-testid="select-detail-assignee"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value={NONE}>Nobody</SelectItem>
-                    {people.map((p) => <SelectItem key={assigneeKey(p)} value={assigneeKey(p)}>{p.name}{p.type === "user" ? " (owner)" : ""}</SelectItem>)}
+                    {people.map((p) => <SelectItem key={assigneeKey(p)} value={assigneeKey(p)}>{personLabel(p)}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -191,7 +261,7 @@ export default function TaskDetailPage() {
             </form>
             <ol className="space-y-3" data-testid="task-history">
               {history.map((h) => (
-                <li key={h.id} className={`border-l-2 pl-3 text-sm ${h.kind === "comment" ? "border-primary" : "border-muted"}`} data-testid={`history-${h.kind}`}>
+                <li key={h.id} className={`border-l-2 pl-3 text-sm ${h.kind === "comment" ? "border-primary" : h.kind === "staff_reply" ? "border-emerald-500 bg-emerald-500/5" : "border-muted"}`} data-testid={`history-${h.kind}`}>
                   <div className="text-xs text-muted-foreground">{when(h.createdAt)} · {h.actorLabel ?? h.actorType}{h.actorType !== "user" ? ` (${ACTOR_KIND[h.actorType] ?? h.actorType})` : ""}</div>
                   <div className="whitespace-pre-wrap">{h.message}</div>
                 </li>
@@ -201,6 +271,8 @@ export default function TaskDetailPage() {
         </div>
 
         <div className="space-y-6">
+          {t.assignee?.type === "staff" && <DispatchCard taskId={t.id} dispatch={dispatch} canSend={isOpen(t.status)} />}
+          {isOpen(t.status) && <SuggestionsCard taskId={t.id} current={assigneeKey(t.assignee)} onAssign={(a) => patch.mutate({ assignee: a })} />}
           <Card className="space-y-3 p-4">
             <div className="flex items-center justify-between">
               <h2 className="font-semibold">Files</h2>

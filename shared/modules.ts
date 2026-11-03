@@ -107,9 +107,9 @@ export const MODULES: ModuleDefinition[] = [
     label: "Tasks",
     description: "Tasks for staff and field teams: turnovers, visits, follow-ups, with their history.",
     status: "live",
-    navKeys: ["tasks"],
-    routes: ["/app/tasks"],
-    apiPrefixes: ["/api/tasks"],
+    navKeys: ["tasks", "staff"],
+    routes: ["/app/tasks", "/app/staff"],
+    apiPrefixes: ["/api/tasks", "/api/staff"],
   },
   {
     id: "finance",

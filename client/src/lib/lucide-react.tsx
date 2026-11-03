@@ -254,5 +254,7 @@ export {
   // HHO-02 properties
   WifiHigh as Wifi,
   Bed as BedDouble,
+  Camera as Camera,
+  HardHat as HardHat,
   Archive as Archive,
 } from "@phosphor-icons/react";

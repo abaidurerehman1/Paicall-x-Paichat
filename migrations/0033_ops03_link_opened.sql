@@ -1,0 +1,1 @@
+ALTER TABLE "task_dispatches" ADD COLUMN "link_opened_at" timestamp;

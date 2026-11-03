@@ -72,7 +72,8 @@ const TOOL_GROUPS: { category: string; tools: ToolRow[] }[] = [
     tools: [
       { name: "list_tasks", scope: "tasks:read", description: "List staff tasks (turnovers, visits, follow-ups), soonest due first." },
       { name: "get_task", scope: "tasks:read", description: "One task with its full history: status changes, comments, assignments." },
-      { name: "list_task_assignees", scope: "tasks:read", description: "The account owner and team members who can be given tasks." },
+      { name: "list_task_assignees", scope: "tasks:read", description: "The account owner, team members and field staff who can be given tasks." },
+      { name: "suggest_task_assignees", scope: "tasks:read", description: "Field staff ranked by skill, area, availability and load, with reasons." },
       { name: "create_task", scope: "tasks:write", description: "Add a task linked to a contact, property, ticket or campaign." },
       { name: "update_task", scope: "tasks:write", description: "Change title, description, priority, due time or assignee." },
       { name: "update_task_status", scope: "tasks:write", description: "Accept, start, complete, delay, block or cancel (with a reason)." },

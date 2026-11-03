@@ -172,6 +172,7 @@ const ROUTE_SECTIONS: { prefix: string; section: string; subsection: string }[] 
   { prefix: "/api/approvals", section: "approvals", subsection: "approvals" },
   { prefix: "/api/automations", section: "automations", subsection: "automations" },
   { prefix: "/api/tasks", section: "tasks", subsection: "tasks" },
+  { prefix: "/api/staff", section: "tasks", subsection: "tasks" },
   { prefix: "/api/analytics", section: "analytics", subsection: "analytics" },
   { prefix: "/api/widgets", section: "website_widget", subsection: "widgets" },
   { prefix: "/api/widgets-limits", section: "website_widget", subsection: "widgets" },

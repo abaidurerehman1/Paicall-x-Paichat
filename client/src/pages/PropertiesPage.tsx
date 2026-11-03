@@ -24,7 +24,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { HH, STATUS, type Owner, type Property } from "@/components/holiday-homes/shared";
 import { useAssignees } from "@/components/tasks/TaskParts";
-import { assigneeKey, parseAssigneeKey } from "@/components/tasks/api";
+import { assigneeKey, parseAssigneeKey, personLabel } from "@/components/tasks/api";
 
 function PropertiesTab() {
   const [archived, setArchived] = useState(false);
@@ -168,7 +168,7 @@ function OwnersTab() {
 
 type HhSettings = {
   aiGuestReplies: { enabled: boolean; chatbotId: string | null }; shareAccessDays: number; issueTriage: { enabled: boolean; replyToGuest: boolean };
-  turnoverTasks: { enabled: boolean; assignee: { type: "user" | "team_member"; id: string } | null; checklist: string[] };
+  turnoverTasks: { enabled: boolean; assignee: { type: "user" | "team_member" | "staff"; id: string } | null; autoAssign: boolean; checklist: string[] };
 };
 
 function GuestAiTab() {
@@ -249,16 +249,18 @@ function TurnoversTab() {
   const { data } = useQuery<{ data: HhSettings }>({ queryKey: [`${HH}/settings`] });
   const [enabled, setEnabled] = useState(true);
   const [cleaner, setCleaner] = useState("");
+  const [autoAssign, setAutoAssign] = useState(false);
   const [checklist, setChecklist] = useState("");
   useEffect(() => {
     if (!data?.data) return;
     setEnabled(data.data.turnoverTasks.enabled);
     setCleaner(assigneeKey(data.data.turnoverTasks.assignee));
+    setAutoAssign(data.data.turnoverTasks.autoAssign);
     setChecklist(data.data.turnoverTasks.checklist.join("\n"));
   }, [data?.data]);
   const save = useMutation({
     mutationFn: async () => (await apiRequest("PUT", `${HH}/settings`, {
-      turnoverTasks: { enabled, assignee: parseAssigneeKey(cleaner), checklist: checklist.split("\n").map((x) => x.trim()).filter(Boolean) },
+      turnoverTasks: { enabled, assignee: parseAssigneeKey(cleaner), autoAssign, checklist: checklist.split("\n").map((x) => x.trim()).filter(Boolean) },
     })).json(),
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`${HH}/settings`] }); toast({ title: "Turnover settings saved" }); },
     onError: (e) => toast({ title: "Not saved", description: errText(e), variant: "destructive" }),
@@ -278,11 +280,15 @@ function TurnoversTab() {
         <Select value={cleaner || "none"} onValueChange={(v) => setCleaner(v === "none" ? "" : v)}>
           <SelectTrigger className="max-w-sm" data-testid="select-turnover-cleaner"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="none">Nobody (assign each one in Tasks)</SelectItem>
-            {people.map((p) => <SelectItem key={assigneeKey(p)} value={assigneeKey(p)}>{p.name}{p.type === "user" ? " (owner)" : ""}</SelectItem>)}
+            <SelectItem value="none">Nobody fixed</SelectItem>
+            {people.map((p) => <SelectItem key={assigneeKey(p)} value={assigneeKey(p)}>{personLabel(p)}</SelectItem>)}
           </SelectContent>
         </Select>
       </div>
+      <label className="flex items-center gap-2 text-sm">
+        <Switch checked={autoAssign} disabled={Boolean(cleaner)} onCheckedChange={setAutoAssign} data-testid="switch-turnover-auto" />
+        Otherwise give each one to the best available cleaner (cleaning skill, covers the area, working and not on leave)
+      </label>
       <div className="space-y-1.5">
         <Label>Checklist (one item per line)</Label>
         <Textarea rows={7} value={checklist} onChange={(e) => setChecklist(e.target.value)} data-testid="input-turnover-checklist" />

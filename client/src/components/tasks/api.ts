@@ -6,7 +6,16 @@ import type { AssigneeType, ChecklistItem, TaskLinkKey, TaskSource, TaskStatus, 
 export const TASKS = "/api/tasks";
 
 export type Assignee = { type: AssigneeType; id: string; name: string | null };
-export type Person = { type: AssigneeType; id: string; name: string; email: string | null };
+export type Person = { type: AssigneeType; id: string; name: string; email: string | null; role?: string | null };
+
+/** "Sam (cleaner)", "Aisha (owner)" — for assignee pickers. */
+export const personLabel = (p: Person) => `${p.name}${p.type === "user" ? " (owner)" : p.type === "staff" ? ` (${p.role ?? "field staff"})` : ""}`;
+
+/** OPS-03: the task's latest send to field staff. */
+export type Dispatch = {
+  id: string; staffName: string; channel: string; to: string; status: string; delivery: string | null; error: string | null;
+  sentAt: string | null; confirmedAt: string | null; lastReplyAt: string | null; remindedAt: string | null; escalatedAt: string | null;
+};
 
 export type Task = {
   id: string; number: number; type: TaskType; title: string; description: string | null; status: TaskStatus; statusReason: string | null;
@@ -22,7 +31,7 @@ export type TaskEvent = {
   actorType: string; actorLabel: string | null; createdAt: string;
 };
 
-export type TaskDetail = { task: Task; history: TaskEvent[]; nextStatuses: TaskStatus[] };
+export type TaskDetail = { task: Task; history: TaskEvent[]; nextStatuses: TaskStatus[]; dispatch: Dispatch | null };
 export type TaskList = { tasks: Task[]; hasMore: boolean };
 
 /** What a task is linked to, when it is made from another page. */

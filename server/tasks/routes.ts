@@ -9,6 +9,7 @@
  *   POST         /:id/comments              { text }
  *   POST         /:id/checklist             { text };   PATCH DELETE /:id/checklist/:itemId   { done }
  *   POST         /:id/attachments           multipart "file";   GET DELETE /:id/attachments/:fileId
+ *   POST         /:id/dispatch              OPS-03: send (again) to the field-staff assignee on WhatsApp / SMS
  */
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
@@ -18,6 +19,7 @@ import {
   setChecklistItem, setTaskStatus, taskHistory, updateTask, type Assignee, type TaskActor,
 } from "./service";
 import { addTaskFile, receiveTaskFile, removeTaskFile, sendTaskFile } from "./files";
+import { dispatchTask, dispatchView } from "../staff/dispatch";
 
 type AuthedRequest = Request & { userId?: string; isTeamMember?: boolean; teamMember?: { memberId: string } };
 
@@ -69,10 +71,11 @@ export function createTaskRoutes(): Router {
   router.get("/:id", wrap(async (req, res) => {
     const userId = userIdOf(req);
     const task = await getTask(userId, req.params.id);
-    res.json({ success: true, data: { task, history: await taskHistory(userId, task.id), nextStatuses: nextStatuses(task.status) } });
+    res.json({ success: true, data: { task, history: await taskHistory(userId, task.id), nextStatuses: nextStatuses(task.status), dispatch: await dispatchView(userId, task.id) } });
   }));
   router.patch("/:id", wrap(async (req, res) => res.json({ success: true, data: await updateTask(userIdOf(req), req.params.id, req.body, actorOf(req)) })));
   router.post("/:id/status", wrap(async (req, res) => res.json({ success: true, data: await setTaskStatus(userIdOf(req), req.params.id, req.body, actorOf(req)) })));
+  router.post("/:id/dispatch", wrap(async (req, res) => res.json({ success: true, data: await dispatchTask(userIdOf(req), req.params.id, actorOf(req)) })));
   router.post("/:id/comments", wrap(async (req, res) => { await addComment(userIdOf(req), req.params.id, req.body, actorOf(req)); res.status(201).json({ success: true }); }));
 
   router.post("/:id/checklist", wrap(async (req, res) => res.status(201).json({ success: true, data: await addChecklistItem(userIdOf(req), req.params.id, req.body, actorOf(req)) })));

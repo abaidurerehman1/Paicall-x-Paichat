@@ -12,8 +12,10 @@ import {
   TaskError, addComment, assertTasksOn, createTask, getTask, listAssignees, listTasks, setTaskStatus, taskHistory, updateTask,
   type TaskActor, type TaskView,
 } from "../../tasks/service";
+import { StaffError, suggestAssignees } from "../../staff/service";
 
-const assignee = z.object({ type: z.enum(["user", "team_member"]), id: z.string() }).describe("Who does it: { type: 'user', id } for the account owner or { type: 'team_member', id } (see list_task_assignees).");
+const assignee = z.object({ type: z.enum(["user", "team_member", "staff"]), id: z.string() })
+  .describe("Who does it: { type: 'user', id } (account owner), { type: 'team_member', id } or { type: 'staff', id } for field staff, who get the task on WhatsApp (see suggest_task_assignees / list_task_assignees).");
 
 function summary(t: TaskView) {
   return {
@@ -32,7 +34,7 @@ export function registerTaskTools(server: McpServer, ctx: McpAuthContext): void 
       await assertTasksOn(ctx.userId);
       return jsonResult(await fn());
     } catch (e) {
-      if (e instanceof TaskError) return e.status === 404 ? notFoundResult(e.message) : errorResult(e.message);
+      if (e instanceof TaskError || e instanceof StaffError) return e.status === 404 ? notFoundResult(e.message) : errorResult(e.message);
       if (e instanceof z.ZodError) return errorResult(e.errors.map((x) => `${x.path.join(".") || "input"}: ${x.message}`).join("; "));
       throw e;
     }
@@ -84,6 +86,26 @@ export function registerTaskTools(server: McpServer, ctx: McpAuthContext): void 
       annotations: { readOnlyHint: true },
     },
     async () => run("tasks:read", async () => ({ assignees: await listAssignees(ctx.userId) })),
+  );
+
+  server.registerTool(
+    "suggest_task_assignees",
+    {
+      title: "Suggest Task Assignees",
+      description: "Who suits a task best: field staff ranked by skill, the property's area, working hours / leave at the due time and their load that day, with the reasons. Pass taskId, or type + propertyId + dueAt for a task you are about to create.",
+      inputSchema: {
+        taskId: z.string().optional(),
+        type: z.enum(TASK_TYPES).optional(),
+        propertyId: z.string().optional(),
+        ticketId: z.string().optional(),
+        dueAt: z.string().optional().describe("ISO 8601 date-time."),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async (a) => run("tasks:read", async () => {
+      const r = await suggestAssignees(ctx.userId, a);
+      return { neededSkills: r.neededSkills, suggestions: r.suggestions.slice(0, 10).map((s) => ({ type: s.type, id: s.id, name: s.name, role: s.role, score: s.score, ...s.reasons })) };
+    }),
   );
 
   server.registerTool(

@@ -96,6 +96,16 @@ export function privateFiles(area: string, envVar: string) {
       res.sendFile(file);
     },
 
+    /** Stores a file that did not come through an upload (e.g. a photo sent on WhatsApp, OPS-03). */
+    async adopt(userId: string, data: Buffer, mime: string, originalName: string): Promise<StoredFile> {
+      if (!allowed(mime)) throw new FileError(400, "Only PDF, JPEG, PNG or WebP files are kept");
+      if (data.length > MAX_FILE_MB * 1024 * 1024) throw new FileError(400, `Files can be up to ${MAX_FILE_MB} MB`);
+      const id = randomUUID();
+      await fs.promises.writeFile(path.join(userDir(userId), `${id}${FILE_TYPES[mime]}`), data);
+      const name = path.basename(originalName || "file").replace(/[\u0000-\u001f"\\/]/g, "_").slice(0, 120) || "file";
+      return { id, name, mime, size: data.length, uploadedAt: new Date().toISOString() };
+    },
+
     /** Deletes the file from disk (the caller removes it from its record). */
     discard(userId: string, f: StoredFile) {
       fs.rm(pathOf(userId, f), { force: true }, () => {});

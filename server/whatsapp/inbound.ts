@@ -24,6 +24,7 @@ import { addDnc } from "../calling/dnc";
 import { resubscribe, suppress } from "../messaging-compliance/suppressions";
 import { stayForPhone } from "../holiday-homes/guest-channel";
 import { triageGuestMessage } from "../holiday-homes/issues/triage";
+import { handleStaffMessage } from "../staff/replies";
 
 export interface InboundEvent { userId: string; messagingConversationId: string; messageId: string; from: string; message: any }
 
@@ -89,8 +90,8 @@ async function transcribe(data: Buffer, mimeType: string): Promise<string | null
   return typeof json.text === "string" && json.text.trim() ? json.text.trim() : null;
 }
 
-/** Stores the file privately; for voice notes returns the transcript (the message text becomes it). */
-async function handleMedia(e: InboundEvent): Promise<string | null> {
+/** Stores the file privately; returns where, and for voice notes the transcript (the message text becomes it). */
+async function handleMedia(e: InboundEvent): Promise<{ transcript: string | null; file: { path: string; mimeType: string; name: string } } | null> {
   const m = e.message;
   const media = m?.[m.type];
   if (!media?.id) return null;
@@ -123,7 +124,7 @@ async function handleMedia(e: InboundEvent): Promise<string | null> {
     `UPDATE conversation_messages SET attachments = $2::jsonb, updated_at = now() WHERE source_type = 'messaging_message' AND source_id = $1`,
     [e.messageId, JSON.stringify([{ type: m.type, url: `/api/whatsapp/media/${e.messageId}`, name: media.filename ?? name, mimeType: mime }])],
   );
-  return transcript;
+  return { transcript, file: { path: path.join(dir, name), mimeType: mime, name: media.filename ?? name } };
 }
 
 // ── AI reply ─────────────────────────────────────────────────────────────────────────
@@ -234,10 +235,12 @@ export async function handleInbound(e: InboundEvent) {
   // Writing to the business is an opt-in for answers (recorded once; a later STOP overrides it).
   await setConsent(e.userId, contactId, "granted", "inbound_message", true);
 
+  let media: { path: string; mimeType: string; name: string } | null = null;
   if (MEDIA_TYPES.has(m.type)) {
     try {
-      const transcript = await handleMedia(e);
-      if (transcript) text = transcript;
+      const stored = await handleMedia(e);
+      media = stored?.file ?? null;
+      if (stored?.transcript) text = stored.transcript;
       else if (m[m.type]?.caption) text = String(m[m.type].caption);
     } catch (err: any) {
       console.warn("[WhatsApp] media not stored:", err?.message ?? err);
@@ -245,6 +248,12 @@ export async function handleInbound(e: InboundEvent) {
   } else if (m.type === "location") {
     text = `My location: ${m.location?.name ?? ""} ${m.location?.address ?? ""} (${m.location?.latitude}, ${m.location?.longitude})`.trim();
   }
+
+  // OPS-03: field staff answering about their task (buttons, "running late", photos) — never the customer AI.
+  const staffHandled = await handleStaffMessage({
+    userId: e.userId, channel: "whatsapp", from: String(e.from), text, buttonId: m.interactive?.button_reply?.id ?? null, media,
+  }).catch((err) => { console.error("[WhatsApp] staff reply failed:", err?.message ?? err); return false; });
+  if (staffHandled) return;
 
   // HHO-07: a guest with a current stay reporting a problem → troubleshooting / ticket / host alert first.
   if (conv && text.trim()) {
