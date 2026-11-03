@@ -246,6 +246,20 @@
       "when": 1793693508419,
       "tag": "0034_ops04_followups",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1793696986209,
+      "tag": "0035_ops05_06_staff_app_templates",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1793697003456,
+      "tag": "0036_ops06_task_source_fks",
+      "breakpoints": true
     }
   ]
 }

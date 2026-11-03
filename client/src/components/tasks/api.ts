@@ -31,7 +31,9 @@ export type TaskEvent = {
   actorType: string; actorLabel: string | null; createdAt: string;
 };
 
-export type TaskDetail = { task: Task; history: TaskEvent[]; nextStatuses: TaskStatus[]; dispatch: Dispatch | null };
+/** OPS-05: time on site from the staff app. */
+export type TimeEntry = { id: string; staffName: string; clockInAt: string; clockOutAt: string | null; minutes: number | null; inLocation: { latitude: number; longitude: number } | null };
+export type TaskDetail = { task: Task; history: TaskEvent[]; nextStatuses: TaskStatus[]; dispatch: Dispatch | null; timeEntries: TimeEntry[] };
 export type TaskList = { tasks: Task[]; hasMore: boolean };
 
 /** What a task is linked to, when it is made from another page. */

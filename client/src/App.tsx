@@ -51,6 +51,8 @@ const TasksPage = lazy(() => import("@/pages/TasksPage"));
 const TaskDetailPage = lazy(() => import("@/pages/TaskDetailPage"));
 const StaffPage = lazy(() => import("@/pages/StaffPage"));
 const TaskLinkPage = lazy(() => import("@/pages/TaskLinkPage"));
+const StaffAppPage = lazy(() => import("@/pages/StaffAppPage"));
+const TaskTemplatesPage = lazy(() => import("@/pages/TaskTemplatesPage"));
 const FinanceRecordPage = lazy(() => import("@/pages/FinanceRecordPage"));
 const ProspectingOptOutPage = lazy(() => import("@/pages/ProspectingOptOutPage"));
 const EmailSendingPage = lazy(() => import("@/pages/EmailSendingPage"));
@@ -304,6 +306,7 @@ function PublicRouter() {
           <Route path="/prospecting/opt-out" component={ProspectingOptOutPage} />
           <Route path="/u/:token" component={PreferenceCentrePage} />
           <Route path="/t/:token" component={TaskLinkPage} />
+          <Route path="/s/:token" component={StaffAppPage} />
           <Route path="/confirm/:token" component={ConfirmSubscriptionPage} />
 
           {/* Chat platform (merged from PaiChat) */}
@@ -405,6 +408,7 @@ function UserRouter() {
                   <Route path="/app/maintenance" component={MaintenancePage} />
                   <Route path="/app/finance/:id" component={FinanceRecordPage} />
                   <Route path="/app/finance" component={FinancePage} />
+                  <Route path="/app/tasks/templates" component={TaskTemplatesPage} />
                   <Route path="/app/tasks/:id" component={TaskDetailPage} />
                   <Route path="/app/tasks" component={TasksPage} />
                   <Route path="/app/staff" component={StaffPage} />
@@ -505,6 +509,7 @@ function TeamMemberRouter() {
                   <Route path="/app/maintenance" component={MaintenancePage} />
                   <Route path="/app/finance/:id" component={FinanceRecordPage} />
                   <Route path="/app/finance" component={FinancePage} />
+                  <Route path="/app/tasks/templates" component={TaskTemplatesPage} />
                   <Route path="/app/tasks/:id" component={TaskDetailPage} />
                   <Route path="/app/tasks" component={TasksPage} />
                   <Route path="/app/staff" component={StaffPage} />

@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Cookie, Shield, BarChart3, Megaphone, Settings, X } from "lucide-react";
 import { AuthStorage } from "@/lib/auth-storage";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 
 const CONSENT_STORAGE_KEY = "agentlabs_cookie_consent";
 
@@ -51,6 +51,8 @@ function setStoredConsent(preferences: ConsentPreferences): void {
   }
 }
 
+const STAFF_TOOL_PATH = /^\/(s|t)\/[^/]+/;
+
 export function CookieConsentBanner() {
   const { t } = useTranslation();
   const [showBanner, setShowBanner] = useState(false);
@@ -62,6 +64,7 @@ export function CookieConsentBanner() {
     timestamp: "",
   });
 
+  const [location] = useLocation();
   const isAuthenticated = AuthStorage.isAuthenticated();
 
   const { data: userData } = useQuery<UserData>({
@@ -150,7 +153,9 @@ export function CookieConsentBanner() {
     setShowBanner(false);
   };
 
-  if (!showBanner) {
+  // Staff work links (task link /t/…, staff app /s/…) only keep what the tool needs to work (its
+  // offline queue); no analytics or marketing runs there, so the banner would only cover the buttons.
+  if (!showBanner || STAFF_TOOL_PATH.test(location)) {
     return null;
   }
 

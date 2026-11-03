@@ -76,6 +76,7 @@ export function taskRow(r: any) {
     location: r.location as string | null, latitude: r.latitude as number | null, longitude: r.longitude as number | null,
     checklist: (r.checklist ?? []) as ChecklistItem[], attachments: (r.attachments ?? []) as StoredFile[],
     createdByType: r.created_by_type as string, createdById: r.created_by_id as string | null,
+    templateId: r.template_id as string | null, scheduleId: r.schedule_id as string | null, occurrenceOn: r.occurrence_on as string | null,
     createdAt: r.created_at as Date, updatedAt: r.updated_at as Date,
   };
 }
@@ -245,7 +246,10 @@ async function fillFromLinks(links: Record<TaskLinkKey, string | null>) {
 
 const SOURCE_OF: Record<TaskActor["type"], TaskSource> = { user: "user", team_member: "user", staff: "user", ai: "ai", automation: "automation", system: "system" };
 
-export async function createTask(userId: string, raw: unknown, actor: TaskActor, opts: { automationRunId?: string | null } = {}) {
+/** Where a task came from, set by the platform only: an automation run, a template / repeating schedule (OPS-06). */
+export type TaskOrigin = { automationRunId?: string | null; templateId?: string | null; scheduleId?: string | null; occurrenceOn?: string | null };
+
+export async function createTask(userId: string, raw: unknown, actor: TaskActor, opts: TaskOrigin = {}) {
   const input = taskInput.parse(raw);
   const links = Object.fromEntries(TASK_LINKS.map((k) => [k, input[k] ?? null])) as Record<TaskLinkKey, string | null>;
   await assertLinks(userId, links);
@@ -262,6 +266,7 @@ export async function createTask(userId: string, raw: unknown, actor: TaskActor,
     property_id: links.propertyId, reservation_id: links.reservationId, ticket_id: links.ticketId, contact_id: links.contactId, campaign_id: links.campaignId,
     location: input.location ?? place?.location ?? null, latitude: input.latitude ?? place?.latitude ?? null, longitude: input.longitude ?? place?.longitude ?? null,
     checklist: JSON.stringify(checklist), created_by_type: actor.type, created_by_id: actor.id ?? null, automation_run_id: opts.automationRunId ?? null,
+    template_id: opts.templateId ?? null, schedule_id: opts.scheduleId ?? null, occurrence_on: opts.occurrenceOn ?? null,
   };
   const cols = Object.keys(row);
   let id = "";
@@ -276,6 +281,7 @@ export async function createTask(userId: string, raw: unknown, actor: TaskActor,
     } catch (e: any) {
       if (e?.code === "23505" && e?.constraint === "uq_tasks_number" && attempt < 4) continue; // another task took the number
       if (e?.code === "23505" && e?.constraint === "uq_tasks_turnover_reservation") throw new TaskError(409, "This booking already has a turnover task");
+      if (e?.code === "23505" && e?.constraint === "uq_tasks_schedule_occurrence") throw new TaskError(409, "This occurrence was already made");
       throw e;
     }
   }

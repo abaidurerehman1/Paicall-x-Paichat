@@ -141,7 +141,8 @@ app.disable("x-powered-by");
 // ship without a browser test, and it lets us see exactly what a real policy would break before
 // anyone turns enforcement on. Set CSP_ENFORCE=true only after the console is quiet.
 // Permissions-Policy is safe to enforce now: the app needs the microphone (Voice Playground and
-// the widget both capture audio), so that stays self; the rest are switched off.
+// the widget both capture audio), so that stays self; the rest are switched off — except
+// geolocation on the staff app (/s/<token>, OPS-05), which records where staff clock in and out.
 
 // --- Payment gateways -------------------------------------------------------------------
 // Two of the five gateways run in the browser and therefore need CSP entries.
@@ -268,12 +269,13 @@ if (process.env.CSP_ENFORCE === "true") {
   );
 }
 
-app.use((_req: Request, res: Response, next: NextFunction) => {
+const STAFF_APP_PAGE = /^\/s\/[^/]+\/?$/;
+app.use((req: Request, res: Response, next: NextFunction) => {
   const header = process.env.CSP_ENFORCE === "true"
     ? "Content-Security-Policy"
     : "Content-Security-Policy-Report-Only";
   res.setHeader(header, CSP_DIRECTIVES);
-  res.setHeader("Permissions-Policy", "microphone=(self), camera=(), geolocation=(), payment=()");
+  res.setHeader("Permissions-Policy", `microphone=(self), camera=(), geolocation=${STAFF_APP_PAGE.test(req.path) ? "(self)" : "()"}, payment=()`);
   next();
 });
 

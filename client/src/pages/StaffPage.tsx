@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Archive, ChevronLeft, ChevronRight, HardHat, Loader2, Pencil, Plus, RotateCcw } from "lucide-react";
+import { Archive, ChevronLeft, ChevronRight, Copy, HardHat, Loader2, Pencil, Plus, RotateCcw, Smartphone } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -132,10 +132,47 @@ function StaffDialog({ staff, onClose }: { staff: FieldStaff | null; onClose: ()
   );
 }
 
+/** OPS-05: a personal staff-app link (a new one stops the old), shown once to copy and / or sent to them. */
+function AppLinkDialog({ staff, onClose }: { staff: FieldStaff; onClose: () => void }) {
+  const { toast } = useToast();
+  const [link, setLink] = useState<string | null>(null);
+  const make = useMutation({
+    mutationFn: async (send: boolean) => (await apiRequest("POST", `${STAFF}/${staff.id}/app-link`, { send })).json(),
+    onSuccess: (r: { data: { link: string; sent: boolean } }) => { setLink(r.data.link); if (r.data.sent) toast({ title: `Sent to ${staff.name}` }); },
+    onError: (e) => toast({ title: "No link made", description: errText(e), variant: "destructive" }),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Task app for {staff.name}</DialogTitle>
+          <DialogDescription>
+            Their own link: today's tasks, directions, checklists, photos and clock in / out, also with a weak signal. They open it on their phone and add it
+            to the home screen. No login or app store. A new link stops the previous one.
+          </DialogDescription>
+        </DialogHeader>
+        {link ? (
+          <div className="flex gap-2">
+            <Input readOnly value={link} data-testid="app-link-value" onFocus={(e) => e.target.select()} />
+            <Button variant="outline" size="icon" aria-label="Copy" onClick={() => navigator.clipboard?.writeText(link).then(() => toast({ title: "Link copied" }))}><Copy className="h-4 w-4" /></Button>
+          </div>
+        ) : <p className="text-sm text-muted-foreground">The link is shown once here; you can always make a new one.</p>}
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={() => make.mutate(false)} disabled={make.isPending} data-testid="button-make-app-link">Make link</Button>
+          <Button onClick={() => make.mutate(true)} disabled={make.isPending || !staff.phone} data-testid="button-send-app-link">
+            {make.isPending && <Loader2 className="mr-2 h-4 w-4" />}Send it to them
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function StaffTab() {
   const { toast } = useToast();
   const [showArchived, setShowArchived] = useState(false);
   const [editing, setEditing] = useState<FieldStaff | "new" | null>(null);
+  const [appFor, setAppFor] = useState<FieldStaff | null>(null);
   const { data, isLoading } = useQuery<{ data: FieldStaff[] }>({ queryKey: [`${STAFF}${showArchived ? "?archived=1" : ""}`] });
   const archive = useMutation({
     mutationFn: async ({ id, archived }: { id: string; archived: boolean }) => (await apiRequest("POST", `${STAFF}/${id}/archive`, { archived })).json(),
@@ -170,6 +207,7 @@ function StaffTab() {
                   <TableCell className="text-sm">{s.areas.join(", ") || "Anywhere"}</TableCell>
                   <TableCell>{s.openTasks > 0 ? <Link href={`/app/tasks?who=all`} className="underline">{s.openTasks}</Link> : "0"}</TableCell>
                   <TableCell className="whitespace-nowrap text-right">
+                    {!s.archivedAt && <Button size="icon" variant="ghost" onClick={() => setAppFor(s)} aria-label={`App link for ${s.name}`} data-testid={`button-app-link-${s.id}`}><Smartphone className="h-4 w-4" /></Button>}
                     <Button size="icon" variant="ghost" onClick={() => setEditing(s)} aria-label={`Edit ${s.name}`}><Pencil className="h-4 w-4" /></Button>
                     <Button size="icon" variant="ghost" onClick={() => archive.mutate({ id: s.id, archived: !s.archivedAt })} aria-label={s.archivedAt ? `Restore ${s.name}` : `Archive ${s.name}`}>
                       {s.archivedAt ? <RotateCcw className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
@@ -182,6 +220,7 @@ function StaffTab() {
         </div>
       )}
       {editing && <StaffDialog staff={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+      {appFor && <AppLinkDialog staff={appFor} onClose={() => setAppFor(null)} />}
     </Card>
   );
 }

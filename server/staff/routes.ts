@@ -7,6 +7,7 @@
  *   GET                   /suggestions             ?taskId | ?type&propertyId&ticketId&dueAt   ranked people with reasons
  *   GET PUT               /settings                how tasks are sent (WhatsApp / SMS, template, reminders, coordinator)
  *   GET                   /sms-numbers             numbers SMS can be sent from
+ *   POST                  /:id/app-link            OPS-05: a new personal staff-app link { send? } (the old one stops)
  */
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
@@ -14,12 +15,13 @@ import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import { StaffError, addLeave, archiveStaff, availability, listStaff, removeLeave, saveStaff, suggestAssignees } from "./service";
 import { getDispatchSettings, saveDispatchSettings } from "./settings";
+import { AppError, issueAppLink } from "./app";
 
 type AuthedRequest = Request & { userId?: string };
 
 const wrap = (fn: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: Request, res: Response) => {
   fn(req as AuthedRequest, res).catch((e: any) => {
-    if (e instanceof StaffError) return res.status(e.status).json({ success: false, error: e.message });
+    if (e instanceof StaffError || e instanceof AppError) return res.status(e.status).json({ success: false, error: e.message });
     if (e instanceof z.ZodError) return res.status(400).json({ success: false, error: e.errors.map((x) => (x.path.length ? `${x.path.join(".")}: ${x.message}` : x.message)).join("; ") });
     console.error("[Staff]", e);
     res.status(500).json({ success: false, error: "Something went wrong. Please try again." });
@@ -54,6 +56,7 @@ export function createStaffRoutes(): Router {
   router.post("/", wrap(async (req, res) => res.status(201).json({ success: true, data: await saveStaff(userIdOf(req), null, req.body) })));
   router.put("/:id", wrap(async (req, res) => res.json({ success: true, data: await saveStaff(userIdOf(req), req.params.id, req.body) })));
   router.post("/:id/archive", wrap(async (req, res) => res.json({ success: true, data: await archiveStaff(userIdOf(req), req.params.id, req.body?.archived !== false) })));
+  router.post("/:id/app-link", wrap(async (req, res) => res.json({ success: true, data: await issueAppLink(userIdOf(req), req.params.id, { send: req.body?.send === true }) })));
   router.post("/:id/leave", wrap(async (req, res) => res.status(201).json({ success: true, data: await addLeave(userIdOf(req), req.params.id, req.body) })));
 
   return router;

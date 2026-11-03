@@ -20,6 +20,7 @@ import {
 } from "./service";
 import { addTaskFile, receiveTaskFile, removeTaskFile, sendTaskFile } from "./files";
 import { dispatchTask, dispatchView } from "../staff/dispatch";
+import { timeEntries } from "../staff/app";
 
 type AuthedRequest = Request & { userId?: string; isTeamMember?: boolean; teamMember?: { memberId: string } };
 
@@ -71,7 +72,7 @@ export function createTaskRoutes(): Router {
   router.get("/:id", wrap(async (req, res) => {
     const userId = userIdOf(req);
     const task = await getTask(userId, req.params.id);
-    res.json({ success: true, data: { task, history: await taskHistory(userId, task.id), nextStatuses: nextStatuses(task.status), dispatch: await dispatchView(userId, task.id) } });
+    res.json({ success: true, data: { task, history: await taskHistory(userId, task.id), nextStatuses: nextStatuses(task.status), dispatch: await dispatchView(userId, task.id), timeEntries: await timeEntries(userId, task.id) } });
   }));
   router.patch("/:id", wrap(async (req, res) => res.json({ success: true, data: await updateTask(userIdOf(req), req.params.id, req.body, actorOf(req)) })));
   router.post("/:id/status", wrap(async (req, res) => res.json({ success: true, data: await setTaskStatus(userIdOf(req), req.params.id, req.body, actorOf(req)) })));

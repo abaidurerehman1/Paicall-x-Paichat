@@ -150,7 +150,8 @@ export default function TaskDetailPage() {
 
   if (isLoading) return <Loader2 className="h-6 w-6 text-muted-foreground" />;
   if (error || !data) return <p className="text-sm text-muted-foreground">This task was not found. <Link href="/app/tasks" className="underline">Back to tasks</Link></p>;
-  const { task: t, history, nextStatuses, dispatch } = data.data;
+  const { task: t, history, nextStatuses, dispatch, timeEntries } = data.data;
+  const minutesOnSite = timeEntries.reduce((s, e) => s + (e.minutes ?? 0), 0);
   const done = t.checklist.filter((i) => i.done).length;
 
   const links: Array<[string, React.ReactNode]> = [
@@ -276,6 +277,20 @@ export default function TaskDetailPage() {
 
         <div className="space-y-6">
           {t.assignee?.type === "staff" && <DispatchCard taskId={t.id} dispatch={dispatch} canSend={isOpen(t.status)} />}
+          {timeEntries.length > 0 && (
+            <Card className="space-y-2 p-4" data-testid="task-time">
+              <h2 className="font-semibold">Time on site</h2>
+              <ul className="space-y-1 text-sm">
+                {timeEntries.map((e) => (
+                  <li key={e.id} data-testid="time-entry">
+                    {e.staffName}: in {when(e.clockInAt)}{e.clockOutAt ? ` · out ${when(e.clockOutAt)} · ${e.minutes} min` : " · still on site"}
+                    {e.inLocation && <a className="ml-1 text-xs underline" target="_blank" rel="noreferrer" href={`https://www.google.com/maps?q=${e.inLocation.latitude},${e.inLocation.longitude}`}>where</a>}
+                  </li>
+                ))}
+              </ul>
+              {minutesOnSite > 0 && <p className="text-xs text-muted-foreground">Total {minutesOnSite >= 60 ? `${Math.floor(minutesOnSite / 60)} h ` : ""}{minutesOnSite % 60} min</p>}
+            </Card>
+          )}
           {isOpen(t.status) && <SuggestionsCard taskId={t.id} current={assigneeKey(t.assignee)} onAssign={(a) => patch.mutate({ assignee: a })} />}
           <Card className="space-y-3 p-4">
             <div className="flex items-center justify-between">

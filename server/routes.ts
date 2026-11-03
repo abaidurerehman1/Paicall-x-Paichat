@@ -122,8 +122,10 @@ import { createHolidayHomesRoutes } from "./holiday-homes/routes";
 import { createMaintenanceRoutes } from "./holiday-homes/maintenance/routes";
 import { createFinanceRoutes } from "./finance/routes";
 import { createTaskRoutes } from "./tasks/routes";
+import { createTaskTemplateRoutes } from "./tasks/templates-routes";
 import { createStaffRoutes } from "./staff/routes";
 import { createTaskLinkRoutes } from "./staff/link";
+import { createStaffAppRoutes } from "./staff/app";
 import { startStaffJobs } from "./staff/jobs";
 import { startHolidayHomesJobs } from "./holiday-homes/jobs";
 import { createMessagingComplianceRoutes, createPublicMessagingRoutes, inboundSmsHandler, oneClickUnsubscribe } from "./messaging-compliance/routes";
@@ -1873,10 +1875,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/finance", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createFinanceRoutes());
 
   // OPS-01: task engine (staff, automations, the AI, turnovers)
+  // OPS-06: templates and repeating schedules (before /api/tasks/:id)
+  app.use("/api/tasks/templates", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createTaskTemplateRoutes());
   app.use("/api/tasks", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createTaskRoutes());
   // OPS-02 / OPS-03: field staff, assignment suggestions, tasks sent on WhatsApp / SMS and the staff's private task page
   app.use("/api/staff", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createStaffRoutes());
   app.use("/api/public/tasks", createTaskLinkRoutes());
+  // OPS-05: the staff app (personal link, no login)
+  app.use("/api/public/staff-app", createStaffAppRoutes());
   startStaffJobs();
 
   // PLT-09: cross-channel automations (API + the engine loop)

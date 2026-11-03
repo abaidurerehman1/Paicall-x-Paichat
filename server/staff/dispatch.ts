@@ -28,6 +28,7 @@ import { getStaff, type StaffView } from "./service";
 import { getDispatchSettings } from "./settings";
 import { alertCoordinator } from "./coordinator";
 import { reassignNext } from "./escalation";
+import { pushToStaff } from "./push";
 
 export const LINK_DAYS = 14;
 const SYSTEM: TaskActor = { type: "system", label: "Dispatch" };
@@ -156,6 +157,13 @@ async function sendToStaff(userId: string, settings: DispatchSettings, d: { id: 
   }
 }
 
+/** OPS-05: the same news as a push notification to the staff app, if they turned notifications on. */
+async function notifyApp(staffId: string, task: TaskView, title: string, body: string) {
+  // Relative: the service worker opens it inside the staff member's own app (its scope is their /s/<token> link).
+  return pushToStaff(staffId, { title, body, url: `?task=${task.id}`, tag: `task-${task.id}` })
+    .catch((e) => { console.warn("[Dispatch] push not sent:", e?.message ?? e); return 0; });
+}
+
 // ── Dispatching ──────────────────────────────────────────────────────────────────────
 
 async function openDispatches(taskId: string) {
@@ -196,6 +204,7 @@ export async function dispatchTask(userId: string, taskId: string, actor: TaskAc
       { name: staff.name.split(" ")[0], task: `#${task.number} ${task.title}`, when, link });
     await utcQuery(pool, `UPDATE task_dispatches SET channel = $2, message_id = $3, sent_at = now(), updated_at = now() WHERE id = $1`, [dispatchId, sent.channel, sent.messageId]);
     await addEvent(userId, taskId, { kind: "dispatch", message: `Sent to ${staff.name} on ${sent.channel === "sms" ? "SMS" : "WhatsApp"}`, data: { dispatchId, channel: sent.channel } }, actor);
+    await notifyApp(staff.id, task, `New task: #${task.number} ${task.title}`, `${when}${task.location ? ` · ${task.location}` : ""}`);
   } catch (e: any) {
     const error = String(e?.message ?? e).slice(0, 500);
     await utcQuery(pool, `UPDATE task_dispatches SET status = 'failed', error = $2, updated_at = now() WHERE id = $1`, [dispatchId, error]);
@@ -245,14 +254,19 @@ export type StaffAction = StaffIntent | "problem";
  * Applies one staff action to the task (from a button, a reply or the link page) and returns
  * the answer for them. Status changes go through the task engine (history, rules).
  */
-export async function applyAction(d: DispatchRow, action: StaffAction, detail: { text?: string | null; minutesLate?: number | null } = {}) {
+/** Who acts on which task; `id` = the dispatch it came through (WhatsApp / SMS / link), absent from the staff app (OPS-05). */
+export type ActionContext = Pick<DispatchRow, "user_id" | "task_id" | "staff_id"> & { id?: string | null };
+
+export async function applyAction(d: ActionContext, action: StaffAction, detail: { text?: string | null; minutesLate?: number | null } = {}) {
   const staff = await getStaff(d.user_id, d.staff_id);
   const actor = staffActor(staff);
   let task = await getTask(d.user_id, d.task_id);
   const move = async (to: TaskStatus, reason?: string | null) => {
     task = await setTaskStatus(d.user_id, task.id, { status: to, reason: reason ?? null }, actor);
   };
-  const stamp = (cols: string) => utcQuery(pool, `UPDATE task_dispatches SET ${cols}, updated_at = now() WHERE id = $1`, [d.id]);
+  // The task's open dispatch records confirmation / closing too, also when staff act in the app.
+  const dispatchId = d.id ?? (await openDispatches(d.task_id)).find((x) => x.staff_id === d.staff_id)?.id ?? null;
+  const stamp = (cols: string) => (dispatchId ? utcQuery(pool, `UPDATE task_dispatches SET ${cols}, updated_at = now() WHERE id = $1`, [dispatchId]) : Promise.resolve());
 
   if (!isOpen(task.status)) return { reply: `Task #${task.number} is already ${TASK_STATUS_LABEL[task.status].toLowerCase()}. Thank you!`, buttons: [] as ButtonAction[] };
   try {
@@ -392,8 +406,9 @@ export async function runDispatchReminders() {
 export async function remindStaff(userId: string, taskId: string, text: string) {
   const task = await getTask(userId, taskId);
   if (task.assignee?.type !== "staff") return false;
+  const pushed = await notifyApp(task.assignee.id, task, `Reminder: #${task.number} ${task.title}`, text);
   const d = (await openDispatches(taskId)).find((x) => x.staff_id === task.assignee!.id);
-  if (!d) return false;
+  if (!d) return pushed > 0;
   const settings = await getDispatchSettings(userId);
   const sent = await sendToStaff(userId, settings, { id: d.id, channel: d.channel, to: d.to_address }, text, NEXT_BUTTONS[task.status] ?? []);
   await utcQuery(pool, `UPDATE task_dispatches SET message_id = $2, updated_at = now() WHERE id = $1`, [d.id, sent.messageId]);

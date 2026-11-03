@@ -1397,6 +1397,10 @@ export const tasks = pgTable("tasks", {
   createdByType: text("created_by_type").notNull(), // user | team_member | ai | automation | system
   createdById: varchar("created_by_id"),
   automationRunId: varchar("automation_run_id"),
+  // OPS-06: made from a template / by a repeating schedule (one task per occurrence and target).
+  templateId: varchar("template_id").references((): AnyPgColumn => taskTemplates.id, { onDelete: "set null" }),
+  scheduleId: varchar("schedule_id").references((): AnyPgColumn => taskSchedules.id, { onDelete: "set null" }),
+  occurrenceOn: date("occurrence_on", { mode: "string" }),
   overdueNotifiedAt: timestamp("overdue_notified_at"), // task_overdue automations fired
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
@@ -1404,6 +1408,8 @@ export const tasks = pgTable("tasks", {
   numberUnique: uniqueIndex("uq_tasks_number").on(table.userId, table.number),
   // One live turnover per booking (a cancelled one may be followed by a new one).
   turnoverUnique: uniqueIndex("uq_tasks_turnover_reservation").on(table.reservationId).where(sql`type = 'turnover' AND status <> 'cancelled'`),
+  // OPS-06: a schedule makes each occurrence once per property / customer.
+  occurrenceUnique: uniqueIndex("uq_tasks_schedule_occurrence").on(table.scheduleId, table.occurrenceOn, sql`coalesce(${table.propertyId}, '')`, sql`coalesce(${table.contactId}, '')`).where(sql`schedule_id IS NOT NULL`),
   userStatusDueIdx: index("idx_tasks_user_status_due").on(table.userId, table.status, table.dueAt),
   assigneeIdx: index("idx_tasks_assignee").on(table.userId, table.assigneeType, table.assigneeId),
   propertyIdx: index("idx_tasks_property").on(table.propertyId),
@@ -1458,11 +1464,15 @@ export const fieldStaff = pgTable("field_staff", {
   costRate: decimal("cost_rate", { precision: 12, scale: 2 }),
   costUnit: text("cost_unit"), // hour | job
   notes: text("notes"),
+  // OPS-05: their personal staff-app link (/s/<token>); only the hash is kept. New link = old one stops.
+  appTokenHash: text("app_token_hash"),
+  appTokenCreatedAt: timestamp("app_token_created_at"),
   archivedAt: timestamp("archived_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
   userIdx: index("idx_field_staff_user").on(table.userId),
+  appTokenUnique: uniqueIndex("uq_field_staff_app_token").on(table.appTokenHash).where(sql`app_token_hash IS NOT NULL`),
   phoneUnique: uniqueIndex("uq_field_staff_phone").on(table.userId, table.phone).where(sql`archived_at IS NULL AND phone IS NOT NULL`),
   channelCheck: check("chk_field_staff_channel", sql`channel IN ('whatsapp', 'sms')`),
 }));
@@ -1524,6 +1534,98 @@ export const taskFollowups = pgTable("task_followups", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (table) => ({
   kindUnique: uniqueIndex("uq_task_followups_kind").on(table.taskId, table.kind),
+}));
+
+/**
+ * OPS-05: time on site — staff clock in when they arrive and out when they leave (from the staff
+ * app, possibly offline: the time is when they tapped, not when it reached us). One open entry
+ * per person and task.
+ */
+export const taskTimeEntries = pgTable("task_time_entries", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  taskId: varchar("task_id").notNull().references(() => tasks.id, { onDelete: "cascade" }),
+  staffId: varchar("staff_id").notNull().references(() => fieldStaff.id, { onDelete: "cascade" }),
+  clockInAt: timestamp("clock_in_at").notNull(),
+  clockOutAt: timestamp("clock_out_at"),
+  inLatitude: doublePrecision("in_latitude"),
+  inLongitude: doublePrecision("in_longitude"),
+  outLatitude: doublePrecision("out_latitude"),
+  outLongitude: doublePrecision("out_longitude"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  taskIdx: index("idx_task_time_entries_task").on(table.taskId, table.clockInAt),
+  openUnique: uniqueIndex("uq_task_time_entries_open").on(table.taskId, table.staffId).where(sql`clock_out_at IS NULL`),
+}));
+
+/** OPS-05: actions the staff app sent (offline it retries): each client id is applied once. */
+export const staffClientActions = pgTable("staff_client_actions", {
+  clientId: varchar("client_id").primaryKey(),
+  staffId: varchar("staff_id").notNull().references(() => fieldStaff.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
+
+/** OPS-05: browsers / phones that asked for push notifications for a staff member. */
+export const staffPushSubscriptions = pgTable("staff_push_subscriptions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  staffId: varchar("staff_id").notNull().references(() => fieldStaff.id, { onDelete: "cascade" }),
+  endpoint: text("endpoint").notNull(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  lastSuccessAt: timestamp("last_success_at"),
+}, (table) => ({
+  endpointUnique: uniqueIndex("uq_staff_push_endpoint").on(table.endpoint),
+  staffIdx: index("idx_staff_push_staff").on(table.staffId),
+}));
+
+/**
+ * OPS-06: a standard procedure — what the task is, its checklist and who gets it (nobody, a fixed
+ * person, or the best available staff member per property, OPS-02).
+ */
+export const taskTemplates = pgTable("task_templates", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  type: text("type").notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  priority: text("priority").notNull().default("normal"),
+  checklist: jsonb("checklist").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  assigneeRule: text("assignee_rule").notNull().default("none"), // none | fixed | best
+  assigneeType: text("assignee_type"),
+  assigneeId: varchar("assignee_id"),
+  dueTime: text("due_time").notNull().default("10:00"), // HH:MM, local to the property / account
+  archivedAt: timestamp("archived_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_task_templates_user").on(table.userId),
+  ruleCheck: check("chk_task_templates_rule", sql`assignee_rule IN ('none', 'fixed', 'best') AND (assignee_rule <> 'fixed' OR assignee_id IS NOT NULL)`),
+}));
+
+/**
+ * OPS-06: repeat a template (RRULE, shared/recurrence.ts) for every property, chosen properties,
+ * chosen customers or once. Occurrences are made leadDays ahead.
+ */
+export const taskSchedules = pgTable("task_schedules", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  templateId: varchar("template_id").notNull().references(() => taskTemplates.id, { onDelete: "cascade" }),
+  rrule: text("rrule").notNull(),
+  startsOn: date("starts_on", { mode: "string" }).notNull(),
+  scope: text("scope").notNull(), // all_properties | properties | contacts | none
+  propertyIds: text("property_ids").array().notNull().default(sql`'{}'::text[]`),
+  contactIds: text("contact_ids").array().notNull().default(sql`'{}'::text[]`),
+  leadDays: integer("lead_days").notNull().default(7),
+  active: boolean("active").notNull().default(true),
+  lastRunAt: timestamp("last_run_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_task_schedules_user").on(table.userId),
+  scopeCheck: check("chk_task_schedules_scope", sql`scope IN ('all_properties', 'properties', 'contacts', 'none')`),
 }));
 
 export type FieldStaff = typeof fieldStaff.$inferSelect;

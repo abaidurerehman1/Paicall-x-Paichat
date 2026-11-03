@@ -6,7 +6,7 @@
 import { useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, ListChecks, Loader2, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, ListChecks, Loader2, Plus, Repeat } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -43,7 +43,12 @@ export default function TasksPage() {
         icon={ListChecks}
         title="Tasks"
         description="Work for your team: turnover cleans, technician visits, sales follow-ups and more, with who does it, by when, and every change."
-        actions={<Button onClick={() => setAdding(true)} data-testid="button-new-task"><Plus className="mr-2 h-4 w-4" />New task</Button>}
+        actions={
+          <div className="flex gap-2">
+            <Button variant="outline" asChild data-testid="link-task-templates"><Link href="/app/tasks/templates"><Repeat className="mr-2 h-4 w-4" />Templates and repeats</Link></Button>
+            <Button onClick={() => setAdding(true)} data-testid="button-new-task"><Plus className="mr-2 h-4 w-4" />New task</Button>
+          </div>
+        }
       />
 
       <div className="flex flex-wrap items-center gap-3">
