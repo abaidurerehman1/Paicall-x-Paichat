@@ -3,6 +3,7 @@
  *
  *   GET POST            /tickets                      ?status=open|<status>&propertyId&urgency / staff-reported ticket
  *   GET                 /tickets/:id                  ticket + timeline + its finance records (FIN-01: quotes, expenses, invoices, payments)
+ *                                                     + HHO-08: history (everything, with who), cost (final cost) and sla (response times)
  *   POST                /tickets/:id/status           { status, etaNote?, scheduledFor?, note?, notifyGuest? }
  *   POST                /tickets/:id/notes            { note }
  *   POST                /tickets/:id/message-guest    { text }
@@ -17,6 +18,10 @@ import { addNote, createStaffTicket, getTicket, listTickets, messageGuest, setTi
 import { archiveSupplier, listSuppliers, saveSupplier } from "./suppliers";
 import { requestBooking } from "./booking";
 import { ticketRecords } from "../../finance/records";
+import { ticketHistory } from "./history";
+import { ticketSla } from "./sla";
+import { getHolidayHomesSettings } from "../settings";
+import { slaFor } from "@shared/maintenance-sla";
 import { deleteSpendRule, listSpendRules, saveSpendRule } from "./spend-rules";
 
 type AuthedRequest = Request & { userId?: string; isTeamMember?: boolean; teamMember?: { memberId: string } };
@@ -41,13 +46,17 @@ export function createMaintenanceRoutes(): Router {
   const router = Router();
 
   router.get("/tickets", wrap(async (req, res) => {
-    res.json({ success: true, data: await listTickets(userIdOf(req), { status: str(req.query.status), propertyId: str(req.query.propertyId), urgency: str(req.query.urgency), limit: Number(req.query.limit) || undefined }) });
+    const userId = userIdOf(req);
+    const rows = await listTickets(userId, { status: str(req.query.status), propertyId: str(req.query.propertyId), urgency: str(req.query.urgency), limit: Number(req.query.limit) || undefined });
+    const sla = (await getHolidayHomesSettings(userId)).maintenanceSla;
+    res.json({ success: true, data: rows.map((t) => { const s = slaFor(t, sla); return { ...t, sla: { state: s.state, overdue: s.overdue.map((o) => o.stage) } }; }) });
   }));
   router.post("/tickets", wrap(async (req, res) => res.status(201).json({ success: true, data: await createStaffTicket(userIdOf(req), req.body, actorOf(req)) })));
   router.get("/tickets/:id", wrap(async (req, res) => {
     const userId = userIdOf(req);
     const ticket = await getTicket(userId, req.params.id);
-    res.json({ success: true, data: { ...ticket, timeline: await ticketTimeline(userId, ticket.id), finance: await ticketRecords(userId, ticket.id) } });
+    const [timeline, finance, history, sla] = await Promise.all([ticketTimeline(userId, ticket.id), ticketRecords(userId, ticket.id), ticketHistory(userId, ticket), ticketSla(userId, ticket)]);
+    res.json({ success: true, data: { ...ticket, timeline, finance, history: history.items, cost: history.cost, sla } });
   }));
   router.post("/tickets/:id/status", wrap(async (req, res) => res.json({ success: true, data: await setTicketStatus(userIdOf(req), req.params.id, req.body, actorOf(req)) })));
   router.post("/tickets/:id/notes", wrap(async (req, res) => { await addNote(userIdOf(req), req.params.id, req.body?.note, actorOf(req)); res.status(201).json({ success: true }); }));

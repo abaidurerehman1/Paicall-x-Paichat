@@ -1,7 +1,8 @@
 /**
  * HHO-07 / HHO-12: /app/maintenance. Tickets (from guests' messages or added by staff), the
- * supplier directory and spend rules (what goes ahead on its own, who approves the rest). What
- * repairs cost is in the finance ledger (/app/finance). A ticket opens on /app/maintenance/:id.
+ * supplier directory, spend rules (what goes ahead on its own, who approves the rest) and HHO-08
+ * response times (overdue tickets are escalated). What repairs cost is in the finance ledger
+ * (/app/finance). A ticket opens on /app/maintenance/:id.
  */
 import { useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
@@ -27,8 +28,10 @@ import { errText } from "@/components/calling/api";
 import { HH, type Owner, type Property } from "@/components/holiday-homes/shared";
 import {
   CATEGORY, ISSUE_CATEGORY_KEYS, TICKET_STATUS, URGENCY, fmtMoney,
-  type SpendApprover, type SpendRule, type Supplier, type Ticket,
+  type SpendApprover, type SpendRule, type Supplier, type Ticket, type TicketRow,
 } from "@/components/holiday-homes/maintenance";
+import { SlaBadge } from "@/components/holiday-homes/TicketHistory";
+import { SLA_URGENCIES, type MaintenanceSla, type SlaUrgency } from "@shared/maintenance-sla";
 
 const refresh = () => queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(HH) });
 const when = (v: string) => new Date(v).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -87,7 +90,7 @@ function NewTicketDialog({ onClose }: { onClose: () => void }) {
 function TicketsTab() {
   const [status, setStatus] = useState("open");
   const [adding, setAdding] = useState(false);
-  const { data, isLoading } = useQuery<{ data: Ticket[] }>({ queryKey: [`${HH}/tickets?status=${status}`], refetchInterval: 30_000 });
+  const { data, isLoading } = useQuery<{ data: TicketRow[] }>({ queryKey: [`${HH}/tickets?status=${status}`], refetchInterval: 30_000 });
   const rows = data?.data ?? [];
   const emergencies = rows.filter((t) => t.urgency === "emergency" && !["resolved", "verified", "closed", "cancelled"].includes(t.status)).length;
   return (
@@ -113,7 +116,7 @@ function TicketsTab() {
       ) : (
         <Card className="overflow-x-auto">
           <Table>
-            <TableHeader><TableRow><TableHead>#</TableHead><TableHead>Issue</TableHead><TableHead>Property</TableHead><TableHead>Urgency</TableHead><TableHead>Status</TableHead><TableHead>Supplier</TableHead><TableHead>Opened</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>#</TableHead><TableHead>Issue</TableHead><TableHead>Property</TableHead><TableHead>Urgency</TableHead><TableHead>Status</TableHead><TableHead>Response time</TableHead><TableHead>Supplier</TableHead><TableHead>Opened</TableHead></TableRow></TableHeader>
             <TableBody>
               {rows.map((t) => (
                 <TableRow key={t.id} data-testid={`row-ticket-${t.id}`}>
@@ -125,6 +128,7 @@ function TicketsTab() {
                   <TableCell className="text-sm">{t.propertyName}{t.guestName && <div className="text-xs text-muted-foreground">{t.guestName}</div>}</TableCell>
                   <TableCell><Badge variant={URGENCY[t.urgency]?.tone ?? "secondary"}>{URGENCY[t.urgency]?.label ?? t.urgency}</Badge></TableCell>
                   <TableCell className="text-sm whitespace-nowrap">{TICKET_STATUS[t.status] ?? t.status}</TableCell>
+                  <TableCell className="whitespace-nowrap">{t.sla ? <SlaBadge state={t.sla.state} overdue={t.sla.overdue} /> : null}</TableCell>
                   <TableCell className="text-sm">{t.supplierName ?? "—"}</TableCell>
                   <TableCell className="text-sm whitespace-nowrap">{when(t.createdAt)}</TableCell>
                 </TableRow>
@@ -357,6 +361,66 @@ function SpendRulesTab() {
   );
 }
 
+/** HHO-08: how fast each urgency must be handled; overdue tickets are escalated. Stored in hours, minutes on the server. */
+function ResponseTimesTab() {
+  const { toast } = useToast();
+  const { data } = useQuery<{ data: { maintenanceSla: MaintenanceSla } }>({ queryKey: [`${HH}/settings`] });
+  const [draft, setDraft] = useState<{ enabled: boolean; visitGrace: string; limits: Record<SlaUrgency, { schedule: string; resolve: string }> } | null>(null);
+  const sla = data?.data.maintenanceSla;
+  const d = draft ?? (sla ? {
+    enabled: sla.enabled, visitGrace: String(sla.visitGraceMinutes / 60),
+    limits: Object.fromEntries(SLA_URGENCIES.map((u) => [u, { schedule: String(sla.limits[u].scheduleMinutes / 60), resolve: String(sla.limits[u].resolveMinutes / 60) }])) as Record<SlaUrgency, { schedule: string; resolve: string }>,
+  } : null);
+  const minutes = (hours: string) => Math.round((Number(hours) || 0) * 60);
+  const save = useMutation({
+    mutationFn: async () => (await apiRequest("PUT", `${HH}/settings`, {
+      maintenanceSla: {
+        enabled: d!.enabled, visitGraceMinutes: minutes(d!.visitGrace),
+        limits: Object.fromEntries(SLA_URGENCIES.map((u) => [u, { scheduleMinutes: minutes(d!.limits[u].schedule), resolveMinutes: minutes(d!.limits[u].resolve) }])),
+      },
+    })).json(),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`${HH}/settings`] }); setDraft(null); toast({ title: "Response times saved" }); },
+    onError: (e) => toast({ title: "Not saved", description: errText(e), variant: "destructive" }),
+  });
+  if (!d) return <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />;
+  const set = (next: Partial<typeof d>) => setDraft({ ...d, ...next });
+  return (
+    <Card className="max-w-2xl space-y-4 p-4">
+      <div>
+        <h2 className="font-semibold">Response times</h2>
+        <p className="text-sm text-muted-foreground">
+          How fast a fix must be arranged (a supplier booked) and the problem resolved, counted from when the ticket opens. An overdue ticket is escalated
+          to you on WhatsApp and in the app with the next step — and again if it is still overdue one more period later.
+        </p>
+      </div>
+      <label className="flex items-center gap-2 text-sm"><Switch checked={d.enabled} onCheckedChange={(v) => set({ enabled: v })} data-testid="switch-sla" />Escalate overdue tickets</label>
+      <table className="w-full text-sm" data-testid="sla-limits">
+        <thead><tr className="text-left text-xs text-muted-foreground"><th className="pb-2 font-medium">Urgency</th><th className="pb-2 font-medium">Fix arranged within (hours)</th><th className="pb-2 font-medium">Resolved within (hours)</th></tr></thead>
+        <tbody>
+          {SLA_URGENCIES.map((u) => (
+            <tr key={u}>
+              <td className="py-1 pr-2"><Badge variant={URGENCY[u]?.tone ?? "secondary"}>{URGENCY[u]?.label ?? u}</Badge></td>
+              {(["schedule", "resolve"] as const).map((k) => (
+                <td key={k} className="py-1 pr-2">
+                  <Input type="number" min={0.1} step="0.5" className="max-w-[120px]" value={d.limits[u][k]} data-testid={`input-sla-${u}-${k}`}
+                    onChange={(e) => set({ limits: { ...d.limits, [u]: { ...d.limits[u], [k]: e.target.value } } })} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="space-y-1.5">
+        <Label>A booked visit may start up to (hours) late before it is escalated</Label>
+        <Input type="number" min={0} step="0.5" className="max-w-[120px]" value={d.visitGrace} onChange={(e) => set({ visitGrace: e.target.value })} data-testid="input-sla-visit" />
+      </div>
+      <div className="flex justify-end">
+        <Button onClick={() => save.mutate()} disabled={save.isPending} data-testid="button-save-sla">{save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save</Button>
+      </div>
+    </Card>
+  );
+}
+
 export default function MaintenancePage() {
   return (
     <div className="space-y-6">
@@ -371,10 +435,12 @@ export default function MaintenancePage() {
           <TabsTrigger value="tickets">Tickets</TabsTrigger>
           <TabsTrigger value="suppliers" data-testid="tab-suppliers">Suppliers</TabsTrigger>
           <TabsTrigger value="rules" data-testid="tab-spend-rules">Spend rules</TabsTrigger>
+          <TabsTrigger value="sla" data-testid="tab-response-times">Response times</TabsTrigger>
         </TabsList>
         <TabsContent value="tickets" className="mt-4"><TicketsTab /></TabsContent>
         <TabsContent value="suppliers" className="mt-4"><SuppliersTab /></TabsContent>
         <TabsContent value="rules" className="mt-4"><SpendRulesTab /></TabsContent>
+        <TabsContent value="sla" className="mt-4"><ResponseTimesTab /></TabsContent>
       </Tabs>
     </div>
   );

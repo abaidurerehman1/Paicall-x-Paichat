@@ -1,8 +1,8 @@
 /**
  * HHO-07 / HHO-12: /app/maintenance/:id. One ticket: what was reported (guest messages, photos,
- * the appliance), status with automatic guest updates, the timeline, booking a supplier (approved
- * by spend rules or the host) and its costs as linked ledger records (FIN-01: quote → approved
- * expense → invoice → payment).
+ * the appliance), status with automatic guest updates, the full history with who did what (HHO-08),
+ * response times, booking a supplier (approved by spend rules or the host) and its costs as linked
+ * ledger records (FIN-01: quote → approved expense → invoice → payment) with the final cost.
  */
 import { useState } from "react";
 import { Link, useRoute } from "wouter";
@@ -27,6 +27,7 @@ import { LinkedRecords, RecordDialog } from "@/components/finance/RecordParts";
 import type { FinanceRecord } from "@/components/finance/api";
 import type { RecordType } from "@shared/finance";
 import { EntityTasks } from "@/components/tasks/TaskParts";
+import { CostSummary, HistoryList, SlaPanel } from "@/components/holiday-homes/TicketHistory";
 
 const when = (v: string) => new Date(v).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 // A booking also writes finance records (FIN-01), so the ledger is refreshed with the ticket.
@@ -183,15 +184,11 @@ export default function TicketDetailPage() {
           </Card>
 
           <Card className="p-4 space-y-3">
-            <h2 className="font-semibold">Timeline</h2>
-            <ol className="space-y-3" data-testid="ticket-timeline">
-              {t.timeline.map((e) => (
-                <li key={e.id} className="text-sm border-l-2 pl-3 border-muted" data-testid={`event-${e.type}`}>
-                  <div className="text-xs text-muted-foreground">{when(e.createdAt)} · {e.type.replace(/_/g, " ")}{e.actorType === "ai" ? " · AI" : ""}</div>
-                  <div className="whitespace-pre-wrap">{e.message}</div>
-                </li>
-              ))}
-            </ol>
+            <div>
+              <h2 className="font-semibold">History</h2>
+              <p className="text-xs text-muted-foreground">Everything about this ticket, with who or what did it: guest messages, status changes, quotes, the approval, the visit, invoices and payments.</p>
+            </div>
+            <HistoryList items={t.history} />
             <form className="flex gap-2" onSubmit={(ev) => { ev.preventDefault(); if (note.trim()) addNote.mutate(); }}>
               <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add an internal note" data-testid="input-ticket-note" />
               <Button type="submit" variant="outline" disabled={!note.trim() || addNote.isPending}>Add</Button>
@@ -200,6 +197,10 @@ export default function TicketDetailPage() {
         </div>
 
         <div className="space-y-6">
+          <Card className="p-4 space-y-3">
+            <h2 className="font-semibold">Response times</h2>
+            <SlaPanel sla={t.sla} />
+          </Card>
           {t.conversationId && (
             <Card className="p-4 space-y-3">
               <h2 className="font-semibold">Message the guest</h2>
@@ -218,6 +219,7 @@ export default function TicketDetailPage() {
             </div>
             <p className="text-xs text-muted-foreground">Quotes, the approved expense, the supplier's invoice and the payment.</p>
             {pendingApproval && <Link href={`/app/approvals?id=${pendingApproval}`} className="text-xs underline">Open the approval</Link>}
+            <CostSummary cost={t.cost} />
             <LinkedRecords records={t.finance} onAdd={(parent, type) => setAddingRecord({ parent, type })} />
           </Card>
         </div>

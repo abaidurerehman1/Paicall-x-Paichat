@@ -1269,14 +1269,25 @@ export const maintenanceTicketEvents = pgTable("maintenance_ticket_events", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   ticketId: varchar("ticket_id").notNull().references(() => maintenanceTickets.id, { onDelete: "cascade" }),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  type: text("type").notNull(), // created | status | note | guest_update | approval | supplier_booked | expense | alert
+  type: text("type").notNull(), // created | status | note | guest_update | approval | supplier_booked | expense | alert | escalation
   message: text("message").notNull(),
   data: jsonb("data").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
-  actorType: text("actor_type").notNull().default("system"), // system | ai | user | team_member
+  actorType: text("actor_type").notNull().default("system"), // system | ai | user | team_member | property_owner | staff | guest | supplier
   actorId: varchar("actor_id"),
+  actorLabel: text("actor_label"), // HHO-08: who it was, by name at the time ("Aisha", "Owner: John", "Spend rule")
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (table) => ({
   ticketIdx: index("idx_maintenance_ticket_events_ticket").on(table.ticketId, table.createdAt),
+}));
+
+/** HHO-08: overdue escalations already sent, so each (stage, level, deadline) is escalated once. */
+export const maintenanceTicketEscalations = pgTable("maintenance_ticket_escalations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  ticketId: varchar("ticket_id").notNull().references(() => maintenanceTickets.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // "<stage>:<level>:<deadline ISO>"
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  kindUnique: uniqueIndex("uq_maintenance_ticket_escalations").on(table.ticketId, table.kind),
 }));
 
 /**

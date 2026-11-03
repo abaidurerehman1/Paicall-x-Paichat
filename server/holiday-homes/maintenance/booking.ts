@@ -21,7 +21,7 @@ import { importPlugin } from "../../utils/plugin-import";
 import { getWorkspaceSettings } from "../../services/workspace";
 import { audit, createRequest, getRequest, registerExecutor, registerOutcomeListener, type ExecutableRequest } from "../../approvals/service";
 import { HolidayHomesError } from "../properties";
-import { addEvent, getTicket, guestUpdateText, updateGuest, type Actor, type Ticket } from "./tickets";
+import { addEvent, changeStatus, getTicket, guestUpdateText, updateGuest, type Actor, type Ticket } from "./tickets";
 import { getSupplier, type Supplier } from "./suppliers";
 import { ruleFor } from "./spend-rules";
 import { createRecord, decideQuote, markPendingApproval, type FinanceActor } from "../../finance/records";
@@ -96,10 +96,7 @@ async function sendJob(userId: string, t: Ticket, s: Supplier, amount: number, c
 /** Books the supplier on the ticket: job sent, ticket scheduled, guest told. */
 async function bookSupplier(userId: string, ticketId: string, supplierId: string, amount: number, currency: string, etaNote: string | null, actor: Actor) {
   const supplier = await getSupplier(userId, supplierId);
-  await utcQuery(pool,
-    `UPDATE maintenance_tickets SET supplier_id = $3, status = 'scheduled', eta_note = coalesce($4, eta_note), updated_at = now() WHERE id = $1 AND user_id = $2`,
-    [ticketId, userId, supplierId, etaNote]);
-  const t = await getTicket(userId, ticketId);
+  const { ticket: t } = await changeStatus(userId, ticketId, "scheduled", actor, { etaNote, supplierId, note: `${supplier.name} booked`, data: { supplierId } });
   const job = await sendJob(userId, t, supplier, amount, currency, t.etaNote);
   await addEvent(userId, ticketId, "supplier_booked",
     job.sent ? `${supplier.name} booked for ${money(amount, currency)}; job sent by ${job.via}` : `${supplier.name} booked for ${money(amount, currency)}, but the job could not be sent (${job.error}). Call them.`,
@@ -129,7 +126,8 @@ export async function requestBooking(userId: string, ticketId: string, raw: unkn
   const recSupplier = suppliers[0];
   const { rule, approvers, escalateAfterMinutes } = await ruleFor(userId, { propertyId: ticket.propertyId, ownerId, category: ticket.category });
 
-  const finActor: FinanceActor = { type: actor.type, id: actor.id ?? null };
+  // The ledger knows people (owner / team member), the AI and the system; anyone else books as the system.
+  const finActor: FinanceActor = actor.type === "user" || actor.type === "team_member" || actor.type === "ai" ? { type: actor.type, id: actor.id ?? null } : { type: "system" };
   const quoteIds: string[] = [];
   for (const o of options) {
     const quote = await createRecord(userId, {
@@ -172,7 +170,7 @@ export async function requestBooking(userId: string, ticketId: string, raw: unkn
     approvers, escalateAfterMinutes,
   });
   await markPendingApproval(userId, quoteIds, request.id, finActor);
-  await utcQuery(pool, `UPDATE maintenance_tickets SET status = 'awaiting_approval', updated_at = now() WHERE id = $1`, [ticket.id]);
+  await changeStatus(userId, ticket.id, "awaiting_approval", actor, { note: `approval requested for ${money(rec.amount, currency)}`, data: { requestId: request.id } });
   await addEvent(userId, ticket.id, "approval", `Approval requested for ${money(rec.amount, currency)} (${recSupplier.name}${options.length > 1 ? ` + ${options.length - 1} other option${options.length > 2 ? "s" : ""}` : ""})`,
     { requestId: request.id, quoteIds, approvers }, actor);
   return { decision: "pending" as const, quoteIds, approvalRequestId: request.id, ticket: await getTicket(userId, ticket.id) };
@@ -183,6 +181,16 @@ export async function requestBooking(userId: string, ticketId: string, raw: unkn
 /** The option's quote; a request made before FIN-01 had one record (the moved expense) for option 1. */
 function quoteIdOf(p: BookingPayload, index: number) {
   return p.options[index]?.quoteId ?? (index === 0 ? p.expenseId : undefined);
+}
+
+/** Who decided an approval request, as the ticket's actor ("Owner: John (WhatsApp)"). */
+async function deciderOf(r: ExecutableRequest): Promise<Actor> {
+  const d = (await getRequest(r.userId, r.id)).decidedBy;
+  const via = r.decidedVia ? ` (${r.decidedVia === "whatsapp" ? "WhatsApp" : r.decidedVia})` : "";
+  if (!d) return { type: "system", label: `Approval${via}` };
+  const type: Actor["type"] = d.type === "property_owner" ? "property_owner" : d.type === "team_member" ? "team_member" : "user";
+  const name = d.name ?? (type === "property_owner" ? "Property owner" : type === "team_member" ? "Team member" : "Owner");
+  return { type, id: d.id ?? null, label: `${type === "property_owner" && !name.startsWith("Owner") ? `Owner: ${name}` : name}${via}` };
 }
 
 async function onApproved(r: ExecutableRequest) {
@@ -207,9 +215,10 @@ async function onApproved(r: ExecutableRequest) {
   }
   const decided = (await getRequest(r.userId, r.id)).decidedBy;
   const by = decided?.name ?? (decided?.type === "property_owner" ? "the property owner" : decided?.type === "team_member" ? "a team member" : "the owner");
+  const approver = await deciderOf(r);
   await addEvent(r.userId, p.ticketId, "approval", `Approved by ${by} via ${r.decidedVia ?? "app"}${r.chosenOption ? ` (option ${chosen.id})` : ""}`,
-    { requestId: r.id, option: chosen.id, quoteId: chosenQuote, expenseId: expense?.id ?? null });
-  const booked = await bookSupplier(r.userId, p.ticketId, chosen.supplierId, chosen.amount, p.currency, p.etaNote, { type: "system" });
+    { requestId: r.id, option: chosen.id, quoteId: chosenQuote, expenseId: expense?.id ?? null }, approver);
+  const booked = await bookSupplier(r.userId, p.ticketId, chosen.supplierId, chosen.amount, p.currency, p.etaNote, approver);
   return { ok: true, result: { booked: true, supplierId: chosen.supplierId, amount: chosen.amount, jobSent: booked.jobSent, via: booked.via } };
 }
 
@@ -220,9 +229,10 @@ async function onClosed(r: ExecutableRequest, outcome: "rejected" | "expired") {
     const id = quoteIdOf(p, i);
     if (id) await decideQuote(r.userId, id, outcome, { type: "system" }, { note: r.decisionNote ?? null, fromPending: true });
   }
-  await utcQuery(pool, `UPDATE maintenance_tickets SET status = 'triaged', updated_at = now() WHERE id = $1 AND status = 'awaiting_approval'`, [p.ticketId]);
+  const actor: Actor = outcome === "rejected" ? await deciderOf(r) : { type: "system", label: "Approval expired" };
   await addEvent(r.userId, p.ticketId, "approval",
-    outcome === "rejected" ? `Booking rejected${r.decisionNote ? `: ${r.decisionNote}` : ""}` : "Nobody approved the booking in time; it expired", { requestId: r.id, outcome });
+    outcome === "rejected" ? `Booking rejected${r.decisionNote ? `: ${r.decisionNote}` : ""}` : "Nobody approved the booking in time; it expired", { requestId: r.id, outcome }, actor);
+  await changeStatus(r.userId, p.ticketId, "triaged", actor, { onlyFrom: ["awaiting_approval"], note: outcome === "rejected" ? "booking rejected" : "approval expired" });
 }
 
 let registered = false;

@@ -9,8 +9,11 @@ import { updateOccupancy } from "./reservations";
 import { registerBookingApprovals } from "./maintenance/booking";
 import { listenForBookingChanges, syncAllTurnovers } from "./turnovers";
 import { listenForCleaningChanges } from "./cleaning";
+import { runTicketEscalations } from "./maintenance/sla";
 
 let occupancy: NodeJS.Timeout | null = null;
+let escalations: NodeJS.Timeout | null = null;
+let escalating = false;
 
 export function startHolidayHomesJobs() {
   registerBookingApprovals(); // HHO-12: book the supplier once a booking is approved
@@ -29,4 +32,14 @@ export function startHolidayHomesJobs() {
   setTimeout(run, 25_000).unref?.();
   occupancy = setInterval(run, 5 * 60_000);
   occupancy.unref?.();
+  // HHO-08: overdue maintenance tickets, every minute (a slow pass is not overlapped)
+  escalations = setInterval(() => {
+    if (escalating) return;
+    escalating = true;
+    runTicketEscalations()
+      .then((n) => { if (n) console.log(`[Holiday homes] ${n} overdue ticket escalation(s)`); })
+      .catch((e) => console.error("[Holiday homes] ticket escalations failed:", e?.message ?? e))
+      .finally(() => { escalating = false; });
+  }, 60_000);
+  escalations.unref?.();
 }

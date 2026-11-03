@@ -12,14 +12,19 @@
  *                                                best inspector, else the owner); the property is ready only then
  *                      alertBeforeCheckInMinutes the host is alerted, with a backup cleaner, if the clean is not
  *                                                done this long before the next guests arrive
+ *   maintenanceSla   HHO-08: response-time limits per urgency (fix arranged / resolved, visit grace);
+ *                    overdue tickets are escalated (server/holiday-homes/maintenance/sla.ts)
  */
 import { z } from "zod";
 import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import { HolidayHomesError } from "./properties";
 import { DEFAULT_TURNOVER_CHECKLIST, MAX_CHECKLIST_ITEMS } from "@shared/tasks";
+import { DEFAULT_MAINTENANCE_SLA, SLA_URGENCIES, type SlaUrgency } from "@shared/maintenance-sla";
 
 const assigneeSchema = z.object({ type: z.enum(["user", "team_member", "staff"]), id: z.string().min(1).max(64) });
+const slaLimits = z.object({ scheduleMinutes: z.number().int().min(5).max(30 * 24 * 60), resolveMinutes: z.number().int().min(5).max(90 * 24 * 60) })
+  .refine((l) => l.resolveMinutes >= l.scheduleMinutes, { message: "The time to resolve must be at least the time to arrange the fix" });
 
 export const holidayHomesSettingsSchema = z.object({
   aiGuestReplies: z.object({ enabled: z.boolean(), chatbotId: z.string().nullable() }),
@@ -34,6 +39,11 @@ export const holidayHomesSettingsSchema = z.object({
     inspection: z.object({ required: z.boolean(), assignee: assigneeSchema.nullable() }),
     alertBeforeCheckInMinutes: z.number().int().min(0).max(24 * 60),
   }),
+  maintenanceSla: z.object({
+    enabled: z.boolean(),
+    visitGraceMinutes: z.number().int().min(0).max(24 * 60),
+    limits: z.object(Object.fromEntries(SLA_URGENCIES.map((u) => [u, slaLimits])) as Record<SlaUrgency, typeof slaLimits>),
+  }),
 });
 export type HolidayHomesSettings = z.infer<typeof holidayHomesSettingsSchema>;
 
@@ -45,6 +55,7 @@ export const DEFAULT_HOLIDAY_HOMES_SETTINGS: HolidayHomesSettings = {
     enabled: true, assignee: null, autoAssign: true, checklist: [...DEFAULT_TURNOVER_CHECKLIST],
     photosRequired: 2, inspection: { required: true, assignee: null }, alertBeforeCheckInMinutes: 180,
   },
+  maintenanceSla: DEFAULT_MAINTENANCE_SLA,
 };
 
 export function resolveHolidayHomesSettings(stored: unknown): HolidayHomesSettings {
@@ -56,6 +67,10 @@ export function resolveHolidayHomesSettings(stored: unknown): HolidayHomesSettin
     turnoverTasks: {
       ...DEFAULT_HOLIDAY_HOMES_SETTINGS.turnoverTasks, ...(s.turnoverTasks ?? {}),
       inspection: { ...DEFAULT_HOLIDAY_HOMES_SETTINGS.turnoverTasks.inspection, ...(s.turnoverTasks?.inspection ?? {}) },
+    },
+    maintenanceSla: {
+      ...DEFAULT_MAINTENANCE_SLA, ...(s.maintenanceSla ?? {}),
+      limits: Object.fromEntries(SLA_URGENCIES.map((u) => [u, { ...DEFAULT_MAINTENANCE_SLA.limits[u], ...(s.maintenanceSla?.limits?.[u] ?? {}) }])),
     },
   });
   return parsed.success ? parsed.data : DEFAULT_HOLIDAY_HOMES_SETTINGS;

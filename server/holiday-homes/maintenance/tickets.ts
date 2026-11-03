@@ -20,7 +20,35 @@ export type TicketStatus = (typeof TICKET_STATUSES)[number];
 export const OPEN_STATUSES: TicketStatus[] = ["reported", "triaged", "quoting", "awaiting_approval", "scheduled", "in_progress"];
 const FINAL: TicketStatus[] = ["closed", "cancelled"];
 
-export type Actor = { type: "system" | "ai" | "user" | "team_member"; id?: string | null };
+/** Who did something on a ticket; `label` is their name at the time (looked up when not given). */
+export type Actor = {
+  type: "system" | "ai" | "user" | "team_member" | "property_owner" | "staff" | "guest" | "supplier";
+  id?: string | null;
+  label?: string | null;
+};
+
+const ACTOR_FALLBACK: Record<Actor["type"], string> = {
+  system: "Automatic", ai: "AI", user: "Owner", team_member: "Team member", property_owner: "Property owner", staff: "Field staff", guest: "Guest", supplier: "Supplier",
+};
+
+const ACTOR_NAME_SQL: Partial<Record<Actor["type"], string>> = {
+  user: `SELECT coalesce(nullif(name, ''), email) AS n FROM users WHERE id = $1 AND id = $2`,
+  team_member: `SELECT coalesce(nullif(btrim(concat_ws(' ', tm.first_name, tm.last_name)), ''), tm.email) AS n FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE tm.id::text = $1 AND t.user_id = $2`,
+  property_owner: `SELECT 'Owner: ' || name AS n FROM property_owners WHERE id = $1 AND user_id = $2`,
+  staff: `SELECT name AS n FROM field_staff WHERE id = $1 AND user_id = $2`,
+  supplier: `SELECT name AS n FROM suppliers WHERE id = $1 AND user_id = $2`,
+};
+
+/** The actor's name for the history ("Aisha Host", "Owner: John Smith", "AI"). */
+export async function actorLabel(userId: string, a: Actor): Promise<string> {
+  if (a.label) return a.label;
+  const sql = ACTOR_NAME_SQL[a.type];
+  if (a.id && sql) {
+    const { rows } = await utcQuery(pool, sql, [a.id, userId]).catch(() => ({ rows: [] as any[] }));
+    if (rows[0]?.n) return rows[0].n as string;
+  }
+  return ACTOR_FALLBACK[a.type] ?? "Automatic";
+}
 
 export function ticketRow(r: any) {
   return {
@@ -40,8 +68,8 @@ const SELECT = `SELECT t.*, p.name AS property_name, s.name AS supplier_name, r.
 
 export async function addEvent(userId: string, ticketId: string, type: string, message: string, data: Record<string, unknown> = {}, actor: Actor = { type: "system" }) {
   await utcQuery(pool,
-    `INSERT INTO maintenance_ticket_events (ticket_id, user_id, type, message, data, actor_type, actor_id) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [ticketId, userId, type, message.slice(0, 2000), JSON.stringify(data), actor.type, actor.id ?? null]);
+    `INSERT INTO maintenance_ticket_events (ticket_id, user_id, type, message, data, actor_type, actor_id, actor_label) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [ticketId, userId, type, message.slice(0, 2000), JSON.stringify(data), actor.type, actor.id ?? null, await actorLabel(userId, actor)]);
 }
 
 export async function getTicket(userId: string, id: string) {
@@ -54,8 +82,12 @@ export async function getTicket(userId: string, id: string) {
 export async function ticketTimeline(userId: string, id: string) {
   await getTicket(userId, id);
   const { rows } = await utcQuery(pool,
-    `SELECT id, type, message, data, actor_type, actor_id, created_at FROM maintenance_ticket_events WHERE ticket_id = $1 ORDER BY created_at, id`, [id]);
-  return rows.map((e: any) => ({ id: e.id, type: e.type, message: e.message, data: e.data, actorType: e.actor_type, actorId: e.actor_id, createdAt: e.created_at }));
+    `SELECT id, type, message, data, actor_type, actor_id, actor_label, created_at FROM maintenance_ticket_events WHERE ticket_id = $1 ORDER BY created_at, id`, [id]);
+  return rows.map((e: any) => ({
+    id: e.id as string, type: e.type as string, message: e.message as string, data: (e.data ?? {}) as Record<string, any>,
+    actorType: e.actor_type as string, actorId: e.actor_id as string | null,
+    actorLabel: (e.actor_label ?? ACTOR_FALLBACK[e.actor_type as Actor["type"]] ?? "Automatic") as string, createdAt: e.created_at as Date,
+  }));
 }
 
 export async function listTickets(userId: string, f: { status?: string; propertyId?: string; urgency?: string; limit?: number } = {}) {
@@ -154,27 +186,49 @@ export const statusInput = z.object({
   notifyGuest: z.boolean().default(true),
 });
 
+export const statusLabel = (status: string) => status.replace(/_/g, " ");
+
+export type StatusChange = {
+  note?: string | null; etaNote?: string | null; scheduledFor?: string | null; supplierId?: string | null;
+  /** Only when the ticket is in one of these statuses (otherwise nothing changes: changed = false). */
+  onlyFrom?: TicketStatus[];
+  data?: Record<string, unknown>;
+};
+
+/**
+ * HHO-08: the one way a ticket's status changes — from the app, a supplier booking, an approval or
+ * its expiry. Each change is a "status" event with from / to and who or what made it.
+ */
+export async function changeStatus(userId: string, id: string, to: TicketStatus, actor: Actor, opts: StatusChange = {}) {
+  const current = await getTicket(userId, id);
+  if (opts.onlyFrom && !opts.onlyFrom.includes(current.status)) return { changed: false, from: current.status, ticket: current };
+  if (FINAL.includes(current.status) && to !== current.status) throw new HolidayHomesError(409, `This ticket is ${current.status}`);
+  const { rowCount } = await utcQuery(pool,
+    `UPDATE maintenance_tickets SET status = $3, eta_note = coalesce($4, eta_note), scheduled_for = coalesce($5::timestamptz::timestamp, scheduled_for),
+       supplier_id = coalesce($7, supplier_id),
+       resolved_at = CASE WHEN $3 IN ('resolved', 'verified', 'closed') THEN coalesce(resolved_at, now())
+                          WHEN $3 = 'cancelled' THEN resolved_at ELSE NULL END,
+       closed_at = CASE WHEN $3 IN ('closed', 'cancelled') THEN coalesce(closed_at, now()) ELSE NULL END, updated_at = now()
+     WHERE id = $1 AND user_id = $2 AND status = $6`,
+    [id, userId, to, opts.etaNote ?? null, opts.scheduledFor ?? null, current.status, opts.supplierId ?? null]);
+  if (!rowCount) throw new HolidayHomesError(409, "The ticket changed meanwhile. Reload and try again.");
+  const ticket = await getTicket(userId, id);
+  const changed = to !== current.status;
+  if (changed) {
+    await addEvent(userId, id, "status", `Status: ${statusLabel(current.status)} → ${statusLabel(to)}${opts.note ? ` — ${opts.note}` : ""}`,
+      { ...opts.data, from: current.status, to, etaNote: ticket.etaNote, scheduledFor: ticket.scheduledFor }, actor);
+  } else if (opts.note) {
+    await addEvent(userId, id, "note", opts.note, {}, actor);
+  }
+  return { changed, from: current.status, ticket };
+}
+
 export async function setTicketStatus(userId: string, id: string, raw: unknown, actor: Actor) {
   const input = statusInput.parse(raw);
-  const current = await getTicket(userId, id);
-  if (FINAL.includes(current.status) && input.status !== current.status) throw new HolidayHomesError(409, `This ticket is ${current.status}`);
-  const { rows } = await utcQuery(pool,
-    `UPDATE maintenance_tickets SET status = $3, eta_note = coalesce($4, eta_note), scheduled_for = coalesce($5::timestamptz::timestamp, scheduled_for),
-       resolved_at = CASE WHEN $3 IN ('resolved', 'verified', 'closed') THEN coalesce(resolved_at, now()) ELSE resolved_at END,
-       closed_at = CASE WHEN $3 IN ('closed', 'cancelled') THEN now() ELSE NULL END, updated_at = now()
-     WHERE id = $1 AND user_id = $2 RETURNING id`,
-    [id, userId, input.status, input.etaNote ?? null, input.scheduledFor ?? null]);
-  if (!rows[0]) throw new HolidayHomesError(404, "Ticket not found");
-  const t = await getTicket(userId, id);
-  if (input.status !== current.status) {
-    await addEvent(userId, id, "status", `Status: ${current.status.replace(/_/g, " ")} → ${input.status.replace(/_/g, " ")}${input.note ? ` — ${input.note}` : ""}`,
-      { from: current.status, to: input.status, etaNote: t.etaNote }, actor);
-    const text = input.notifyGuest ? guestUpdateText(t, input.status) : null;
-    if (text) await updateGuest(userId, t, text, actor);
-  } else if (input.note) {
-    await addEvent(userId, id, "note", input.note, {}, actor);
-  }
-  return t;
+  const { changed, ticket } = await changeStatus(userId, id, input.status, actor, { note: input.note, etaNote: input.etaNote, scheduledFor: input.scheduledFor });
+  const text = changed && input.notifyGuest ? guestUpdateText(ticket, input.status) : null;
+  if (text) await updateGuest(userId, ticket, text, actor);
+  return ticket;
 }
 
 export async function addNote(userId: string, id: string, note: unknown, actor: Actor) {
