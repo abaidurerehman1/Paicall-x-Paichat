@@ -13,14 +13,15 @@ async function authedFetch(url: string, init: RequestInit = {}) {
   return fetch(url, { ...init, credentials: "include", headers: { ...(init.headers ?? {}), ...(auth ? { Authorization: auth } : {}) } });
 }
 
-/** POSTs one file as multipart field "file"; returns the stored file. */
-export async function uploadPrivateFile(url: string, file: File) {
+/** POSTs one file as multipart field "file" (with optional text fields, sent first); returns what the server answers. */
+export async function uploadPrivateFile<T = StoredFile>(url: string, file: File, fields: Record<string, string> = {}) {
   const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
   form.append("file", file);
   const res = await authedFetch(url, { method: "POST", body: form });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error ?? "Upload failed");
-  return body.data as StoredFile;
+  return body.data as T;
 }
 
 /** Opens a private file in a new tab (PDFs and images display; nothing else is accepted). */

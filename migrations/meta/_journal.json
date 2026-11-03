@@ -281,6 +281,20 @@
       "when": 1793707551607,
       "tag": "0039_hho08_ticket_history_sla",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1793710126757,
+      "tag": "0040_hho09_supplier_directory",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1793710152106,
+      "tag": "0041_hho09_drop_service_area",
+      "breakpoints": true
     }
   ]
 }

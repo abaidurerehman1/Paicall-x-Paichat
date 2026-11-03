@@ -8,14 +8,22 @@
  *   POST                /tickets/:id/notes            { note }
  *   POST                /tickets/:id/message-guest    { text }
  *   POST                /tickets/:id/book             { options: [{ supplierId, amount, note? }], etaNote? } → auto-approved or approval request
+ *   POST                /tickets/:id/rate             { rating: 1–5, note? } (HHO-09, once resolved)
  *   GET POST PUT        /suppliers(/:id)              ?category=;  POST /suppliers/:id/archive { archived }
+ *                                                     GET /suppliers/:id: + stats, document warnings, recent jobs (HHO-09)
+ *   GET                 /suppliers/match              ?ticketId | ?category&propertyId → matches (best first, reasons) + others (why not)
+ *   POST                /suppliers/import             { rows: [{ header: value }], dryRun }
+ *   GET POST            /suppliers/:id/documents      multipart "file" + kind, expiresOn;  GET DELETE /suppliers/:id/documents/:docId
  *   GET POST PUT DELETE /spend-rules(/:id)
  */
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { HolidayHomesError } from "../properties";
-import { addNote, createStaffTicket, getTicket, listTickets, messageGuest, setTicketStatus, ticketTimeline, type Actor } from "./tickets";
-import { archiveSupplier, listSuppliers, saveSupplier } from "./suppliers";
+import { FileError } from "../../files/private-files";
+import { addNote, createStaffTicket, getTicket, listTickets, messageGuest, rateSupplier, setTicketStatus, ticketTimeline, type Actor } from "./tickets";
+import { archiveSupplier, importSuppliers, listSuppliers, saveSupplier, supplierDetail } from "./suppliers";
+import { matchSuppliers } from "./supplier-match";
+import { addDocument, listDocuments, receiveDocument, removeDocument, sendDocument } from "./supplier-documents";
 import { requestBooking } from "./booking";
 import { ticketRecords } from "../../finance/records";
 import { ticketHistory } from "./history";
@@ -28,7 +36,7 @@ type AuthedRequest = Request & { userId?: string; isTeamMember?: boolean; teamMe
 
 const wrap = (fn: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: Request, res: Response) => {
   fn(req as AuthedRequest, res).catch((e: any) => {
-    if (e instanceof HolidayHomesError) return res.status(e.status).json({ success: false, error: e.message });
+    if (e instanceof HolidayHomesError || e instanceof FileError) return res.status(e.status).json({ success: false, error: e.message });
     if (e instanceof z.ZodError) return res.status(400).json({ success: false, error: e.errors.map((x) => (x.path.length ? `${x.path.join(".")}: ${x.message}` : x.message)).join("; ") });
     console.error("[Maintenance]", e);
     res.status(500).json({ success: false, error: "Something went wrong. Please try again." });
@@ -62,8 +70,23 @@ export function createMaintenanceRoutes(): Router {
   router.post("/tickets/:id/notes", wrap(async (req, res) => { await addNote(userIdOf(req), req.params.id, req.body?.note, actorOf(req)); res.status(201).json({ success: true }); }));
   router.post("/tickets/:id/message-guest", wrap(async (req, res) => { await messageGuest(userIdOf(req), req.params.id, req.body?.text, actorOf(req)); res.json({ success: true }); }));
   router.post("/tickets/:id/book", wrap(async (req, res) => res.json({ success: true, data: await requestBooking(userIdOf(req), req.params.id, req.body, actorOf(req)) })));
+  router.post("/tickets/:id/rate", wrap(async (req, res) => res.json({ success: true, data: await rateSupplier(userIdOf(req), req.params.id, req.body, actorOf(req)) })));
 
   router.get("/suppliers", wrap(async (req, res) => res.json({ success: true, data: await listSuppliers(userIdOf(req), { category: str(req.query.category), includeArchived: req.query.archived === "1" }) })));
+  router.get("/suppliers/match", wrap(async (req, res) => {
+    const userId = userIdOf(req);
+    const ticketId = str(req.query.ticketId);
+    const t = ticketId ? await getTicket(userId, ticketId) : null;
+    res.json({ success: true, data: await matchSuppliers(userId, { category: t?.category ?? str(req.query.category) ?? "", propertyId: t?.propertyId ?? str(req.query.propertyId) ?? "" }) });
+  }));
+  router.post("/suppliers/import", wrap(async (req, res) => res.json({ success: true, data: await importSuppliers(userIdOf(req), req.body) })));
+  router.get("/suppliers/:id", wrap(async (req, res) => res.json({ success: true, data: await supplierDetail(userIdOf(req), req.params.id) })));
+  router.get("/suppliers/:id/documents", wrap(async (req, res) => res.json({ success: true, data: await listDocuments(userIdOf(req), req.params.id) })));
+  router.post("/suppliers/:id/documents", receiveDocument(), wrap(async (req, res) => {
+    res.status(201).json({ success: true, data: await addDocument(userIdOf(req), req.params.id, (req as any).file, req.body) });
+  }));
+  router.get("/suppliers/:id/documents/:docId", wrap(async (req, res) => sendDocument(userIdOf(req), req.params.id, req.params.docId, res)));
+  router.delete("/suppliers/:id/documents/:docId", wrap(async (req, res) => { await removeDocument(userIdOf(req), req.params.id, req.params.docId); res.json({ success: true }); }));
   router.post("/suppliers", wrap(async (req, res) => res.status(201).json({ success: true, data: await saveSupplier(userIdOf(req), null, req.body) })));
   router.put("/suppliers/:id", wrap(async (req, res) => res.json({ success: true, data: await saveSupplier(userIdOf(req), req.params.id, req.body) })));
   router.post("/suppliers/:id/archive", wrap(async (req, res) => res.json({ success: true, data: await archiveSupplier(userIdOf(req), req.params.id, req.body?.archived !== false) })));

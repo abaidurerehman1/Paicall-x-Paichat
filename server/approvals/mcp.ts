@@ -23,6 +23,7 @@ import { registerFormTools } from "../mcp/tools/forms";
 import { registerPhoneAndKnowledgeBaseTools } from "../mcp/tools/phone-and-knowledge-base";
 import { registerWebhookTools } from "../mcp/tools/webhooks";
 import { registerTaskTools } from "../mcp/tools/tasks";
+import { registerMaintenanceTools } from "../mcp/tools/maintenance";
 
 type ToolConfig = { title?: string; description?: string; inputSchema?: unknown; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } };
 type ToolHandler = (...params: any[]) => Promise<any> | any;
@@ -40,6 +41,7 @@ const GROUPS: Array<[string, (server: McpServer, ctx: McpAuthContext) => void]> 
   ["Webhooks", registerWebhookTools],
   ["Forms", registerFormTools],
   ["Tasks", registerTaskTools],
+  ["Maintenance", registerMaintenanceTools],
 ];
 
 /** Runs the tool registrations against a recorder instead of a real MCP server. */

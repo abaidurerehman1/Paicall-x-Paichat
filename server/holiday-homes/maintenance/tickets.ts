@@ -57,7 +57,8 @@ export function ticketRow(r: any) {
     category: r.category, urgency: r.urgency, safetyFlags: r.safety_flags ?? [], title: r.title, description: r.description,
     appliance: r.appliance ?? null, photos: r.photos ?? [], status: r.status as TicketStatus,
     supplierId: r.supplier_id, supplierName: r.supplier_name ?? null, scheduledFor: r.scheduled_for, etaNote: r.eta_note,
-    source: r.source, resolvedAt: r.resolved_at, closedAt: r.closed_at, createdAt: r.created_at, updatedAt: r.updated_at,
+    source: r.source, supplierRating: (r.supplier_rating ?? null) as number | null, supplierRatingNote: (r.supplier_rating_note ?? null) as string | null,
+    resolvedAt: r.resolved_at, closedAt: r.closed_at, createdAt: r.created_at, updatedAt: r.updated_at,
   };
 }
 export type Ticket = ReturnType<typeof ticketRow>;
@@ -229,6 +230,21 @@ export async function setTicketStatus(userId: string, id: string, raw: unknown, 
   const text = changed && input.notifyGuest ? guestUpdateText(ticket, input.status) : null;
   if (text) await updateGuest(userId, ticket, text, actor);
   return ticket;
+}
+
+const ratingInput = z.object({ rating: z.number().int().min(1).max(5), note: z.string().trim().max(500).nullable().optional() });
+
+/** HHO-09: the host rates the supplier's work once the ticket is resolved (feeds the supplier's stats). */
+export async function rateSupplier(userId: string, id: string, raw: unknown, actor: Actor) {
+  const { rating, note } = ratingInput.parse(raw);
+  const t = await getTicket(userId, id);
+  if (!t.supplierId) throw new HolidayHomesError(409, "No supplier was booked on this ticket");
+  if (!["resolved", "verified", "closed"].includes(t.status)) throw new HolidayHomesError(409, "Rate the supplier once the problem is resolved");
+  await utcQuery(pool, `UPDATE maintenance_tickets SET supplier_rating = $3, supplier_rating_note = $4, updated_at = now() WHERE id = $1 AND user_id = $2`,
+    [id, userId, rating, note ?? null]);
+  await addEvent(userId, id, "rating", `Rated ${t.supplierName ?? "the supplier"} ${"★".repeat(rating)}${"☆".repeat(5 - rating)} (${rating}/5)${note ? ` — ${note}` : ""}`,
+    { rating, supplierId: t.supplierId }, actor);
+  return getTicket(userId, id);
 }
 
 export async function addNote(userId: string, id: string, note: unknown, actor: Actor) {

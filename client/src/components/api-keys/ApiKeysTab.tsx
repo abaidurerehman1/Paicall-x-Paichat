@@ -63,6 +63,7 @@ const AVAILABLE_SCOPES = [
   { id: "analytics:read", label: "View Analytics", description: "Access analytics data" },
   { id: "tasks:read", label: "View Tasks", description: "Read staff tasks and their history" },
   { id: "tasks:write", label: "Manage Tasks", description: "Create, assign and update tasks" },
+  { id: "maintenance:read", label: "View Maintenance", description: "Suggest suppliers for repairs (category and area)" },
 ];
 
 export function ApiKeysTab() {

@@ -22,7 +22,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { HH } from "@/components/holiday-homes/shared";
-import { CATEGORY, SAFETY, TICKET_STATUS, URGENCY, type Supplier, type TicketDetail } from "@/components/holiday-homes/maintenance";
+import { CATEGORY, SAFETY, TICKET_STATUS, URGENCY, type SupplierMatches, type TicketDetail } from "@/components/holiday-homes/maintenance";
 import { LinkedRecords, RecordDialog } from "@/components/finance/RecordParts";
 import type { FinanceRecord } from "@/components/finance/api";
 import type { RecordType } from "@shared/finance";
@@ -35,9 +35,17 @@ const refresh = () => queryClient.invalidateQueries({ predicate: (q) => /^\/api\
 
 function BookDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () => void }) {
   const { toast } = useToast();
-  const { data } = useQuery<{ data: Supplier[] }>({ queryKey: [`${HH}/suppliers`] });
-  const all = data?.data ?? [];
-  const suitable = [...all].sort((a, b) => Number(b.categories.includes(ticket.category)) - Number(a.categories.includes(ticket.category)) || Number(b.preferred) - Number(a.preferred));
+  // HHO-09: suppliers that do this category and serve the property's area, best first; the rest are labelled with why not.
+  const { data } = useQuery<{ data: SupplierMatches }>({ queryKey: [`${HH}/suppliers/match?ticketId=${ticket.id}`] });
+  const matches = data?.data.matches ?? [];
+  const others = data?.data.others ?? [];
+  const all = [...matches.map((m) => m.supplier), ...others.map((o) => o.supplier)];
+  const label = (id: string) => {
+    const m = matches.find((x) => x.supplier.id === id);
+    if (m) return `${m.supplier.name}${m.supplier.preferred ? " · preferred" : ""}${m.supplier.stats.rating != null ? ` · ★ ${m.supplier.stats.rating}` : ""}`;
+    const o = others.find((x) => x.supplier.id === id);
+    return o ? `${o.supplier.name} — ${o.why}` : id;
+  };
   const [rows, setRows] = useState<Array<{ supplierId: string; amount: string; note: string }>>([{ supplierId: "", amount: "", note: "" }]);
   const [eta, setEta] = useState(ticket.etaNote ?? "");
   const book = useMutation({
@@ -63,14 +71,28 @@ function BookDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () => 
         </DialogHeader>
         {!all.length ? <p className="text-sm text-muted-foreground">Add suppliers first (Maintenance → Suppliers).</p> : (
           <div className="space-y-3">
+            <p className="text-xs text-muted-foreground" data-testid="book-match-summary">
+              {matches.length ? `${matches.length} supplier${matches.length === 1 ? "" : "s"} do${matches.length === 1 ? "es" : ""} ${CATEGORY[ticket.category] ?? ticket.category} and serve${matches.length === 1 ? "s" : ""} ${data?.data.property.city ?? "this property"}, best first.`
+                : `No supplier does ${CATEGORY[ticket.category] ?? ticket.category} in ${data?.data.property.city ?? "this area"} yet — add one, or pick another below.`}
+            </p>
             {rows.map((r, i) => (
               <div key={i} className="flex flex-wrap items-end gap-2" data-testid={`book-option-${i}`}>
                 <div className="flex-1 min-w-[180px] space-y-1">
                   {i === 0 && <Label className="text-xs text-muted-foreground">Supplier</Label>}
                   <Select value={r.supplierId} onValueChange={(v) => setRows(rows.map((x, j) => (j === i ? { ...x, supplierId: v } : x)))}>
                     <SelectTrigger data-testid={`select-book-supplier-${i}`}><SelectValue placeholder={i === 0 ? "Recommended supplier" : "Other supplier"} /></SelectTrigger>
-                    <SelectContent>{suitable.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}{s.categories.includes(ticket.category) ? "" : " (other trade)"}</SelectItem>)}</SelectContent>
+                    <SelectContent>
+                      {matches.map((m) => <SelectItem key={m.supplier.id} value={m.supplier.id}>{label(m.supplier.id)}</SelectItem>)}
+                      {others.map((o) => <SelectItem key={o.supplier.id} value={o.supplier.id} className="text-muted-foreground">{label(o.supplier.id)}</SelectItem>)}
+                    </SelectContent>
                   </Select>
+                  {(() => {
+                    const m = matches.find((x) => x.supplier.id === r.supplierId);
+                    const o = others.find((x) => x.supplier.id === r.supplierId);
+                    if (m) return <p className="text-xs text-muted-foreground" data-testid={`book-reasons-${i}`}>{m.reasons.join(" · ")}{m.warnings.length ? <span className="text-amber-600 dark:text-amber-400"> · {m.warnings.join(" · ")}</span> : null}</p>;
+                    if (o) return <p className="text-xs text-amber-600 dark:text-amber-400" data-testid={`book-reasons-${i}`}>Not a match: {o.why}</p>;
+                    return null;
+                  })()}
                 </div>
                 <div className="w-[110px] space-y-1">
                   {i === 0 && <Label className="text-xs text-muted-foreground">Price</Label>}
@@ -93,6 +115,32 @@ function BookDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () => 
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** HHO-09: rate the supplier's work once the problem is resolved (feeds their rating). */
+function RateSupplier({ ticket }: { ticket: TicketDetail }) {
+  const { toast } = useToast();
+  const [rating, setRating] = useState(ticket.supplierRating ?? 0);
+  const [note, setNote] = useState(ticket.supplierRatingNote ?? "");
+  const rate = useMutation({
+    mutationFn: async () => (await apiRequest("POST", `${HH}/tickets/${ticket.id}/rate`, { rating, note: note.trim() || null })).json(),
+    onSuccess: () => { refresh(); toast({ title: `${ticket.supplierName} rated ${rating}/5` }); },
+    onError: (e) => toast({ title: "Not saved", description: errText(e), variant: "destructive" }),
+  });
+  return (
+    <Card className="space-y-2 p-4" data-testid="rate-supplier">
+      <h2 className="font-semibold">How did {ticket.supplierName} do?</h2>
+      <div className="flex gap-1">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" aria-label={`${n} star${n === 1 ? "" : "s"}`} onClick={() => setRating(n)} data-testid={`rate-${n}`}
+            className={`text-2xl leading-none ${n <= rating ? "text-amber-500" : "text-muted-foreground/40"}`}>★</button>
+        ))}
+      </div>
+      <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional: on time, tidy, fair price…" />
+      <Button size="sm" onClick={() => rate.mutate()} disabled={!rating || rate.isPending} data-testid="button-rate">{ticket.supplierRating ? "Update rating" : "Save rating"}</Button>
+      <p className="text-xs text-muted-foreground">Ratings feed the supplier's performance, used when suppliers are suggested.</p>
+    </Card>
   );
 }
 
@@ -201,6 +249,7 @@ export default function TicketDetailPage() {
             <h2 className="font-semibold">Response times</h2>
             <SlaPanel sla={t.sla} />
           </Card>
+          {t.supplierId && ["resolved", "verified", "closed"].includes(t.status) && <RateSupplier ticket={t} />}
           {t.conversationId && (
             <Card className="p-4 space-y-3">
               <h2 className="font-semibold">Message the guest</h2>

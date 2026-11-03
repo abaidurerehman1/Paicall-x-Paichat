@@ -1,0 +1,1 @@
+ALTER TABLE "suppliers" DROP COLUMN "service_area";

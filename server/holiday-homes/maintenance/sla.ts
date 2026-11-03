@@ -18,6 +18,7 @@ import { SLA_STAGE_LABEL, lateText, slaFor, type MaintenanceSla, type SlaOverdue
 import { coordinatorPhone } from "../../staff/coordinator";
 import { getHolidayHomesSettings } from "../settings";
 import { addEvent, getTicket, type Actor, type Ticket } from "./tickets";
+import { bestSupplier } from "./supplier-match";
 
 const WATCH: Actor = { type: "system", label: "Response-time watch" };
 const OPEN = `('reported', 'triaged', 'quoting', 'awaiting_approval', 'scheduled', 'in_progress')`;
@@ -42,9 +43,8 @@ async function nextStep(userId: string, t: Ticket, o: SlaOverdue) {
   if (t.status === "scheduled") return `Check with ${call} that the visit is still on.`;
   if (t.status === "awaiting_approval") return "The booking is waiting for approval: remind the approver (Approvals), or approve it.";
   if (t.status === "quoting") return "Chase the quotes, or book a supplier now.";
-  const { rows } = await utcQuery(pool,
-    `SELECT name, preferred FROM suppliers WHERE user_id = $1 AND archived_at IS NULL AND $2 = ANY(categories) ORDER BY preferred DESC, name LIMIT 1`, [userId, t.category]);
-  return rows[0] ? `Book a supplier — e.g. ${rows[0].name}${rows[0].preferred ? " (preferred)" : ""}.` : "Add a supplier for this kind of repair and book them.";
+  const best = await bestSupplier(userId, t.category, t.propertyId);
+  return best ? `Book a supplier — e.g. ${best.supplier.name}${best.supplier.preferred ? " (preferred)" : ""}.` : "No supplier for this kind of repair serves this property: add one and book them.";
 }
 
 async function escalate(userId: string, t: Ticket, o: SlaOverdue, zone: string) {

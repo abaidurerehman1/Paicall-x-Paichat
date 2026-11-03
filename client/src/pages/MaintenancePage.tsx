@@ -5,9 +5,10 @@
  * (/app/finance). A ticket opens on /app/maintenance/:id.
  */
 import { useMemo, useState } from "react";
+import Papa from "papaparse";
 import { Link, useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Loader2, Pencil, Plus, Star, Trash2, Wrench } from "lucide-react";
+import { AlertTriangle, Loader2, Pencil, Plus, Star, Trash2, Upload, Wrench } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -28,10 +29,11 @@ import { errText } from "@/components/calling/api";
 import { HH, type Owner, type Property } from "@/components/holiday-homes/shared";
 import {
   CATEGORY, ISSUE_CATEGORY_KEYS, TICKET_STATUS, URGENCY, fmtMoney,
-  type SpendApprover, type SpendRule, type Supplier, type Ticket, type TicketRow,
+  performanceText, type SpendApprover, type SpendRule, type Supplier, type SupplierImport, type Ticket, type TicketRow,
 } from "@/components/holiday-homes/maintenance";
 import { SlaBadge } from "@/components/holiday-homes/TicketHistory";
 import { SLA_URGENCIES, type MaintenanceSla, type SlaUrgency } from "@shared/maintenance-sla";
+import { DOCUMENT_KIND_LABEL, type DocumentKind } from "@shared/suppliers";
 
 const refresh = () => queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(HH) });
 const when = (v: string) => new Date(v).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -142,18 +144,100 @@ function TicketsTab() {
   );
 }
 
-const emptySupplier = { name: "", contactName: "", whatsapp: "", phone: "", email: "", categories: [] as string[], serviceArea: "", calloutFee: "", preferred: false, notes: "" };
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const emptySupplier = {
+  name: "", contactName: "", whatsapp: "", phone: "", email: "", categories: [] as string[], areas: "", calloutFee: "", typicalRates: "", paymentTerms: "",
+  preferred: false, notes: "", hoursOn: false, days: [1, 2, 3, 4, 5, 6] as number[], start: "08:00", end: "18:00",
+};
+type SupplierForm = typeof emptySupplier;
+
+const toForm = (s: Supplier): SupplierForm => ({
+  name: s.name, contactName: s.contactName ?? "", whatsapp: s.whatsapp ?? "", phone: s.phone ?? "", email: s.email ?? "", categories: s.categories,
+  areas: s.serviceAreas.join(", "), calloutFee: s.calloutFee == null ? "" : String(s.calloutFee), typicalRates: s.typicalRates ?? "", paymentTerms: s.paymentTerms ?? "",
+  preferred: s.preferred, notes: s.notes ?? "", hoursOn: Boolean(s.workingHours), days: s.workingHours?.days ?? emptySupplier.days,
+  start: s.workingHours?.start ?? emptySupplier.start, end: s.workingHours?.end ?? emptySupplier.end,
+});
+
+function ImportSuppliersDialog({ onClose }: { onClose: () => void }) {
+  const { toast } = useToast();
+  const [rows, setRows] = useState<Array<Record<string, string>> | null>(null);
+  const [preview, setPreview] = useState<SupplierImport | null>(null);
+  const [fileName, setFileName] = useState("");
+  const run = useMutation({
+    mutationFn: async (v: { rows: Array<Record<string, string>>; dryRun: boolean }) => (await apiRequest("POST", `${HH}/suppliers/import`, v)).json(),
+    onSuccess: (r: { data: SupplierImport }) => {
+      if (r.data.dryRun) return setPreview(r.data);
+      refresh();
+      toast({ title: "Suppliers imported", description: `${r.data.created} added, ${r.data.updated} updated${r.data.skipped ? `, ${r.data.skipped} skipped` : ""}` });
+      onClose();
+    },
+    onError: (e) => toast({ title: "Not imported", description: errText(e), variant: "destructive" }),
+  });
+  const read = (file: File) => {
+    setFileName(file.name);
+    setPreview(null);
+    Papa.parse<Record<string, string>>(file, {
+      header: true, skipEmptyLines: "greedy",
+      complete: (res) => {
+        const data = res.data.filter((r) => Object.values(r).some((v) => String(v ?? "").trim()));
+        if (!data.length) return toast({ title: "No rows found", description: "The first line should be the column names.", variant: "destructive" });
+        setRows(data);
+        run.mutate({ rows: data, dryRun: true });
+      },
+      error: (err) => toast({ title: "Could not read the file", description: err.message, variant: "destructive" }),
+    });
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Import suppliers from a spreadsheet</DialogTitle>
+          <DialogDescription>
+            A CSV with a header row. Columns: Company, Contact, WhatsApp, Phone, Email, Categories (e.g. "Plumbing; AC"), Areas (e.g. "Dubai Marina; JBR"),
+            Callout fee, Currency, Preferred (yes / no), Typical rates, Payment terms, Notes. A supplier already in your list (same name, number or email) is updated.
+          </DialogDescription>
+        </DialogHeader>
+        <Input type="file" accept=".csv,text/csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) read(f); }} data-testid="input-import-file" />
+        {run.isPending && <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />}
+        {preview && (
+          <div className="space-y-2" data-testid="import-preview">
+            <p className="text-sm">{fileName}: <span className="font-medium">{preview.created} new</span>, {preview.updated} to update{preview.skipped ? <>, <span className="text-destructive">{preview.skipped} with problems</span></> : null}.</p>
+            <div className="max-h-64 overflow-y-auto rounded-md border text-sm">
+              {preview.results.map((r) => (
+                <div key={r.row} className="flex gap-2 border-b px-2 py-1 last:border-0" data-testid={`import-row-${r.row}`}>
+                  <span className="w-12 shrink-0 text-muted-foreground">Row {r.row}</span>
+                  <span className="flex-1">{r.name ?? "—"}</span>
+                  <span className={r.action === "skip" ? "text-destructive" : "text-muted-foreground"}>{r.action === "create" ? "New" : r.action === "update" ? "Update" : r.error}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={() => rows && run.mutate({ rows, dryRun: false })} disabled={!rows || !preview || preview.created + preview.updated === 0 || run.isPending} data-testid="button-confirm-import">
+            Import {preview ? preview.created + preview.updated : ""}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function SuppliersTab() {
   const { toast } = useToast();
   const { data, isLoading } = useQuery<{ data: Supplier[] }>({ queryKey: [`${HH}/suppliers`] });
-  const [editing, setEditing] = useState<{ id: string | null; f: typeof emptySupplier } | null>(null);
+  const [editing, setEditing] = useState<{ id: string | null; f: SupplierForm } | null>(null);
+  const [importing, setImporting] = useState(false);
   const save = useMutation({
     mutationFn: async () => {
       const f = editing!.f;
       const body = {
         name: f.name, contactName: f.contactName.trim() || null, whatsapp: f.whatsapp.trim() || null, phone: f.phone.trim() || null, email: f.email.trim() || null,
-        categories: f.categories, serviceArea: f.serviceArea.trim() || null, calloutFee: f.calloutFee ? Number(f.calloutFee) : null, preferred: f.preferred, notes: f.notes.trim() || null,
+        categories: f.categories, serviceAreas: f.areas.split(/[,;]/).map((a) => a.trim()).filter(Boolean),
+        workingHours: f.hoursOn ? { days: [...f.days].sort(), start: f.start, end: f.end } : null,
+        calloutFee: f.calloutFee ? Number(f.calloutFee) : null, typicalRates: f.typicalRates.trim() || null, paymentTerms: f.paymentTerms.trim() || null,
+        preferred: f.preferred, notes: f.notes.trim() || null,
       };
       return (await apiRequest(editing!.id ? "PUT" : "POST", editing!.id ? `${HH}/suppliers/${editing!.id}` : `${HH}/suppliers`, body)).json();
     },
@@ -166,30 +250,42 @@ function SuppliersTab() {
     onError: (e) => toast({ title: "Not archived", description: errText(e), variant: "destructive" }),
   });
   const f = editing?.f;
-  const set = (k: keyof typeof emptySupplier, v: any) => setEditing((x) => x && { ...x, f: { ...x.f, [k]: v } });
+  const set = <K extends keyof SupplierForm>(k: K, v: SupplierForm[K]) => setEditing((x) => x && { ...x, f: { ...x.f, [k]: v } });
   return (
     <Card className="p-4 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-semibold">Suppliers</h2>
-          <p className="text-sm text-muted-foreground">Who fixes what. Jobs are sent to the supplier's WhatsApp (or email) when a booking is approved.</p>
+          <p className="text-sm text-muted-foreground">Who fixes what, and where. Only suppliers that do a repair's category and serve the property's area are suggested for it. Performance comes from their jobs.</p>
         </div>
-        <Button onClick={() => setEditing({ id: null, f: { ...emptySupplier } })} data-testid="button-add-supplier"><Plus className="h-4 w-4 mr-2" />Add supplier</Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setImporting(true)} data-testid="button-import-suppliers"><Upload className="h-4 w-4 mr-2" />Import CSV</Button>
+          <Button onClick={() => setEditing({ id: null, f: { ...emptySupplier } })} data-testid="button-add-supplier"><Plus className="h-4 w-4 mr-2" />Add supplier</Button>
+        </div>
       </div>
       {isLoading ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /> : !data?.data.length ? <p className="text-sm text-muted-foreground">No suppliers yet.</p> : (
         <div className="overflow-x-auto">
           <Table>
-            <TableHeader><TableRow><TableHead>Supplier</TableHead><TableHead>Covers</TableHead><TableHead>Contact</TableHead><TableHead>Call-out</TableHead><TableHead>Open jobs</TableHead><TableHead /></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Supplier</TableHead><TableHead>Covers</TableHead><TableHead>Areas</TableHead><TableHead>Performance</TableHead><TableHead>Contact</TableHead><TableHead>Open jobs</TableHead><TableHead /></TableRow></TableHeader>
             <TableBody>
               {data.data.map((s) => (
                 <TableRow key={s.id} data-testid={`row-supplier-${s.id}`}>
-                  <TableCell className="font-medium">{s.preferred && <Star className="inline h-3.5 w-3.5 mr-1 text-amber-500" />}{s.name}{s.contactName && <div className="text-xs text-muted-foreground">{s.contactName}</div>}</TableCell>
+                  <TableCell className="font-medium">
+                    <Link href={`/app/maintenance/suppliers/${s.id}`} className="hover:underline">{s.preferred && <Star className="inline h-3.5 w-3.5 mr-1 text-amber-500" />}{s.name}</Link>
+                    {s.contactName && <div className="text-xs text-muted-foreground">{s.contactName}</div>}
+                    {s.documentAlerts.length > 0 && (
+                      <div className="text-xs text-destructive" data-testid="supplier-doc-alert">
+                        <AlertTriangle className="inline h-3 w-3 mr-1" />{s.documentAlerts.map((d) => `${DOCUMENT_KIND_LABEL[d.kind as DocumentKind] ?? d.kind} ${d.state === "expired" ? "expired" : "expires"} ${d.expiresOn}`).join(", ")}
+                      </div>
+                    )}
+                  </TableCell>
                   <TableCell className="text-sm">{s.categories.map((c) => CATEGORY[c] ?? c).join(", ") || "—"}</TableCell>
+                  <TableCell className="text-sm" data-testid="supplier-areas">{s.serviceAreas.join(", ") || <span className="text-muted-foreground">All areas</span>}</TableCell>
+                  <TableCell className="text-sm whitespace-nowrap" data-testid="supplier-performance">{performanceText(s.stats)}</TableCell>
                   <TableCell className="text-sm">{[s.whatsapp && `WhatsApp ${s.whatsapp}`, s.email].filter(Boolean).join(" · ") || s.phone || "—"}</TableCell>
-                  <TableCell className="text-sm">{s.calloutFee != null ? fmtMoney(s.calloutFee, s.currency ?? "") : "—"}</TableCell>
                   <TableCell>{s.openJobs}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">
-                    <Button size="icon" variant="ghost" aria-label="Edit supplier" onClick={() => setEditing({ id: s.id, f: { name: s.name, contactName: s.contactName ?? "", whatsapp: s.whatsapp ?? "", phone: s.phone ?? "", email: s.email ?? "", categories: s.categories, serviceArea: s.serviceArea ?? "", calloutFee: s.calloutFee == null ? "" : String(s.calloutFee), preferred: s.preferred, notes: s.notes ?? "" } })}><Pencil className="h-4 w-4" /></Button>
+                    <Button size="icon" variant="ghost" aria-label="Edit supplier" onClick={() => setEditing({ id: s.id, f: toForm(s) })}><Pencil className="h-4 w-4" /></Button>
                     <Button size="icon" variant="ghost" aria-label="Archive supplier" className="text-destructive" onClick={() => archive.mutate(s.id)}><Trash2 className="h-4 w-4" /></Button>
                   </TableCell>
                 </TableRow>
@@ -198,6 +294,7 @@ function SuppliersTab() {
           </Table>
         </div>
       )}
+      {importing && <ImportSuppliersDialog onClose={() => setImporting(false)} />}
       <Dialog open={Boolean(editing)} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{editing?.id ? "Edit supplier" : "Add supplier"}</DialogTitle></DialogHeader>
@@ -210,7 +307,7 @@ function SuppliersTab() {
               <div className="space-y-1.5"><Label>Phone</Label><Input value={f.phone} onChange={(e) => set("phone", e.target.value)} /></div>
               <div className="space-y-1.5"><Label>Call-out fee</Label><Input type="number" min={0} value={f.calloutFee} onChange={(e) => set("calloutFee", e.target.value)} /></div>
               <div className="space-y-1.5 sm:col-span-2">
-                <Label>Covers</Label>
+                <Label>Categories</Label>
                 <div className="flex flex-wrap gap-3" data-testid="supplier-categories">
                   {ISSUE_CATEGORY_KEYS.map((c) => (
                     <label key={c} className="flex items-center gap-1.5 text-sm">
@@ -219,11 +316,32 @@ function SuppliersTab() {
                   ))}
                 </div>
               </div>
-              <div className="space-y-1.5 sm:col-span-2"><Label>Service area</Label><Input value={f.serviceArea} onChange={(e) => set("serviceArea", e.target.value)} placeholder="e.g. Dubai Marina, JBR" /></div>
-              <label className="flex items-center gap-2 text-sm sm:col-span-2"><Switch checked={f.preferred} onCheckedChange={(v) => set("preferred", v)} /> Preferred supplier (recommended first)</label>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label>Service areas</Label>
+                <Input value={f.areas} onChange={(e) => set("areas", e.target.value)} placeholder="e.g. Dubai Marina, JBR, Palm Jumeirah — leave empty for all areas" data-testid="input-supplier-areas" />
+                <p className="text-xs text-muted-foreground">Matched against each property's city and address.</p>
+              </div>
+              <div className="space-y-1.5"><Label>Typical rates</Label><Input value={f.typicalRates} onChange={(e) => set("typicalRates", e.target.value)} placeholder="e.g. AED 150 / hour, parts extra" data-testid="input-supplier-rates" /></div>
+              <div className="space-y-1.5"><Label>Payment terms</Label><Input value={f.paymentTerms} onChange={(e) => set("paymentTerms", e.target.value)} placeholder="e.g. on completion, 30 days" data-testid="input-supplier-terms" /></div>
+              <div className="space-y-2 rounded-md border p-3 sm:col-span-2">
+                <label className="flex items-center gap-2 text-sm"><Switch checked={f.hoursOn} onCheckedChange={(v) => set("hoursOn", v)} data-testid="switch-supplier-hours" />Set working hours (otherwise: any time)</label>
+                {f.hoursOn && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {DAYS.map((d, i) => (
+                      <Button key={d} type="button" size="sm" className="h-8 px-2" variant={f.days.includes(i) ? "default" : "outline"}
+                        onClick={() => set("days", f.days.includes(i) ? f.days.filter((x) => x !== i) : [...f.days, i])}>{d}</Button>
+                    ))}
+                    <Input type="time" className="h-8 w-[110px]" value={f.start} onChange={(e) => set("start", e.target.value)} aria-label="From" />
+                    <span className="text-sm">to</span>
+                    <Input type="time" className="h-8 w-[110px]" value={f.end} onChange={(e) => set("end", e.target.value)} aria-label="To" />
+                  </div>
+                )}
+              </div>
+              <label className="flex items-center gap-2 text-sm sm:col-span-2"><Switch checked={f.preferred} onCheckedChange={(v) => set("preferred", v)} /> Preferred supplier (suggested first)</label>
+              <div className="space-y-1.5 sm:col-span-2"><Label>Notes</Label><Textarea rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} /></div>
               <DialogFooter className="sm:col-span-2">
                 <Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
-                <Button type="submit" disabled={save.isPending || !f.name.trim()} data-testid="button-save-supplier">{save.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}Save</Button>
+                <Button type="submit" disabled={save.isPending || !f.name.trim() || (f.hoursOn && !f.days.length)} data-testid="button-save-supplier">{save.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}Save</Button>
               </DialogFooter>
             </form>
           )}

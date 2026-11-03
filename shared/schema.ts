@@ -1219,8 +1219,12 @@ export const suppliers = pgTable("suppliers", {
   whatsapp: text("whatsapp"), // E.164; job requests go here first
   email: text("email"),
   categories: text("categories").array().notNull().default(sql`'{}'::text[]`), // ticket categories they cover
-  serviceArea: text("service_area"),
+  // HHO-09: cities / areas they serve (none = everywhere), matched like field staff areas (shared/staff.ts coversArea)
+  serviceAreas: text("service_areas").array().notNull().default(sql`'{}'::text[]`),
+  workingHours: jsonb("working_hours").$type<{ days: number[]; start: string; end: string } | null>(), // null = any time
   calloutFee: decimal("callout_fee", { precision: 12, scale: 2 }),
+  typicalRates: text("typical_rates"), // e.g. "AED 150 / hour, parts extra"
+  paymentTerms: text("payment_terms"), // e.g. "on completion", "30 days"
   currency: text("currency"),
   preferred: boolean("preferred").notNull().default(false),
   notes: text("notes"),
@@ -1229,6 +1233,19 @@ export const suppliers = pgTable("suppliers", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
   userIdx: index("idx_suppliers_user").on(table.userId),
+}));
+
+/** HHO-09: a supplier's documents (trade licence, insurance …) with their expiry; files are private (data/suppliers). */
+export const supplierDocuments = pgTable("supplier_documents", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  supplierId: varchar("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // trade_licence | insurance | certificate | contract | other
+  file: jsonb("file").$type<FinanceAttachment>().notNull(),
+  expiresOn: date("expires_on", { mode: "string" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  supplierIdx: index("idx_supplier_documents_supplier").on(table.supplierId),
 }));
 
 /** HHO-08 core: one operational issue from report to fix. */
@@ -1254,6 +1271,9 @@ export const maintenanceTickets = pgTable("maintenance_tickets", {
   scheduledFor: timestamp("scheduled_for"),
   etaNote: text("eta_note"), // what the guest is told, e.g. "today between 4 and 6 pm"
   source: text("source").notNull().default("staff"), // ai | staff
+  // HHO-09: the host's rating of the supplier's work on this ticket (1–5), for the supplier's stats
+  supplierRating: integer("supplier_rating"),
+  supplierRatingNote: text("supplier_rating_note"),
   resolvedAt: timestamp("resolved_at"),
   closedAt: timestamp("closed_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),

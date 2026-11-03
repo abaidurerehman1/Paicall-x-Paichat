@@ -10,7 +10,7 @@ const FULL_ACCESS_SCOPES = [
   "agents:read", "agents:write", "campaigns:read", "campaigns:write", "calls:read",
   "contacts:read", "contacts:write", "phone-numbers:read", "phone-numbers:write",
   "knowledge:read", "knowledge:write", "credits:read", "flows:read", "flows:write",
-  "appointments:read", "webhooks:read", "webhooks:write", "forms:read", "forms:write", "tasks:read", "tasks:write",
+  "appointments:read", "webhooks:read", "webhooks:write", "forms:read", "forms:write", "tasks:read", "tasks:write", "maintenance:read",
 ];
 
 const TOOL_CATEGORIES = [

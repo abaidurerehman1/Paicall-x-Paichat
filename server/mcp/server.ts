@@ -14,6 +14,7 @@ import { registerFormTools } from "./tools/forms";
 import { registerContactTools } from "./tools/contacts";
 import { registerApprovalTools } from "./tools/approvals";
 import { registerTaskTools } from "./tools/tasks";
+import { registerMaintenanceTools } from "./tools/maintenance";
 import { guardMcpTools } from "../approvals/mcp";
 import { registerResources } from "./resources/index";
 import { registerPrompts } from "./prompts/index";
@@ -48,6 +49,7 @@ export function createSessionMcpServer(ctx: McpAuthContext): McpServer {
   registerWebhookTools(server, ctx);
   registerFormTools(server, ctx);
   registerTaskTools(server, ctx);
+  registerMaintenanceTools(server, ctx);
   registerResources(server, ctx);
   registerPrompts(server, ctx);
 

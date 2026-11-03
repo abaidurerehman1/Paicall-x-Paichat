@@ -81,6 +81,12 @@ const TOOL_GROUPS: { category: string; tools: ToolRow[] }[] = [
     ],
   },
   {
+    category: "Maintenance",
+    tools: [
+      { name: "suggest_suppliers", scope: "maintenance:read", description: "Suppliers for a repair that do its category and serve the property's area, best first, with reasons." },
+    ],
+  },
+  {
     category: "Webhooks & forms",
     tools: [
       { name: "list_webhooks", scope: "webhooks:read", description: "List your outbound webhook subscriptions." },

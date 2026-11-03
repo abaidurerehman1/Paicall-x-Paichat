@@ -46,6 +46,7 @@ const PropertyDetailPage = lazy(() => import("@/pages/PropertyDetailPage"));
 const ReservationsPage = lazy(() => import("@/pages/ReservationsPage"));
 const MaintenancePage = lazy(() => import("@/pages/MaintenancePage"));
 const TicketDetailPage = lazy(() => import("@/pages/TicketDetailPage"));
+const SupplierDetailPage = lazy(() => import("@/pages/SupplierDetailPage"));
 const FinancePage = lazy(() => import("@/pages/FinancePage"));
 const TasksPage = lazy(() => import("@/pages/TasksPage"));
 const TaskDetailPage = lazy(() => import("@/pages/TaskDetailPage"));
@@ -407,6 +408,7 @@ function UserRouter() {
                   <Route path="/app/properties" component={PropertiesPage} />
                   <Route path="/app/reservations" component={ReservationsPage} />
                   <Route path="/app/operations" component={OperationsPage} />
+                  <Route path="/app/maintenance/suppliers/:id" component={SupplierDetailPage} />
                   <Route path="/app/maintenance/:id" component={TicketDetailPage} />
                   <Route path="/app/maintenance" component={MaintenancePage} />
                   <Route path="/app/finance/:id" component={FinanceRecordPage} />
@@ -510,6 +512,7 @@ function TeamMemberRouter() {
                   <Route path="/app/properties" component={PropertiesPage} />
                   <Route path="/app/reservations" component={ReservationsPage} />
                   <Route path="/app/operations" component={OperationsPage} />
+                  <Route path="/app/maintenance/suppliers/:id" component={SupplierDetailPage} />
                   <Route path="/app/maintenance/:id" component={TicketDetailPage} />
                   <Route path="/app/maintenance" component={MaintenancePage} />
                   <Route path="/app/finance/:id" component={FinanceRecordPage} />
