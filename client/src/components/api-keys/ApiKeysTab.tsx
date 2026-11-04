@@ -64,7 +64,13 @@ const AVAILABLE_SCOPES = [
   { id: "tasks:read", label: "View Tasks", description: "Read staff tasks and their history" },
   { id: "tasks:write", label: "Manage Tasks", description: "Create, assign and update tasks" },
   { id: "maintenance:read", label: "View Maintenance", description: "Suggest suppliers for repairs; see quotes and the recommendation" },
-  { id: "maintenance:write", label: "Manage Maintenance", description: "Ask suppliers for quotes on repairs" },
+  { id: "maintenance:write", label: "Manage Maintenance", description: "Open tickets, ask suppliers for quotes, book suppliers" },
+  { id: "properties:read", label: "View Properties", description: "Properties, bookings and supplies" },
+  { id: "properties:write", label: "Manage Properties", description: "Create / cancel direct bookings, record supply usage and restocks" },
+  { id: "finance:read", label: "View Finance", description: "Ledger, reports and finance checks" },
+  { id: "finance:write", label: "Manage Finance", description: "Record money, resolve finance checks" },
+  { id: "conversations:read", label: "View Conversations", description: "Inbox conversations and messages" },
+  { id: "conversations:write", label: "Send Messages", description: "Reply to customers and guests on their channel" },
 ];
 
 export function ApiKeysTab() {

@@ -8,7 +8,7 @@ English — effectively everything a person can do from the dashboard, including
 create/read/update/delete for agents, campaigns, and flows, except two flows (purchasing a
 phone number requires a search step first; test calls are annotated as destructive) that are
 deliberately gated so an AI agent can't spend real money or place a real call without the
-client surfacing that to you first. It exposes all three MCP primitives: **39 tools** (actions),
+client surfacing that to you first. It exposes all three MCP primitives: **81 tools** (actions),
 **8 resources** (direct read access by URI, plus 2 resource templates), and **3 prompts**
 (ready-to-send workflow templates using your real account data).
 
@@ -163,6 +163,40 @@ model silently executing them.
 }
 ```
 
+### Tools for the business modules (DSH-04)
+
+One tool layer for the in-app assistant, AI employees and external MCP clients. Every tool has a
+scope, a risk level and an approval policy (PLT-07). **High-risk tools — money, messages to
+customers, cancelling — wait for a person's approval by default** when an AI calls them; the owner
+can change that per tool on the Approvals page. Reads are annotated `readOnlyHint`, high-risk tools
+`destructiveHint`.
+
+| Tool | Scope | Risk | What it does |
+|---|---|---|---|
+| `list_tasks` `get_task` `list_task_assignees` `suggest_task_assignees` | `tasks:read` | low | Tasks and who can do them (OPS-01/02). |
+| `create_task` `update_task` `update_task_status` `add_task_comment` | `tasks:write` | medium | Create and move tasks. |
+| `list_properties` `get_property` | `properties:read` | low | Holiday homes and their details (never door codes or the Wi-Fi password). |
+| `list_reservations` `get_reservation` | `properties:read` | low | Bookings and owner blocks. |
+| `create_reservation` | `properties:write` | medium | A direct booking or owner block. |
+| `cancel_reservation` | `properties:write` | **high** | Cancels a direct booking (door code revoked, revenue voided). |
+| `list_supplies` | `properties:read` | low | A property's consumables, stock and what is low (HHO-16). |
+| `report_supply_usage` | `properties:write` | medium | Supplies used (low stock opens a restock task). |
+| `record_restock` | `properties:write` | **high** | Supplies brought in and their cost (an expense). |
+| `list_tickets` `get_ticket` | `maintenance:read` | low | Maintenance tickets and their timeline. |
+| `create_ticket` `update_ticket_status` | `maintenance:write` | medium | Open a ticket; move it on (the guest is told). |
+| `list_suppliers` `suggest_suppliers` `get_ticket_quotes` | `maintenance:read` | low | The supplier directory, matching suppliers, quotes with the recommendation. |
+| `request_supplier_quotes` | `maintenance:write` | medium | Ask suitable suppliers for a price and a time. |
+| `book_supplier` `choose_quote` | `maintenance:write` | **high** | Commit to a supplier (spend rules then decide). |
+| `list_finance_records` `get_finance_record` `finance_report` `list_finance_flags` | `finance:read` | low | The ledger, reports (profit per property per month …) and the finance checks. |
+| `resolve_finance_flag` | `finance:write` | medium | Resolve or dismiss (with a note) a finance check. |
+| `create_finance_record` | `finance:write` | **high** | Record money in the ledger. |
+| `list_conversations` `get_conversation` | `conversations:read` | low | The unified inbox. |
+| `send_message` | `conversations:write` | **high** | Reply to a customer or guest on their channel. |
+| `update_contact` | `contacts:write` | medium | Correct a contact's name, company or tags. |
+| `list_pending_approvals` | — | low | What waits for a person (deciding stays with people). |
+
+Not yet available because the modules don't exist yet: prospecting, contact lists and outreach sequences (PRO / CAL-04 / CMP-04).
+
 **Still deliberately not included:**
 - **Updating or deleting** webhooks and forms — only create/read/list/delete exist for those
   today (no `update_webhook`/`update_form`); agents, campaigns, and flows now have full
@@ -227,6 +261,11 @@ the REST API key system and the MCP tools above:
 | `flows:read` / `flows:write` | Dedicated flow scopes - view / manage flows. `agents:read`/`agents:write` are also accepted for backward compatibility. |
 | `appointments:read` | Dedicated appointment scope - view appointments. `calls:read` is also accepted for backward compatibility. |
 | `forms:read` / `forms:write` | View / manage forms. |
+| `tasks:read` / `tasks:write` | View / create and move tasks. |
+| `maintenance:read` / `maintenance:write` | View tickets, suppliers and quotes / open tickets, ask for quotes, book suppliers. |
+| `properties:read` / `properties:write` | View properties, bookings and supplies / manage direct bookings, supply usage and restocks. |
+| `finance:read` / `finance:write` | View the ledger, reports and checks / record money, resolve checks. |
+| `conversations:read` / `conversations:write` | View inbox conversations / send messages to customers and guests. |
 | `admin` | Implies every scope above. Grant with caution. |
 
 A key missing a tool's required scope doesn't cause a connection error — the tool still
@@ -259,6 +298,10 @@ you to grant it) instead of the whole session failing.
   user and the *specific* API key that created it (not just the user) — a request presenting a
   different key, even a valid one on the same account, for someone else's session id is
   rejected with 403 rather than silently reusing that session's scopes.
+- **Approval for high-risk tools (PLT-07, DSH-04).** Every tool is in the approvals catalogue with
+  a risk level. High-risk tools (`destructiveHint`) need a person's approval by default when an AI
+  calls them: the call returns "waiting for approval" and runs once approved. The owner can make a
+  tool autonomous, approval-only or forbidden (per AI agent too) on the Approvals page.
 - **Destructive-action annotations.** `buy_phone_number` and `test_call_campaign` are marked
   `destructiveHint: true` per the MCP spec's [tool annotations](https://modelcontextprotocol.io/specification/2025-06-18/server/tools#tool-annotations),
   so compliant clients prompt for confirmation before an AI agent spends money or places a real

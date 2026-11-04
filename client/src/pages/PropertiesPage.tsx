@@ -24,6 +24,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { HH, STATUS, type Owner, type Property } from "@/components/holiday-homes/shared";
 import { OwnerPortalDialog, OwnerStatementDialog } from "@/components/holiday-homes/OwnerTools";
+import { ConciergeTab } from "@/components/holiday-homes/ConciergeTab";
 import { useAssignees } from "@/components/tasks/TaskParts";
 import { assigneeKey, parseAssigneeKey, personLabel } from "@/components/tasks/api";
 
@@ -370,16 +371,18 @@ export default function PropertiesPage() {
         description="Your holiday homes, their status, owners and the details guests ask about."
         actions={<Button asChild data-testid="button-new-property"><Link href="/app/properties/new"><Plus className="h-4 w-4 mr-2" />Add property</Link></Button>}
       />
-      <Tabs defaultValue="properties">
+      <Tabs defaultValue={new URLSearchParams(window.location.search).get("tab") ?? "properties"}>
         <TabsList>
           <TabsTrigger value="properties">Properties</TabsTrigger>
           <TabsTrigger value="owners" data-testid="tab-owners">Owners</TabsTrigger>
           <TabsTrigger value="ai" data-testid="tab-guest-ai">Guest messages</TabsTrigger>
+          <TabsTrigger value="concierge" data-testid="tab-concierge">Concierge</TabsTrigger>
           <TabsTrigger value="turnovers" data-testid="tab-turnovers">Turnovers</TabsTrigger>
         </TabsList>
         <TabsContent value="properties" className="mt-4"><PropertiesTab /></TabsContent>
         <TabsContent value="owners" className="mt-4"><OwnersTab /></TabsContent>
         <TabsContent value="ai" className="mt-4"><GuestAiTab /></TabsContent>
+        <TabsContent value="concierge" className="mt-4"><ConciergeTab /></TabsContent>
         <TabsContent value="turnovers" className="mt-4"><TurnoversTab /></TabsContent>
       </Tabs>
     </div>

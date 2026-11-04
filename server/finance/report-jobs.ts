@@ -4,7 +4,7 @@
  *   report            the report (grouped as chosen) as an Excel file, to the recipients set on the
  *                     Reports page (workspaces.finance_report_schedule)
  *   owner_statement   each owner who asked for it (statement_email) gets their statement PDF
- * Checked every hour.
+ * Checked every hour, with the FIN-05 anomaly checks (server/finance/checks.ts).
  */
 import { z } from "zod";
 import { pool } from "../db";
@@ -15,6 +15,7 @@ import { REPORT_DIMENSIONS, aggregate, categoryLabel, monthRange } from "@shared
 import { reportEntries } from "./reports";
 import { reportSheets, toXlsx } from "./export";
 import { ownerStatement, statementPdf } from "../holiday-homes/owner-statements";
+import { runAllChecks } from "./checks";
 
 export const scheduleInput = z.object({
   enabled: z.boolean(),
@@ -110,8 +111,13 @@ export async function runMonthlySends() {
 let timer: NodeJS.Timeout | null = null;
 export function startFinanceJobs() {
   if (timer) return;
-  const run = () => runMonthlySends().then((n) => { if (n) console.log(`[Finance] ${n} monthly email(s)`); }).catch((e) => console.error("[Finance] monthly sends failed:", e?.message ?? e));
-  setTimeout(run, 60_000).unref?.();
-  timer = setInterval(run, Number(process.env.FINANCE_JOB_MS) || 3_600_000);
+  const run = async () => {
+    await runMonthlySends().then((n) => { if (n) console.log(`[Finance] ${n} monthly email(s)`); }).catch((e) => console.error("[Finance] monthly sends failed:", e?.message ?? e));
+    // FIN-05: anomaly checks every hour (and the daily digest).
+    await runAllChecks().then((n) => { if (n) console.log(`[Finance] ${n} new finance flag(s)`); }).catch((e) => console.error("[Finance] checks failed:", e?.message ?? e));
+  };
+  const every = Number(process.env.FINANCE_JOB_MS) || 3_600_000;
+  setTimeout(run, Math.min(60_000, every)).unref?.();
+  timer = setInterval(run, every);
   timer.unref?.();
 }

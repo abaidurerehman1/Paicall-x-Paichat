@@ -7,9 +7,24 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { McpAuthContext, errorResult, jsonResult, notFoundResult } from "../context";
-import { ApprovalError, getRequest, guard } from "../../approvals/service";
+import { ApprovalError, getRequest, guard, listRequests } from "../../approvals/service";
 
 export function registerApprovalTools(server: McpServer, ctx: McpAuthContext): void {
+  // DSH-04: what is waiting for a person (read-only; deciding stays with people).
+  server.registerTool(
+    "list_pending_approvals",
+    {
+      title: "List Pending Approvals",
+      description: "Requests waiting for a person's approval (supplier bookings, expenses, decisions): what, how much, options, who must answer and by when.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      const { data } = await listRequests(ctx.userId, { status: "pending", limit: 50 });
+      return jsonResult(data.map((r: any) => ({ id: r.id, title: r.title, action: r.actionLabel, amount: r.amount, currency: r.currency, options: r.options, expiresAt: r.expiresAt, createdAt: r.createdAt })));
+    },
+  );
+
   server.registerTool(
     "request_approval",
     {

@@ -28,6 +28,7 @@ import { triageGuestMessage } from "../holiday-homes/issues/triage";
 import { handleStaffMessage } from "../staff/replies";
 import { handleBackupButton } from "../holiday-homes/cleaning";
 import { handleSupplierMessage } from "../holiday-homes/maintenance/supplier-inbound";
+import { conciergeReply } from "../holiday-homes/concierge";
 
 export interface InboundEvent { userId: string; messagingConversationId: string; messageId: string; from: string; message: any }
 
@@ -278,6 +279,10 @@ export async function handleInbound(e: InboundEvent) {
       const triage = await triageGuestMessage({ userId: e.userId, conversationId: conv.id, propertyId: stay.propertyId, reservationId: stay.reservationId, text })
         .catch((err) => { console.error("[WhatsApp] issue triage failed:", err?.message ?? err); return { handled: false }; });
       if (triage.handled) return;
+      // HHO-05: the guest concierge (Wi-Fi from the property's data, out-of-policy requests to the host).
+      const concierge = await conciergeReply({ userId: e.userId, conversationId: conv.id, reservationId: stay.reservationId, propertyId: stay.propertyId, text })
+        .catch((err) => { console.error("[WhatsApp] concierge step failed:", err?.message ?? err); return false; });
+      if (concierge) return;
     }
   }
 

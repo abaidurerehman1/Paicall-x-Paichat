@@ -267,6 +267,54 @@ describe("MCP protocol: tool execution", () => {
   });
 });
 
+describe("MCP protocol: DSH-04 tools for the new modules", () => {
+  const NEW_TOOLS: Record<string, { scope: string; risky: boolean }> = {
+    list_properties: { scope: "properties:read", risky: false }, get_property: { scope: "properties:read", risky: false },
+    list_reservations: { scope: "properties:read", risky: false }, get_reservation: { scope: "properties:read", risky: false },
+    create_reservation: { scope: "properties:write", risky: false }, cancel_reservation: { scope: "properties:write", risky: true },
+    list_supplies: { scope: "properties:read", risky: false }, report_supply_usage: { scope: "properties:write", risky: false },
+    record_restock: { scope: "properties:write", risky: true },
+    list_tickets: { scope: "maintenance:read", risky: false }, get_ticket: { scope: "maintenance:read", risky: false },
+    create_ticket: { scope: "maintenance:write", risky: false }, update_ticket_status: { scope: "maintenance:write", risky: false },
+    list_suppliers: { scope: "maintenance:read", risky: false }, book_supplier: { scope: "maintenance:write", risky: true }, choose_quote: { scope: "maintenance:write", risky: true },
+    list_finance_records: { scope: "finance:read", risky: false }, get_finance_record: { scope: "finance:read", risky: false }, finance_report: { scope: "finance:read", risky: false },
+    list_finance_flags: { scope: "finance:read", risky: false }, resolve_finance_flag: { scope: "finance:write", risky: false }, create_finance_record: { scope: "finance:write", risky: true },
+    list_conversations: { scope: "conversations:read", risky: false }, get_conversation: { scope: "conversations:read", risky: false }, send_message: { scope: "conversations:write", risky: true },
+    update_contact: { scope: "contacts:write", risky: false },
+  };
+
+  it("every new module exposes read and write tools; reads are read-only, money / messages / cancelling are marked destructive", async () => {
+    const client = await connectedClient({ userId: "user-1", role: "user", apiKeyId: "key-1", scopes: FULL_SCOPES });
+    const { tools } = await client.listTools();
+    const byName = new Map(tools.map((t) => [t.name, t]));
+    for (const [name, t] of Object.entries(NEW_TOOLS)) {
+      const tool = byName.get(name);
+      expect(tool, `${name} is registered`).toBeTruthy();
+      expect(Boolean(tool!.annotations?.destructiveHint), `${name} destructive`).toBe(t.risky);
+      if (t.scope.endsWith(":read")) expect(tool!.annotations?.readOnlyHint, `${name} read-only`).toBe(true);
+    }
+    expect(byName.get("list_pending_approvals")?.annotations?.readOnlyHint).toBe(true);
+  });
+
+  it("each new tool is refused without its scope, before touching any data", async () => {
+    const client = await connectedClient({ userId: "user-1", role: "user", apiKeyId: "key-1", scopes: ["agents:read"] });
+    const args: Record<string, Record<string, unknown>> = {
+      get_property: { propertyId: "p" }, get_reservation: { reservationId: "r" }, create_reservation: { propertyId: "p", checkIn: "2026-11-01", checkOut: "2026-11-02" },
+      cancel_reservation: { reservationId: "r" }, list_supplies: { propertyId: "p" }, report_supply_usage: { propertyId: "p", items: [{ supplyId: "s", quantity: 1 }] },
+      record_restock: { propertyId: "p", items: [{ supplyId: "s", quantity: 1 }] }, get_ticket: { ticketId: "t" },
+      create_ticket: { propertyId: "p", category: "plumbing", urgency: "can_wait", title: "Leak" }, update_ticket_status: { ticketId: "t", status: "resolved" },
+      book_supplier: { ticketId: "t", options: [{ supplierId: "s", amount: 1 }] }, choose_quote: { ticketId: "t", quoteRequestId: "q" },
+      get_finance_record: { recordId: "r" }, finance_report: { from: "2026-01-01", to: "2026-01-31" }, resolve_finance_flag: { flagId: "f", outcome: "resolved" },
+      create_finance_record: { type: "quote" }, get_conversation: { conversationId: "c" }, send_message: { conversationId: "c", text: "hi" }, update_contact: { contactId: "c" },
+    };
+    for (const [name, t] of Object.entries(NEW_TOOLS)) {
+      const result = await client.callTool({ name, arguments: args[name] ?? {} });
+      expect(result.isError, `${name} refused`).toBe(true);
+      expect((result.content as any)[0].text, name).toContain(t.scope);
+    }
+  });
+});
+
 describe("MCP protocol: resource reads", () => {
   it("reading agentlabs://credits without credits:read returns a scoped error, not the balance", async () => {
     const client = await connectedClient({ userId: "user-1", role: "user", apiKeyId: "key-1", scopes: [] });

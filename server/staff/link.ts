@@ -8,6 +8,7 @@
  *   POST   /api/public/tasks/:token/checklist/:itemId     { done }
  *   POST   /api/public/tasks/:token/photos                multipart "file"
  *   POST   /api/public/tasks/:token/comment               { text }
+ *   POST   /api/public/tasks/:token/supplies              HHO-16: { items: [{ supplyId, quantity }] } what was used at the property
  */
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
@@ -20,6 +21,11 @@ import { TaskError, addComment, addEvent, getTask, setChecklistItem, type TaskAc
 import { addTaskFile, receiveTaskFile } from "../tasks/files";
 import { applyAction, hashToken, type DispatchRow } from "./dispatch";
 import { getStaff } from "./service";
+import { listSupplies, recordUsage } from "../holiday-homes/supplies";
+import { HolidayHomesError } from "../holiday-homes/properties";
+
+/** HHO-16: cleaning work reports the property's supplies used. */
+const SUPPLY_TASKS = new Set(["turnover", "cleaning", "inspection"]);
 
 class LinkError extends Error {
   constructor(public status: number, message: string) {
@@ -29,7 +35,7 @@ class LinkError extends Error {
 
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response) => {
   fn(req, res).catch((e: any) => {
-    if (e instanceof LinkError || e instanceof TaskError || e instanceof FileError) return res.status(e.status).json({ success: false, error: e.message });
+    if (e instanceof LinkError || e instanceof TaskError || e instanceof FileError || e instanceof HolidayHomesError) return res.status(e.status).json({ success: false, error: e.message });
     if (e instanceof z.ZodError) return res.status(400).json({ success: false, error: e.errors.map((x) => x.message).join("; ") });
     console.error("[Task link]", e);
     res.status(500).json({ success: false, error: "Something went wrong. Please try again." });
@@ -56,6 +62,9 @@ async function view(token: string) {
     `SELECT coalesce(nullif(w.legal_name, ''), nullif(u.company, ''), u.name) AS business, coalesce(p.timezone, u.timezone, 'UTC') AS zone
      FROM users u LEFT JOIN workspaces w ON w.user_id = u.id LEFT JOIN properties p ON p.id = $2 WHERE u.id = $1`, [d.user_id, task.propertyId]);
   const yours = d.status === "sent" && isOpen(task.status);
+  const supplies = task.propertyId && SUPPLY_TASKS.has(task.type)
+    ? (await listSupplies(d.user_id, task.propertyId).catch(() => [])).map((s) => ({ id: s.id, name: s.name, unit: s.unit, onHand: s.onHand, low: s.low }))
+    : [];
   const actions = !yours ? [] : task.status === "pending" ? ["accept", "decline", "blocked"]
     : task.status === "in_progress" ? ["done", "delayed", "blocked"] : ["start", "delayed", "blocked"];
   return {
@@ -66,7 +75,7 @@ async function view(token: string) {
       checklist: task.checklist.map((i) => ({ id: i.id, text: i.text, done: i.done })),
       photos: task.attachments.map((a) => ({ name: a.name, uploadedAt: a.uploadedAt })),
     },
-    actions,
+    actions, supplies,
   };
 }
 
@@ -101,6 +110,15 @@ export function createTaskLinkRoutes(): Router {
   router.post("/:token/checklist/:itemId", wrap(async (req, res) => {
     const { d, actor } = await resolve(req.params.token, true);
     await setChecklistItem(d.user_id, d.task_id, req.params.itemId, req.body, actor);
+    res.json({ success: true, data: await view(req.params.token) });
+  }));
+
+  router.post("/:token/supplies", wrap(async (req, res) => {
+    const { d, actor } = await resolve(req.params.token, true);
+    const task = await getTask(d.user_id, d.task_id);
+    if (!task.propertyId || !SUPPLY_TASKS.has(task.type)) throw new LinkError(400, "This task has no supplies to report");
+    await recordUsage(d.user_id, task.propertyId, req.body, { ...actor, type: "staff" }, task.id);
+    await addEvent(d.user_id, task.id, { kind: "supplies", message: `Supplies used reported: ${(req.body?.items ?? []).length} item(s)` }, actor);
     res.json({ success: true, data: await view(req.params.token) });
   }));
 

@@ -92,17 +92,18 @@ function Timeline({ properties, reservations, start, onOpen }: { properties: Pro
 
 type Draft = {
   id: string | null; propertyId: string; channel: string; kind: string; status: string; guestName: string; guestEmail: string; guestPhone: string;
-  guestsCount: string; checkIn: string; checkOut: string; arrivalTime: string; departureTime: string; totalAmount: string; currency: string; notes: string;
+  guestsCount: string; checkIn: string; checkOut: string; arrivalTime: string; departureTime: string; totalAmount: string; payoutAmount: string; currency: string; notes: string;
 };
 const newDraft = (propertyId = ""): Draft => ({
   id: null, propertyId, channel: "direct", kind: "booking", status: "confirmed", guestName: "", guestEmail: "", guestPhone: "", guestsCount: "",
-  checkIn: todayLocal(), checkOut: addDays(todayLocal(), 2), arrivalTime: "", departureTime: "", totalAmount: "", currency: "", notes: "",
+  checkIn: todayLocal(), checkOut: addDays(todayLocal(), 2), arrivalTime: "", departureTime: "", totalAmount: "", payoutAmount: "", currency: "", notes: "",
 });
 const fromReservation = (r: Reservation): Draft => ({
   id: r.id, propertyId: r.propertyId, channel: r.channel, kind: r.kind, status: r.status, guestName: r.guestName ?? "", guestEmail: r.guestEmail ?? "",
   guestPhone: r.guestPhone ?? "", guestsCount: r.guestsCount === null ? "" : String(r.guestsCount), checkIn: r.checkIn, checkOut: r.checkOut,
   arrivalTime: r.arrivalTime ?? "", departureTime: r.departureTime ?? "",
-  totalAmount: r.totalAmount === null ? "" : String(r.totalAmount), currency: r.currency ?? "", notes: r.notes ?? "",
+  totalAmount: r.totalAmount === null ? "" : String(r.totalAmount), payoutAmount: r.payoutAmount === null ? "" : String(r.payoutAmount),
+  currency: r.currency ?? "", notes: r.notes ?? "",
 });
 
 function ReservationDialog({ open, properties, onClose }: { open: Reservation | "new" | null; properties: Property[]; onClose: () => void }) {
@@ -111,6 +112,7 @@ function ReservationDialog({ open, properties, onClose }: { open: Reservation | 
   const editable = !existing || existing.source === "manual";
   const [d, setD] = useState<Draft>(() => (existing ? fromReservation(existing) : newDraft(properties[0]?.id)));
   const set = (k: keyof Draft, v: string) => setD((x) => ({ ...x, [k]: v }));
+  const payoutTooHigh = d.payoutAmount !== "" && d.totalAmount !== "" && Number(d.payoutAmount) > Number(d.totalAmount);
   const refresh = () => queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(HH) });
   const save = useMutation({
     mutationFn: async () => {
@@ -118,7 +120,8 @@ function ReservationDialog({ open, properties, onClose }: { open: Reservation | 
         propertyId: d.propertyId, channel: d.channel, kind: d.kind, status: d.status, guestName: d.guestName.trim() || null, guestEmail: d.guestEmail.trim() || null,
         guestPhone: d.guestPhone.trim() || null, guestsCount: d.guestsCount ? Number(d.guestsCount) : null, checkIn: d.checkIn, checkOut: d.checkOut,
         arrivalTime: d.arrivalTime || null, departureTime: d.departureTime || null,
-        totalAmount: d.totalAmount ? Number(d.totalAmount) : null, currency: d.currency.trim() || null, notes: d.notes.trim() || null,
+        totalAmount: d.totalAmount ? Number(d.totalAmount) : null, payoutAmount: d.payoutAmount ? Number(d.payoutAmount) : null,
+        currency: d.currency.trim() || null, notes: d.notes.trim() || null,
       };
       return (await apiRequest(d.id ? "PATCH" : "POST", d.id ? `${HH}/reservations/${d.id}` : `${HH}/reservations`, body)).json();
     },
@@ -192,7 +195,12 @@ function ReservationDialog({ open, properties, onClose }: { open: Reservation | 
                 <div className="space-y-1.5"><Label>Guests</Label><Input type="number" min={0} value={d.guestsCount} onChange={(e) => set("guestsCount", e.target.value)} /></div>
                 <div className="space-y-1.5"><Label>Email</Label><Input type="email" value={d.guestEmail} onChange={(e) => set("guestEmail", e.target.value)} /></div>
                 <div className="space-y-1.5"><Label>Phone</Label><Input value={d.guestPhone} onChange={(e) => set("guestPhone", e.target.value)} data-testid="input-guest-phone" /></div>
-                <div className="space-y-1.5"><Label>Total</Label><Input type="number" min={0} step="0.01" value={d.totalAmount} onChange={(e) => set("totalAmount", e.target.value)} /></div>
+                <div className="space-y-1.5"><Label>Total <span className="text-muted-foreground">(what the guest paid)</span></Label><Input type="number" min={0} step="0.01" value={d.totalAmount} onChange={(e) => set("totalAmount", e.target.value)} data-testid="input-total" /></div>
+                <div className="space-y-1.5">
+                  <Label>Payout <span className="text-muted-foreground">(what you receive)</span></Label>
+                  <Input type="number" min={0} step="0.01" value={d.payoutAmount} onChange={(e) => set("payoutAmount", e.target.value)} placeholder="Same as the total" data-testid="input-payout" />
+                  {payoutTooHigh && <p className="text-xs text-destructive">The payout can't be more than the total.</p>}
+                </div>
                 <div className="space-y-1.5"><Label>Currency</Label><Input maxLength={3} placeholder="AED" value={d.currency} onChange={(e) => set("currency", e.target.value.toUpperCase())} /></div>
                 <div className="space-y-1.5">
                   <Label>Status</Label>
@@ -217,7 +225,7 @@ function ReservationDialog({ open, properties, onClose }: { open: Reservation | 
             )}
             <Button type="button" variant="outline" onClick={onClose}>Close</Button>
             {editable && (
-              <Button type="submit" disabled={save.isPending || !d.propertyId} data-testid="button-save-reservation">
+              <Button type="submit" disabled={save.isPending || !d.propertyId || payoutTooHigh} data-testid="button-save-reservation">
                 {save.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}{existing ? "Save" : "Add reservation"}
               </Button>
             )}

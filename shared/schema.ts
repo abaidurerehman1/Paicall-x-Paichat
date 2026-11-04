@@ -472,6 +472,8 @@ export const workspaces = pgTable("workspaces", {
   financeInboxToken: text("finance_inbox_token").unique(),
   // FIN-04: { enabled, recipients[], groupBy[] } — the monthly report by email (server/finance/report-jobs.ts)
   financeReportSchedule: jsonb("finance_report_schedule").$type<Record<string, unknown>>(),
+  // FIN-05: { missingInvoiceDays, duplicateWindowDays, digest } (server/finance/checks.ts)
+  financeCheckSettings: jsonb("finance_check_settings").$type<Record<string, unknown>>(),
   // CHT-04: when the AI hands a conversation to staff (see server/handover/service.ts for defaults).
   handoverSettings: jsonb("handover_settings").$type<Record<string, unknown>>(),
   // CAL-01/02: DNC, local calling hours, consent policy, disclosure, call caps (server/calling/settings.ts).
@@ -1137,6 +1139,7 @@ export const properties = pgTable("properties", {
   // occupied | vacant_dirty | cleaning | inspecting | ready | blocked | maintenance
   status: text("status").notNull().default("ready"),
   statusChangedAt: timestamp("status_changed_at").notNull().defaultNow(),
+  restockTaskId: varchar("restock_task_id"), // HHO-16: the open "restock supplies" task (one at a time)
   archivedAt: timestamp("archived_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
@@ -1501,6 +1504,112 @@ export const financeDocuments = pgTable("finance_documents", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
   userStatusIdx: index("idx_finance_documents_user_status").on(table.userId, table.status, table.createdAt),
+}));
+
+/**
+ * FIN-05: a financial problem found by the checks (server/finance/checks.ts) — open until it is
+ * fixed (resolved by itself when the rule no longer applies), resolved or dismissed with a note.
+ */
+export const financeFlags = pgTable("finance_flags", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  rule: text("rule").notNull(), // missing_invoice | duplicate | overdue | invoice_mismatch | budget_overrun
+  key: text("key").notNull(), // what the flag is about, e.g. "overdue:<record id>" (one flag per key)
+  recordId: varchar("record_id").references(() => financeRecords.id, { onDelete: "cascade" }),
+  relatedIds: text("related_ids").array().notNull().default(sql`'{}'::text[]`),
+  link: text("link").notNull(), // where to look (the record, or the report)
+  title: text("title").notNull(),
+  detail: text("detail"),
+  amount: decimal("amount", { precision: 14, scale: 2 }),
+  currency: text("currency"),
+  status: text("status").notNull().default("open"), // open | resolved | dismissed
+  note: text("note"),
+  autoResolved: boolean("auto_resolved").notNull().default(false),
+  resolvedByType: text("resolved_by_type"),
+  resolvedById: varchar("resolved_by_id"),
+  resolvedAt: timestamp("resolved_at"),
+  firstSeenAt: timestamp("first_seen_at").notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at").notNull().defaultNow(),
+}, (table) => ({
+  keyUnique: uniqueIndex("uq_finance_flags_key").on(table.userId, table.key),
+  userStatusIdx: index("idx_finance_flags_user_status").on(table.userId, table.status),
+}));
+
+/** FIN-05: a monthly spending budget (per property and / or category; none = the whole account). */
+export const financeBudgets = pgTable("finance_budgets", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  propertyId: varchar("property_id").references(() => properties.id, { onDelete: "cascade" }),
+  category: text("category"),
+  monthlyAmount: decimal("monthly_amount", { precision: 14, scale: 2 }).notNull(),
+  currency: text("currency").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_finance_budgets_user").on(table.userId),
+}));
+
+/** HHO-16: a consumable kept at a property (toilet paper, coffee, towels) with its par level. */
+export const propertySupplies = pgTable("property_supplies", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  propertyId: varchar("property_id").notNull().references(() => properties.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  category: text("category").notNull().default("other"), // toiletries | linen | kitchen | cleaning | other
+  unit: text("unit"), // rolls, bottles, sets …
+  parLevel: integer("par_level").notNull(), // what a full stock is
+  reorderLevel: integer("reorder_level").notNull(), // at or below this, it is restocked
+  onHand: integer("on_hand").notNull().default(0),
+  unitCost: decimal("unit_cost", { precision: 12, scale: 2 }),
+  archivedAt: timestamp("archived_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  propertyIdx: index("idx_property_supplies_property").on(table.propertyId),
+}));
+
+/** HHO-16: every change to a supply's stock — used (reported by a cleaner), restocked, counted. */
+export const supplyMovements = pgTable("supply_movements", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  supplyId: varchar("supply_id").notNull().references(() => propertySupplies.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // used | restocked | counted
+  change: integer("change").notNull(),
+  onHandAfter: integer("on_hand_after").notNull(),
+  taskId: varchar("task_id"),
+  financeRecordId: varchar("finance_record_id").references(() => financeRecords.id, { onDelete: "set null" }),
+  note: text("note"),
+  actorType: text("actor_type").notNull(),
+  actorId: varchar("actor_id"),
+  actorLabel: text("actor_label"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  supplyIdx: index("idx_supply_movements_supply").on(table.supplyId, table.createdAt),
+}));
+
+/**
+ * HHO-05: guest messages the concierge sends or waits to send — scheduled ones per booking (one of
+ * each kind) and, in approval mode, AI replies waiting for the host.
+ */
+export const guestMessageOutbox = pgTable("guest_message_outbox", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  reservationId: varchar("reservation_id").references(() => reservations.id, { onDelete: "cascade" }),
+  conversationId: varchar("conversation_id").references(() => conversations.id, { onDelete: "set null" }),
+  // confirmation | pre_arrival | check_in | mid_stay | checkout_reminder | review_request | reply
+  kind: text("kind").notNull(),
+  body: text("body").notNull(),
+  status: text("status").notNull(), // pending_approval | sent | failed | rejected
+  channel: text("channel"), // pms | whatsapp | email
+  error: text("error"),
+  dueAt: timestamp("due_at"),
+  sentAt: timestamp("sent_at"),
+  decidedByType: text("decided_by_type"),
+  decidedById: varchar("decided_by_id"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  oncePerBooking: uniqueIndex("uq_guest_message_outbox_kind").on(table.reservationId, table.kind).where(sql`kind <> 'reply'`),
+  userStatusIdx: index("idx_guest_message_outbox_user").on(table.userId, table.status, table.createdAt),
 }));
 
 /** FIN-04 / HHO-17: scheduled sends already made (monthly report, owner statements), so each goes once. */
@@ -4388,6 +4497,11 @@ export const API_SCOPES = {
   "flows:read": "View Flow Builder conversation flows",
   "appointments:read": "View booked appointments",
   "forms:read": "View forms and their submissions",
+  "tasks:read": "View tasks and field staff",
+  "maintenance:read": "View maintenance tickets, suppliers and quotes",
+  "properties:read": "View properties, bookings and supplies",
+  "finance:read": "View the ledger, reports and finance checks",
+  "conversations:read": "View inbox conversations",
 
   // Write scopes
   "calls:write": "Trigger and manage calls",
@@ -4399,6 +4513,11 @@ export const API_SCOPES = {
   "webhooks:write": "Manage webhook subscriptions",
   "flows:write": "Create and manage Flow Builder conversation flows",
   "forms:write": "Create and manage forms",
+  "tasks:write": "Create and update tasks",
+  "maintenance:write": "Open tickets, ask for quotes, book suppliers",
+  "properties:write": "Manage bookings and supplies",
+  "finance:write": "Record money and resolve finance checks",
+  "conversations:write": "Send messages to customers and guests",
 
   // Admin scopes
   "admin": "Full administrative access",

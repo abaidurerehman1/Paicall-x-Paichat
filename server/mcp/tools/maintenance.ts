@@ -5,6 +5,8 @@
  * and any warnings (expired insurance, closed now).
  * HHO-10 / HHO-11: the AI asks suppliers for quotes (maintenance:write) and reads the comparison
  * with the recommendation. Booking stays with the host / the spend and approval rules (HHO-12).
+ * DSH-04: tickets (list, read, open, change status), suppliers, booking a supplier and choosing a
+ * quote — booking and choosing commit money, so they are high-risk (approval by default, PLT-07).
  */
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -13,7 +15,11 @@ import { isModuleEnabled } from "../../services/workspace";
 import { HolidayHomesError } from "../../holiday-homes/properties";
 import { getTicket } from "../../holiday-homes/maintenance/tickets";
 import { matchSuppliers } from "../../holiday-homes/maintenance/supplier-match";
-import { startQuoteRound, ticketQuotes } from "../../holiday-homes/maintenance/quotes";
+import { chooseQuote, startQuoteRound, ticketQuotes } from "../../holiday-homes/maintenance/quotes";
+import { createStaffTicket, listTickets, setTicketStatus, ticketTimeline, TICKET_STATUSES } from "../../holiday-homes/maintenance/tickets";
+import { listSuppliers } from "../../holiday-homes/maintenance/suppliers";
+import { requestBooking } from "../../holiday-homes/maintenance/booking";
+import { ISSUE_CATEGORIES, URGENCIES } from "../../holiday-homes/issues/classify";
 import { SUPPLIER_CATEGORIES } from "@shared/suppliers";
 
 export function registerMaintenanceTools(server: McpServer, ctx: McpAuthContext): void {
@@ -69,12 +75,71 @@ export function registerMaintenanceTools(server: McpServer, ctx: McpAuthContext)
       round: q.round && { status: q.round.status, deadline: q.round.deadlineText, closeReason: q.round.closeReason, approval: q.round.approval },
       recommendation: q.recommendation?.reason ?? null,
       suppliers: q.requests.map((r) => ({
-        name: r.supplierName, status: r.statusLabel, recommended: r.recommended,
+        requestId: r.id, name: r.supplierName, status: r.statusLabel, recommended: r.recommended,
         quote: r.quote && { amount: r.quote.amount, currency: r.quote.currency, earliest: r.quote.earliestText, inclusions: r.quote.inclusions, warranty: r.quote.warranty, validUntil: r.quote.validUntil },
         rating: r.supplier.rating, jobs: r.supplier.jobs, completionRate: r.supplier.completionRate,
       })),
     };
   };
+
+  const ai = { type: "ai" as const, label: "AI (API key)" };
+
+  server.registerTool("list_tickets", {
+    title: "List Maintenance Tickets",
+    description: "Maintenance tickets, open ones first by urgency: number, property, problem, status, supplier.",
+    inputSchema: { status: z.string().optional().describe(`"open" or one of ${TICKET_STATUSES.join(", ")}`), propertyId: z.string().optional(), urgency: z.enum(URGENCIES).optional(), limit: z.number().int().min(1).max(200).optional() },
+    annotations: { readOnlyHint: true },
+  }, async (a) => run("maintenance:read", async () => (await listTickets(ctx.userId, { ...a, limit: a.limit ?? 50 })).map((t) => ({
+    id: t.id, number: t.number, property: t.propertyName, title: t.title, category: t.category, urgency: t.urgency, status: t.status, supplier: t.supplierName,
+    scheduledFor: t.scheduledFor, createdAt: t.createdAt,
+  }))));
+
+  server.registerTool("get_ticket", {
+    title: "Get Maintenance Ticket",
+    description: "One ticket with its timeline (what happened, who did it) and the booked supplier.",
+    inputSchema: { ticketId: z.string() },
+    annotations: { readOnlyHint: true },
+  }, async (a) => run("maintenance:read", async () => {
+    const t = await getTicket(ctx.userId, a.ticketId);
+    const timeline = await ticketTimeline(ctx.userId, t.id);
+    return { ...t, timeline: timeline.slice(-30).map((e) => ({ at: e.createdAt, type: e.type, message: e.message, by: e.actorLabel })) };
+  }));
+
+  server.registerTool("create_ticket", {
+    title: "Create Maintenance Ticket",
+    description: "Opens a maintenance ticket for a property (what is wrong, how urgent).",
+    inputSchema: { propertyId: z.string(), category: z.enum(ISSUE_CATEGORIES), urgency: z.enum(URGENCIES), title: z.string().min(3).max(200), description: z.string().max(5000).optional() },
+  }, async (a) => run("maintenance:write", () => createStaffTicket(ctx.userId, a, ai)));
+
+  server.registerTool("update_ticket_status", {
+    title: "Update Ticket Status",
+    description: "Moves a ticket on (e.g. in_progress, resolved, cancelled); the guest is told when the ticket came from them.",
+    inputSchema: { ticketId: z.string(), status: z.enum(TICKET_STATUSES), note: z.string().max(2000).optional(), notifyGuest: z.boolean().optional() },
+  }, async (a) => run("maintenance:write", () => setTicketStatus(ctx.userId, a.ticketId, { status: a.status, note: a.note ?? null, notifyGuest: a.notifyGuest ?? true }, ai)));
+
+  server.registerTool("list_suppliers", {
+    title: "List Suppliers",
+    description: "The supplier directory: what each does, where, contact channel, preferred, and track record.",
+    inputSchema: { category: z.string().optional() },
+    annotations: { readOnlyHint: true },
+  }, async (a) => run("maintenance:read", async () => (await listSuppliers(ctx.userId, { category: a.category })).map((s) => ({
+    id: s.id, name: s.name, categories: s.categories, serviceAreas: s.serviceAreas, preferred: s.preferred, contact: s.whatsapp ? "whatsapp" : s.email ? "email" : "phone",
+    rating: s.stats.rating, jobs: s.stats.jobs, completionRate: s.stats.completionRate, documentAlerts: s.documentAlerts,
+  }))));
+
+  server.registerTool("book_supplier", {
+    title: "Book Supplier",
+    description: "Books a supplier for a ticket at a price (1–3 options, the first recommended). The spend rules decide: under the limit it is booked, otherwise the host approves.",
+    inputSchema: { ticketId: z.string(), options: z.array(z.object({ supplierId: z.string(), amount: z.number().min(0), note: z.string().max(300).optional() })).min(1).max(3), etaNote: z.string().max(200).optional() },
+    annotations: { destructiveHint: true },
+  }, async (a) => run("maintenance:write", () => requestBooking(ctx.userId, a.ticketId, a, ai)));
+
+  server.registerTool("choose_quote", {
+    title: "Choose Quote",
+    description: "Chooses one supplier's quote from a ticket's quote round (see get_ticket_quotes); it then goes to the host's approval or is booked under the spend limit.",
+    inputSchema: { ticketId: z.string(), quoteRequestId: z.string().describe("The supplier's id in get_ticket_quotes' suppliers list (requestId).") },
+    annotations: { destructiveHint: true },
+  }, async (a) => run("maintenance:write", () => chooseQuote(ctx.userId, a.ticketId, a.quoteRequestId, ai)));
 
   server.registerTool(
     "get_ticket_quotes",

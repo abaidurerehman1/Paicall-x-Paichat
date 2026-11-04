@@ -9,6 +9,13 @@
  *   GET                 /property-options           { type, id, label, status } for other modules (?ids=a,b)
  *   GET POST            /properties/:id/ical        iCal links; DELETE /ical/:feedId, POST /ical/:feedId/refresh
  *   GET POST PUT DELETE /owners(/:id)
+ *   GET POST            /properties/:id/supplies    HHO-16: supplies (+ history) / add { name, category, unit, parLevel, reorderLevel, onHand?, unitCost? }
+ *   PUT DELETE          /supplies/:id               POST /supplies/:id/count { onHand, note? }
+ *   POST                /properties/:id/supplies/usage    { items: [{ supplyId, quantity }] }
+ *   POST                /properties/:id/supplies/restock  { items, totalCost?, supplierId?, note? } → stock up + expense
+ *   GET                 /concierge/outbox           HHO-05: ?status=pending_approval|failed|sent|rejected|all (default: waiting)
+ *   POST                /concierge/outbox/:id/send  { body? } send (approve, possibly edited);  POST /concierge/outbox/:id/reject
+ *   GET                 /concierge/preview          ?reservationId&kind → the message as the guest would get it
  *   POST DELETE         /owners/:id/portal-link     HHO-17: a new private portal link ({ send } by email / WhatsApp) / revoke it
  *   GET                 /owners/:id/statements/:month(/pdf)   HHO-17: the monthly statement
  *   GET POST            /properties/:id/locks       HHO-14: the property's smart lock (with codes, events) / add { provider, name, externalId? }
@@ -30,10 +37,13 @@ import { addFeed, listFeeds, refreshFeedNow, removeFeed } from "./ical";
 import { operationsCalendar } from "./operations";
 import { getHolidayHomesSettings, saveHolidayHomesSettings } from "./settings";
 import { issuePortalLink, revokePortalLink } from "./owner-portal";
+import { decideInput, previewMessage, listOutbox, rejectOutbox, sendOutbox } from "./concierge";
+import { CONCIERGE_MESSAGES, type ConciergeMessage } from "@shared/concierge";
+import { archiveSupply, countSupply, listSupplies, recordRestock, recordUsage, saveSupply, supplyHistory, type SupplyActor } from "./supplies";
 import { addLock, addManualCode, lockDetail, propertyLocks, removeLock, revealCode, revokeCodeById, simulate, tryCode } from "./locks/service";
 import { ownerStatement, statementPdf } from "./owner-statements";
 
-type AuthedRequest = Request & { userId?: string };
+type AuthedRequest = Request & { userId?: string; isTeamMember?: boolean; teamMember?: { memberId: string } };
 
 const wrap = (fn: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: Request, res: Response) => {
   fn(req as AuthedRequest, res).catch((e: any) => {
@@ -48,6 +58,8 @@ function userIdOf(req: AuthedRequest) {
   if (!req.userId) throw new HolidayHomesError(401, "Authentication required");
   return req.userId;
 }
+const supplyActorOf = (req: AuthedRequest): SupplyActor =>
+  req.isTeamMember && req.teamMember?.memberId ? { type: "team_member", id: req.teamMember.memberId } : { type: "user", id: req.userId ?? null, label: "Owner" };
 
 const dateParam = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
 
@@ -83,6 +95,39 @@ export function createHolidayHomesRoutes(): Router {
   router.post("/owners", wrap(async (req, res) => res.status(201).json({ success: true, data: await saveOwner(userIdOf(req), null, req.body) })));
   router.put("/owners/:id", wrap(async (req, res) => res.json({ success: true, data: await saveOwner(userIdOf(req), req.params.id, req.body) })));
   router.delete("/owners/:id", wrap(async (req, res) => { await deleteOwner(userIdOf(req), req.params.id); res.json({ success: true }); }));
+  // HHO-05: the concierge's outbox and message preview
+  router.get("/concierge/outbox", wrap(async (req, res) => res.json({ success: true, data: await listOutbox(userIdOf(req), typeof req.query.status === "string" ? req.query.status : undefined) })));
+  router.post("/concierge/outbox/:id/send", wrap(async (req, res) => {
+    const { body } = decideInput.parse(req.body ?? {});
+    const actor = supplyActorOf(req);
+    await sendOutbox(userIdOf(req), req.params.id, body ?? null, { type: actor.type, id: actor.id ?? null });
+    res.json({ success: true });
+  }));
+  router.post("/concierge/outbox/:id/reject", wrap(async (req, res) => {
+    const actor = supplyActorOf(req);
+    await rejectOutbox(userIdOf(req), req.params.id, { type: actor.type, id: actor.id ?? null });
+    res.json({ success: true });
+  }));
+  router.get("/concierge/preview", wrap(async (req, res) => {
+    const userId = userIdOf(req);
+    const kind = String(req.query.kind ?? "") as ConciergeMessage;
+    if (!(CONCIERGE_MESSAGES as readonly string[]).includes(kind)) throw new HolidayHomesError(400, "Unknown message");
+    res.json({ success: true, data: await previewMessage(userId, String(req.query.reservationId ?? ""), kind) });
+  }));
+  // HHO-16: supplies
+  router.get("/properties/:id/supplies", wrap(async (req, res) => {
+    const userId = userIdOf(req);
+    res.json({ success: true, data: { supplies: await listSupplies(userId, req.params.id), history: await supplyHistory(userId, req.params.id) } });
+  }));
+  router.post("/properties/:id/supplies", wrap(async (req, res) => res.status(201).json({ success: true, data: await saveSupply(userIdOf(req), req.params.id, null, req.body, supplyActorOf(req)) })));
+  router.put("/supplies/:id", wrap(async (req, res) => {
+    const propertyId = String(req.body?.propertyId ?? "");
+    res.json({ success: true, data: await saveSupply(userIdOf(req), propertyId, req.params.id, req.body, supplyActorOf(req)) });
+  }));
+  router.delete("/supplies/:id", wrap(async (req, res) => { await archiveSupply(userIdOf(req), req.params.id); res.json({ success: true }); }));
+  router.post("/supplies/:id/count", wrap(async (req, res) => res.json({ success: true, data: await countSupply(userIdOf(req), req.params.id, req.body, supplyActorOf(req)) })));
+  router.post("/properties/:id/supplies/usage", wrap(async (req, res) => res.json({ success: true, data: await recordUsage(userIdOf(req), req.params.id, req.body, supplyActorOf(req)) })));
+  router.post("/properties/:id/supplies/restock", wrap(async (req, res) => res.json({ success: true, data: await recordRestock(userIdOf(req), req.params.id, req.body, supplyActorOf(req)) })));
   // HHO-14: smart locks and door codes
   router.get("/properties/:id/locks", wrap(async (req, res) => res.json({ success: true, data: await propertyLocks(userIdOf(req), req.params.id) })));
   router.post("/properties/:id/locks", wrap(async (req, res) => res.status(201).json({ success: true, data: await addLock(userIdOf(req), req.params.id, req.body) })));

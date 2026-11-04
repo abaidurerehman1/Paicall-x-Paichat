@@ -20,6 +20,9 @@
  *                      replyMinutes    per urgency: when the quote round closes (one reminder half-way, if remind)
  *                      shareAccess     give the booked supplier the property's access details when nobody is staying
  *                      closeAfterHours a resolved ticket closes by itself when nobody says it is still broken
+ *   concierge        HHO-05 (server/holiday-homes/concierge.ts): scheduled guest messages (each on / off,
+ *                    template, local time, days), approvalMode (AI messages wait for the host's OK),
+ *                    escalate (early check-in, discounts … go to the host, never promised)
  */
 import { z } from "zod";
 import { pool } from "../db";
@@ -28,11 +31,18 @@ import { HolidayHomesError } from "./properties";
 import { DEFAULT_TURNOVER_CHECKLIST, MAX_CHECKLIST_ITEMS } from "@shared/tasks";
 import { DEFAULT_MAINTENANCE_SLA, SLA_URGENCIES, type SlaUrgency } from "@shared/maintenance-sla";
 import { DEFAULT_REPLY_MINUTES } from "@shared/maintenance-quotes";
+import { CONCIERGE_MESSAGES, DEFAULT_CONCIERGE, type ConciergeMessage } from "@shared/concierge";
 
 const assigneeSchema = z.object({ type: z.enum(["user", "team_member", "staff"]), id: z.string().min(1).max(64) });
 const slaLimits = z.object({ scheduleMinutes: z.number().int().min(5).max(30 * 24 * 60), resolveMinutes: z.number().int().min(5).max(90 * 24 * 60) })
   .refine((l) => l.resolveMinutes >= l.scheduleMinutes, { message: "The time to resolve must be at least the time to arrange the fix" });
 const replyMinutes = z.number().int().min(10).max(7 * 24 * 60);
+const messageConfig = z.object({
+  enabled: z.boolean(),
+  template: z.string().trim().min(1).max(2000),
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Times are HH:MM"),
+  days: z.number().int().min(0).max(30),
+});
 
 export const holidayHomesSettingsSchema = z.object({
   aiGuestReplies: z.object({ enabled: z.boolean(), chatbotId: z.string().nullable() }),
@@ -60,6 +70,13 @@ export const holidayHomesSettingsSchema = z.object({
     shareAccess: z.boolean(),
     closeAfterHours: z.number().int().min(1).max(14 * 24),
   }),
+  concierge: z.object({
+    enabled: z.boolean(),
+    approvalMode: z.boolean(),
+    escalate: z.boolean(),
+    enabledAt: z.string().nullable(),
+    messages: z.object(Object.fromEntries(CONCIERGE_MESSAGES.map((k) => [k, messageConfig])) as Record<ConciergeMessage, typeof messageConfig>),
+  }),
 });
 export type HolidayHomesSettings = z.infer<typeof holidayHomesSettingsSchema>;
 
@@ -73,6 +90,7 @@ export const DEFAULT_HOLIDAY_HOMES_SETTINGS: HolidayHomesSettings = {
   },
   maintenanceSla: DEFAULT_MAINTENANCE_SLA,
   supplierQuotes: { auto: false, suppliers: 3, replyMinutes: { ...DEFAULT_REPLY_MINUTES }, remind: true, shareAccess: false, closeAfterHours: 24 },
+  concierge: DEFAULT_CONCIERGE,
 };
 
 export function resolveHolidayHomesSettings(stored: unknown): HolidayHomesSettings {
@@ -93,6 +111,10 @@ export function resolveHolidayHomesSettings(stored: unknown): HolidayHomesSettin
       ...DEFAULT_HOLIDAY_HOMES_SETTINGS.supplierQuotes, ...(s.supplierQuotes ?? {}),
       replyMinutes: { ...DEFAULT_REPLY_MINUTES, ...(s.supplierQuotes?.replyMinutes ?? {}) },
     },
+    concierge: {
+      ...DEFAULT_CONCIERGE, ...(s.concierge ?? {}),
+      messages: Object.fromEntries(CONCIERGE_MESSAGES.map((k) => [k, { ...DEFAULT_CONCIERGE.messages[k], ...(s.concierge?.messages?.[k] ?? {}) }])),
+    },
   });
   return parsed.success ? parsed.data : DEFAULT_HOLIDAY_HOMES_SETTINGS;
 }
@@ -112,6 +134,9 @@ export async function saveHolidayHomesSettings(userId: string, raw: unknown): Pr
     const was = (current as Record<string, unknown>)[k];
     merged[k] = v && typeof v === "object" && !Array.isArray(v) && was && typeof was === "object" ? { ...was, ...v } : v;
   }
+  // HHO-05: remember when the concierge was switched on (only bookings made after that get a confirmation).
+  const conc = merged.concierge as { enabled?: boolean; enabledAt?: string | null } | undefined;
+  if (conc?.enabled && !current.concierge.enabled) merged.concierge = { ...conc, enabledAt: new Date().toISOString() };
   const valid = holidayHomesSettingsSchema.parse(merged);
   if (valid.aiGuestReplies.enabled && !valid.aiGuestReplies.chatbotId) throw new HolidayHomesError(400, "Choose the chatbot that answers guests");
   if (valid.aiGuestReplies.chatbotId) {

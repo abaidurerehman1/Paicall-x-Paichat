@@ -69,7 +69,8 @@ function build(): Map<string, CatalogAction> {
       description: t.description || "",
       category: t.category,
       risk,
-      defaultMode: "autonomous",
+      // DSH-04: high-risk tools (money, messages to customers, deleting) wait for a person unless a rule says otherwise.
+      defaultMode: risk === "high" ? "needs_approval" : "autonomous",
       hasAmount: false,
       source: "mcp",
     });

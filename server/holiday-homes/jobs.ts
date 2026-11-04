@@ -17,6 +17,7 @@ import { listenForNewTickets, runQuoteRounds } from "./maintenance/quotes";
 import { runJobFollowUps } from "./maintenance/job";
 import { listenForBookingRevenue, sweepBookingRevenue } from "../finance/booking-revenue";
 import { expireCodes, listenForLockBookings, sweepLockCodes } from "./locks/service";
+import { runScheduledGuestMessages } from "./concierge";
 
 let occupancy: NodeJS.Timeout | null = null;
 let escalations: NodeJS.Timeout | null = null;
@@ -60,6 +61,9 @@ export function startHolidayHomesJobs() {
       await runJobFollowUps()
         .then((n) => { if (n) console.log(`[Holiday homes] ${n} job follow-up(s)`); })
         .catch((e) => console.error("[Holiday homes] job follow-ups failed:", e?.message ?? e));
+      await runScheduledGuestMessages()
+        .then((n) => { if (n) console.log(`[Concierge] ${n} scheduled guest message(s)`); })
+        .catch((e) => console.error("[Concierge] scheduled messages failed:", e?.message ?? e));
       await expireCodes()
         .then((n) => { if (n) console.log(`[Locks] ${n} door code(s) expired`); })
         .catch((e) => console.error("[Locks] code expiry failed:", e?.message ?? e));

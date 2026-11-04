@@ -103,8 +103,16 @@ function emit(change: ReservationChange) {
   setImmediate(() => reservationEvents.emit("change", change));
 }
 
+/** What the host receives can't be more than what the guest paid (manual bookings; PMS data is taken as sent). */
+function assertPayout(r: ReservationInput) {
+  if (r.payoutAmount != null && r.totalAmount != null && r.payoutAmount > r.totalAmount) {
+    throw new HolidayHomesError(400, "The payout can't be more than the total");
+  }
+}
+
 export async function createReservation(userId: string, raw: unknown) {
   const r = reservationInput.parse(raw);
+  assertPayout(r);
   await assertProperty(userId, r.propertyId);
   const { rows } = await utcQuery(pool,
     `INSERT INTO reservations (user_id, property_id, source, channel, kind, status, guest_name, guest_email, guest_phone, guests_count,
@@ -121,6 +129,7 @@ export async function updateReservation(userId: string, id: string, raw: unknown
   const current = await getReservation(userId, id);
   if (current.source !== "manual") throw new HolidayHomesError(409, `This reservation is kept in step with ${current.source === "ical" ? "the iCal link" : current.source}; change it there.`);
   const r = reservationInput.parse({ ...current, ...(raw as object), propertyId: (raw as any)?.propertyId ?? current.propertyId });
+  assertPayout(r);
   await assertProperty(userId, r.propertyId);
   await utcQuery(pool,
     `UPDATE reservations SET property_id = $3, channel = $4, kind = $5, status = $6, guest_name = $7, guest_email = $8, guest_phone = $9,
@@ -154,11 +163,12 @@ export async function upsertExternalReservation(userId: string, input: Reservati
        arrival_time = coalesce(EXCLUDED.arrival_time, t.arrival_time), departure_time = coalesce(EXCLUDED.departure_time, t.departure_time),
        cancelled_at = CASE WHEN EXCLUDED.status = 'cancelled' THEN coalesce(t.cancelled_at, now()) ELSE NULL END,
        updated_at = now()
-     WHERE (t.property_id, t.channel, t.kind, t.status, t.check_in, t.check_out, t.guest_name, t.guest_email, t.guest_phone, t.guests_count, t.total_amount, t.currency,
+     WHERE (t.property_id, t.channel, t.kind, t.status, t.check_in, t.check_out, t.guest_name, t.guest_email, t.guest_phone, t.guests_count, t.total_amount, t.payout_amount, t.currency,
             t.arrival_time, t.departure_time)
        IS DISTINCT FROM (EXCLUDED.property_id, EXCLUDED.channel, EXCLUDED.kind, EXCLUDED.status, EXCLUDED.check_in, EXCLUDED.check_out,
          coalesce(EXCLUDED.guest_name, t.guest_name), coalesce(EXCLUDED.guest_email, t.guest_email), coalesce(EXCLUDED.guest_phone, t.guest_phone),
-         coalesce(EXCLUDED.guests_count, t.guests_count), coalesce(EXCLUDED.total_amount, t.total_amount), coalesce(EXCLUDED.currency, t.currency),
+         coalesce(EXCLUDED.guests_count, t.guests_count), coalesce(EXCLUDED.total_amount, t.total_amount), coalesce(EXCLUDED.payout_amount, t.payout_amount),
+         coalesce(EXCLUDED.currency, t.currency),
          coalesce(EXCLUDED.arrival_time, t.arrival_time), coalesce(EXCLUDED.departure_time, t.departure_time))
      RETURNING t.id, (xmax = 0) AS inserted`,
     [userId, r.propertyId, input.source, input.sourceRef, input.externalId, r.channel, r.kind, r.status, r.guestName ?? null, r.guestEmail ?? null,

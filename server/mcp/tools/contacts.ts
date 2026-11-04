@@ -1,8 +1,8 @@
 "use strict";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { getContact, getTimeline, GlobalContactError, listContacts } from "../../services/global-contacts";
-import { McpAuthContext, hasScope, scopeErrorResult, jsonResult, notFoundResult } from "../context";
+import { getContact, getTimeline, GlobalContactError, listContacts, updateContact } from "../../services/global-contacts";
+import { McpAuthContext, errorResult, hasScope, scopeErrorResult, jsonResult, notFoundResult } from "../context";
 
 const DEFAULT_PAGE_SIZE = 25;
 const MAX_PAGE_SIZE = 100;
@@ -12,6 +12,29 @@ const MAX_PAGE_SIZE = 100;
  * calls, appointments, forms and WhatsApp. Other tools return the same id as globalContactId.
  */
 export function registerContactTools(server: McpServer, ctx: McpAuthContext): void {
+  // DSH-04: correct a contact's details.
+  server.registerTool(
+    "update_contact",
+    {
+      title: "Update Contact",
+      description: "Changes a contact's name, company or tags (phones and emails are kept as they are).",
+      inputSchema: {
+        contactId: z.string().describe("The globalContactId."),
+        firstName: z.string().max(100).optional(), lastName: z.string().max(100).optional(), company: z.string().max(200).optional(),
+        displayName: z.string().max(200).optional(), tags: z.array(z.string().max(50)).max(30).optional(),
+      },
+    },
+    async ({ contactId, ...input }) => {
+      if (!hasScope(ctx, "contacts:write")) return scopeErrorResult("contacts:write");
+      try {
+        return jsonResult(await updateContact(ctx.userId, contactId, input));
+      } catch (e) {
+        if (e instanceof GlobalContactError) return e.status === 404 ? notFoundResult(e.message) : errorResult(e.message);
+        throw e;
+      }
+    },
+  );
+
   server.registerTool(
     "find_contacts",
     {

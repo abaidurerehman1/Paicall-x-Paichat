@@ -2,6 +2,7 @@
  * OPS-03: /t/:token — the private task page a staff member opens from WhatsApp / SMS, on their
  * phone, without logging in or installing anything: what to do and where, accept / start / done,
  * "running late" and "problem" with a few words, the checklist, photos and a note.
+ * HHO-16: on cleaning work, the supplies used at the property.
  */
 import { useEffect, useRef, useState } from "react";
 import { useRoute } from "wouter";
@@ -21,6 +22,7 @@ type View = {
     photos: Array<{ name: string; uploadedAt: string }>;
   };
   actions: Array<"accept" | "decline" | "start" | "done" | "delayed" | "blocked">;
+  supplies?: Array<{ id: string; name: string; unit: string | null; onHand: number; low: boolean }>;
 };
 
 const LABEL: Record<string, string> = { accept: "Accept", decline: "I can't do it", start: "Start", done: "Done", delayed: "Running late", blocked: "Problem" };
@@ -43,6 +45,7 @@ export default function TaskLinkPage() {
   const [pending, setPending] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [note, setNote] = useState("");
+  const [used, setUsed] = useState<Record<string, string>>({});
   const photo = useRef<HTMLInputElement>(null);
 
   useEffect(() => { call(base).then(setView, (e) => setError(e.message)); }, [base]);
@@ -125,6 +128,30 @@ export default function TaskLinkPage() {
               <span className={i.done ? "text-muted-foreground line-through" : ""}>{i.text}</span>
             </label>
           ))}
+        </Card>
+      )}
+
+      {view.yours && (view.supplies?.length ?? 0) > 0 && (
+        <Card className="space-y-2 p-3" data-testid="link-supplies">
+          <h2 className="font-semibold">Supplies used</h2>
+          <p className="text-xs text-muted-foreground">How many of each did you use? Low items are restocked.</p>
+          {view.supplies!.map((s) => (
+            <label key={s.id} className="flex items-center justify-between gap-3 text-sm">
+              <span>{s.name}{s.unit ? ` (${s.unit})` : ""}{s.low && <span className="text-xs text-destructive"> · low</span>}</span>
+              <input type="number" min={0} inputMode="numeric" className="h-10 w-20 rounded-md border bg-background px-2 text-right" value={used[s.id] ?? ""}
+                onChange={(e) => setUsed({ ...used, [s.id]: e.target.value })} data-testid={`link-used-${s.id}`} />
+            </label>
+          ))}
+          <Button variant="outline" className="w-full" disabled={busy || !Object.values(used).some((q) => Number(q) > 0)} data-testid="link-supplies-send"
+            onClick={() => run(async () => {
+              const items = Object.entries(used).filter(([, q]) => Number(q) > 0).map(([supplyId, q]) => ({ supplyId, quantity: Math.round(Number(q)) }));
+              const v = await call(`${base}/supplies`, { method: "POST", body: JSON.stringify({ items }) });
+              setUsed({});
+              setNotice("Supplies reported — thank you");
+              return v;
+            })}>
+            Report supplies used
+          </Button>
         </Card>
       )}
 

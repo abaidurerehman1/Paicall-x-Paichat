@@ -50,6 +50,7 @@ const SupplierDetailPage = lazy(() => import("@/pages/SupplierDetailPage"));
 const FinancePage = lazy(() => import("@/pages/FinancePage"));
 const ExpenseApprovalsPage = lazy(() => import("@/pages/ExpenseApprovalsPage"));
 const FinanceReportsPage = lazy(() => import("@/pages/FinanceReportsPage"));
+const FinanceChecksPage = lazy(() => import("@/pages/FinanceChecksPage"));
 const FinanceInvoicesPage = lazy(() => import("@/pages/FinanceInvoicesPage"));
 const OwnerPortalPage = lazy(() => import("@/pages/OwnerPortalPage"));
 const TasksPage = lazy(() => import("@/pages/TasksPage"));
@@ -420,6 +421,7 @@ function UserRouter() {
                   <Route path="/app/maintenance" component={MaintenancePage} />
                   <Route path="/app/finance/approvals" component={ExpenseApprovalsPage} />
                   <Route path="/app/finance/reports" component={FinanceReportsPage} />
+                  <Route path="/app/finance/checks" component={FinanceChecksPage} />
                   <Route path="/app/finance/invoices" component={FinanceInvoicesPage} />
                   <Route path="/app/finance/:id" component={FinanceRecordPage} />
                   <Route path="/app/finance" component={FinancePage} />
@@ -527,6 +529,7 @@ function TeamMemberRouter() {
                   <Route path="/app/maintenance" component={MaintenancePage} />
                   <Route path="/app/finance/approvals" component={ExpenseApprovalsPage} />
                   <Route path="/app/finance/reports" component={FinanceReportsPage} />
+                  <Route path="/app/finance/checks" component={FinanceChecksPage} />
                   <Route path="/app/finance/invoices" component={FinanceInvoicesPage} />
                   <Route path="/app/finance/:id" component={FinanceRecordPage} />
                   <Route path="/app/finance" component={FinancePage} />

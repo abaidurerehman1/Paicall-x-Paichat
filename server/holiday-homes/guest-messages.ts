@@ -10,6 +10,8 @@
  *     (CHT-04 handover rules apply); door codes are given only for a confirmed stay close to check-in.
  *   - A reported problem (HHO-07, ./issues/triage.ts) is handled before the AI: troubleshooting,
  *     maintenance ticket, host alert for emergencies.
+ *   - HHO-05 (./concierge.ts): Wi-Fi questions and out-of-policy requests are answered / escalated
+ *     before the AI; in approval mode the AI's replies wait for the host.
  */
 import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
@@ -97,6 +99,12 @@ export async function recordGuestMessage(m: GuestMessageInput): Promise<{ conver
       const { triageGuestMessage } = await import("./issues/triage");
       handled = (await triageGuestMessage({ userId: m.userId, conversationId, propertyId: res.property_id, reservationId: res.id, text: body })
         .catch((e) => { console.error("[Guest messages] issue triage failed:", e?.message ?? e); return { handled: false }; })).handled;
+    }
+    // HHO-05: Wi-Fi questions and out-of-policy requests are the concierge's (before the AI).
+    if (!handled && res?.property_id) {
+      const { conciergeReply } = await import("./concierge");
+      handled = await conciergeReply({ userId: m.userId, conversationId, reservationId: res.id, propertyId: res.property_id, text: body })
+        .catch((e) => { console.error("[Guest messages] concierge step failed:", e?.message ?? e); return false; });
     }
     if (!handled) await maybeAnswer(m.userId, conversationId, body).catch((e) => console.error("[Guest messages] AI step failed:", e?.message ?? e));
   }
@@ -196,7 +204,10 @@ async function answer(userId: string, conversationId: string, chatbotId: string,
     [conversationId]);
   if (!rows.length || rows[rows.length - 1].direction !== "inbound") return; // already answered
   const reservationId = [...rows].reverse().find((m: any) => m.metadata?.reservationId)?.metadata?.reservationId ?? null;
-  const extraContext = await bookingContext(userId, reservationId, shareAccessDays);
+  const settings = await getHolidayHomesSettings(userId);
+  const { CONCIERGE_GUARD, holdReply } = await import("./concierge");
+  const booking = await bookingContext(userId, reservationId, shareAccessDays);
+  const extraContext = settings.concierge.enabled ? [booking, CONCIERGE_GUARD].filter(Boolean).join("\n") : booking;
   const hasStaff = rows.some((m: any) => m.sender_type === "staff");
   const messages = rows.map((m: any) => ({
     role: m.direction === "inbound" ? "user" : "assistant",
@@ -223,5 +234,10 @@ async function answer(userId: string, conversationId: string, chatbotId: string,
   // Staff may have taken over while the AI was thinking.
   const { rows: fresh } = await utcQuery(pool, `SELECT handled_by FROM conversations WHERE id = $1`, [conversationId]);
   if (isAiPaused(fresh[0])) return;
+  // HHO-05 approval mode: the host checks the AI's reply before the guest sees it.
+  if (settings.concierge.enabled && settings.concierge.approvalMode) {
+    await holdReply(userId, conversationId, reservationId, text);
+    return;
+  }
   await sendGuestMessage(userId, conversationId, text, { senderType: "ai", metadata: { source: "ai", chatbotId } });
 }

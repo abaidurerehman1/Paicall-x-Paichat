@@ -20,6 +20,13 @@
  *   GET          /reports/export            same + format=csv|xlsx → file
  *   GET PUT      /reports/schedule          { enabled, recipients[], groupBy[] } — monthly email with the Excel report
  *   POST         /reports/send              { month } — send it now
+ *
+ *   FIN-05:
+ *   GET          /checks                    ?status=open|resolved|dismissed|all → flags + counts
+ *   POST         /checks/run                run the checks now
+ *   POST         /checks/:id/resolve        { note? }   POST /checks/:id/dismiss { note }   POST /checks/:id/reopen
+ *   GET PUT      /checks/settings           { missingInvoiceDays, duplicateWindowDays, digest }
+ *   GET POST     /checks/budgets            { propertyId?, category?, monthlyAmount, currency? };  DELETE /checks/budgets/:id
  */
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
@@ -37,6 +44,7 @@ import { entriesFor, report, reportEntries, reportQuery } from "./reports";
 import { reportSheets, toCsv, toXlsx } from "./export";
 import { getReportSchedule, saveReportSchedule, sendMonthlyReport } from "./report-jobs";
 import { MONTH } from "../holiday-homes/owner-statements";
+import { decideFlag, deleteBudget, getCheckSettings, listBudgets, listFlags, reopenFlag, runChecks, saveBudget, saveCheckSettings } from "./checks";
 
 type AuthedRequest = Request & { userId?: string; isTeamMember?: boolean; teamMember?: { memberId: string } };
 
@@ -138,6 +146,16 @@ export function createFinanceRoutes(): Router {
     if (!schedule.recipients.length) throw new FinanceError(400, "Add the email addresses first");
     res.json({ success: true, data: { result: await sendMonthlyReport(userIdOf(req), month, schedule) } });
   }));
+  router.get("/checks", wrap(async (req, res) => res.json({ success: true, data: await listFlags(userIdOf(req), str(req.query.status) ?? "open") })));
+  router.post("/checks/run", wrap(async (req, res) => res.json({ success: true, data: await runChecks(userIdOf(req)) })));
+  router.get("/checks/settings", wrap(async (req, res) => res.json({ success: true, data: await getCheckSettings(userIdOf(req)) })));
+  router.put("/checks/settings", wrap(async (req, res) => res.json({ success: true, data: await saveCheckSettings(userIdOf(req), req.body) })));
+  router.get("/checks/budgets", wrap(async (req, res) => res.json({ success: true, data: await listBudgets(userIdOf(req)) })));
+  router.post("/checks/budgets", wrap(async (req, res) => res.status(201).json({ success: true, data: { id: await saveBudget(userIdOf(req), req.body) } })));
+  router.delete("/checks/budgets/:id", wrap(async (req, res) => { await deleteBudget(userIdOf(req), req.params.id); res.json({ success: true }); }));
+  router.post("/checks/:id/resolve", wrap(async (req, res) => res.json({ success: true, data: await decideFlag(userIdOf(req), req.params.id, "resolved", req.body, actorOf(req)) })));
+  router.post("/checks/:id/dismiss", wrap(async (req, res) => res.json({ success: true, data: await decideFlag(userIdOf(req), req.params.id, "dismissed", req.body, actorOf(req)) })));
+  router.post("/checks/:id/reopen", wrap(async (req, res) => res.json({ success: true, data: await reopenFlag(userIdOf(req), req.params.id) })));
   router.get("/lookups", wrap(async (req, res) => {
     const userId = userIdOf(req);
     const [properties, owners, suppliers] = await Promise.all([
