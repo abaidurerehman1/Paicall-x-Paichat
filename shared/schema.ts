@@ -479,6 +479,10 @@ export const workspaces = pgTable("workspaces", {
   // DSH-03: { enabled, time, days[], channels: { email, whatsapp } } — the scheduled briefing (server/dashboard/briefing-jobs.ts)
   briefingSettings: jsonb("briefing_settings").$type<Record<string, unknown>>(),
   briefingLastSentOn: text("briefing_last_sent_on"), // local date (YYYY-MM-DD) of the last scheduled briefing
+  // INB-05: instant response to new leads — rules per source, business hours, after-hours flow (shared/inbound.ts)
+  leadResponseSettings: jsonb("lead_response_settings").$type<Record<string, unknown>>(),
+  // INB-07: when leads are assigned, SLA minutes, what happens when nobody is on shift (shared/inbound.ts)
+  leadRoutingSettings: jsonb("lead_routing_settings").$type<Record<string, unknown>>(),
   // CHT-04: when the AI hands a conversation to staff (see server/handover/service.ts for defaults).
   handoverSettings: jsonb("handover_settings").$type<Record<string, unknown>>(),
   // CAL-01/02: DNC, local calling hours, consent policy, disclosure, call caps (server/calling/settings.ts).
@@ -4168,9 +4172,31 @@ export const leads = pgTable("leads", {
   
   // PLT-05: the person this row belongs to (set by the database, see migrations/0002_global_contacts_linking.sql).
   globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
+
+  // INB-01 / INB-02: where an inbound lead came from (server/inbound/). sourceType: api | webhook | website_form | chat
+  sourceId: varchar("source_id"), // lead_sources.id
+  sourceLabel: text("source_label"), // "Facebook ad", "Website form" …
+  attribution: jsonb("attribution").$type<Record<string, unknown>>(), // { utm: {source, medium, campaign, term, content}, formName, pageUrl, referrer }
+  externalRef: text("external_ref"), // the sender's own id (or "chat_lead:<id>"): the same lead is never imported twice
+  conversationId: varchar("conversation_id"), // INB-02: the chat transcript
+  language: text("language"),
+  country: text("country"),
+  product: text("product"),
+  dealValue: decimal("deal_value", { precision: 14, scale: 2 }),
+  // INB-05: the first answer the lead got
+  firstResponseAt: timestamp("first_response_at"),
+  firstResponseChannel: text("first_response_channel"),
+  responseSeconds: integer("response_seconds"),
+  // INB-07: the sales rep (owner or team member) and the SLA
+  assignedRepId: varchar("assigned_rep_id"), // sales_reps.id
+  assignedAt: timestamp("assigned_at"),
+  contactedAt: timestamp("contacted_at"),
+  reassignments: integer("reassignments").notNull().default(0),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
+  externalRefUnique: uniqueIndex("uq_leads_external_ref").on(table.userId, table.externalRef),
+  assignedRepIdx: index("idx_leads_assigned_rep").on(table.assignedRepId, table.contactedAt),
   // The CRM's primary query surface (kanban, ai-kanban, category-counts, leads list) filters
   // by userId combined with stage/sourceType/campaignId - none of these were indexed.
   userIdStageIdx: index("leads_user_id_stage_idx").on(table.userId, table.stage),
@@ -4508,6 +4534,7 @@ export const API_SCOPES = {
   "finance:read": "View the ledger, reports and finance checks",
   "conversations:read": "View inbox conversations",
   "dashboard:read": "View the briefing, campaign results, what needs attention and search",
+  "leads:write": "Send new leads in (POST /api/v1/leads)",
 
   // Write scopes
   "calls:write": "Trigger and manage calls",
@@ -5311,4 +5338,124 @@ export const searchRecent = pgTable("search_recent", {
 }, (table) => ({
   recordUnique: uniqueIndex("uq_search_recent_record").on(table.userId, table.memberKey, table.kind, table.recordId),
   personIdx: index("idx_search_recent_person").on(table.userId, table.memberKey, table.openedAt),
+}));
+
+// ── INB-01 / INB-02 / INB-05 / INB-07: inbound leads (server/inbound/) ───────────────────
+
+/** Where leads come in from: the API, a webhook URL (Zapier, Make, ad platforms), a website form, the chatbot. */
+export const leadSources = pgTable("lead_sources", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  kind: text("kind").notNull(), // api | webhook | website_form | chat
+  token: text("token").notNull().unique(), // in the webhook / form URL
+  sourceLabel: text("source_label").notNull(), // stored on each lead as its source
+  fieldMapping: jsonb("field_mapping").$type<Record<string, string>>().notNull().default(sql`'{}'::jsonb`), // lead field → path in the payload
+  formConfig: jsonb("form_config").$type<Record<string, unknown>>(), // website_form: fields, texts, redirect
+  allowedOrigins: text("allowed_origins").array().notNull().default(sql`'{}'::text[]`), // website_form: sites that may post
+  captcha: jsonb("captcha").$type<Record<string, unknown>>(), // { provider: "turnstile", siteKey, secretEnc }
+  enabled: boolean("enabled").notNull().default(true),
+  receivedCount: integer("received_count").notNull().default(0),
+  lastReceivedAt: timestamp("last_received_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_lead_sources_user").on(table.userId),
+}));
+
+/** Every submission of a lead (also repeats of an existing lead), with its attribution. */
+export const leadTouches = pgTable("lead_touches", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  leadId: varchar("lead_id").notNull().references(() => leads.id, { onDelete: "cascade" }),
+  sourceId: varchar("source_id"),
+  sourceLabel: text("source_label").notNull(),
+  attribution: jsonb("attribution").$type<Record<string, unknown>>(),
+  payload: jsonb("payload").$type<Record<string, unknown>>(),
+  isNew: boolean("is_new").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  leadIdx: index("idx_lead_touches_lead").on(table.leadId, table.createdAt),
+}));
+
+/** INB-05: the instant response to one new lead — the channels to try, in order, and where it is. */
+export const leadResponseRuns = pgTable("lead_response_runs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  leadId: varchar("lead_id").notNull().unique().references(() => leads.id, { onDelete: "cascade" }),
+  flow: text("flow").notNull(), // in_hours | after_hours
+  channels: text("channels").array().notNull(),
+  step: integer("step").notNull().default(0),
+  status: text("status").notNull().default("pending"), // pending | checking_call | done | exhausted | cancelled
+  dueAt: timestamp("due_at").notNull(),
+  retries: integer("retries").notNull().default(0),
+  callId: varchar("call_id"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  dueIdx: index("idx_lead_response_runs_due").on(table.status, table.dueAt),
+}));
+
+/** INB-05: each channel tried for a lead, and what happened. */
+export const leadResponseAttempts = pgTable("lead_response_attempts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  runId: varchar("run_id").notNull().references(() => leadResponseRuns.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  leadId: varchar("lead_id").notNull().references(() => leads.id, { onDelete: "cascade" }),
+  channel: text("channel").notNull(), // call | whatsapp | sms | email
+  outcome: text("outcome").notNull(), // sent | skipped | failed | no_answer
+  detail: text("detail"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  leadIdx: index("idx_lead_response_attempts_lead").on(table.leadId, table.createdAt),
+}));
+
+/** INB-07: people who receive leads (the owner or a team member) and when / what they take. */
+export const salesReps = pgTable("sales_reps", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  assigneeType: text("assignee_type").notNull(), // user | team_member
+  assigneeId: varchar("assignee_id").notNull(),
+  active: boolean("active").notNull().default(true),
+  away: boolean("away").notNull().default(false), // out of office: skipped
+  languages: text("languages").array().notNull().default(sql`'{}'::text[]`),
+  countries: text("countries").array().notNull().default(sql`'{}'::text[]`),
+  products: text("products").array().notNull().default(sql`'{}'::text[]`),
+  workingHours: jsonb("working_hours").$type<{ days: number[]; start: string; end: string }>(),
+  maxOpenLeads: integer("max_open_leads"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  personUnique: uniqueIndex("uq_sales_reps_person").on(table.userId, table.assigneeType, table.assigneeId),
+}));
+
+/** INB-07: which leads go to which reps, first matching rule wins. */
+export const leadRoutingRules = pgTable("lead_routing_rules", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  position: integer("position").notNull().default(0),
+  enabled: boolean("enabled").notNull().default(true),
+  match: jsonb("match").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`), // { sources, languages, countries, products, minValue, maxValue }
+  strategy: text("strategy").notNull().default("round_robin"), // round_robin | least_open
+  repIds: text("rep_ids").array().notNull().default(sql`'{}'::text[]`),
+  cursor: integer("cursor").notNull().default(0), // round robin position
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_lead_routing_rules_user").on(table.userId, table.position),
+}));
+
+/** INB-07: assignment history (rule, SLA reassignment, manual). */
+export const leadAssignments = pgTable("lead_assignments", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  leadId: varchar("lead_id").notNull().references(() => leads.id, { onDelete: "cascade" }),
+  repId: varchar("rep_id"),
+  ruleId: varchar("rule_id"),
+  reason: text("reason").notNull(), // rule | sla | manual | owner | waiting | escalated
+  detail: text("detail"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  leadIdx: index("idx_lead_assignments_lead").on(table.leadId, table.createdAt),
 }));

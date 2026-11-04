@@ -318,9 +318,9 @@ const postChat = handle(async (req, res) => {
 });
 
 const postLead = handle(async (req, res) => {
-  const { chatbot_id, name, email, phone, session_id } = req.body || {};
+  const { chatbot_id, name, email, phone, session_id, fields } = req.body || {};
   if (!chatbot_id || !email) return res.status(400).json({ error: "chatbot_id and email required" });
-  const { rows: bots } = await pool.query(`SELECT id FROM chat_chatbots WHERE id = $1 AND status = true`, [chatbot_id]);
+  const { rows: bots } = await pool.query(`SELECT id, user_id, name FROM chat_chatbots WHERE id = $1 AND status = true`, [chatbot_id]);
   if (!bots[0]) return res.status(404).json({ error: "Chatbot not found" });
   // Optional (PLT-05): the phone lets a website chat and a later call land on one contact;
   // the session links the lead to its chat messages. The database links the global contact.
@@ -330,8 +330,27 @@ const postLead = handle(async (req, res) => {
     `INSERT INTO chat_leads (chatbot_id, name, email, phone, session_id) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
     [chatbot_id, name || null, String(email).toLowerCase().trim(), phoneValue, sessionValue],
   );
+  // INB-02: the chat lead is also a CRM lead (source "Website chat"), linked to its transcript. Best effort:
+  // the visitor's chat never fails because of it.
+  if (bots[0].user_id) {
+    captureChatLead(bots[0], rows[0], fields).catch((e) => console.error("[Chat] CRM lead not created:", e?.message ?? e));
+  }
   res.json({ data: rows[0] });
 });
+
+async function captureChatLead(bot: { id: string; user_id: string; name: string }, lead: any, fields: unknown) {
+  const { builtInSource } = await import("../../inbound/sources");
+  const { ingestLead } = await import("../../inbound/intake");
+  const source = await builtInSource(bot.user_id, "chat");
+  if (!source.enabled) return;
+  const conv = lead.session_id
+    ? (await pool.query(`SELECT id FROM conversations WHERE user_id = $1 AND source_type = 'chat_session' AND source_id = $2`, [bot.user_id, `${bot.id}:${lead.session_id}`])).rows[0]
+    : null;
+  const extra = fields && typeof fields === "object" && !Array.isArray(fields) ? Object.fromEntries(Object.entries(fields as Record<string, unknown>).slice(0, 20)) : {};
+  await ingestLead(bot.user_id, source, { ...extra, name: lead.name, email: lead.email, phone: lead.phone, form_name: bot.name }, {
+    conversationId: conv?.id ?? null, externalRef: `chat_lead:${lead.id}`,
+  });
+}
 
 function validateFeedbackRating(rating: unknown): string | null {
   return /^[1-5]$/.test(String(rating ?? "").trim()) ? null : "Rating must be a number from 1 to 5";

@@ -284,6 +284,7 @@ export class CRMLeadProcessor {
           const categoryChanged = existingLead.aiCategory !== updatedLead.aiCategory;
           console.log(`${this.LOG_PREFIX} Updated existing lead ${updatedLead.id} - aiCategory: ${existingLead.aiCategory || "none"} -> ${updatedLead.aiCategory || qualification.category}${categoryChanged ? " (changed)" : ""}`);
           if (categoryChanged && updatedLead.aiCategory === "hot") await this.alertHotLead(updatedLead);
+          if (categoryChanged) await this.routeIfQualified(updatedLead);
           return {
             leadId: updatedLead.id,
             qualification,
@@ -301,6 +302,7 @@ export class CRMLeadProcessor {
       }
       console.log(`${this.LOG_PREFIX} Created lead ${lead.id} with category: ${qualification.category}`);
       if (lead.aiCategory === "hot") await this.alertHotLead(lead);
+      await this.routeNew(lead);
 
       // Log activity
       try {
@@ -322,6 +324,28 @@ export class CRMLeadProcessor {
     } catch (error) {
       console.error(`${this.LOG_PREFIX} Error processing call ${callData.id}:`, error);
       throw error;
+    }
+  }
+
+  /** INB-07: a new call lead is routed (when routing assigns on creation, or it is already qualified). Never throws. */
+  private static async routeNew(lead: typeof leads.$inferSelect) {
+    try {
+      const { onLeadCreated, onLeadQualified, QUALIFIED_CATEGORIES } = await import("../../inbound/routing");
+      if (!(await onLeadCreated(lead.userId, lead.id)) && lead.aiCategory && QUALIFIED_CATEGORIES.includes(lead.aiCategory)) {
+        await onLeadQualified(lead.userId, lead.id);
+      }
+    } catch (e) {
+      console.error(`${this.LOG_PREFIX} routing failed:`, e);
+    }
+  }
+
+  /** INB-07: an existing lead the AI now qualifies (hot / warm / booked …) is routed if nobody has it. Never throws. */
+  private static async routeIfQualified(lead: typeof leads.$inferSelect) {
+    try {
+      const { onLeadQualified, QUALIFIED_CATEGORIES } = await import("../../inbound/routing");
+      if (lead.aiCategory && QUALIFIED_CATEGORIES.includes(lead.aiCategory)) await onLeadQualified(lead.userId, lead.id);
+    } catch (e) {
+      console.error(`${this.LOG_PREFIX} routing failed:`, e);
     }
   }
 

@@ -125,6 +125,8 @@ import { createAssistantRoutes } from "./assistant/routes";
 import { createAttentionRoutes, createBriefingRoutes, createNotificationSettingsRoutes } from "./dashboard/routes";
 import { startDashboardJobs } from "./dashboard/jobs";
 import { createSearchRoutes } from "./search/routes";
+import { createInboundRoutes, createPublicLeadRoutes } from "./inbound/routes";
+import { startInboundJobs } from "./inbound/jobs";
 import { createTaskRoutes } from "./tasks/routes";
 import { createTaskTemplateRoutes } from "./tasks/templates-routes";
 import { createTaskReportRoutes } from "./tasks/reports-routes";
@@ -1895,6 +1897,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/search", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createSearchRoutes());
   startDashboardJobs();
 
+  // INB-01/02/05/07: lead sources, instant response, routing (management); jobs answer and route new leads
+  app.use("/api/inbound", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createInboundRoutes());
+  startInboundJobs();
+
   // OPS-01: task engine (staff, automations, the AI, turnovers)
   // OPS-06: templates and repeating schedules (before /api/tasks/:id)
   app.use("/api/tasks/templates", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createTaskTemplateRoutes());
@@ -1927,6 +1933,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Public Platform Languages route - for i18n dynamic loading (no auth required)
   // Must be registered BEFORE publicWidgetRoutes to ensure specific path matches first
   app.use("/api/public/platform-languages", platformLanguagesPublicRouter);
+
+  // INB-01 / INB-02: leads from other systems (API key), webhook URLs and website forms. Before the public widget
+  // routes and the authenticated catch-all.
+  const publicLeads = createPublicLeadRoutes();
+  app.use("/api/v1/leads", publicLeads.v1);
+  app.use("/api/public/leads", publicLeads.webhook);
+  app.use("/api/public/lead-forms", publicLeads.forms);
 
   // Website Widget routes - Embeddable voice widgets (isolated module)
   // Public widget routes must be registered BEFORE authenticated routes to allow external website embedding

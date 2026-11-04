@@ -102,6 +102,7 @@ const USER_SECTION_ROUTES: Record<string, { url: string; icon: any; label: strin
   ],
   crm: [
     { url: "/app/crm", icon: ContactRound, label: "Quick CRM", group: "crm", iconColor: "text-cyan-500" },
+    { url: "/app/crm/inbound", icon: Inbox, label: "Lead intake", group: "crm", iconColor: "text-cyan-500" },
   ],
   calls: [
     { url: "/app/calls", icon: Phone, label: "Calls", group: "conversations", iconColor: "text-blue-500" },

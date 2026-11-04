@@ -1,0 +1,226 @@
+/**
+ * INB-01 / INB-02 / INB-05 / INB-07 API.
+ *
+ * Signed in (/api/inbound, team permission "CRM"):
+ *   GET POST            /sources                 PATCH DELETE /sources/:id   POST /sources/:id/rotate (new URL)
+ *   GET PUT             /response                instant response settings (INB-05)
+ *   GET PUT             /routing                 routing settings (INB-07)
+ *   GET POST            /reps                    PATCH DELETE /reps/:id
+ *   GET POST            /rules                   PATCH DELETE /rules/:id     PUT /rules/order { ids }
+ *   GET                 /leads/:id               source, attribution, touches, response attempts, assignments
+ *   POST                /leads/:id/contacted     POST /leads/:id/assign { repId }
+ *
+ * Public:
+ *   POST /api/v1/leads                           API key with leads:write. Body: the lead (+ optional sourceId).
+ *   POST /api/public/leads/:token                a webhook source's URL (JSON or form fields; Zapier, Make, ad platforms)
+ *   GET  /api/public/lead-forms/:token           a website form's fields and texts (for /lead-form.js)
+ *   POST /api/public/lead-forms/:token           a website form submission (allowed sites, honeypot, timing, captcha, rate limit)
+ */
+import { Router, type Request, type Response } from "express";
+import { z } from "zod";
+import { pool } from "../db";
+import { utcQuery } from "../utils/utc-query";
+import { requireApiKeyScope } from "../middleware/apiKeyAuth";
+import { LeadInputError, looksLikeSpam, originAllowed } from "@shared/inbound";
+import { builtInSource, createSource, deleteSource, getSource, InboundError, listSources, rotateToken, sourceByToken, updateSource, type LeadSource } from "./sources";
+import { ingestLead } from "./intake";
+import { getResponseSettings, responseFor, saveResponseSettings } from "./response";
+import {
+  assignManually, assignmentsFor, deleteRep, deleteRule, getRoutingSettings, listReps, listRules, markContacted, reorderRules,
+  saveRep, saveRoutingSettings, saveRule,
+} from "./routing";
+
+type AuthedRequest = Request & { userId?: string };
+
+function errorStatus(e: any): { status: number; error: string } | null {
+  if (e instanceof InboundError) return { status: e.status, error: e.message };
+  if (e instanceof LeadInputError) return { status: 400, error: e.message };
+  if (e instanceof z.ZodError) return { status: 400, error: e.errors.map((x) => (x.path.length ? `${x.path.join(".")}: ${x.message}` : x.message)).join("; ") };
+  return null;
+}
+
+const wrap = (fn: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: Request, res: Response) => {
+  fn(req as AuthedRequest, res).catch((e: any) => {
+    const known = errorStatus(e);
+    if (known) return res.status(known.status).json({ success: false, error: known.error });
+    console.error("[Inbound]", e);
+    res.status(500).json({ success: false, error: "Something went wrong. Please try again." });
+  });
+};
+
+function userIdOf(req: AuthedRequest) {
+  if (!req.userId) throw new InboundError(401, "Authentication required");
+  return req.userId;
+}
+
+const ID = /^[0-9a-f-]{36}$/i;
+
+export function createInboundRoutes(): Router {
+  const router = Router();
+
+  router.get("/sources", wrap(async (req, res) => res.json({ success: true, data: await listSources(userIdOf(req)) })));
+  router.post("/sources", wrap(async (req, res) => res.status(201).json({ success: true, data: await createSource(userIdOf(req), req.body) })));
+  router.patch("/sources/:id", wrap(async (req, res) => res.json({ success: true, data: await updateSource(userIdOf(req), req.params.id, req.body) })));
+  router.delete("/sources/:id", wrap(async (req, res) => { await deleteSource(userIdOf(req), req.params.id); res.json({ success: true }); }));
+  router.post("/sources/:id/rotate", wrap(async (req, res) => res.json({ success: true, data: await rotateToken(userIdOf(req), req.params.id) })));
+
+  router.get("/response", wrap(async (req, res) => res.json({ success: true, data: await getResponseSettings(userIdOf(req)) })));
+  router.put("/response", wrap(async (req, res) => res.json({ success: true, data: await saveResponseSettings(userIdOf(req), req.body) })));
+  router.get("/routing", wrap(async (req, res) => res.json({ success: true, data: await getRoutingSettings(userIdOf(req)) })));
+  router.put("/routing", wrap(async (req, res) => res.json({ success: true, data: await saveRoutingSettings(userIdOf(req), req.body) })));
+
+  router.get("/reps", wrap(async (req, res) => res.json({ success: true, data: await listReps(userIdOf(req)) })));
+  router.post("/reps", wrap(async (req, res) => res.status(201).json({ success: true, data: await saveRep(userIdOf(req), req.body) })));
+  router.patch("/reps/:id", wrap(async (req, res) => res.json({ success: true, data: await saveRep(userIdOf(req), req.body, req.params.id) })));
+  router.delete("/reps/:id", wrap(async (req, res) => { await deleteRep(userIdOf(req), req.params.id); res.json({ success: true }); }));
+
+  router.get("/rules", wrap(async (req, res) => res.json({ success: true, data: await listRules(userIdOf(req)) })));
+  router.post("/rules", wrap(async (req, res) => res.status(201).json({ success: true, data: await saveRule(userIdOf(req), req.body) })));
+  router.put("/rules/order", wrap(async (req, res) => res.json({ success: true, data: await reorderRules(userIdOf(req), req.body?.ids) })));
+  router.patch("/rules/:id", wrap(async (req, res) => res.json({ success: true, data: await saveRule(userIdOf(req), req.body, req.params.id) })));
+  router.delete("/rules/:id", wrap(async (req, res) => { await deleteRule(userIdOf(req), req.params.id); res.json({ success: true }); }));
+
+  router.get("/leads/:id", wrap(async (req, res) => {
+    const userId = userIdOf(req);
+    if (!ID.test(req.params.id)) throw new InboundError(404, "Lead not found");
+    const { rows } = await utcQuery(pool,
+      `SELECT l.id, l.source_type, l.source_id, l.source_label, l.attribution, l.conversation_id, l.language, l.country, l.product, l.deal_value,
+              l.first_response_at, l.first_response_channel, l.response_seconds, l.assigned_rep_id, l.assigned_at, l.contacted_at, l.reassignments, l.created_at
+       FROM leads l WHERE l.id = $1 AND l.user_id = $2`, [req.params.id, userId]);
+    if (!rows[0]) throw new InboundError(404, "Lead not found");
+    const l = rows[0];
+    const [touches, response, assignments] = await Promise.all([
+      utcQuery(pool, `SELECT source_label, attribution, is_new, created_at FROM lead_touches WHERE lead_id = $1 AND user_id = $2 ORDER BY created_at`, [l.id, userId]),
+      responseFor(userId, l.id),
+      assignmentsFor(userId, l.id),
+    ]);
+    res.json({ success: true, data: {
+      sourceType: l.source_type, sourceId: l.source_id, sourceLabel: l.source_label, attribution: l.attribution ?? {},
+      conversationId: l.conversation_id, language: l.language, country: l.country, product: l.product, dealValue: l.deal_value == null ? null : Number(l.deal_value),
+      firstResponseAt: l.first_response_at, firstResponseChannel: l.first_response_channel, responseSeconds: l.response_seconds,
+      assignedRepId: l.assigned_rep_id, assignedAt: l.assigned_at, contactedAt: l.contacted_at, reassignments: l.reassignments, createdAt: l.created_at,
+      touches: touches.rows.map((t) => ({ sourceLabel: t.source_label, attribution: t.attribution ?? {}, isNew: t.is_new, at: t.created_at })),
+      response, assignments,
+    } });
+  }));
+  router.post("/leads/:id/contacted", wrap(async (req, res) => { await markContacted(userIdOf(req), req.params.id); res.json({ success: true }); }));
+  router.post("/leads/:id/assign", wrap(async (req, res) => { await assignManually(userIdOf(req), req.params.id, String(req.body?.repId ?? "")); res.json({ success: true }); }));
+  return router;
+}
+
+// ── Public ───────────────────────────────────────────────────────────────────────────
+
+/** Per source and caller, in memory: website forms 10 / 10 min per IP; webhooks 600 / min per source. */
+const hits = new Map<string, number[]>();
+function limited(key: string, max: number, windowMs: number) {
+  const now = Date.now();
+  const list = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
+  if (list.length >= max) { hits.set(key, list); return true; }
+  list.push(now);
+  hits.set(key, list);
+  if (hits.size > 50_000) hits.clear(); // bounded memory under abuse
+  return false;
+}
+
+const publicError = (res: Response, e: any) => {
+  const known = errorStatus(e);
+  if (known) return res.status(known.status).json({ success: false, error: known.error });
+  console.error("[Inbound public]", e);
+  return res.status(500).json({ success: false, error: "Could not take the lead. Please try again." });
+};
+
+async function verifyTurnstile(secret: string, token: unknown, ip: string | undefined) {
+  if (typeof token !== "string" || !token) return false;
+  try {
+    const body = new URLSearchParams({ secret, response: token, ...(ip ? { remoteip: ip } : {}) });
+    const r = await fetch(process.env.TURNSTILE_VERIFY_URL || "https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST", body, signal: AbortSignal.timeout(10_000) });
+    return (await r.json())?.success === true;
+  } catch {
+    return false;
+  }
+}
+
+/** CORS for website forms: the source's allowed sites (any site when none is listed). */
+function formCors(req: Request, res: Response, source: LeadSource | null) {
+  const origin = req.headers.origin as string | undefined;
+  if (origin && (!source || originAllowed(origin, source.allowedOrigins))) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+  }
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+}
+
+export function createPublicLeadRoutes(): { v1: Router; webhook: Router; forms: Router } {
+  // POST /api/v1/leads — API key (leads:write).
+  const v1 = Router();
+  v1.post("/", requireApiKeyScope("leads:write"), async (req: Request, res: Response) => {
+    try {
+      const userId = (req as AuthedRequest).userId!;
+      const body = req.body ?? {};
+      const source = typeof body.sourceId === "string" && body.sourceId ? await getSource(userId, body.sourceId) : await builtInSource(userId, "api");
+      if (!source.enabled) throw new InboundError(400, "That lead source is switched off");
+      const { sourceId: _ignored, ...lead } = body;
+      const out = await ingestLead(userId, source, lead);
+      res.status(out.created ? 201 : 200).json({ success: true, data: out });
+    } catch (e) {
+      publicError(res, e);
+    }
+  });
+
+  // POST /api/public/leads/:token — a webhook source (JSON or form-encoded).
+  const webhook = Router();
+  webhook.post("/:token", async (req: Request, res: Response) => {
+    try {
+      const found = await sourceByToken(req.params.token);
+      if (!found || found.source.kind === "website_form" || found.source.kind === "chat") return res.status(404).json({ success: false, error: "Unknown lead URL" });
+      if (limited(`wh:${found.source.id}`, 600, 60_000)) return res.status(429).json({ success: false, error: "Too many leads at once. Please slow down." });
+      const out = await ingestLead(found.source.userId, found.source, req.body ?? {});
+      res.status(out.created ? 201 : 200).json({ success: true, data: { leadId: out.leadId, created: out.created } });
+    } catch (e) {
+      publicError(res, e);
+    }
+  });
+
+  // GET / POST /api/public/lead-forms/:token — website forms.
+  const forms = Router();
+  forms.options("/:token", async (req: Request, res: Response) => {
+    const found = await sourceByToken(req.params.token).catch(() => null);
+    formCors(req, res, found?.source ?? null);
+    res.sendStatus(204);
+  });
+  forms.get("/:token", async (req: Request, res: Response) => {
+    const found = await sourceByToken(req.params.token).catch(() => null);
+    formCors(req, res, found?.source ?? null);
+    if (!found || found.source.kind !== "website_form") return res.status(404).json({ success: false, error: "Unknown form" });
+    const s = found.source;
+    res.setHeader("Cache-Control", "no-cache");
+    res.json({ success: true, data: { form: s.formConfig, captchaSiteKey: s.captcha?.siteKey ?? null } });
+  });
+  forms.post("/:token", async (req: Request, res: Response) => {
+    try {
+      const found = await sourceByToken(req.params.token);
+      formCors(req, res, found?.source ?? null);
+      if (!found || found.source.kind !== "website_form") return res.status(404).json({ success: false, error: "Unknown form" });
+      const s = found.source;
+      const origin = (req.headers.origin as string | undefined) ?? (req.headers.referer as string | undefined) ?? null;
+      if (!originAllowed(origin, s.allowedOrigins)) return res.status(403).json({ success: false, error: "This form can't be sent from this website" });
+      const ip = req.ip ?? "unknown";
+      if (limited(`form:${s.id}:${ip}`, 10, 10 * 60_000)) return res.status(429).json({ success: false, error: "Too many submissions. Please try again later." });
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const spam = looksLikeSpam(body);
+      // Spam gets a normal-looking answer (bots learn nothing) and is not stored.
+      if (spam) return res.status(200).json({ success: true, data: { message: s.formConfig?.successMessage ?? "Thanks!" } });
+      if (s.captcha && !(await verifyTurnstile(found.captchaSecret ?? "", body["cf-turnstile-response"] ?? body._captcha, req.ip))) {
+        return res.status(400).json({ success: false, error: "Please complete the captcha" });
+      }
+      const page = typeof body.page_url === "string" ? body.page_url : (req.headers.referer as string | undefined);
+      const out = await ingestLead(s.userId, s, { ...body, page_url: page, form_name: body.form_name ?? s.name });
+      res.status(201).json({ success: true, data: { message: s.formConfig?.successMessage ?? "Thanks!", redirectUrl: s.formConfig?.redirectUrl ?? null, created: out.created } });
+    } catch (e) {
+      publicError(res, e);
+    }
+  });
+
+  return { v1, webhook, forms };
+}

@@ -14,6 +14,8 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AudioPlayer } from "@/components/ui/audio-player";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { LeadInboundPanel } from "@/components/inbound/LeadInboundPanel";
+import { SOURCE_KIND_LABEL, type SourceKind } from "@shared/inbound";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { LoadingState } from "@/components/layout/LoadingState";
 import { useToast } from "@/hooks/use-toast";
@@ -882,7 +884,7 @@ function LeadDetailDrawer({ lead, open, onClose, stageColor }: { lead: Lead | nu
                 <p className="text-sm text-muted-foreground">Source</p>
                 <Badge variant="outline" className="flex items-center gap-1 w-fit">
                   {lead.sourceType === "campaign" ? <Zap className="w-3 h-3" /> : <PhoneCall className="w-3 h-3" />}
-                  {lead.sourceType === "campaign" ? "Campaign" : "Incoming"}
+                  {lead.sourceType === "campaign" ? "Campaign" : lead.sourceType === "incoming" ? "Incoming" : SOURCE_KIND_LABEL[lead.sourceType as SourceKind] ?? lead.sourceType}
                 </Badge>
               </div>
               <div>
@@ -915,6 +917,9 @@ function LeadDetailDrawer({ lead, open, onClose, stageColor }: { lead: Lead | nu
                 </Badge>
               )}
             </div>
+
+            {/* INB-01/05/07: source, UTM, first response, assignment */}
+            <LeadInboundPanel leadId={lead.id} />
 
             {lead.recordingUrl && (
               <div>

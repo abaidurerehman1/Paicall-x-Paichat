@@ -45,6 +45,9 @@ export const NOTIFICATION_TYPES: readonly NotificationType[] = [
   { key: "approval_update", label: "Approval decided or expired", group: "Decisions", description: "What happened to an approval request." },
   // Sales and conversations
   { key: "hot_lead", label: "Hot lead", group: "Sales", description: "A call produced a hot lead." },
+  { key: "new_lead", label: "New lead", group: "Sales", description: "A lead came in from a form, the chatbot, a webhook or the API (or could not be reached)." },
+  { key: "lead_assigned", label: "Lead assigned", group: "Sales", description: "A lead was given to a sales rep." },
+  { key: "lead_sla", label: "Lead not contacted in time", group: "Sales", description: "A rep missed the lead's SLA: reassigned or escalated." },
   { key: "handover", label: "Conversation needs a person", group: "Sales", description: "The AI handed a customer or guest conversation to a person." },
   { key: "mention", label: "You were mentioned", group: "Sales", description: "A colleague mentioned you in the inbox." },
   { key: "campaign_completed", label: "Campaign completed", group: "Sales", description: "A calling campaign finished." },

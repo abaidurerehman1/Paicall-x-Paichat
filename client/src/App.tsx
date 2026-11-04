@@ -53,6 +53,7 @@ const FinanceReportsPage = lazy(() => import("@/pages/FinanceReportsPage"));
 const FinanceChecksPage = lazy(() => import("@/pages/FinanceChecksPage"));
 const AttentionPage = lazy(() => import("@/pages/AttentionPage"));
 const BriefingPage = lazy(() => import("@/pages/BriefingPage"));
+const LeadIntakePage = lazy(() => import("@/pages/LeadIntakePage"));
 const FinanceInvoicesPage = lazy(() => import("@/pages/FinanceInvoicesPage"));
 const OwnerPortalPage = lazy(() => import("@/pages/OwnerPortalPage"));
 const TasksPage = lazy(() => import("@/pages/TasksPage"));
@@ -442,6 +443,7 @@ function UserRouter() {
                   <Route path="/app/contacts/:id" component={ContactDetail} />
                   <Route path="/app/contacts" component={AllContacts} />
                   <Route path="/app/analytics" component={Analytics} />
+                  <Route path="/app/crm/inbound" component={LeadIntakePage} />
                   <Route path="/app/crm" component={CRMPage} />
                   <Route path="/app/tools/widgets" component={WidgetsPage} />
                   <Route path="/app/billing" component={Billing} />
@@ -552,6 +554,7 @@ function TeamMemberRouter() {
                   <Route path="/app/contacts/:id" component={ContactDetail} />
                   <Route path="/app/contacts" component={AllContacts} />
                   <Route path="/app/analytics" component={Analytics} />
+                  <Route path="/app/crm/inbound" component={LeadIntakePage} />
                   <Route path="/app/crm" component={CRMPage} />
                   <Route path="/app/tools/widgets" component={WidgetsPage} />
                   <Route path="/app/tools" component={ToolsPage} />

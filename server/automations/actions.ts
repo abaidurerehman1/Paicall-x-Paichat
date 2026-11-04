@@ -11,20 +11,12 @@ import crypto from "crypto";
 import dns from "dns/promises";
 import net from "net";
 import { pool } from "../db";
-import { emailService } from "../services/email-service";
 import { NotificationService } from "../services/notification-service";
-import { recordMessage } from "../services/conversations";
-import { getTwilioClientForPhoneNumberId } from "../services/twilio-connector";
-import { callInternalApi } from "../mcp/internal-api-client";
-import { importPlugin } from "../utils/plugin-import";
 import { getRequest, guard } from "../approvals/service";
 import { TaskError, assertTasksOn, createTask as createEngineTask } from "../tasks/service";
 import { toMinutes, type NodeType } from "./definition";
 import { evaluateCondition, renderTemplate } from "./logic";
-import { checkDial } from "../calling/compliance";
-import { precheckRecipient } from "../messaging-compliance/precheck";
-import { sendingDomainFor } from "../bulk-email/domains";
-import { sendBulkEmail, unsubscribeUrl, withUnsubscribe } from "../bulk-email/send";
+import { placeCampaignCall, sendEmailTo, sendSmsTo, sendWhatsAppTemplateTo, type OutreachResult } from "../outreach/channels";
 
 export interface RunContext {
   contact: {
@@ -78,120 +70,47 @@ const messageId = (input: ActionInput) => `${input.run.id}:${input.node.id}:${in
 /** CMP-02: automation messages are marketing unless the step says they are transactional. */
 const categoryOf = (input: ActionInput) => (input.config.category === "transactional" ? "transactional" : "marketing");
 
-async function sendEmail(input: ActionInput): Promise<ActionOutcome> {
-  const to = input.ctx.contact.email;
-  if (!to) return { status: "skipped", message: "No email address" };
-  const category = categoryOf(input);
-  const check = await precheckRecipient(input.userId, "email", to, category);
-  if (!check.allowed) return { status: "skipped", message: `Not sent: ${check.detail}` };
-  const subject = text(input.config.subject, input);
-  const body = renderTemplate(input.config.body, input.ctx, { html: true }).replace(/\n/g, "<br>");
-  const plain = text(input.config.body, input);
-  const html = `<div style="font-family:Arial,sans-serif;line-height:1.5">${body}</div>`;
-
-  // CMP-01: from the workspace's own verified domain on the bulk stream when it has one.
-  if (await sendingDomainFor(input.userId)) {
-    const r = await sendBulkEmail(input.userId, { to, subject, html, text: plain, category, reference: `automation:${input.run.id}` });
-    if (r.status === "blocked") return { status: "skipped", message: `Not sent: ${r.detail}` };
-    if (r.status === "throttled") return { status: "waiting", message: `Sending limit reached – sending later`, retryAt: new Date(Date.now() + r.retryAfterSeconds * 1000) };
-    if (r.status === "failed") return retryOrFail(input, `Email not sent: ${r.error}`);
-    await recordAutomationEmail(input, to, subject, plain, r.providerMessageId);
-    return { status: "ok", message: `Email sent to ${to}`, result: { to, messageId: r.providerMessageId, stream: "bulk" } };
+/** The shared channel result (server/outreach/channels.ts) as a step outcome; temporary problems retry. */
+function asOutcome(input: ActionInput, r: OutreachResult): ActionOutcome {
+  switch (r.status) {
+    case "sent": return { status: "ok", message: r.detail, result: r.result };
+    case "skipped": return { status: "skipped", message: r.detail };
+    case "failed": return { status: "failed", message: r.detail };
+    case "deferred": return { status: "waiting", message: r.detail, retryAt: r.retryAt };
+    case "retry": return retryOrFail(input, r.detail);
   }
-  // No sending domain yet: the platform sender, still with the unsubscribe link for marketing.
-  const out = category === "marketing" ? withUnsubscribe({ html, text: plain }, unsubscribeUrl(input.userId, check.address), null) : { html, text: plain };
-  const res = await emailService.sendEmail(to, subject, out.html, undefined, { text: out.text });
-  if (!res.success) return /not configured|not enabled/i.test(res.error ?? "") ? { status: "failed", message: `Email is not set up: ${res.error}` } : retryOrFail(input, `Email not sent: ${res.error}`);
-  await recordAutomationEmail(input, to, subject, plain, messageId(input));
-  return { status: "ok", message: `Email sent to ${to}`, result: { to, messageId: res.messageId ?? null } };
 }
 
-async function recordAutomationEmail(input: ActionInput, to: string, subject: string, plain: string, providerMessageId: string) {
-  await recordMessage({
-    userId: input.userId, channel: "email", threadKey: to, direction: "outbound", senderType: "ai", kind: "email",
-    body: `${subject}\n\n${plain}`, provider: "automation", providerMessageId, deliveryStatus: "sent",
-    metadata: { automationId: input.run.automationId, runId: input.run.id }, contact: { email: to },
-  }).catch((e) => console.warn("[Automations] could not record email in conversations:", e.message));
+const automationMeta = (input: ActionInput) => ({ automationId: input.run.automationId, runId: input.run.id });
+
+async function sendEmail(input: ActionInput): Promise<ActionOutcome> {
+  const body = renderTemplate(input.config.body, input.ctx, { html: true }).replace(/\n/g, "<br>");
+  return asOutcome(input, await sendEmailTo(input.userId, {
+    to: input.ctx.contact.email, subject: text(input.config.subject, input),
+    html: `<div style="font-family:Arial,sans-serif;line-height:1.5">${body}</div>`, text: text(input.config.body, input),
+    category: categoryOf(input), reference: `automation:${input.run.id}`, providerRef: messageId(input), metadata: automationMeta(input),
+  }));
 }
 
 async function sendSms(input: ActionInput): Promise<ActionOutcome> {
-  const to = input.ctx.contact.phone;
-  if (!to) return { status: "skipped", message: "No phone number" };
-  const category = categoryOf(input);
-  const check = await precheckRecipient(input.userId, "sms", to, category);
-  if (!check.allowed) return { status: "skipped", message: `Not sent: ${check.detail}` };
-  const { rows } = await pool.query(`SELECT id, phone_number FROM phone_numbers WHERE id = $1 AND user_id = $2`, [input.config.fromPhoneNumberId, input.userId]);
-  if (!rows[0]) return { status: "failed", message: "The sending number is not in this account" };
-  const client = await getTwilioClientForPhoneNumberId(rows[0].id);
-  if (!client) return { status: "failed", message: "Twilio is not set up for this number" };
-  const typed = text(input.config.body, input);
-  // Marketing texts say how to opt out (carrier and TCPA practice) unless the text already does.
-  const body = category === "marketing" && !/\bstop\b/i.test(typed) ? `${typed}\nReply STOP to opt out.` : typed;
-  try {
-    const msg = await client.messages.create({ from: rows[0].phone_number, to, body });
-    await recordMessage({
-      userId: input.userId, channel: "sms", threadKey: to, direction: "outbound", senderType: "ai", body,
-      provider: "twilio", providerMessageId: msg.sid, deliveryStatus: msg.status ?? "queued",
-      metadata: { automationId: input.run.automationId, runId: input.run.id }, contact: { phone: to },
-    }).catch((e) => console.warn("[Automations] could not record SMS in conversations:", e.message));
-    return { status: "ok", message: `SMS sent to ${to}`, result: { to, sid: msg.sid } };
-  } catch (e: any) {
-    const status = Number(e?.status);
-    if (status === 429 || status >= 500) return retryOrFail(input, `SMS provider busy (${status})`);
-    return { status: "failed", message: `SMS not sent: ${e?.message ?? e}` };
-  }
+  return asOutcome(input, await sendSmsTo(input.userId, {
+    to: input.ctx.contact.phone, body: text(input.config.body, input), fromPhoneNumberId: input.config.fromPhoneNumberId ?? null,
+    category: categoryOf(input), metadata: automationMeta(input),
+  }));
 }
 
 async function sendWhatsApp(input: ActionInput): Promise<ActionOutcome> {
-  const to = input.ctx.contact.phone;
-  if (!to) return { status: "skipped", message: "No phone number" };
-  const check = await precheckRecipient(input.userId, "whatsapp", to, categoryOf(input));
-  if (!check.allowed) return { status: "skipped", message: `Not sent: ${check.detail}` };
-  let svc: any, conv: any;
-  try {
-    ({ metaWhatsAppService: svc } = await importPlugin("plugins/messaging/services/meta-whatsapp.service.ts"));
-    ({ whatsAppConversationService: conv } = await importPlugin("plugins/messaging/services/whatsapp-conversation.service.ts"));
-  } catch {
-    return { status: "failed", message: "WhatsApp is not installed" };
-  }
-  const settings = await svc.getSettings(input.userId).catch(() => null);
-  if (!settings?.isActive) return { status: "failed", message: "WhatsApp is not connected (Settings → Messaging)" };
-  try {
-    const sent = await svc.sendTemplate(input.userId, to, input.config.templateName, input.config.language || "en_US", []);
-    const c = await conv.getOrCreateConversation(input.userId, to, input.ctx.contact.name);
-    await conv.addMessage({
-      conversationId: c.id, userId: input.userId, direction: "outbound", senderType: "agent", messageType: "template",
-      content: `[Template: ${input.config.templateName}]`, templateName: input.config.templateName, metaMessageId: sent.messageId,
-      status: "sent", metadata: { source: "automation", automationId: input.run.automationId, runId: input.run.id },
-    });
-    return { status: "ok", message: `WhatsApp template "${input.config.templateName}" sent`, result: { to, messageId: sent.messageId } };
-  } catch (e: any) {
-    const status = Number(e?.status ?? e?.statusCode);
-    if (status === 429 || status >= 500) return retryOrFail(input, `WhatsApp busy (${status})`);
-    return { status: "failed", message: `WhatsApp not sent: ${e?.message ?? e}` };
-  }
+  return asOutcome(input, await sendWhatsAppTemplateTo(input.userId, {
+    to: input.ctx.contact.phone, contactName: input.ctx.contact.name, templateName: input.config.templateName, language: input.config.language || "en_US",
+    category: categoryOf(input), metadata: { source: "automation", ...automationMeta(input) },
+  }));
 }
 
 /** Uses a campaign as the call template (its agent and number), same path as the campaign test call. */
 async function placeCall(input: ActionInput): Promise<ActionOutcome> {
-  const to = input.ctx.contact.phone;
-  if (!to) return { status: "skipped", message: "No phone number" };
-  if (!to.startsWith("+")) return { status: "skipped", message: "Phone number has no country code" };
-  const { rows } = await pool.query(
-    `SELECT c.id, c.name, u.role FROM campaigns c JOIN users u ON u.id = c.user_id WHERE c.id = $1 AND c.user_id = $2`,
-    [input.config.campaignId, input.userId],
-  );
-  if (!rows[0]) return { status: "failed", message: "The call campaign is not in this account" };
-  // CAL-01/02: DNC, opt-out / consent, call cap and the contact's local calling hours.
-  const verdict = await checkDial({ userId: input.userId, purpose: "automation", phone: to, globalContactId: input.ctx.contact.id, campaignId: rows[0].id });
-  if (!verdict.allowed) {
-    if (verdict.decision === "deferred") return { status: "waiting", message: `${verdict.detail} – calling later`, retryAt: verdict.retryAt };
-    return { status: "skipped", message: `Not called: ${verdict.detail}` };
-  }
-  const r = await callInternalApi(input.userId, rows[0].role || "user", "POST", `/api/campaigns/${rows[0].id}/test-call`, { phoneNumber: to });
-  if (r.status === 429 || r.status >= 500) return retryOrFail(input, `Calling is busy (${r.status})`);
-  if (!r.ok) return { status: "failed", message: `Call not placed: ${r.data?.error || r.data?.message || r.status}` };
-  return { status: "ok", message: `Call placed to ${to} with "${rows[0].name}"`, result: { to, callId: r.data?.callId ?? r.data?.call?.id ?? null } };
+  return asOutcome(input, await placeCampaignCall(input.userId, {
+    to: input.ctx.contact.phone, campaignId: input.config.campaignId ?? null, globalContactId: input.ctx.contact.id, purpose: "automation",
+  }));
 }
 
 // ── Flow ─────────────────────────────────────────────────────────────────────────────

@@ -71,6 +71,7 @@ const AVAILABLE_SCOPES = [
   { id: "finance:write", label: "Manage Finance", description: "Record money, resolve finance checks" },
   { id: "conversations:read", label: "View Conversations", description: "Inbox conversations and messages" },
   { id: "dashboard:read", label: "View Dashboard", description: "Briefing, campaign results, what needs attention and search" },
+  { id: "leads:write", label: "Send Leads", description: "POST new leads to /api/v1/leads (websites, Zapier, Make, other systems)" },
   { id: "conversations:write", label: "Send Messages", description: "Reply to customers and guests on their channel" },
 ];
 
