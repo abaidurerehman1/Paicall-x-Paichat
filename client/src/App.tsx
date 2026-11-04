@@ -48,10 +48,12 @@ const MaintenancePage = lazy(() => import("@/pages/MaintenancePage"));
 const TicketDetailPage = lazy(() => import("@/pages/TicketDetailPage"));
 const SupplierDetailPage = lazy(() => import("@/pages/SupplierDetailPage"));
 const FinancePage = lazy(() => import("@/pages/FinancePage"));
+const ExpenseApprovalsPage = lazy(() => import("@/pages/ExpenseApprovalsPage"));
 const TasksPage = lazy(() => import("@/pages/TasksPage"));
 const TaskDetailPage = lazy(() => import("@/pages/TaskDetailPage"));
 const StaffPage = lazy(() => import("@/pages/StaffPage"));
 const TaskLinkPage = lazy(() => import("@/pages/TaskLinkPage"));
+const SupplierJobPage = lazy(() => import("@/pages/SupplierJobPage"));
 const StaffAppPage = lazy(() => import("@/pages/StaffAppPage"));
 const TaskTemplatesPage = lazy(() => import("@/pages/TaskTemplatesPage"));
 const TeamPerformancePage = lazy(() => import("@/pages/TeamPerformancePage"));
@@ -309,6 +311,7 @@ function PublicRouter() {
           <Route path="/prospecting/opt-out" component={ProspectingOptOutPage} />
           <Route path="/u/:token" component={PreferenceCentrePage} />
           <Route path="/t/:token" component={TaskLinkPage} />
+          <Route path="/q/:token" component={SupplierJobPage} />
           <Route path="/s/:token" component={StaffAppPage} />
           <Route path="/confirm/:token" component={ConfirmSubscriptionPage} />
 
@@ -411,6 +414,7 @@ function UserRouter() {
                   <Route path="/app/maintenance/suppliers/:id" component={SupplierDetailPage} />
                   <Route path="/app/maintenance/:id" component={TicketDetailPage} />
                   <Route path="/app/maintenance" component={MaintenancePage} />
+                  <Route path="/app/finance/approvals" component={ExpenseApprovalsPage} />
                   <Route path="/app/finance/:id" component={FinanceRecordPage} />
                   <Route path="/app/finance" component={FinancePage} />
                   <Route path="/app/tasks/templates" component={TaskTemplatesPage} />
@@ -515,6 +519,7 @@ function TeamMemberRouter() {
                   <Route path="/app/maintenance/suppliers/:id" component={SupplierDetailPage} />
                   <Route path="/app/maintenance/:id" component={TicketDetailPage} />
                   <Route path="/app/maintenance" component={MaintenancePage} />
+                  <Route path="/app/finance/approvals" component={ExpenseApprovalsPage} />
                   <Route path="/app/finance/:id" component={FinanceRecordPage} />
                   <Route path="/app/finance" component={FinancePage} />
                   <Route path="/app/tasks/templates" component={TaskTemplatesPage} />

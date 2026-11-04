@@ -3,6 +3,8 @@
  * the appliance), status with automatic guest updates, the full history with who did what (HHO-08),
  * response times, booking a supplier (approved by spend rules or the host) and its costs as linked
  * ledger records (FIN-01: quote → approved expense → invoice → payment) with the final cost.
+ * HHO-10 / HHO-11: quotes asked from suppliers, compared, recommended and chosen; HHO-13: the job
+ * (confirmed, reminded, done, final cost) and "is it fixed?" (TicketQuotes.tsx).
  */
 import { useState } from "react";
 import { Link, useRoute } from "wouter";
@@ -28,6 +30,7 @@ import type { FinanceRecord } from "@/components/finance/api";
 import type { RecordType } from "@shared/finance";
 import { EntityTasks } from "@/components/tasks/TaskParts";
 import { CostSummary, HistoryList, SlaPanel } from "@/components/holiday-homes/TicketHistory";
+import { JobCard, QuotesCard, SupplierFiles } from "@/components/holiday-homes/TicketQuotes";
 
 const when = (v: string) => new Date(v).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 // A booking also writes finance records (FIN-01), so the ledger is refreshed with the ticket.
@@ -231,6 +234,8 @@ export default function TicketDetailPage() {
             </div>
           </Card>
 
+          <QuotesCard ticket={t} />
+
           <Card className="p-4 space-y-3">
             <div>
               <h2 className="font-semibold">History</h2>
@@ -245,6 +250,8 @@ export default function TicketDetailPage() {
         </div>
 
         <div className="space-y-6">
+          <JobCard ticket={t} />
+          <SupplierFiles ticket={t} />
           <Card className="p-4 space-y-3">
             <h2 className="font-semibold">Response times</h2>
             <SlaPanel sla={t.sla} />

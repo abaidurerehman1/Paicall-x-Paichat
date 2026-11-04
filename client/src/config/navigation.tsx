@@ -155,6 +155,7 @@ export const NAV_GROUPS: NavGroup[] = [
     fallbackLabel: "Finance",
     items: [
       item("finance-ledger", "nav.financeLedger", "Ledger", "/app/finance", Receipt),
+      item("finance-approvals", "nav.financeApprovals", "Expense approvals", "/app/finance/approvals", ShieldCheck),
       item("billing", "nav.billingCredits", "Billing & Credits", "/app/billing", CreditCard),
     ],
   },

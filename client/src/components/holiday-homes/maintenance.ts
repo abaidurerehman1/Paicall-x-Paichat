@@ -10,7 +10,10 @@ export type Ticket = {
   scheduledFor: string | null; etaNote: string | null; source: "ai" | "staff"; resolvedAt: string | null; createdAt: string; updatedAt: string;
   /** HHO-09: the host's 1–5 rating of the supplier's work. */
   supplierRating: number | null; supplierRatingNote: string | null;
+  /** HHO-13: photos / documents the supplier sent; when the guest was asked whether it is fixed. */
+  files: TicketFile[]; fixCheckAt: string | null;
 };
+export type TicketFile = { id: string; name: string; mime: string; size: number; uploadedAt: string; source: string; kind: string };
 export type TicketEvent = { id: string; type: string; message: string; data: Record<string, any>; actorType: string; actorLabel: string; createdAt: string };
 /** HHO-08: one line of a ticket's full history, with who (or what) did it. */
 export type HistoryItem = { id: string; at: string; kind: string; title: string; detail?: string | null; actor: { type: string; label: string }; link?: string | null };
@@ -22,8 +25,33 @@ export type TicketSla = {
   scheduleBy: string; resolveBy: string; visitBy: string | null; state: SlaState;
   open: Array<{ stage: SlaStage; deadline: string }>; overdue: Array<{ stage: SlaStage; deadline: string; minutesLate: number; level: 1 | 2 }>;
 };
-/** finance: the ticket's quotes, approved expense, invoices and payments (FIN-01); history / cost / sla: HHO-08. */
-export type TicketDetail = Ticket & { timeline: TicketEvent[]; finance: FinanceRecord[]; history: HistoryItem[]; cost: TicketCost[] | null; sla: TicketSla };
+/** HHO-10 / HHO-11: one supplier asked to quote, with their answer and track record. */
+export type QuoteRequest = {
+  id: string; supplierId: string; supplierName: string; status: string; statusLabel: string; channel: string | null; error: string | null;
+  sentAt: string | null; remindedAt: string | null; repliedAt: string | null; readBy: string | null;
+  quote: {
+    amount: number; currency: string; earliestAt: string | null; earliestText: string | null; inclusions: string | null; warranty: string | null;
+    validUntil: string | null; expired: boolean; notes: string | null; quoteId: string | null; quoteStatus: string | null;
+  } | null;
+  supplier: { preferred: boolean; rating: number | null; ratings: number; jobs: number; completionRate: number | null; avgArriveMinutes: number | null; documentAlerts: DocumentAlert[] };
+  score: number | null; recommended: boolean;
+};
+export type TicketQuotes = {
+  round: {
+    id: string; status: "open" | "closed" | "cancelled"; deadlineAt: string; deadlineText: string; timeWindow: string | null; closedAt: string | null;
+    closeReason: string | null; createdAt: string; approval: { id: string; status: string } | null;
+  } | null;
+  requests: QuoteRequest[]; recommendation: { requestId: string; reason: string | null } | null; canStart: boolean;
+};
+/** HHO-13: the booked job. */
+export type TicketJob = {
+  requestId: string; supplierId: string; supplierName: string; channel: string | null; error: string | null; bookedAt: string; confirmedAt: string | null;
+  visitRemindedAt: string | null; completedAt: string | null; amount: number | null; currency: string | null; finalAmount: number | null; invoiceId: string | null;
+} | null;
+/** finance: the ticket's quotes, approved expense, invoices and payments (FIN-01); history / cost / sla: HHO-08; quotes / job: HHO-10–13. */
+export type TicketDetail = Ticket & {
+  timeline: TicketEvent[]; finance: FinanceRecord[]; history: HistoryItem[]; cost: TicketCost[] | null; sla: TicketSla; quotes: TicketQuotes; job: TicketJob;
+};
 /** A row of the tickets list, with its response-time state. */
 export type TicketRow = Ticket & { sla?: { state: SlaState; overdue: SlaStage[] } };
 export type WorkingHours = { days: number[]; start: string; end: string };

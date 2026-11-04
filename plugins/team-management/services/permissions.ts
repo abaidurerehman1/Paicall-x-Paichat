@@ -170,6 +170,8 @@ const ROUTE_SECTIONS: { prefix: string; section: string; subsection: string }[] 
   { prefix: "/api/approvals/policies", section: "settings", subsection: "settings" },
   { prefix: "/api/approvals/settings", section: "settings", subsection: "settings" },
   { prefix: "/api/approvals", section: "approvals", subsection: "approvals" },
+  { prefix: "/api/finance/approvals/settings", section: "settings", subsection: "settings" },
+  { prefix: "/api/finance/approvals", section: "approvals", subsection: "approvals" }, // FIN-03: approving expenses
   { prefix: "/api/automations", section: "automations", subsection: "automations" },
   { prefix: "/api/tasks", section: "tasks", subsection: "tasks" },
   { prefix: "/api/staff", section: "tasks", subsection: "tasks" },

@@ -51,7 +51,7 @@ function setStoredConsent(preferences: ConsentPreferences): void {
   }
 }
 
-const STAFF_TOOL_PATH = /^\/(s|t)\/[^/]+/;
+const STAFF_TOOL_PATH = /^\/(s|t|q)\/[^/]+/; // staff app, task link, supplier job page (HHO-10)
 
 export function CookieConsentBanner() {
   const { t } = useTranslation();
@@ -153,7 +153,7 @@ export function CookieConsentBanner() {
     setShowBanner(false);
   };
 
-  // Staff work links (task link /t/…, staff app /s/…) only keep what the tool needs to work (its
+  // Work links (task link /t/…, staff app /s/…, supplier job /q/…) only keep what the tool needs to work (its
   // offline queue); no analytics or marketing runs there, so the banner would only cover the buttons.
   if (!showBanner || STAFF_TOOL_PATH.test(location)) {
     return null;

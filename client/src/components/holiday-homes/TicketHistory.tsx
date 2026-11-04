@@ -4,7 +4,7 @@
 import { Link } from "wouter";
 import {
   AlertTriangle, ArrowRight, Bell, Bot, CalendarClock, CheckCircle2, CreditCard, FileText, ListChecks, MessageCircle, MessageSquare, Receipt,
-  Send, ShieldCheck, StickyNote, Timer, User, Wrench,
+  Send, ShieldCheck, StickyNote, Timer, User, Users, Wrench,
 } from "lucide-react";
 import { SLA_STAGE_LABEL, lateText, type SlaStage, type SlaState } from "@shared/maintenance-sla";
 import { fmtMoney, type HistoryItem, type TicketCost, type TicketSla } from "./maintenance";
@@ -29,6 +29,9 @@ const KIND: Record<string, { icon: typeof Bell; label: string; className?: strin
   task: { icon: ListChecks, label: "Task" },
   alert: { icon: Bell, label: "Alert" },
   escalation: { icon: AlertTriangle, label: "Escalation", className: "text-red-600 dark:text-red-400" },
+  rating: { icon: CheckCircle2, label: "Rating" },
+  quote_round: { icon: Users, label: "Quotes" }, // HHO-10
+  supplier_message: { icon: MessageSquare, label: "Supplier", className: "text-violet-600 dark:text-violet-400" }, // HHO-10 / HHO-13
 };
 
 export function HistoryList({ items }: { items: HistoryItem[] }) {

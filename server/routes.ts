@@ -126,6 +126,7 @@ import { createTaskTemplateRoutes } from "./tasks/templates-routes";
 import { createTaskReportRoutes } from "./tasks/reports-routes";
 import { createStaffRoutes } from "./staff/routes";
 import { createTaskLinkRoutes } from "./staff/link";
+import { createSupplierLinkRoutes } from "./holiday-homes/maintenance/supplier-link";
 import { createStaffAppRoutes } from "./staff/app";
 import { startStaffJobs } from "./staff/jobs";
 import { startHolidayHomesJobs } from "./holiday-homes/jobs";
@@ -1884,6 +1885,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // OPS-02 / OPS-03: field staff, assignment suggestions, tasks sent on WhatsApp / SMS and the staff's private task page
   app.use("/api/staff", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createStaffRoutes());
   app.use("/api/public/tasks", createTaskLinkRoutes());
+  // HHO-10 / HHO-13: the supplier's private job page (quote, confirm, done, photos)
+  app.use("/api/public/supplier-jobs", createSupplierLinkRoutes());
   // OPS-05: the staff app (personal link, no login)
   app.use("/api/public/staff-app", createStaffAppRoutes());
   startStaffJobs();

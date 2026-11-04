@@ -3,6 +3,9 @@
  * status kept in step with bookings every 5 minutes, supplier-booking approvals (HHO-12) wired to
  * the approvals engine, turnover-clean tasks (OPS-01) kept in step with bookings — right after a
  * booking changes and every 5 minutes. PMS sync runs on the integrations scheduler.
+ * Every minute (MAINTENANCE_JOB_MS): overdue tickets (HHO-08), quote rounds — deadlines, reminders,
+ * automatic rounds for new tickets (HHO-10) — and booked jobs: visit reminders, closing resolved
+ * tickets nobody complained about (HHO-13).
  */
 import { startIcalPoller } from "./ical";
 import { updateOccupancy } from "./reservations";
@@ -10,6 +13,8 @@ import { registerBookingApprovals } from "./maintenance/booking";
 import { listenForBookingChanges, syncAllTurnovers } from "./turnovers";
 import { listenForCleaningChanges } from "./cleaning";
 import { runTicketEscalations } from "./maintenance/sla";
+import { listenForNewTickets, runQuoteRounds } from "./maintenance/quotes";
+import { runJobFollowUps } from "./maintenance/job";
 
 let occupancy: NodeJS.Timeout | null = null;
 let escalations: NodeJS.Timeout | null = null;
@@ -19,6 +24,7 @@ export function startHolidayHomesJobs() {
   registerBookingApprovals(); // HHO-12: book the supplier once a booking is approved
   listenForBookingChanges(); // OPS-01: turnover tasks follow booking changes
   listenForCleaningChanges(); // HHO-06 / HHO-15: property status follows the clean and its inspection
+  listenForNewTickets(); // HHO-10: ask suppliers for quotes as soon as a ticket opens (when switched on)
   startIcalPoller();
   if (occupancy) return;
   const run = async () => {
@@ -32,14 +38,21 @@ export function startHolidayHomesJobs() {
   setTimeout(run, 25_000).unref?.();
   occupancy = setInterval(run, 5 * 60_000);
   occupancy.unref?.();
-  // HHO-08: overdue maintenance tickets, every minute (a slow pass is not overlapped)
+  // Every minute: overdue tickets (HHO-08), quote rounds (HHO-10), booked jobs (HHO-13). A slow pass is not overlapped.
   escalations = setInterval(() => {
     if (escalating) return;
     escalating = true;
-    runTicketEscalations()
-      .then((n) => { if (n) console.log(`[Holiday homes] ${n} overdue ticket escalation(s)`); })
-      .catch((e) => console.error("[Holiday homes] ticket escalations failed:", e?.message ?? e))
-      .finally(() => { escalating = false; });
-  }, 60_000);
+    (async () => {
+      await runTicketEscalations()
+        .then((n) => { if (n) console.log(`[Holiday homes] ${n} overdue ticket escalation(s)`); })
+        .catch((e) => console.error("[Holiday homes] ticket escalations failed:", e?.message ?? e));
+      await runQuoteRounds()
+        .then((n) => { if (n) console.log(`[Holiday homes] ${n} quote round step(s)`); })
+        .catch((e) => console.error("[Holiday homes] quote rounds failed:", e?.message ?? e));
+      await runJobFollowUps()
+        .then((n) => { if (n) console.log(`[Holiday homes] ${n} job follow-up(s)`); })
+        .catch((e) => console.error("[Holiday homes] job follow-ups failed:", e?.message ?? e));
+    })().finally(() => { escalating = false; });
+  }, Number(process.env.MAINTENANCE_JOB_MS) || 60_000);
   escalations.unref?.();
 }

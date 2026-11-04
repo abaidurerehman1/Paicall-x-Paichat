@@ -18,7 +18,8 @@ import { actorLabel, ticketTimeline, type Actor, type Ticket } from "./tickets";
 
 export type HistoryKind =
   | "created" | "status" | "note" | "guest_message" | "reply" | "guest_update" | "approval" | "booking" | "visit"
-  | "quote" | "expense" | "invoice" | "payment" | "money" | "task" | "alert" | "escalation" | "rating";
+  | "quote" | "expense" | "invoice" | "payment" | "money" | "task" | "alert" | "escalation" | "rating"
+  | "quote_round" | "supplier_message";
 
 export type HistoryItem = {
   id: string; at: string; kind: HistoryKind; title: string; detail?: string | null;
@@ -28,6 +29,7 @@ export type HistoryItem = {
 const EVENT_KIND: Record<string, HistoryKind> = {
   created: "created", status: "status", note: "note", guest_update: "guest_update", approval: "approval",
   supplier_booked: "booking", expense: "expense", alert: "alert", escalation: "escalation", rating: "rating",
+  quote_round: "quote_round", quote: "quote", supplier_message: "supplier_message",
 };
 const iso = (v: unknown) => new Date(v as string).toISOString();
 const money = (n: number, currency: string) => `${currency} ${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

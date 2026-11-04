@@ -84,6 +84,8 @@ const TOOL_GROUPS: { category: string; tools: ToolRow[] }[] = [
     category: "Maintenance",
     tools: [
       { name: "suggest_suppliers", scope: "maintenance:read", description: "Suppliers for a repair that do its category and serve the property's area, best first, with reasons." },
+      { name: "get_ticket_quotes", scope: "maintenance:read", description: "The quotes suppliers gave for a ticket, best first, with the recommendation and its reason." },
+      { name: "request_supplier_quotes", scope: "maintenance:write", description: "Ask the best-matching suppliers for a price and a time; replies are read and compared automatically." },
     ],
   },
   {

@@ -7,6 +7,12 @@
  *   POST         /records/:id/status        { status, note? }   approve / reject a quote, void, cancel, confirm
  *   POST         /records/:id/attachments   multipart "file";   GET DELETE /records/:id/attachments/:fileId
  *   GET          /lookups                   properties, owners and suppliers for filters and forms
+ *
+ *   FIN-03 (team permission "Approvals" for team members):
+ *   GET          /approvals                 needs approval / approved / invoiced / paid, with totals and the bulk limit
+ *   POST         /approvals/approve         { kind: request | quote, id, optionId? }
+ *   POST         /approvals/bulk            { items: [{ kind, id }] } → approved within the bulk limit, the rest skipped with why
+ *   PUT          /approvals/settings        { bulkApproveLimit: number | null }   (owner)
  */
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
@@ -18,12 +24,14 @@ import {
 } from "./records";
 import { addAttachment, receiveAttachment, removeAttachment, sendAttachment } from "./attachments";
 import { FileError } from "../files/private-files";
+import { ApprovalError } from "../approvals/service";
+import { approvalsBoard, approveItem, bulkApprove, saveBulkLimit, type ApproverActor } from "./approvals";
 
 type AuthedRequest = Request & { userId?: string; isTeamMember?: boolean; teamMember?: { memberId: string } };
 
 const wrap = (fn: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: Request, res: Response) => {
   fn(req as AuthedRequest, res).catch((e: any) => {
-    if (e instanceof FinanceError || e instanceof FileError) return res.status(e.status).json({ success: false, error: e.message });
+    if (e instanceof FinanceError || e instanceof FileError || e instanceof ApprovalError) return res.status(e.status).json({ success: false, error: e.message });
     if (e instanceof z.ZodError) return res.status(400).json({ success: false, error: e.errors.map((x) => (x.path.length ? `${x.path.join(".")}: ${x.message}` : x.message)).join("; ") });
     console.error("[Finance]", e);
     res.status(500).json({ success: false, error: "Something went wrong. Please try again." });
@@ -35,6 +43,7 @@ function userIdOf(req: AuthedRequest) {
   return req.userId;
 }
 const actorOf = (req: AuthedRequest): FinanceActor => (req.isTeamMember && req.teamMember?.memberId ? { type: "team_member", id: req.teamMember.memberId } : { type: "user", id: req.userId ?? null });
+const approverOf = (req: AuthedRequest): ApproverActor => (req.isTeamMember && req.teamMember?.memberId ? { type: "team_member", id: req.teamMember.memberId } : { type: "user", id: userIdOf(req) });
 const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 
 export function createFinanceRoutes(): Router {
@@ -74,6 +83,20 @@ export function createFinanceRoutes(): Router {
     res.json({ success: true });
   }));
 
+  router.get("/approvals", wrap(async (req, res) => res.json({ success: true, data: await approvalsBoard(userIdOf(req)) })));
+  router.post("/approvals/approve", wrap(async (req, res) => {
+    const item = z.object({ kind: z.enum(["request", "quote"]), id: z.string().uuid(), optionId: z.string().max(40).nullable().optional() }).parse(req.body ?? {});
+    await approveItem(userIdOf(req), item, approverOf(req));
+    res.json({ success: true, data: await approvalsBoard(userIdOf(req)) });
+  }));
+  router.post("/approvals/bulk", wrap(async (req, res) => {
+    const result = await bulkApprove(userIdOf(req), req.body, approverOf(req));
+    res.json({ success: true, data: { ...result, board: await approvalsBoard(userIdOf(req)) } });
+  }));
+  router.put("/approvals/settings", wrap(async (req, res) => {
+    if (req.isTeamMember) throw new FinanceError(403, "Only the account owner can change the bulk approval limit");
+    res.json({ success: true, data: await saveBulkLimit(userIdOf(req), req.body) });
+  }));
   router.get("/lookups", wrap(async (req, res) => {
     const userId = userIdOf(req);
     const [properties, owners, suppliers] = await Promise.all([

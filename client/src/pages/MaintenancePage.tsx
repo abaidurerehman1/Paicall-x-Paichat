@@ -539,6 +539,70 @@ function ResponseTimesTab() {
   );
 }
 
+type SupplierQuotesSettings = {
+  auto: boolean; suppliers: number; replyMinutes: Record<SlaUrgency, number>; remind: boolean; shareAccess: boolean; closeAfterHours: number;
+};
+
+/** HHO-10 / HHO-13: asking suppliers for quotes automatically, reply times, access and closing fixed tickets. */
+function SupplierQuotesSettingsCard() {
+  const { toast } = useToast();
+  const { data } = useQuery<{ data: { supplierQuotes: SupplierQuotesSettings } }>({ queryKey: [`${HH}/settings`] });
+  const [draft, setDraft] = useState<SupplierQuotesSettings | null>(null);
+  const d = draft ?? data?.data.supplierQuotes ?? null;
+  const save = useMutation({
+    mutationFn: async () => (await apiRequest("PUT", `${HH}/settings`, { supplierQuotes: d })).json(),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`${HH}/settings`] }); setDraft(null); toast({ title: "Quote settings saved" }); },
+    onError: (e) => toast({ title: "Not saved", description: errText(e), variant: "destructive" }),
+  });
+  if (!d) return null;
+  const set = (next: Partial<SupplierQuotesSettings>) => setDraft({ ...d, ...next });
+  return (
+    <Card className="max-w-2xl space-y-4 p-4" data-testid="quote-settings">
+      <div>
+        <h2 className="font-semibold">Quotes and jobs</h2>
+        <p className="text-sm text-muted-foreground">
+          The AI asks the best-matching suppliers for a price and a time, reads their replies, reminds those who don't answer and, when replies close,
+          sends you the best quote with the reason — your spend rules decide whether it needs your approval.
+        </p>
+      </div>
+      <label className="flex items-center gap-2 text-sm"><Switch checked={d.auto} onCheckedChange={(v) => set({ auto: v })} data-testid="switch-auto-quotes" />Ask for quotes as soon as a ticket opens</label>
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="space-y-1.5">
+          <Label>Suppliers to ask</Label>
+          <Select value={String(d.suppliers)} onValueChange={(v) => set({ suppliers: Number(v) })}>
+            <SelectTrigger className="w-[100px]" data-testid="select-quote-suppliers"><SelectValue /></SelectTrigger>
+            <SelectContent>{[1, 2, 3].map((n) => <SelectItem key={n} value={String(n)}>{n}</SelectItem>)}</SelectContent>
+          </Select>
+        </div>
+        <label className="flex items-center gap-2 text-sm pb-2"><Switch checked={d.remind} onCheckedChange={(v) => set({ remind: v })} />Remind suppliers who haven't answered half-way</label>
+      </div>
+      <div className="space-y-1.5">
+        <Label>Replies close after (minutes)</Label>
+        <div className="flex flex-wrap gap-3">
+          {SLA_URGENCIES.map((u) => (
+            <label key={u} className="flex items-center gap-2 text-sm">
+              <Badge variant={URGENCY[u]?.tone ?? "secondary"}>{URGENCY[u]?.label ?? u}</Badge>
+              <Input type="number" min={10} className="w-[100px]" value={d.replyMinutes[u]} data-testid={`input-reply-${u}`}
+                onChange={(e) => set({ replyMinutes: { ...d.replyMinutes, [u]: Number(e.target.value) } })} />
+            </label>
+          ))}
+        </div>
+      </div>
+      <label className="flex items-start gap-2 text-sm">
+        <Switch checked={d.shareAccess} onCheckedChange={(v) => set({ shareAccess: v })} data-testid="switch-share-access" />
+        <span>Give the booked supplier the property's access details when nobody is staying<span className="block text-xs text-muted-foreground">Off: you are asked to arrange access. When a guest is staying, they let the supplier in.</span></span>
+      </label>
+      <div className="space-y-1.5">
+        <Label>Close a fixed ticket by itself after (hours) if nobody reports a problem</Label>
+        <Input type="number" min={1} className="max-w-[120px]" value={d.closeAfterHours} onChange={(e) => set({ closeAfterHours: Number(e.target.value) })} data-testid="input-close-after" />
+      </div>
+      <div className="flex justify-end">
+        <Button onClick={() => save.mutate()} disabled={save.isPending || !draft} data-testid="button-save-quote-settings">{save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save</Button>
+      </div>
+    </Card>
+  );
+}
+
 export default function MaintenancePage() {
   return (
     <div className="space-y-6">
@@ -558,7 +622,7 @@ export default function MaintenancePage() {
         <TabsContent value="tickets" className="mt-4"><TicketsTab /></TabsContent>
         <TabsContent value="suppliers" className="mt-4"><SuppliersTab /></TabsContent>
         <TabsContent value="rules" className="mt-4"><SpendRulesTab /></TabsContent>
-        <TabsContent value="sla" className="mt-4"><ResponseTimesTab /></TabsContent>
+        <TabsContent value="sla" className="mt-4 space-y-4"><ResponseTimesTab /><SupplierQuotesSettingsCard /></TabsContent>
       </Tabs>
     </div>
   );

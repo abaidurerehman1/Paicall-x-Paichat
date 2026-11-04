@@ -9,6 +9,12 @@
  *   POST                /tickets/:id/message-guest    { text }
  *   POST                /tickets/:id/book             { options: [{ supplierId, amount, note? }], etaNote? } → auto-approved or approval request
  *   POST                /tickets/:id/rate             { rating: 1–5, note? } (HHO-09, once resolved)
+ *   GET  POST           /tickets/:id/quotes           HHO-10 / HHO-11: the quote round (ranked, recommended) / ask suppliers { supplierIds?, count?, replyMinutes?, timeWindow? }
+ *   POST                /tickets/:id/quotes/cancel    stop asking
+ *   POST                /tickets/:id/quotes/:reqId    a quote a supplier gave by phone { amount, earliestAt?, earliestText?, inclusions?, warranty?, validDays?, notes? } | { decline }
+ *   POST                /tickets/:id/quotes/:reqId/choose   the host picks this quote → approval / booking
+ *   POST                /tickets/:id/fixed            HHO-13: { fixed: true } closes a resolved ticket; { fixed: false, note } reopens it
+ *   GET                 /tickets/:id/files/:fileId    a photo / document the supplier sent
  *   GET POST PUT        /suppliers(/:id)              ?category=;  POST /suppliers/:id/archive { archived }
  *                                                     GET /suppliers/:id: + stats, document warnings, recent jobs (HHO-09)
  *   GET                 /suppliers/match              ?ticketId | ?category&propertyId → matches (best first, reasons) + others (why not)
@@ -25,6 +31,9 @@ import { archiveSupplier, importSuppliers, listSuppliers, saveSupplier, supplier
 import { matchSuppliers } from "./supplier-match";
 import { addDocument, listDocuments, receiveDocument, removeDocument, sendDocument } from "./supplier-documents";
 import { requestBooking } from "./booking";
+import { applyQuote, cancelRound, chooseQuote, startQuoteRound, ticketQuotes } from "./quotes";
+import { settleFix, ticketJob } from "./job";
+import { sendTicketFile } from "./supplier-messages";
 import { ticketRecords } from "../../finance/records";
 import { ticketHistory } from "./history";
 import { ticketSla } from "./sla";
@@ -63,13 +72,31 @@ export function createMaintenanceRoutes(): Router {
   router.get("/tickets/:id", wrap(async (req, res) => {
     const userId = userIdOf(req);
     const ticket = await getTicket(userId, req.params.id);
-    const [timeline, finance, history, sla] = await Promise.all([ticketTimeline(userId, ticket.id), ticketRecords(userId, ticket.id), ticketHistory(userId, ticket), ticketSla(userId, ticket)]);
-    res.json({ success: true, data: { ...ticket, timeline, finance, history: history.items, cost: history.cost, sla } });
+    const [timeline, finance, history, sla, quotes, job] = await Promise.all([
+      ticketTimeline(userId, ticket.id), ticketRecords(userId, ticket.id), ticketHistory(userId, ticket), ticketSla(userId, ticket), ticketQuotes(userId, ticket.id), ticketJob(userId, ticket.id),
+    ]);
+    res.json({ success: true, data: { ...ticket, timeline, finance, history: history.items, cost: history.cost, sla, quotes, job } });
   }));
   router.post("/tickets/:id/status", wrap(async (req, res) => res.json({ success: true, data: await setTicketStatus(userIdOf(req), req.params.id, req.body, actorOf(req)) })));
   router.post("/tickets/:id/notes", wrap(async (req, res) => { await addNote(userIdOf(req), req.params.id, req.body?.note, actorOf(req)); res.status(201).json({ success: true }); }));
   router.post("/tickets/:id/message-guest", wrap(async (req, res) => { await messageGuest(userIdOf(req), req.params.id, req.body?.text, actorOf(req)); res.json({ success: true }); }));
   router.post("/tickets/:id/book", wrap(async (req, res) => res.json({ success: true, data: await requestBooking(userIdOf(req), req.params.id, req.body, actorOf(req)) })));
+  router.get("/tickets/:id/quotes", wrap(async (req, res) => res.json({ success: true, data: await ticketQuotes(userIdOf(req), req.params.id) })));
+  router.post("/tickets/:id/quotes", wrap(async (req, res) => res.status(201).json({ success: true, data: await startQuoteRound(userIdOf(req), req.params.id, req.body, actorOf(req)) })));
+  router.post("/tickets/:id/quotes/cancel", wrap(async (req, res) => res.json({ success: true, data: await cancelRound(userIdOf(req), req.params.id, actorOf(req)) })));
+  router.post("/tickets/:id/quotes/:reqId/choose", wrap(async (req, res) => res.json({ success: true, data: await chooseQuote(userIdOf(req), req.params.id, req.params.reqId, actorOf(req)) })));
+  router.post("/tickets/:id/quotes/:reqId", wrap(async (req, res) => {
+    const userId = userIdOf(req);
+    const { requests } = await ticketQuotes(userId, req.params.id);
+    if (!requests.some((r) => r.id === req.params.reqId)) throw new HolidayHomesError(404, "That supplier was not asked for this ticket");
+    await applyQuote(req.params.reqId, req.body, "staff", actorOf(req));
+    res.json({ success: true, data: await ticketQuotes(userId, req.params.id) });
+  }));
+  router.post("/tickets/:id/fixed", wrap(async (req, res) => {
+    const { fixed, note } = z.object({ fixed: z.boolean(), note: z.string().trim().max(500).nullable().optional() }).parse(req.body ?? {});
+    res.json({ success: true, data: await settleFix(userIdOf(req), req.params.id, fixed, actorOf(req), note ?? null) });
+  }));
+  router.get("/tickets/:id/files/:fileId", wrap(async (req, res) => sendTicketFile(userIdOf(req), req.params.id, req.params.fileId, res)));
   router.post("/tickets/:id/rate", wrap(async (req, res) => res.json({ success: true, data: await rateSupplier(userIdOf(req), req.params.id, req.body, actorOf(req)) })));
 
   router.get("/suppliers", wrap(async (req, res) => res.json({ success: true, data: await listSuppliers(userIdOf(req), { category: str(req.query.category), includeArchived: req.query.archived === "1" }) })));

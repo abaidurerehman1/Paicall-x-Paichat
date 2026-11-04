@@ -14,6 +14,12 @@
  *                                                done this long before the next guests arrive
  *   maintenanceSla   HHO-08: response-time limits per urgency (fix arranged / resolved, visit grace);
  *                    overdue tickets are escalated (server/holiday-homes/maintenance/sla.ts)
+ *   supplierQuotes   HHO-10 / HHO-13 (server/holiday-homes/maintenance/quotes.ts, job.ts):
+ *                      auto            ask the best-matching suppliers for quotes as soon as a ticket opens
+ *                      suppliers       how many to ask (1–3)
+ *                      replyMinutes    per urgency: when the quote round closes (one reminder half-way, if remind)
+ *                      shareAccess     give the booked supplier the property's access details when nobody is staying
+ *                      closeAfterHours a resolved ticket closes by itself when nobody says it is still broken
  */
 import { z } from "zod";
 import { pool } from "../db";
@@ -21,10 +27,12 @@ import { utcQuery } from "../utils/utc-query";
 import { HolidayHomesError } from "./properties";
 import { DEFAULT_TURNOVER_CHECKLIST, MAX_CHECKLIST_ITEMS } from "@shared/tasks";
 import { DEFAULT_MAINTENANCE_SLA, SLA_URGENCIES, type SlaUrgency } from "@shared/maintenance-sla";
+import { DEFAULT_REPLY_MINUTES } from "@shared/maintenance-quotes";
 
 const assigneeSchema = z.object({ type: z.enum(["user", "team_member", "staff"]), id: z.string().min(1).max(64) });
 const slaLimits = z.object({ scheduleMinutes: z.number().int().min(5).max(30 * 24 * 60), resolveMinutes: z.number().int().min(5).max(90 * 24 * 60) })
   .refine((l) => l.resolveMinutes >= l.scheduleMinutes, { message: "The time to resolve must be at least the time to arrange the fix" });
+const replyMinutes = z.number().int().min(10).max(7 * 24 * 60);
 
 export const holidayHomesSettingsSchema = z.object({
   aiGuestReplies: z.object({ enabled: z.boolean(), chatbotId: z.string().nullable() }),
@@ -44,6 +52,14 @@ export const holidayHomesSettingsSchema = z.object({
     visitGraceMinutes: z.number().int().min(0).max(24 * 60),
     limits: z.object(Object.fromEntries(SLA_URGENCIES.map((u) => [u, slaLimits])) as Record<SlaUrgency, typeof slaLimits>),
   }),
+  supplierQuotes: z.object({
+    auto: z.boolean(),
+    suppliers: z.number().int().min(1).max(3),
+    replyMinutes: z.object(Object.fromEntries(SLA_URGENCIES.map((u) => [u, replyMinutes])) as Record<SlaUrgency, typeof replyMinutes>),
+    remind: z.boolean(),
+    shareAccess: z.boolean(),
+    closeAfterHours: z.number().int().min(1).max(14 * 24),
+  }),
 });
 export type HolidayHomesSettings = z.infer<typeof holidayHomesSettingsSchema>;
 
@@ -56,6 +72,7 @@ export const DEFAULT_HOLIDAY_HOMES_SETTINGS: HolidayHomesSettings = {
     photosRequired: 2, inspection: { required: true, assignee: null }, alertBeforeCheckInMinutes: 180,
   },
   maintenanceSla: DEFAULT_MAINTENANCE_SLA,
+  supplierQuotes: { auto: false, suppliers: 3, replyMinutes: { ...DEFAULT_REPLY_MINUTES }, remind: true, shareAccess: false, closeAfterHours: 24 },
 };
 
 export function resolveHolidayHomesSettings(stored: unknown): HolidayHomesSettings {
@@ -71,6 +88,10 @@ export function resolveHolidayHomesSettings(stored: unknown): HolidayHomesSettin
     maintenanceSla: {
       ...DEFAULT_MAINTENANCE_SLA, ...(s.maintenanceSla ?? {}),
       limits: Object.fromEntries(SLA_URGENCIES.map((u) => [u, { ...DEFAULT_MAINTENANCE_SLA.limits[u], ...(s.maintenanceSla?.limits?.[u] ?? {}) }])),
+    },
+    supplierQuotes: {
+      ...DEFAULT_HOLIDAY_HOMES_SETTINGS.supplierQuotes, ...(s.supplierQuotes ?? {}),
+      replyMinutes: { ...DEFAULT_REPLY_MINUTES, ...(s.supplierQuotes?.replyMinutes ?? {}) },
     },
   });
   return parsed.success ? parsed.data : DEFAULT_HOLIDAY_HOMES_SETTINGS;

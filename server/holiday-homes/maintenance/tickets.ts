@@ -58,6 +58,8 @@ export function ticketRow(r: any) {
     appliance: r.appliance ?? null, photos: r.photos ?? [], status: r.status as TicketStatus,
     supplierId: r.supplier_id, supplierName: r.supplier_name ?? null, scheduledFor: r.scheduled_for, etaNote: r.eta_note,
     source: r.source, supplierRating: (r.supplier_rating ?? null) as number | null, supplierRatingNote: (r.supplier_rating_note ?? null) as string | null,
+    files: (r.files ?? []) as Array<{ id: string; name: string; mime: string; size: number; uploadedAt: string; source: string; kind: string }>,
+    fixCheckAt: (r.fix_check_at ?? null) as Date | null,
     resolvedAt: r.resolved_at, closedAt: r.closed_at, createdAt: r.created_at, updatedAt: r.updated_at,
   };
 }
@@ -106,6 +108,13 @@ export async function listTickets(userId: string, f: { status?: string; property
   return rows.map(ticketRow);
 }
 
+/** HHO-10: called after a ticket is opened (e.g. to ask suppliers for quotes); failures never undo the ticket. */
+type CreatedListener = (userId: string, ticket: Ticket) => Promise<unknown>;
+const createdListeners: CreatedListener[] = [];
+export function onTicketCreated(fn: CreatedListener) {
+  createdListeners.push(fn);
+}
+
 export type NewTicket = {
   propertyId: string; reservationId?: string | null; conversationId?: string | null; guestContactId?: string | null;
   category: IssueCategory; urgency: (typeof URGENCIES)[number]; safetyFlags?: string[]; title: string; description?: string | null;
@@ -128,7 +137,11 @@ export async function createTicket(userId: string, t: NewTicket, actor: Actor, e
          t.safetyFlags ?? [], t.title.slice(0, 200), t.description?.slice(0, 5000) ?? null, t.appliance ? JSON.stringify(t.appliance) : null,
          JSON.stringify(t.photos ?? []), t.source, t.status ?? "reported"]);
       await addEvent(userId, rows[0].id, "created", `Ticket #${rows[0].number} opened${t.source === "ai" ? " by the AI from the guest's message" : ""}`, eventData, actor);
-      return getTicket(userId, rows[0].id);
+      const ticket = await getTicket(userId, rows[0].id);
+      for (const fn of createdListeners) {
+        setImmediate(() => fn(userId, ticket).catch((e) => console.error("[Maintenance] after-create step failed:", e?.message ?? e)));
+      }
+      return ticket;
     } catch (e: any) {
       if (e?.code === "23505" && attempt < 4) continue; // another ticket took the number
       throw e;
@@ -159,7 +172,9 @@ const label = (t: Ticket) => (t.appliance && typeof (t.appliance as any).name ==
 /** What the guest is told at each step (null = nothing to say). */
 export function guestUpdateText(t: Ticket, status: TicketStatus): string | null {
   const what = label(t);
-  if (status === "scheduled") return `Update on the ${what} problem: a technician is booked${t.etaNote ? ` — ${t.etaNote}` : ""}. We'll keep you posted.`;
+  if (status === "scheduled") {
+    return `Update on the ${what} problem: a technician is booked${t.etaNote ? ` — ${t.etaNote}` : ""}.${t.etaNote ? " If that time doesn't suit you, just reply here." : " We'll keep you posted."}`;
+  }
   if (status === "in_progress") return `The technician is working on the ${what} now.`;
   if (status === "resolved") return `The ${what} problem should be fixed now. Please let us know if anything is still not right.`;
   if (status === "cancelled") return `We've closed the report about the ${what}. If it is still a problem, just reply here.`;

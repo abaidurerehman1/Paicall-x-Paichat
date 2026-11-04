@@ -6,9 +6,10 @@
  *      Any other first message records the opt-in.
  *   2. Media is downloaded to private storage; voice notes are transcribed (Whisper) and the
  *      transcript becomes the message text.
- *   3. HHO-07: a holiday-home guest (phone matches a current stay) reporting a problem gets
+ *   3. Field staff (OPS-03) and suppliers (HHO-10 / HHO-13) answering about their task, quote or job.
+ *   4. HHO-07: a holiday-home guest (phone matches a current stay) reporting a problem gets
  *      troubleshooting steps or a maintenance ticket, and the host is alerted for emergencies.
- *   4. If the account switched the AI on and no person handles the conversation (CHT-04):
+ *   5. If the account switched the AI on and no person handles the conversation (CHT-04):
  *      the handover rules may pass it to staff; otherwise the AI answers from the chatbot's
  *      knowledge base. Quick bursts of messages are answered once, conversations one at a time.
  */
@@ -26,6 +27,7 @@ import { stayForPhone } from "../holiday-homes/guest-channel";
 import { triageGuestMessage } from "../holiday-homes/issues/triage";
 import { handleStaffMessage } from "../staff/replies";
 import { handleBackupButton } from "../holiday-homes/cleaning";
+import { handleSupplierMessage } from "../holiday-homes/maintenance/supplier-inbound";
 
 export interface InboundEvent { userId: string; messagingConversationId: string; messageId: string; from: string; message: any }
 
@@ -262,6 +264,12 @@ export async function handleInbound(e: InboundEvent) {
     userId: e.userId, channel: "whatsapp", from: String(e.from), text, buttonId: m.interactive?.button_reply?.id ?? null, media,
   }).catch((err) => { console.error("[WhatsApp] staff reply failed:", err?.message ?? err); return false; });
   if (staffHandled) return;
+
+  // HHO-10 / HHO-13: a supplier answering a quote request or about a booked job — kept on the ticket.
+  const supplierHandled = await handleSupplierMessage({
+    userId: e.userId, from: String(e.from), text, buttonId: m.interactive?.button_reply?.id ?? null, media,
+  }).catch((err) => { console.error("[WhatsApp] supplier reply failed:", err?.message ?? err); return false; });
+  if (supplierHandled) return;
 
   // HHO-07: a guest with a current stay reporting a problem → troubleshooting / ticket / host alert first.
   if (conv && text.trim()) {

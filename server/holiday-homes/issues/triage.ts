@@ -28,6 +28,7 @@ import { sendToGuest } from "../guest-channel";
 import { CATEGORY_LABEL, SAFETY_LABEL, classifyFollowUp, classifyIssue, type IssueCategory } from "./classify";
 import { troubleshootingSteps } from "./troubleshoot";
 import { OPEN_STATUSES, addEvent, createTicket, type Ticket } from "../maintenance/tickets";
+import { handleGuestFixReply } from "../maintenance/job";
 
 export type TriageInput = {
   userId: string;
@@ -152,8 +153,12 @@ async function afterTicket(input: TriageInput, t: Ticket, canReply: boolean) {
 }
 
 export async function triageGuestMessage(input: TriageInput): Promise<{ handled: boolean; ticketId?: string; issueId?: string }> {
+  if (!input.text.trim()) return { handled: false };
+  // HHO-13: the guest answering "is it fixed now?" closes the ticket, or reopens it.
+  const fix = await handleGuestFixReply(input.userId, input.conversationId, input.text);
+  if (fix.handled) return { handled: true, ticketId: fix.ticketId };
   const settings = await getHolidayHomesSettings(input.userId);
-  if (!settings.issueTriage.enabled || !input.text.trim()) return { handled: false };
+  if (!settings.issueTriage.enabled) return { handled: false };
   const canReply = await mayReply(input.userId, input.conversationId, settings.issueTriage.replyToGuest);
 
   // 1. Follow-up to troubleshooting steps

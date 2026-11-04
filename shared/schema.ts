@@ -466,6 +466,8 @@ export const workspaces = pgTable("workspaces", {
   conversationRetentionDays: integer("conversation_retention_days"),
   // PLT-07: owner's WhatsApp number for one-tap approval requests (E.164).
   approvalWhatsapp: text("approval_whatsapp"),
+  // FIN-03: expenses up to this amount each can be approved several at once (NULL = no bulk approval limit).
+  bulkApproveLimit: decimal("bulk_approve_limit", { precision: 12, scale: 2 }),
   // CHT-04: when the AI hands a conversation to staff (see server/handover/service.ts for defaults).
   handoverSettings: jsonb("handover_settings").$type<Record<string, unknown>>(),
   // CAL-01/02: DNC, local calling hours, consent policy, disclosure, call caps (server/calling/settings.ts).
@@ -1274,6 +1276,9 @@ export const maintenanceTickets = pgTable("maintenance_tickets", {
   // HHO-09: the host's rating of the supplier's work on this ticket (1–5), for the supplier's stats
   supplierRating: integer("supplier_rating"),
   supplierRatingNote: text("supplier_rating_note"),
+  // HHO-13: photos and documents the supplier sent (completion photos, quote / invoice PDFs), private files
+  files: jsonb("files").$type<Array<FinanceAttachment & { source: string; kind: string }>>().notNull().default(sql`'[]'::jsonb`),
+  fixCheckAt: timestamp("fix_check_at"), // when the guest was asked whether it is fixed (closes on yes, or after the timeout)
   resolvedAt: timestamp("resolved_at"),
   closedAt: timestamp("closed_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -1308,6 +1313,75 @@ export const maintenanceTicketEscalations = pgTable("maintenance_ticket_escalati
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (table) => ({
   kindUnique: uniqueIndex("uq_maintenance_ticket_escalations").on(table.ticketId, table.kind),
+}));
+
+/** HHO-10: a quote round — suppliers asked to quote for a ticket until the deadline; then HHO-11 recommends one. */
+export const maintenanceQuoteRounds = pgTable("maintenance_quote_rounds", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  ticketId: varchar("ticket_id").notNull().references(() => maintenanceTickets.id, { onDelete: "cascade" }),
+  status: text("status").notNull().default("open"), // open | closed | cancelled
+  deadlineAt: timestamp("deadline_at").notNull(),
+  timeWindow: text("time_window"), // when the work should happen, as told to suppliers ("today", "after 2 pm")
+  closedAt: timestamp("closed_at"),
+  closeReason: text("close_reason"), // all_answered | deadline | chosen | cancelled
+  recommendedRequestId: varchar("recommended_request_id"), // HHO-11: the supplier request whose quote is recommended
+  recommendationReason: text("recommendation_reason"),
+  approvalRequestId: varchar("approval_request_id"), // the decision sent to the host (PLT-07)
+  createdByType: text("created_by_type").notNull().default("system"),
+  createdById: varchar("created_by_id"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  ticketIdx: index("idx_maintenance_quote_rounds_ticket").on(table.ticketId),
+  openUnique: uniqueIndex("uq_maintenance_quote_rounds_open").on(table.ticketId).where(sql`status = 'open'`),
+  deadlineIdx: index("idx_maintenance_quote_rounds_deadline").on(table.deadlineAt).where(sql`status = 'open'`),
+}));
+
+/**
+ * HHO-10 / HHO-13: one supplier asked about one ticket — first for a quote (in a round), then, if
+ * chosen, the job itself. The supplier answers on WhatsApp or on their private link (/q/<token>).
+ */
+export const maintenanceSupplierRequests = pgTable("maintenance_supplier_requests", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  ticketId: varchar("ticket_id").notNull().references(() => maintenanceTickets.id, { onDelete: "cascade" }),
+  roundId: varchar("round_id").references(() => maintenanceQuoteRounds.id, { onDelete: "cascade" }), // null = booked directly
+  supplierId: varchar("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
+  // sent | failed | quoted | declined | no_response | booked | lost | withdrawn
+  status: text("status").notNull().default("sent"),
+  channel: text("channel"), // whatsapp | email | null (not delivered)
+  toAddress: text("to_address"),
+  tokenHash: text("token_hash").notNull(), // the private link's token, hashed
+  error: text("error"),
+  sentAt: timestamp("sent_at"),
+  remindedAt: timestamp("reminded_at"),
+  repliedAt: timestamp("replied_at"),
+  // The quote as understood from their reply (or typed on the link / by staff)
+  amount: decimal("amount", { precision: 12, scale: 2 }),
+  currency: text("currency"),
+  earliestAt: timestamp("earliest_at"),
+  earliestText: text("earliest_text"),
+  inclusions: text("inclusions"),
+  warranty: text("warranty"),
+  validUntil: date("valid_until", { mode: "string" }),
+  quoteNotes: text("quote_notes"),
+  readBy: text("read_by"), // rules | ai | link | staff
+  quoteId: varchar("quote_id").references(() => financeRecords.id, { onDelete: "set null" }), // FIN-01 quote
+  // HHO-13: the job
+  bookedAt: timestamp("booked_at"),
+  confirmedAt: timestamp("confirmed_at"),
+  visitRemindedAt: timestamp("visit_reminded_at"),
+  completedAt: timestamp("completed_at"),
+  finalAmount: decimal("final_amount", { precision: 12, scale: 2 }),
+  invoiceId: varchar("invoice_id").references(() => financeRecords.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  ticketIdx: index("idx_maintenance_supplier_requests_ticket").on(table.ticketId),
+  roundIdx: index("idx_maintenance_supplier_requests_round").on(table.roundId),
+  supplierIdx: index("idx_maintenance_supplier_requests_supplier").on(table.supplierId, table.status),
+  tokenUnique: uniqueIndex("uq_maintenance_supplier_requests_token").on(table.tokenHash),
 }));
 
 /**
