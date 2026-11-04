@@ -468,6 +468,10 @@ export const workspaces = pgTable("workspaces", {
   approvalWhatsapp: text("approval_whatsapp"),
   // FIN-03: expenses up to this amount each can be approved several at once (NULL = no bulk approval limit).
   bulkApproveLimit: decimal("bulk_approve_limit", { precision: 12, scale: 2 }),
+  // FIN-02: invoices forwarded to invoices-<token>@… (or posted to /api/webhooks/finance-inbox/<token>) land in the inbox
+  financeInboxToken: text("finance_inbox_token").unique(),
+  // FIN-04: { enabled, recipients[], groupBy[] } — the monthly report by email (server/finance/report-jobs.ts)
+  financeReportSchedule: jsonb("finance_report_schedule").$type<Record<string, unknown>>(),
   // CHT-04: when the AI hands a conversation to staff (see server/handover/service.ts for defaults).
   handoverSettings: jsonb("handover_settings").$type<Record<string, unknown>>(),
   // CAL-01/02: DNC, local calling hours, consent policy, disclosure, call caps (server/calling/settings.ts).
@@ -1090,6 +1094,11 @@ export const propertyOwners = pgTable("property_owners", {
   feeValue: decimal("fee_value", { precision: 12, scale: 2 }).notNull().default("0"),
   feeBasis: text("fee_basis").notNull().default("net"), // gross | net (after channel fees)
   notes: text("notes"),
+  // HHO-17: the owner's read-only portal link (/o/<token>, hash stored) and monthly statement by email
+  portalTokenHash: text("portal_token_hash"),
+  portalLinkCreatedAt: timestamp("portal_link_created_at"),
+  portalLastSeenAt: timestamp("portal_last_seen_at"),
+  statementEmail: boolean("statement_email").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
@@ -1459,12 +1468,109 @@ export const financeRecords = pgTable("finance_records", {
   ticketIdx: index("idx_finance_records_ticket").on(table.ticketId),
   propertyIdx: index("idx_finance_records_property").on(table.propertyId),
   supplierIdx: index("idx_finance_records_supplier").on(table.supplierId),
+  // FIN-04: one live booking-revenue record per reservation (server/finance/booking-revenue.ts)
+  bookingRevenueUnique: uniqueIndex("uq_finance_records_booking_revenue").on(table.reservationId).where(sql`type = 'revenue' AND status = 'recorded' AND category = 'booking_income'`),
   typeCheck: check("chk_finance_records_type", sql`type IN ('estimate', 'quote', 'expense', 'invoice', 'payment', 'refund', 'revenue')`),
   directionCheck: check("chk_finance_records_direction", sql`direction IN ('cost', 'income')`),
   amountsCheck: check("chk_finance_records_amounts", sql`amount >= 0 AND tax_rate >= 0 AND tax_rate <= 100 AND total >= 0`),
 }));
 
 export type FinanceAttachment = { id: string; name: string; mime: string; size: number; uploadedAt: string };
+
+/**
+ * FIN-02: a supplier invoice or receipt that arrived (WhatsApp, email, upload), what the AI read
+ * from it and what it became. Low confidence or no match → waits for review.
+ */
+export const financeDocuments = pgTable("finance_documents", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  source: text("source").notNull(), // whatsapp | email | upload
+  sender: text("sender"), // phone or email it came from
+  file: jsonb("file").$type<FinanceAttachment>().notNull(), // private file (finance store)
+  status: text("status").notNull().default("processing"), // processing | needs_review | recorded | not_invoice | discarded | failed
+  extracted: jsonb("extracted").$type<Record<string, unknown>>(),
+  confidence: real("confidence"),
+  issues: text("issues").array().notNull().default(sql`'{}'::text[]`), // why it needs a look / mismatches
+  supplierId: varchar("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
+  ticketId: varchar("ticket_id").references(() => maintenanceTickets.id, { onDelete: "set null" }),
+  expenseId: varchar("expense_id").references(() => financeRecords.id, { onDelete: "set null" }),
+  recordId: varchar("record_id").references(() => financeRecords.id, { onDelete: "set null" }), // the invoice it became
+  error: text("error"),
+  reviewedBy: varchar("reviewed_by"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userStatusIdx: index("idx_finance_documents_user_status").on(table.userId, table.status, table.createdAt),
+}));
+
+/** FIN-04 / HHO-17: scheduled sends already made (monthly report, owner statements), so each goes once. */
+export const financeScheduledSends = pgTable("finance_scheduled_sends", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // report | owner_statement
+  ref: text("ref").notNull().default(""), // owner id for statements
+  period: text("period").notNull(), // YYYY-MM
+  result: text("result"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  once: uniqueIndex("uq_finance_scheduled_sends").on(table.userId, table.kind, table.ref, table.period),
+}));
+
+/** HHO-14: a smart lock on a property (provider "test" simulates one; real platforms plug in the same way). */
+export const smartLocks = pgTable("smart_locks", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  propertyId: varchar("property_id").notNull().references(() => properties.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(), // test | (nuki, ttlock … later)
+  name: text("name").notNull(),
+  externalId: text("external_id"), // the device id on the provider
+  credentialsEnc: text("credentials_enc"), // provider credentials, encrypted
+  batteryLevel: integer("battery_level"),
+  online: boolean("online").notNull().default(true),
+  batteryTaskId: varchar("battery_task_id"), // the open "replace batteries" task (one at a time)
+  lastEventAt: timestamp("last_event_at"),
+  archivedAt: timestamp("archived_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  propertyIdx: index("idx_smart_locks_property").on(table.propertyId),
+}));
+
+/** HHO-14: a time-limited door code — per reservation (the stay) or per supplier visit (the visit window). */
+export const lockAccessCodes = pgTable("lock_access_codes", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  lockId: varchar("lock_id").notNull().references(() => smartLocks.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // reservation | supplier | manual
+  reservationId: varchar("reservation_id").references(() => reservations.id, { onDelete: "cascade" }),
+  ticketId: varchar("ticket_id").references(() => maintenanceTickets.id, { onDelete: "cascade" }),
+  supplierRequestId: varchar("supplier_request_id"),
+  label: text("label").notNull(), // "Sara Khan (stay)", "Key Masters (job #12)"
+  codeEnc: text("code_enc").notNull(), // the code, encrypted
+  externalCodeId: text("external_code_id"), // its id on the provider
+  startsAt: timestamp("starts_at").notNull(),
+  endsAt: timestamp("ends_at").notNull(),
+  status: text("status").notNull().default("active"), // active | revoked | expired | failed
+  error: text("error"),
+  revokedAt: timestamp("revoked_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  lockIdx: index("idx_lock_access_codes_lock").on(table.lockId, table.status),
+  reservationIdx: index("idx_lock_access_codes_reservation").on(table.reservationId),
+  ticketIdx: index("idx_lock_access_codes_ticket").on(table.ticketId),
+}));
+
+/** HHO-14: what a lock reported (battery, failed attempts, a code used, offline). */
+export const lockEvents = pgTable("lock_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  lockId: varchar("lock_id").notNull().references(() => smartLocks.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  type: text("type").notNull(), // battery | failed_attempts | code_used | code_rejected | offline | online
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  lockIdx: index("idx_lock_events_lock").on(table.lockId, table.createdAt),
+}));
 
 /**
  * OPS-01: the task engine, one for every industry (cleaners, technicians, sales, support).

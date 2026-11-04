@@ -86,13 +86,17 @@ declare module "http" {
     rawBody: unknown
   }
 }
-app.use(express.json({
+const jsonBody = express.json({
   limit: "2mb",
   verify: (req, _res, buf) => {
     req.rawBody = buf;
   }
-}));
-app.use(express.urlencoded({ extended: false, limit: "2mb" }));
+});
+const formBody = express.urlencoded({ extended: false, limit: "2mb" });
+// FIN-02: forwarded invoice emails carry attachments; that webhook parses its own (larger) body.
+const ownBody = (req: express.Request) => req.path.startsWith("/api/webhooks/finance-inbox/");
+app.use((req, res, next) => (ownBody(req) ? next() : jsonBody(req, res, next)));
+app.use((req, res, next) => (ownBody(req) ? next() : formBody(req, res, next)));
 app.use(cookieParser()); // Parse cookies for refresh token handling
 
 // Static file caching options (7 days for images/audio, reduces repeat requests)

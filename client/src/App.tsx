@@ -49,6 +49,9 @@ const TicketDetailPage = lazy(() => import("@/pages/TicketDetailPage"));
 const SupplierDetailPage = lazy(() => import("@/pages/SupplierDetailPage"));
 const FinancePage = lazy(() => import("@/pages/FinancePage"));
 const ExpenseApprovalsPage = lazy(() => import("@/pages/ExpenseApprovalsPage"));
+const FinanceReportsPage = lazy(() => import("@/pages/FinanceReportsPage"));
+const FinanceInvoicesPage = lazy(() => import("@/pages/FinanceInvoicesPage"));
+const OwnerPortalPage = lazy(() => import("@/pages/OwnerPortalPage"));
 const TasksPage = lazy(() => import("@/pages/TasksPage"));
 const TaskDetailPage = lazy(() => import("@/pages/TaskDetailPage"));
 const StaffPage = lazy(() => import("@/pages/StaffPage"));
@@ -312,6 +315,7 @@ function PublicRouter() {
           <Route path="/u/:token" component={PreferenceCentrePage} />
           <Route path="/t/:token" component={TaskLinkPage} />
           <Route path="/q/:token" component={SupplierJobPage} />
+          <Route path="/o/:token" component={OwnerPortalPage} />
           <Route path="/s/:token" component={StaffAppPage} />
           <Route path="/confirm/:token" component={ConfirmSubscriptionPage} />
 
@@ -415,6 +419,8 @@ function UserRouter() {
                   <Route path="/app/maintenance/:id" component={TicketDetailPage} />
                   <Route path="/app/maintenance" component={MaintenancePage} />
                   <Route path="/app/finance/approvals" component={ExpenseApprovalsPage} />
+                  <Route path="/app/finance/reports" component={FinanceReportsPage} />
+                  <Route path="/app/finance/invoices" component={FinanceInvoicesPage} />
                   <Route path="/app/finance/:id" component={FinanceRecordPage} />
                   <Route path="/app/finance" component={FinancePage} />
                   <Route path="/app/tasks/templates" component={TaskTemplatesPage} />
@@ -520,6 +526,8 @@ function TeamMemberRouter() {
                   <Route path="/app/maintenance/:id" component={TicketDetailPage} />
                   <Route path="/app/maintenance" component={MaintenancePage} />
                   <Route path="/app/finance/approvals" component={ExpenseApprovalsPage} />
+                  <Route path="/app/finance/reports" component={FinanceReportsPage} />
+                  <Route path="/app/finance/invoices" component={FinanceInvoicesPage} />
                   <Route path="/app/finance/:id" component={FinanceRecordPage} />
                   <Route path="/app/finance" component={FinancePage} />
                   <Route path="/app/tasks/templates" component={TaskTemplatesPage} />

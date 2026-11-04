@@ -9,6 +9,8 @@
  *   applyJobReply()      what the supplier says (WhatsApp or link): confirmed, can't make it (host
  *                        alerted), on the way (guest told), arrived (in progress), done (resolved) —
  *                        with photos and the final cost, recorded as their invoice (FIN-01).
+ *   HHO-14: at a property with a smart lock the supplier gets a door code for the visit window
+ *   (revoked when they report the job done, or when the job goes to someone else).
  *   Done → the guest is asked whether it is fixed. YES closes the ticket; "still broken" reopens it
  *   and alerts the host. With no guest to ask, the host confirms on the ticket. Nobody complains →
  *   it closes after supplierQuotes.closeAfterHours.
@@ -26,6 +28,7 @@ import { getSupplier, type Supplier } from "./suppliers";
 import { businessName, hashToken, newToken, sendToSupplier, supplierActor, supplierLink } from "./supplier-messages";
 import { createRecord } from "../../finance/records";
 import { formatWhen, parseAmount, type JobReply } from "@shared/maintenance-quotes";
+import { issueSupplierCode, revokeTicketCodes } from "../locks/service";
 
 const money = (amount: number, currency: string) => `${currency} ${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const REMIND_BEFORE_MINUTES = 120;
@@ -108,14 +111,19 @@ export async function confirmBooking(userId: string, t: Ticket, s: Supplier, pri
   }
 
   // Access: the guest when someone is staying; otherwise the property's details only if allowed.
+  // HHO-14: with a smart lock, the supplier gets their own code for the visit window.
+  const doorCode = await issueSupplierCode(userId, t, s.name, requestId)
+    .catch((e) => { console.error("[Maintenance] supplier door code failed:", e?.message ?? e); return null; });
   let access: string;
-  if (staying) access = "The guest staying there will let you in.";
+  if (doorCode) access = `door code ${doorCode.code} — works from ${doorCode.from} until ${doorCode.until}${staying ? " (a guest is staying)" : ""}.`;
+  else if (staying) access = "The guest staying there will let you in.";
   else if (settings.shareAccess && p.accessDetails) access = `${p.accessMethod ? `${String(p.accessMethod).replace(/_/g, " ")}: ` : ""}${p.accessDetails}`;
   else {
     access = "We'll send you the access details before your visit.";
     await addEvent(userId, t.id, "alert", `Nobody is staying at the visit time: arrange access for ${s.name}.`, { supplierId: s.id }, { type: "system", label: "Job coordination" });
     await NotificationService.create({ userId, type: "maintenance_ticket", title: `Arrange access for ${s.name}`, message: `Ticket #${t.number}: nobody is staying at the visit time.`, link: `/app/maintenance/${t.id}`, priority: 1 }).catch(() => {});
   }
+  if (doorCode) await addEvent(userId, t.id, "note", `Door code for ${s.name}: works from ${doorCode.from} until ${doorCode.until}; revoked when the job is done.`, {}, { type: "system", label: "Smart lock" });
   if (staying) await addEvent(userId, t.id, "note", "A guest is staying at the visit time; they are told when the technician comes.", {}, { type: "system", label: "Job coordination" });
 
   const when = await visitText(userId, t, zone);
@@ -252,6 +260,7 @@ export async function applyJobReply(r: SupplierRequestRow, input: { action: JobR
       await utcQuery(pool, `UPDATE maintenance_supplier_requests SET completed_at = coalesce(completed_at, now()), confirmed_at = coalesce(confirmed_at, now()), updated_at = now() WHERE id = $1`, [r.id]);
       const { changed, ticket } = await changeStatus(userId, t.id, "resolved", actor, { onlyFrom: ["scheduled", "in_progress"], note: `${s.name} reported it done${input.photos ? ` with ${input.photos} photo${input.photos === 1 ? "" : "s"}` : ""}` });
       t = ticket;
+      if (await revokeTicketCodes(userId, t.id, "job done")) await addEvent(userId, t.id, "note", `${s.name}'s door code was revoked (job done).`, {}, { type: "system", label: "Smart lock" });
       const invoice = amount != null ? await recordFinalCost(userId, r, t, s, amount) : null;
       if (changed) await askIfFixed(userId, t, s);
       if (invoice) return `Thanks! Final cost ${money(invoice.total, invoice.currency)} is recorded. We'll check with the guest.`;

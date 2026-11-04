@@ -209,12 +209,15 @@ export const ownerInput = z.object({
   feeValue: z.number().min(0).max(1_000_000).default(0),
   feeBasis: z.enum(["gross", "net"]).default("net"),
   notes: text(2000),
+  /** HHO-17: email the monthly statement (PDF) to the owner on the 1st. */
+  statementEmail: z.boolean().optional(), // left out: kept as it is
 }).refine((o) => o.feeType !== "percentage" || o.feeValue <= 100, { message: "A percentage fee is at most 100", path: ["feeValue"] });
 
 function ownerRow(r: any) {
   return {
     id: r.id, name: r.name, email: r.email, phone: r.phone, globalContactId: r.global_contact_id,
     feeType: r.fee_type, feeValue: Number(r.fee_value), feeBasis: r.fee_basis, notes: r.notes,
+    statementEmail: Boolean(r.statement_email), portalLinkCreatedAt: r.portal_token_hash ? r.portal_link_created_at : null, portalLastSeenAt: r.portal_last_seen_at ?? null,
     propertyCount: r.property_count ?? 0, createdAt: r.created_at,
   };
 }
@@ -228,13 +231,13 @@ export async function listOwners(userId: string) {
 
 export async function saveOwner(userId: string, id: string | null, raw: unknown) {
   const o = ownerInput.parse(raw);
-  const params = [o.name, o.email ?? null, o.phone ?? null, o.feeType, o.feeValue, o.feeBasis, o.notes ?? null];
+  const params = [o.name, o.email ?? null, o.phone ?? null, o.feeType, o.feeValue, o.feeBasis, o.notes ?? null, o.statementEmail ?? null];
   const { rows } = id
     ? await utcQuery(pool,
-        `UPDATE property_owners SET name = $3, email = $4, phone = $5, fee_type = $6, fee_value = $7, fee_basis = $8, notes = $9, updated_at = now()
+        `UPDATE property_owners SET name = $3, email = $4, phone = $5, fee_type = $6, fee_value = $7, fee_basis = $8, notes = $9, statement_email = coalesce($10, statement_email), updated_at = now()
          WHERE id = $1 AND user_id = $2 RETURNING *`, [id, userId, ...params])
     : await utcQuery(pool,
-        `INSERT INTO property_owners (user_id, name, email, phone, fee_type, fee_value, fee_basis, notes) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+        `INSERT INTO property_owners (user_id, name, email, phone, fee_type, fee_value, fee_basis, notes, statement_email) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9, false)) RETURNING *`,
         [userId, ...params]);
   if (!rows[0]) throw new HolidayHomesError(404, "Owner not found");
   return ownerRow(rows[0]);

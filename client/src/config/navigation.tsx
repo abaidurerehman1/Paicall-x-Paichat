@@ -39,6 +39,7 @@ import {
   Inbox,
   Zap,
   ShieldCheck,
+  TrendingUp,
   PhoneOff,
   Binoculars,
   Mail,
@@ -156,6 +157,8 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       item("finance-ledger", "nav.financeLedger", "Ledger", "/app/finance", Receipt),
       item("finance-approvals", "nav.financeApprovals", "Expense approvals", "/app/finance/approvals", ShieldCheck),
+      item("finance-invoices", "nav.financeInvoices", "Invoices", "/app/finance/invoices", FileText),
+      item("finance-reports", "nav.financeReports", "Reports", "/app/finance/reports", TrendingUp),
       item("billing", "nav.billingCredits", "Billing & Credits", "/app/billing", CreditCard),
     ],
   },

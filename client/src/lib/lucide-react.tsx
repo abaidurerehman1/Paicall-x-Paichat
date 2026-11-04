@@ -44,6 +44,7 @@ export {
   Prohibit as Ban,
   Bank as Banknote,
   ChartBar as BarChart,
+  BatteryMedium as Battery,
   ChartBarHorizontal as BarChart3,
   Bell as Bell,
   Book as Book,

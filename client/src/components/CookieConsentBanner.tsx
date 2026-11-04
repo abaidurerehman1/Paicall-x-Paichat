@@ -51,7 +51,7 @@ function setStoredConsent(preferences: ConsentPreferences): void {
   }
 }
 
-const STAFF_TOOL_PATH = /^\/(s|t|q)\/[^/]+/; // staff app, task link, supplier job page (HHO-10)
+const STAFF_TOOL_PATH = /^\/(s|t|q|o)\/[^/]+/; // staff app, task link, supplier job page (HHO-10), owner portal (HHO-17)
 
 export function CookieConsentBanner() {
   const { t } = useTranslation();

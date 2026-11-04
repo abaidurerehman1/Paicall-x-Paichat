@@ -8,7 +8,7 @@ import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import { audit } from "../approvals/service";
 import { MAX_ATTACHMENTS } from "@shared/finance";
-import { privateFiles } from "../files/private-files";
+import { privateFiles, type StoredFile } from "../files/private-files";
 import { FinanceError, getRecord, type FinanceActor } from "./records";
 
 const store = privateFiles("finance", "FINANCE_FILES_DIR");
@@ -36,6 +36,23 @@ export async function addAttachment(userId: string, recordId: string, file: Expr
   await audit({ userId, actor: auditActor(actor), action: "finance.attachment.added", outcome: "executed",
     entityType: "finance_record", entityId: recordId, data: { file: att.name, size: att.size } });
   return att;
+}
+
+/** FIN-02: stores a file that did not come through an upload (WhatsApp, email) in the finance store. */
+export const adoptFinanceFile = (userId: string, data: Buffer, mime: string, name: string) => store.adopt(userId, data, mime, name);
+export const financeFiles = store;
+
+/** FIN-02: puts a file already in the finance store (an invoice the AI read) on a record. */
+export async function attachStoredFile(userId: string, recordId: string, att: StoredFile, actor: FinanceActor) {
+  const { rowCount } = await utcQuery(pool,
+    `UPDATE finance_records SET attachments = attachments || $3::jsonb, updated_at = now()
+     WHERE id = $1 AND user_id = $2 AND jsonb_array_length(attachments) < $4 AND NOT attachments @> $5::jsonb`,
+    [recordId, userId, JSON.stringify([att]), MAX_ATTACHMENTS, JSON.stringify([{ id: att.id }])]);
+  if (rowCount) {
+    await audit({ userId, actor: auditActor(actor), action: "finance.attachment.added", outcome: "executed",
+      entityType: "finance_record", entityId: recordId, data: { file: att.name, size: att.size } });
+  }
+  return Boolean(rowCount);
 }
 
 export async function sendAttachment(userId: string, recordId: string, fileId: string, res: Response) {

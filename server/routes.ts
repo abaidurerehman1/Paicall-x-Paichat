@@ -127,6 +127,9 @@ import { createTaskReportRoutes } from "./tasks/reports-routes";
 import { createStaffRoutes } from "./staff/routes";
 import { createTaskLinkRoutes } from "./staff/link";
 import { createSupplierLinkRoutes } from "./holiday-homes/maintenance/supplier-link";
+import { createOwnerPortalRoutes } from "./holiday-homes/owner-portal";
+import { startFinanceJobs } from "./finance/report-jobs";
+import { createDocumentRoutes, createFinanceInboxWebhook } from "./finance/document-routes";
 import { createStaffAppRoutes } from "./staff/app";
 import { startStaffJobs } from "./staff/jobs";
 import { startHolidayHomesJobs } from "./holiday-homes/jobs";
@@ -1872,8 +1875,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // HHO-07 / HHO-12: guest issues → maintenance tickets, suppliers, spend rules and approvals
   app.use("/api/holiday-homes", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createMaintenanceRoutes());
   startHolidayHomesJobs();
+  startFinanceJobs(); // FIN-04 / HHO-17: monthly report and owner statement emails
 
   // FIN-01: operational finance ledger (estimates, quotes, approved expenses, invoices, payments)
+  // FIN-02: invoices read by the AI (before /api/finance), and the forwarded-email inbox
+  app.use("/api/finance/documents", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createDocumentRoutes());
+  app.use("/api/webhooks/finance-inbox", createFinanceInboxWebhook());
   app.use("/api/finance", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createFinanceRoutes());
 
   // OPS-01: task engine (staff, automations, the AI, turnovers)
@@ -1887,6 +1894,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/public/tasks", createTaskLinkRoutes());
   // HHO-10 / HHO-13: the supplier's private job page (quote, confirm, done, photos)
   app.use("/api/public/supplier-jobs", createSupplierLinkRoutes());
+  // HHO-17: the property owner's read-only portal (private link)
+  app.use("/api/public/owner-portal", createOwnerPortalRoutes());
   // OPS-05: the staff app (personal link, no login)
   app.use("/api/public/staff-app", createStaffAppRoutes());
   startStaffJobs();

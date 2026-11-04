@@ -19,6 +19,7 @@ import { NO_CONTEXT_REPLY } from "../modules/chat/chat-text";
 import { detectHandover } from "../handover/detect";
 import { getHandoverSettings, isAiPaused, startHandover } from "../handover/service";
 import { propertyKnowledge } from "./properties";
+import { guestDoorCode } from "./locks/service";
 import { getHolidayHomesSettings } from "./settings";
 
 export const PMS_CHANNEL = "pms" as const;
@@ -178,7 +179,10 @@ export async function bookingContext(userId: string, reservationId: string | nul
     `Booking: ${r.status}, check-in ${r.check_in}, check-out ${r.check_out}${r.guests_count ? `, ${r.guests_count} guests` : ""}`,
     `Today at the property: ${today}`,
   ].join("\n");
-  return `${stay}\n${await propertyKnowledge(userId, r.property_id, { includeAccess: staying })}`;
+  // HHO-14: the guest's own door code (smart lock), when it is time to share access.
+  const door = staying ? await guestDoorCode(reservationId).catch(() => null) : null;
+  const code = door ? `\nYour door code: ${door.code} (works from ${door.from} until ${door.until})` : "";
+  return `${stay}${code}\n${await propertyKnowledge(userId, r.property_id, { includeAccess: staying })}`;
 }
 
 async function answer(userId: string, conversationId: string, chatbotId: string, shareAccessDays: number) {

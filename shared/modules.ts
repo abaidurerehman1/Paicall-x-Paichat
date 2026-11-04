@@ -116,7 +116,7 @@ export const MODULES: ModuleDefinition[] = [
     label: "Finance",
     description: "Quotes, approved expenses, invoices and payments, linked to what they are for.",
     status: "live",
-    navKeys: ["finance-ledger", "finance-approvals"],
+    navKeys: ["finance-ledger", "finance-approvals", "finance-invoices", "finance-reports"],
     routes: ["/app/finance"],
     apiPrefixes: ["/api/finance"],
   },

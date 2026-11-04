@@ -15,6 +15,8 @@ import { listenForCleaningChanges } from "./cleaning";
 import { runTicketEscalations } from "./maintenance/sla";
 import { listenForNewTickets, runQuoteRounds } from "./maintenance/quotes";
 import { runJobFollowUps } from "./maintenance/job";
+import { listenForBookingRevenue, sweepBookingRevenue } from "../finance/booking-revenue";
+import { expireCodes, listenForLockBookings, sweepLockCodes } from "./locks/service";
 
 let occupancy: NodeJS.Timeout | null = null;
 let escalations: NodeJS.Timeout | null = null;
@@ -25,6 +27,8 @@ export function startHolidayHomesJobs() {
   listenForBookingChanges(); // OPS-01: turnover tasks follow booking changes
   listenForCleaningChanges(); // HHO-06 / HHO-15: property status follows the clean and its inspection
   listenForNewTickets(); // HHO-10: ask suppliers for quotes as soon as a ticket opens (when switched on)
+  listenForBookingRevenue(); // FIN-04: bookings become revenue in the ledger
+  listenForLockBookings(); // HHO-14: each booking gets its door code
   startIcalPoller();
   if (occupancy) return;
   const run = async () => {
@@ -34,6 +38,10 @@ export function startHolidayHomesJobs() {
     await syncAllTurnovers()
       .then((n) => { if (n) console.log(`[Holiday homes] ${n} turnover task(s) created`); })
       .catch((e) => console.error("[Holiday homes] turnover sync failed:", e?.message ?? e));
+    await sweepLockCodes().catch((e) => console.error("[Locks] code sweep failed:", e?.message ?? e));
+    await sweepBookingRevenue()
+      .then((n) => { if (n) console.log(`[Finance] ${n} booking revenue record(s) updated`); })
+      .catch((e) => console.error("[Finance] booking revenue sweep failed:", e?.message ?? e));
   };
   setTimeout(run, 25_000).unref?.();
   occupancy = setInterval(run, 5 * 60_000);
@@ -52,6 +60,9 @@ export function startHolidayHomesJobs() {
       await runJobFollowUps()
         .then((n) => { if (n) console.log(`[Holiday homes] ${n} job follow-up(s)`); })
         .catch((e) => console.error("[Holiday homes] job follow-ups failed:", e?.message ?? e));
+      await expireCodes()
+        .then((n) => { if (n) console.log(`[Locks] ${n} door code(s) expired`); })
+        .catch((e) => console.error("[Locks] code expiry failed:", e?.message ?? e));
     })().finally(() => { escalating = false; });
   }, Number(process.env.MAINTENANCE_JOB_MS) || 60_000);
   escalations.unref?.();

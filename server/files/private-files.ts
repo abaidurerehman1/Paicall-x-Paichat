@@ -106,6 +106,12 @@ export function privateFiles(area: string, envVar: string) {
       return { id, name, mime, size: data.length, uploadedAt: new Date().toISOString() };
     },
 
+    /** The file's bytes (e.g. to read an invoice with the AI, FIN-02). */
+    read(userId: string, f: StoredFile): Promise<Buffer> {
+      if (!allowed(f.mime)) throw new FileError(404, "File not found");
+      return fs.promises.readFile(pathOf(userId, f));
+    },
+
     /** Deletes the file from disk (the caller removes it from its record). */
     discard(userId: string, f: StoredFile) {
       fs.rm(pathOf(userId, f), { force: true }, () => {});

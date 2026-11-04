@@ -24,6 +24,8 @@ export type Property = {
 export type Owner = {
   id: string; name: string; email: string | null; phone: string | null; feeType: string; feeValue: number; feeBasis: string;
   notes: string | null; propertyCount: number;
+  /** HHO-17: monthly statement by email; when the portal link was made and last opened. */
+  statementEmail: boolean; portalLinkCreatedAt: string | null; portalLastSeenAt: string | null;
 };
 
 export type Reservation = {

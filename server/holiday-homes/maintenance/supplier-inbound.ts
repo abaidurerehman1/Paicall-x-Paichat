@@ -7,7 +7,8 @@
  *              supplier the request was sent to
  *   quotes     the reply is read by rules ("can come at 6pm, 350 AED"); when they find no price,
  *              by the AI (also from a quote PDF's text). Voice notes arrive already transcribed.
- *   the job    confirm / can't make it / on my way / arrived / done (+ photos, final amount)
+ *   the job    confirm / can't make it / on my way / arrived / done (+ photos, final amount); a photo
+ *              or PDF from them may be their invoice: FIN-02 reads it (server/finance/documents.ts)
  *   "#12" in a message picks that job when the supplier has several.
  */
 import fs from "fs/promises";
@@ -21,6 +22,7 @@ import { supplierRow, type Supplier } from "./suppliers";
 import { digitsOf, keepTicketFile, recordFromSupplier, sendToSupplier } from "./supplier-messages";
 import { applyJobReply, getSupplierRequest, type SupplierRequestRow } from "./job";
 import { applyQuote, type QuoteInput } from "./quotes";
+import { captureDocument, processLater } from "../../finance/documents";
 import { formatWhen, parseJobReply, parseQuoteReply, zonedInstant, type JobReply, type ParsedQuote } from "@shared/maintenance-quotes";
 
 export type SupplierMessage = {
@@ -177,9 +179,15 @@ export async function handleSupplierMessage(m: SupplierMessage): Promise<boolean
   if (m.media) {
     try {
       const isPdf = m.media.mimeType === "application/pdf";
-      await keepTicketFile(m.userId, r.ticket_id, await fs.readFile(m.media.path), m.media.mimeType, m.media.name, { source: "supplier", kind: isPdf ? "document" : "photo" });
+      const data = await fs.readFile(m.media.path);
+      await keepTicketFile(m.userId, r.ticket_id, data, m.media.mimeType, m.media.name, { source: "supplier", kind: isPdf ? "document" : "photo" });
       if (isPdf) documentText = await pdfText(m.media.path);
       else photos = 1;
+      // FIN-02: from a booked supplier, a photo or PDF may be their invoice — read it (in the background).
+      if (r.status === "booked") {
+        const docId = await captureDocument(m.userId, { source: "whatsapp", sender: m.from, data, mime: m.media.mimeType, name: m.media.name, supplierId: supplier.id, ticketId: r.ticket_id });
+        processLater(m.userId, docId);
+      }
     } catch (e: any) {
       console.warn("[Suppliers] file not kept:", e?.message ?? e);
     }

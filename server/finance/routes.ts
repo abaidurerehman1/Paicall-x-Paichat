@@ -13,6 +13,13 @@
  *   POST         /approvals/approve         { kind: request | quote, id, optionId? }
  *   POST         /approvals/bulk            { items: [{ kind, id }] } → approved within the bulk limit, the rest skipped with why
  *   PUT          /approvals/settings        { bulkApproveLimit: number | null }   (owner)
+ *
+ *   FIN-04:
+ *   GET          /reports                   ?from&to&groupBy=property,month&propertyId&ownerId&supplierId&category → rows, totals
+ *   GET          /reports/entries           same + key_<dimension>=<id>&currency → the records behind a row
+ *   GET          /reports/export            same + format=csv|xlsx → file
+ *   GET PUT      /reports/schedule          { enabled, recipients[], groupBy[] } — monthly email with the Excel report
+ *   POST         /reports/send              { month } — send it now
  */
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
@@ -26,6 +33,10 @@ import { addAttachment, receiveAttachment, removeAttachment, sendAttachment } fr
 import { FileError } from "../files/private-files";
 import { ApprovalError } from "../approvals/service";
 import { approvalsBoard, approveItem, bulkApprove, saveBulkLimit, type ApproverActor } from "./approvals";
+import { entriesFor, report, reportEntries, reportQuery } from "./reports";
+import { reportSheets, toCsv, toXlsx } from "./export";
+import { getReportSchedule, saveReportSchedule, sendMonthlyReport } from "./report-jobs";
+import { MONTH } from "../holiday-homes/owner-statements";
 
 type AuthedRequest = Request & { userId?: string; isTeamMember?: boolean; teamMember?: { memberId: string } };
 
@@ -96,6 +107,36 @@ export function createFinanceRoutes(): Router {
   router.put("/approvals/settings", wrap(async (req, res) => {
     if (req.isTeamMember) throw new FinanceError(403, "Only the account owner can change the bulk approval limit");
     res.json({ success: true, data: await saveBulkLimit(userIdOf(req), req.body) });
+  }));
+  router.get("/reports", wrap(async (req, res) => res.json({ success: true, data: await report(userIdOf(req), req.query) })));
+  router.get("/reports/entries", wrap(async (req, res) => res.json({ success: true, data: await entriesFor(userIdOf(req), req.query as Record<string, unknown>) })));
+  router.get("/reports/export", wrap(async (req, res) => {
+    const userId = userIdOf(req);
+    const r = await report(userId, req.query);
+    const entries = await reportEntries(userId, reportQuery.parse(req.query));
+    const sheets = reportSheets(r, entries);
+    const name = `finance-report-${r.from}-to-${r.to}`;
+    if (req.query.format === "csv") {
+      res.setHeader("Content-Type", "text/csv; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${name}.csv"`);
+      return res.send(toCsv(sheets[0].rows));
+    }
+    if (req.query.format !== "xlsx") throw new FinanceError(400, "format is csv or xlsx");
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${name}.xlsx"`);
+    res.send(await toXlsx(sheets));
+  }));
+  router.get("/reports/schedule", wrap(async (req, res) => res.json({ success: true, data: await getReportSchedule(userIdOf(req)) })));
+  router.put("/reports/schedule", wrap(async (req, res) => {
+    if (req.isTeamMember) throw new FinanceError(403, "Only the account owner can change the report email");
+    res.json({ success: true, data: await saveReportSchedule(userIdOf(req), req.body) });
+  }));
+  router.post("/reports/send", wrap(async (req, res) => {
+    const month = String(req.body?.month ?? "");
+    if (!MONTH.test(month)) throw new FinanceError(400, "month is YYYY-MM");
+    const schedule = await getReportSchedule(userIdOf(req));
+    if (!schedule.recipients.length) throw new FinanceError(400, "Add the email addresses first");
+    res.json({ success: true, data: { result: await sendMonthlyReport(userIdOf(req), month, schedule) } });
   }));
   router.get("/lookups", wrap(async (req, res) => {
     const userId = userIdOf(req);

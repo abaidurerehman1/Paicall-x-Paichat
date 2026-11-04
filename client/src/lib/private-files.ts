@@ -34,3 +34,20 @@ export async function openPrivateFile(url: string) {
   else window.location.assign(blobUrl);
   setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
 }
+
+/** Downloads a signed-in file (an export: CSV, Excel, PDF) under the given name. */
+export async function downloadPrivateFile(url: string, filename: string) {
+  const res = await authedFetch(url);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? "The file could not be downloaded");
+  }
+  const blobUrl = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = blobUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+}

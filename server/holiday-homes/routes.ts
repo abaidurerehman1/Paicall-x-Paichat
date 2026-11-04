@@ -9,6 +9,12 @@
  *   GET                 /property-options           { type, id, label, status } for other modules (?ids=a,b)
  *   GET POST            /properties/:id/ical        iCal links; DELETE /ical/:feedId, POST /ical/:feedId/refresh
  *   GET POST PUT DELETE /owners(/:id)
+ *   POST DELETE         /owners/:id/portal-link     HHO-17: a new private portal link ({ send } by email / WhatsApp) / revoke it
+ *   GET                 /owners/:id/statements/:month(/pdf)   HHO-17: the monthly statement
+ *   GET POST            /properties/:id/locks       HHO-14: the property's smart lock (with codes, events) / add { provider, name, externalId? }
+ *   GET DELETE          /locks/:id                  POST /locks/:id/codes { label, startsAt, endsAt } (a one-off code)
+ *   GET                 /lock-codes/:id             the code itself;  POST /lock-codes/:id/revoke
+ *   POST                /locks/:id/try              test lock: { code, at? } → opens?;  POST /locks/:id/simulate { event: battery|failed_attempts|offline|online, … }
  *   GET POST            /reservations               ?propertyId&from&to&includeCancelled=1 / manual create
  *   GET PATCH           /reservations/:id           manual ones only are editable; POST /reservations/:id/cancel
  *   GET PUT             /settings                   AI guest replies, when access codes are shared
@@ -23,6 +29,9 @@ import { createReservation, getReservation, listReservations, updateReservation 
 import { addFeed, listFeeds, refreshFeedNow, removeFeed } from "./ical";
 import { operationsCalendar } from "./operations";
 import { getHolidayHomesSettings, saveHolidayHomesSettings } from "./settings";
+import { issuePortalLink, revokePortalLink } from "./owner-portal";
+import { addLock, addManualCode, lockDetail, propertyLocks, removeLock, revealCode, revokeCodeById, simulate, tryCode } from "./locks/service";
+import { ownerStatement, statementPdf } from "./owner-statements";
 
 type AuthedRequest = Request & { userId?: string };
 
@@ -74,6 +83,29 @@ export function createHolidayHomesRoutes(): Router {
   router.post("/owners", wrap(async (req, res) => res.status(201).json({ success: true, data: await saveOwner(userIdOf(req), null, req.body) })));
   router.put("/owners/:id", wrap(async (req, res) => res.json({ success: true, data: await saveOwner(userIdOf(req), req.params.id, req.body) })));
   router.delete("/owners/:id", wrap(async (req, res) => { await deleteOwner(userIdOf(req), req.params.id); res.json({ success: true }); }));
+  // HHO-14: smart locks and door codes
+  router.get("/properties/:id/locks", wrap(async (req, res) => res.json({ success: true, data: await propertyLocks(userIdOf(req), req.params.id) })));
+  router.post("/properties/:id/locks", wrap(async (req, res) => res.status(201).json({ success: true, data: await addLock(userIdOf(req), req.params.id, req.body) })));
+  router.get("/locks/:id", wrap(async (req, res) => res.json({ success: true, data: await lockDetail(userIdOf(req), req.params.id) })));
+  router.delete("/locks/:id", wrap(async (req, res) => { await removeLock(userIdOf(req), req.params.id); res.json({ success: true }); }));
+  router.post("/locks/:id/codes", wrap(async (req, res) => res.status(201).json({ success: true, data: await addManualCode(userIdOf(req), req.params.id, req.body) })));
+  router.get("/lock-codes/:id", wrap(async (req, res) => res.json({ success: true, data: await revealCode(userIdOf(req), req.params.id) })));
+  router.post("/lock-codes/:id/revoke", wrap(async (req, res) => { await revokeCodeById(userIdOf(req), req.params.id); res.json({ success: true }); }));
+  router.post("/locks/:id/try", wrap(async (req, res) => {
+    const { code, at } = z.object({ code: z.string().regex(/^\d{4,8}$/, "Enter the digits"), at: z.string().datetime({ offset: true }).nullable().optional() }).parse(req.body ?? {});
+    res.json({ success: true, data: await tryCode(userIdOf(req), req.params.id, code, at ?? null) });
+  }));
+  router.post("/locks/:id/simulate", wrap(async (req, res) => res.json({ success: true, data: await simulate(userIdOf(req), req.params.id, req.body) })));
+  // HHO-17: the owner's portal link and monthly statements
+  router.post("/owners/:id/portal-link", wrap(async (req, res) => res.json({ success: true, data: await issuePortalLink(userIdOf(req), req.params.id, { send: req.body?.send === true }) })));
+  router.delete("/owners/:id/portal-link", wrap(async (req, res) => { await revokePortalLink(userIdOf(req), req.params.id); res.json({ success: true }); }));
+  router.get("/owners/:id/statements/:month", wrap(async (req, res) => res.json({ success: true, data: await ownerStatement(userIdOf(req), req.params.id, req.params.month) })));
+  router.get("/owners/:id/statements/:month/pdf", wrap(async (req, res) => {
+    const pdf = await statementPdf(await ownerStatement(userIdOf(req), req.params.id, req.params.month));
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="statement-${req.params.month}.pdf"`);
+    res.end(pdf);
+  }));
 
   // Reservations
   router.get("/reservations", wrap(async (req, res) => {

@@ -24,6 +24,7 @@ import { IcalFeeds } from "@/components/holiday-homes/IcalFeeds";
 import { ReservationTable } from "@/components/holiday-homes/ReservationTable";
 import { ACCESS_METHOD, HH, STATUS, todayLocal, type Appliance, type EmergencyContact, type Owner, type Photo, type Property, type Reservation } from "@/components/holiday-homes/shared";
 import { EntityTasks } from "@/components/tasks/TaskParts";
+import { SmartLockCard } from "@/components/holiday-homes/SmartLockCard";
 
 type Form = Record<string, string>;
 const TEXT_FIELDS = [
@@ -266,6 +267,7 @@ export default function PropertyDetailPage() {
       {!isNew && p && (
         <>
           <IcalFeeds propertyId={p.id} />
+          <SmartLockCard propertyId={p.id} />
           <Card className="p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-semibold">Upcoming bookings</h2>

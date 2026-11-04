@@ -23,6 +23,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { HH, STATUS, type Owner, type Property } from "@/components/holiday-homes/shared";
+import { OwnerPortalDialog, OwnerStatementDialog } from "@/components/holiday-homes/OwnerTools";
 import { useAssignees } from "@/components/tasks/TaskParts";
 import { assigneeKey, parseAssigneeKey, personLabel } from "@/components/tasks/api";
 
@@ -74,7 +75,7 @@ function PropertiesTab() {
 }
 
 const FEE_TYPE: Record<string, string> = { percentage: "% of revenue", fixed_per_booking: "Fixed per booking", fixed_monthly: "Fixed per month" };
-const emptyOwner = { name: "", email: "", phone: "", feeType: "percentage", feeValue: "20", feeBasis: "net", notes: "" };
+const emptyOwner = { name: "", email: "", phone: "", feeType: "percentage", feeValue: "20", feeBasis: "net", notes: "", statementEmail: false };
 
 function OwnersTab() {
   const { toast } = useToast();
@@ -84,7 +85,7 @@ function OwnersTab() {
   const save = useMutation({
     mutationFn: async () => {
       const f = editing!.form;
-      const body = { name: f.name, email: f.email.trim() || null, phone: f.phone.trim() || null, feeType: f.feeType, feeValue: Number(f.feeValue) || 0, feeBasis: f.feeBasis, notes: f.notes.trim() || null };
+      const body = { name: f.name, email: f.email.trim() || null, phone: f.phone.trim() || null, feeType: f.feeType, feeValue: Number(f.feeValue) || 0, feeBasis: f.feeBasis, notes: f.notes.trim() || null, statementEmail: Boolean(f.email.trim()) && f.statementEmail };
       return (await apiRequest(editing!.id ? "PUT" : "POST", editing!.id ? `${HH}/owners/${editing!.id}` : `${HH}/owners`, body)).json();
     },
     onSuccess: () => { refresh(); setEditing(null); toast({ title: "Owner saved" }); },
@@ -96,7 +97,9 @@ function OwnersTab() {
     onError: (e) => toast({ title: "Not removed", description: errText(e), variant: "destructive" }),
   });
   const f = editing?.form;
-  const setF = (k: keyof typeof emptyOwner, v: string) => setEditing((e) => e && { ...e, form: { ...e.form, [k]: v } });
+  const setF = (k: keyof typeof emptyOwner, v: string | boolean) => setEditing((e) => e && { ...e, form: { ...e.form, [k]: v } });
+  const [portal, setPortal] = useState<Owner | null>(null);
+  const [statement, setStatement] = useState<Owner | null>(null);
   return (
     <Card className="p-4 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -120,7 +123,9 @@ function OwnersTab() {
                   <TableCell className="text-sm">{o.feeType === "percentage" ? `${o.feeValue}% of ${o.feeBasis}` : `${o.feeValue} ${FEE_TYPE[o.feeType].toLowerCase()}`}</TableCell>
                   <TableCell>{o.propertyCount}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">
-                    <Button size="icon" variant="ghost" aria-label="Edit owner" onClick={() => setEditing({ id: o.id, form: { name: o.name, email: o.email ?? "", phone: o.phone ?? "", feeType: o.feeType, feeValue: String(o.feeValue), feeBasis: o.feeBasis, notes: o.notes ?? "" } })}><Pencil className="h-4 w-4" /></Button>
+                    <Button size="sm" variant="ghost" onClick={() => setStatement(o)} data-testid={`button-statement-${o.id}`}>Statement</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setPortal(o)} data-testid={`button-portal-${o.id}`}>Portal</Button>
+                    <Button size="icon" variant="ghost" aria-label="Edit owner" onClick={() => setEditing({ id: o.id, form: { name: o.name, email: o.email ?? "", phone: o.phone ?? "", feeType: o.feeType, feeValue: String(o.feeValue), feeBasis: o.feeBasis, notes: o.notes ?? "", statementEmail: o.statementEmail } })}><Pencil className="h-4 w-4" /></Button>
                     <Button size="icon" variant="ghost" aria-label="Remove owner" className="text-destructive" onClick={() => remove.mutate(o.id)}><Trash2 className="h-4 w-4" /></Button>
                   </TableCell>
                 </TableRow>
@@ -154,6 +159,10 @@ function OwnersTab() {
                   </Select>
                 </div>
               )}
+              <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                <Switch checked={f.statementEmail} onCheckedChange={(v) => setF("statementEmail", v)} disabled={!f.email} data-testid="switch-statement-email" />
+                Email them their statement (PDF) every month
+              </label>
               <DialogFooter className="sm:col-span-2">
                 <Button type="button" variant="outline" onClick={() => setEditing(null)}>Cancel</Button>
                 <Button type="submit" disabled={save.isPending || !f.name.trim()} data-testid="button-save-owner">{save.isPending && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}Save</Button>
@@ -162,6 +171,8 @@ function OwnersTab() {
           )}
         </DialogContent>
       </Dialog>
+      {portal && <OwnerPortalDialog owner={portal} onClose={() => setPortal(null)} />}
+      {statement && <OwnerStatementDialog owner={statement} onClose={() => setStatement(null)} />}
     </Card>
   );
 }

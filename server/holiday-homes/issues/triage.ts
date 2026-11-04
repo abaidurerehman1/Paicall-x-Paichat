@@ -29,6 +29,7 @@ import { CATEGORY_LABEL, SAFETY_LABEL, classifyFollowUp, classifyIssue, type Iss
 import { troubleshootingSteps } from "./troubleshoot";
 import { OPEN_STATUSES, addEvent, createTicket, type Ticket } from "../maintenance/tickets";
 import { handleGuestFixReply } from "../maintenance/job";
+import { guestDoorCode } from "../locks/service";
 
 export type TriageInput = {
   userId: string;
@@ -198,6 +199,18 @@ export async function triageGuestMessage(input: TriageInput): Promise<{ handled:
     }
     if (canReply) await reply(input.userId, input.conversationId, `Thanks — we're already on it (ticket #${dup[0].number}) and will update you here.`, dup[0].id);
     return { handled: canReply, ticketId: dup[0].id };
+  }
+
+  // HHO-14: locked out / lost key at a property with a smart lock → the guest's own door code first (no visit).
+  const door = c.category === "lock_access" && canReply ? await guestDoorCode(input.reservationId ?? null).catch(() => null) : null;
+  if (door) {
+    await utcQuery(pool,
+      `INSERT INTO guest_issues (user_id, conversation_id, property_id, reservation_id, category, urgency, safety_flags, report, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'troubleshooting')`,
+      [input.userId, input.conversationId, input.propertyId, input.reservationId, c.category, c.urgency, c.safetyFlags, input.text.slice(0, 2000)]);
+    await reply(input.userId, input.conversationId,
+      `No key needed: the door has a keypad. Your door code is ${door.code} (works until ${door.until}). Enter it and press the lock button. If it doesn't open, reply here and we'll send someone right away.`);
+    return { handled: true };
   }
 
   if (c.troubleshootFirst && canReply) {
