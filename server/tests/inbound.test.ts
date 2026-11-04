@@ -3,6 +3,7 @@
  * the response plan, and routing (rule matching, reps on shift, round robin, fewest open leads).
  */
 import { describe, expect, it } from "vitest";
+import { findHelp, HELP_TOPICS } from "@shared/help";
 import {
   DEFAULT_RESPONSE_SETTINGS, fillTemplate, parseAmount, LeadInputError, looksLikeSpam, normalizeLead, normalizePhone, normalizeResponseSettings,
   normalizeRoutingSettings, originAllowed, pickRep, planResponse, repCanTake, ruleMatches, withinHours, type RepState,
@@ -10,6 +11,18 @@ import {
 
 const DUBAI = "Asia/Dubai";
 const at = (iso: string) => new Date(iso);
+
+describe("in-app guide (get_platform_help)", () => {
+  it("finds the feature people ask about", () => {
+    expect(findHelp("can you tell me how intake feature works?").map((t) => t.key)).toEqual(["lead-intake"]);
+    expect(findHelp("how do I put a form on my website")[0].key).toBe("website-forms");
+    expect(findHelp("what is speed to lead")[0].key).toBe("instant-response");
+    expect(findHelp("who gets the lead, round robin?")[0].key).toBe("lead-routing");
+    expect(findHelp("").length).toBe(HELP_TOPICS.length);
+    expect(findHelp("quantum physics")).toEqual([]);
+    expect(HELP_TOPICS.every((t) => t.where.link.startsWith("/app"))).toBe(true);
+  });
+});
 
 describe("INB-01 payload → lead", () => {
   it("reads the usual field names, splits a full name, keeps the rest as custom fields", () => {

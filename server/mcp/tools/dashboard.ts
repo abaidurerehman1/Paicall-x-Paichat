@@ -13,6 +13,7 @@ import { attentionList } from "../../dashboard/attention";
 import { search } from "../../search/service";
 import { PERIODS, briefingText, periodRange } from "@shared/briefing";
 import { SEARCH_KINDS } from "@shared/search";
+import { findHelp, HELP_TOPICS } from "@shared/help";
 
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const READ = { readOnlyHint: true };
@@ -63,6 +64,19 @@ export function registerDashboardTools(server: McpServer, ctx: McpAuthContext): 
     inputSchema: {},
     annotations: READ,
   }, async () => run(() => attentionList(ctx.userId, { permissions: null })));
+
+  server.registerTool("get_platform_help", {
+    title: "How the platform works",
+    description: "Explains the platform's own features — what each does, where it is in the app and how to use it (lead intake, website forms, instant response, lead routing, the assistant, briefing, needs attention, notifications, search, approvals, automations). Use for questions like \"how does intake work?\" or \"how do I add a website form?\". Without a question it lists the features.",
+    inputSchema: {
+      question: z.string().max(200).optional().describe("The feature or question, in the person's words."),
+    },
+    annotations: READ,
+  }, async ({ question }) => run(async () => {
+    const found = findHelp(question).slice(0, question ? 2 : HELP_TOPICS.length);
+    if (!found.length) return { found: false, message: "No guide for that yet.", features: HELP_TOPICS.map((t) => ({ title: t.title, link: t.where.link })) };
+    return { found: true, guides: found.map((t) => ({ title: t.title, where: t.where.label, link: t.where.link, summary: t.summary, steps: question ? t.steps : undefined })) };
+  }));
 
   server.registerTool("search_records", {
     title: "Search everything",
