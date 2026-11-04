@@ -146,6 +146,11 @@ export function rowsToPermissionMap(rows: { section: string; subsection: string;
 const ROUTE_SECTIONS: { prefix: string; section: string; subsection: string }[] = [
   { prefix: "/api/team", section: "team", subsection: "members" },
   { prefix: "/api/dashboard", section: "dashboard", subsection: "dashboard" },
+  // DSH-03: the briefing is part of the dashboard; its schedule is a setting
+  { prefix: "/api/briefing/schedule", section: "settings", subsection: "settings" },
+  { prefix: "/api/briefing", section: "dashboard", subsection: "dashboard" },
+  // DSH-05: notification channels are account settings (turning push on in one's own browser is not, see below)
+  { prefix: "/api/notification-settings", section: "settings", subsection: "settings" },
   { prefix: "/api/campaigns", section: "campaigns", subsection: "campaigns" },
   { prefix: "/api/flow-automation", section: "agents", subsection: "flow_builder" },
   { prefix: "/api/prompt-templates", section: "agents", subsection: "prompt_templates" },
@@ -221,8 +226,12 @@ const OWNER_ONLY_PREFIXES = ["/api/admin", "/api/installer", "/api/system", "/ap
 /** Owner account (login, password, profile, delete account): members may read it, never change it. */
 const OWNER_READ_ONLY_PREFIXES = ["/api/auth"];
 
-/** Always allowed for a signed-in team member (their own session, their own notifications view). */
-const TEAM_SELF_PREFIXES = ["/api/team/auth", "/api/notifications"];
+/**
+ * Always allowed for a signed-in team member (their own session, their own notifications view).
+ * DSH-02 / DSH-05 / DSH-07: their own assistant chats, the attention list, search and push in their browser —
+ * what these return or do is checked per module against the member's role inside.
+ */
+const TEAM_SELF_PREFIXES = ["/api/team/auth", "/api/notifications", "/api/assistant", "/api/attention", "/api/search", "/api/notification-settings/push"];
 
 function matches(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`);

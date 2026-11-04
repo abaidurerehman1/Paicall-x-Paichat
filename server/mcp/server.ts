@@ -18,6 +18,7 @@ import { registerMaintenanceTools } from "./tools/maintenance";
 import { registerHolidayHomeTools } from "./tools/holiday-homes";
 import { registerFinanceTools } from "./tools/finance";
 import { registerConversationTools } from "./tools/conversations";
+import { registerDashboardTools } from "./tools/dashboard";
 import { guardMcpTools } from "../approvals/mcp";
 import { registerResources } from "./resources/index";
 import { registerPrompts } from "./prompts/index";
@@ -56,6 +57,7 @@ export function createSessionMcpServer(ctx: McpAuthContext): McpServer {
   registerHolidayHomeTools(server, ctx);
   registerFinanceTools(server, ctx);
   registerConversationTools(server, ctx);
+  registerDashboardTools(server, ctx);
   registerResources(server, ctx);
   registerPrompts(server, ctx);
 

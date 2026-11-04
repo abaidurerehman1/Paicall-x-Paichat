@@ -5,8 +5,9 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Save, Loader2, Trash2, AlertTriangle, LogOut, Globe, Download, Clock, ShieldCheck, Upload, FileCheck, FilePlus, X, CheckCircle2, XCircle, AlertCircle, Key, ExternalLink, Users, MapPin, RefreshCw, Plus, Mail, Settings as SettingsIcon, User as UserIcon, Bell, Phone, Megaphone, CreditCard, Lock, Settings2, Building2 } from "lucide-react";
+import { Save, Loader2, Trash2, AlertTriangle, LogOut, Globe, Download, Clock, ShieldCheck, Upload, FileCheck, FilePlus, X, CheckCircle2, XCircle, AlertCircle, Key, ExternalLink, Users, MapPin, RefreshCw, Plus, Mail, Settings as SettingsIcon, User as UserIcon, Bell, Lock, Settings2, Building2 } from "lucide-react";
 import { ApiKeysTab } from "@/components/api-keys/ApiKeysTab";
+import { NotificationSettings } from "@/components/dashboard/NotificationSettings";
 import { TeamConsole } from "@/components/team/TeamConsole";
 import { MessagingSettings } from "@/components/messaging/MessagingSettings";
 import { BusinessSettings } from "@/components/workspace/BusinessSettings";
@@ -724,7 +725,7 @@ export default function Settings() {
           ))}
 
           <TabsContent value="notifications" className="mt-0 space-y-6">
-            <NotificationsSection appName={branding.app_name} />
+            <NotificationSettings />
           </TabsContent>
 
           <TabsContent value="account" className="mt-0 space-y-6">
@@ -847,48 +848,6 @@ export default function Settings() {
         </div>
       </Tabs>
     </div>
-  );
-}
-
-const NOTIFICATION_GROUPS: Array<{ icon: ComponentType<{ className?: string }>; label: string; description: string }> = [
-  { icon: Mail, label: "Email", description: "Product updates, receipts, and account activity" },
-  { icon: Phone, label: "Calls", description: "Missed calls, voicemails, and call outcomes" },
-  { icon: Megaphone, label: "Campaigns", description: "Campaign completion and performance alerts" },
-  { icon: CreditCard, label: "Billing", description: "Invoices, low-credit warnings, and payment issues" },
-  { icon: ShieldCheck, label: "Security", description: "Sign-ins, password changes, and suspicious activity" },
-  { icon: SettingsIcon, label: "System", description: "Maintenance windows and platform announcements" },
-];
-
-// No per-user notification preference API exists yet — this stays informational
-// rather than wiring up toggles that wouldn't persist anywhere.
-function NotificationsSection({ appName }: { appName: string }) {
-  const { t } = useTranslation();
-  return (
-    <DataCard
-      icon={Bell}
-      title={t("settings.notificationPreferences")}
-      description={`How you receive notifications and alerts from ${appName}`}
-    >
-      <div className="space-y-3">
-        {NOTIFICATION_GROUPS.map((group) => (
-          <div key={group.label} className="flex items-center justify-between gap-4 rounded-lg border p-4">
-            <div className="flex items-center gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-soft-blue text-primary">
-                <group.icon className="h-4 w-4" />
-              </span>
-              <div>
-                <p className="font-medium">{group.label}</p>
-                <p className="text-sm text-muted-foreground">{group.description}</p>
-              </div>
-            </div>
-            <Badge variant="outline">All channels active</Badge>
-          </div>
-        ))}
-        <p className="pt-2 text-xs text-muted-foreground">
-          Per-category notification controls aren't configurable yet — these categories are shown for reference. Reach out to support if you need a specific alert disabled.
-        </p>
-      </div>
-    </DataCard>
   );
 }
 

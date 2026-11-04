@@ -4,6 +4,26 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CRMStorage } from "../../storage/crm-storage";
 import { callInternalApi } from "../internal-api-client";
 import { McpAuthContext, hasScope, scopeErrorResult, jsonResult, errorResult, notFoundResult, validationResult } from "../context";
+import { getWorkspaceSettings } from "../../services/workspace";
+import { PERIODS, periodRange } from "@shared/briefing";
+import { zonedInstant } from "@shared/maintenance-quotes";
+
+const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** DSH-02: a created-at window in the account's time zone, from a named period or local dates. */
+async function createdWindow(userId: string, period?: (typeof PERIODS)[number], from?: string, to?: string) {
+  if (!period && !from && !to) return null;
+  const zone = (await getWorkspaceSettings(userId)).timezone || "UTC";
+  if (period) return { ...periodRange(period, new Date(), zone), zone };
+  const at = (date: string, plusDays = 0) => {
+    const [y, m, d] = date.split("-").map(Number);
+    return zonedInstant(y, m, d + plusDays, 0, 0, zone);
+  };
+  return {
+    from: from ?? null, to: to ?? null, zone,
+    start: from ? at(from) : new Date(0), end: to ? at(to, 1) : new Date(8.64e15),
+  };
+}
 
 const DEFAULT_PAGE_SIZE = 25;
 const MAX_PAGE_SIZE = 100;
@@ -13,18 +33,26 @@ export function registerCrmTools(server: McpServer, ctx: McpAuthContext): void {
     "list_leads",
     {
       title: "List CRM Leads",
-      description: "List leads in your CRM pipeline (generated from calls), optionally filtered by pipeline stage or a text search.",
+      description: "List leads in your CRM pipeline (generated from calls), optionally filtered by pipeline stage, a text search or when they came in. `total` is the exact count for the filters (use it to answer \"how many\").",
       inputSchema: {
         stage: z.string().optional().describe("Filter to leads in this pipeline stage."),
         search: z.string().optional().describe("Text search across lead name/phone/email."),
+        period: z.enum(PERIODS).optional().describe("Only leads that came in during this period, in the account's time zone (weeks start Monday)."),
+        createdFrom: z.string().regex(LOCAL_DATE).optional().describe("Only leads created on or after this local date (YYYY-MM-DD)."),
+        createdTo: z.string().regex(LOCAL_DATE).optional().describe("Only leads created on or before this local date (YYYY-MM-DD)."),
         limit: z.number().int().min(1).max(MAX_PAGE_SIZE).optional().describe(`Max results (default ${DEFAULT_PAGE_SIZE}, max ${MAX_PAGE_SIZE}).`),
         offset: z.number().int().min(0).optional().describe("Number of results to skip, for pagination."),
       },
     },
-    async ({ stage, search, limit, offset }) => {
+    async ({ stage, search, period, createdFrom, createdTo, limit, offset }) => {
       if (!hasScope(ctx, "contacts:read")) return scopeErrorResult("contacts:read");
 
-      const leads = await CRMStorage.getAllLeads(ctx.userId, { stage, search });
+      const window = await createdWindow(ctx.userId, period, createdFrom, createdTo);
+      const leads = (await CRMStorage.getAllLeads(ctx.userId, { stage, search })).filter((l) => {
+        if (!window) return true;
+        const at = new Date(l.createdAt as unknown as string).getTime();
+        return at >= window.start.getTime() && at < window.end.getTime();
+      });
       const total = leads.length;
       const pageSize = Math.min(limit || DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
       const start = offset || 0;
@@ -34,6 +62,8 @@ export function registerCrmTools(server: McpServer, ctx: McpAuthContext): void {
         total,
         returned: page.length,
         offset: start,
+        ...(window ? { createdBetween: { from: window.from, to: window.to, timezone: window.zone } } : {}),
+        link: "/app/crm",
         leads: page.map((l) => ({
           id: l.id,
           globalContactId: l.globalContactId,

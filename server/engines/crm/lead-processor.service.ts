@@ -27,6 +27,7 @@ import { db } from "../../db";
 import { leads, calls, plivoCalls, twilioOpenaiCalls, sipCalls, appointments, AI_LEAD_CATEGORIES, type AILeadCategory } from "@shared/schema";
 import { CRMStorage } from "../../storage/crm-storage";
 import { eq, and, or, sql } from "drizzle-orm";
+import { NotificationService } from "../../services/notification-service";
 
 export interface CallData {
   id: string;
@@ -282,6 +283,7 @@ export class CRMLeadProcessor {
         if (updatedLead) {
           const categoryChanged = existingLead.aiCategory !== updatedLead.aiCategory;
           console.log(`${this.LOG_PREFIX} Updated existing lead ${updatedLead.id} - aiCategory: ${existingLead.aiCategory || "none"} -> ${updatedLead.aiCategory || qualification.category}${categoryChanged ? " (changed)" : ""}`);
+          if (categoryChanged && updatedLead.aiCategory === "hot") await this.alertHotLead(updatedLead);
           return {
             leadId: updatedLead.id,
             qualification,
@@ -298,6 +300,7 @@ export class CRMLeadProcessor {
         return { leadId: null, qualification };
       }
       console.log(`${this.LOG_PREFIX} Created lead ${lead.id} with category: ${qualification.category}`);
+      if (lead.aiCategory === "hot") await this.alertHotLead(lead);
 
       // Log activity
       try {
@@ -320,6 +323,19 @@ export class CRMLeadProcessor {
       console.error(`${this.LOG_PREFIX} Error processing call ${callData.id}:`, error);
       throw error;
     }
+  }
+
+  /** DSH-05: a lead that just became hot (notification type "hot_lead"; channels per Settings → Notifications). Never throws. */
+  private static async alertHotLead(lead: typeof leads.$inferSelect) {
+    const name = [lead.firstName, lead.lastName].filter(Boolean).join(" ") || lead.phone;
+    await NotificationService.create({
+      userId: lead.userId,
+      type: "hot_lead",
+      title: `Hot lead: ${name}`.slice(0, 200),
+      message: (lead.aiSummary || lead.aiNextAction || `${lead.phone} is interested. Follow up soon.`).slice(0, 500),
+      link: `/app/crm?lead=${lead.id}`,
+      priority: 1,
+    }).catch((e) => console.error(`${this.LOG_PREFIX} hot lead alert failed:`, e));
   }
 
   /**

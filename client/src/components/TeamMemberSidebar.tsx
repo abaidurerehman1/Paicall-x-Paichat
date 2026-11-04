@@ -3,7 +3,7 @@
  * Shows navigation based on granted permissions for team members
  * Supports both user team members and admin sub-admins
  */
-import { Users, BookOpen, Mic, Link as LinkIcon, Phone, Settings, ChevronsUpDown, Plus, BarChart3, Home, Target, LogOut, Coins, Shield, CreditCard, TrendingUp, UserCheck, Workflow, Webhook, ClipboardList, Calendar, Layout, FileText, Wrench, Globe, Building2, Key, Puzzle, MessageSquare, Headphones, ListOrdered, ContactRound, Package, DollarSign, Brain, Bot, ShieldCheck, Zap, Inbox, ListChecks, HardHat } from "lucide-react";
+import { Users, BookOpen, Mic, Link as LinkIcon, Phone, Settings, ChevronsUpDown, Plus, BarChart3, Home, AlertTriangle, CalendarClock, Target, LogOut, Coins, Shield, CreditCard, TrendingUp, UserCheck, Workflow, Webhook, ClipboardList, Calendar, Layout, FileText, Wrench, Globe, Building2, Key, Puzzle, MessageSquare, Headphones, ListOrdered, ContactRound, Package, DollarSign, Brain, Bot, ShieldCheck, Zap, Inbox, ListChecks, HardHat } from "lucide-react";
 import { useModules } from "@/hooks/use-modules";
 import {
   Sidebar,
@@ -80,6 +80,8 @@ interface TeamAuthResponse {
 const USER_SECTION_ROUTES: Record<string, { url: string; icon: any; label: string; group: string; iconColor?: string; testId?: string }[]> = {
   dashboard: [
     { url: "/app", icon: Home, label: "Home", group: "home", iconColor: "text-blue-500" },
+    { url: "/app/attention", icon: AlertTriangle, label: "Needs attention", group: "home", iconColor: "text-amber-500" },
+    { url: "/app/briefing", icon: CalendarClock, label: "Briefing", group: "home", iconColor: "text-blue-500" },
   ],
   campaigns: [
     { url: "/app/campaigns", icon: Target, label: "Campaigns", group: "campaigns", iconColor: "text-orange-500" },

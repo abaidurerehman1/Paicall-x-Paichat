@@ -45,9 +45,13 @@ export async function removeSubscription(staffId: string, endpoint: string) {
   await utcQuery(pool, `DELETE FROM staff_push_subscriptions WHERE staff_id = $1 AND endpoint = $2`, [staffId, endpoint]);
 }
 
-/** Sends to every phone / browser the staff member subscribed; drops subscriptions the push service says are gone. */
-export async function pushToStaff(staffId: string, message: { title: string; body: string; url: string; tag?: string }) {
-  const { rows } = await utcQuery(pool, `SELECT id, endpoint, p256dh, auth FROM staff_push_subscriptions WHERE staff_id = $1`, [staffId]);
+type PushMessage = { title: string; body: string; url: string; tag?: string };
+
+/**
+ * Sends to each subscription in `table` (staff_push_subscriptions, or DSH-05's user_push_subscriptions);
+ * drops subscriptions the push service says are gone.
+ */
+async function sendToSubscriptions(table: "staff_push_subscriptions" | "user_push_subscriptions", rows: Array<{ id: string; endpoint: string; p256dh: string; auth: string }>, message: PushMessage) {
   if (!rows.length) return 0;
   const k = await (keys ??= loadKeys());
   const subject = getDomain().startsWith("https://") ? getDomain() : "mailto:support@paicall.local";
@@ -56,12 +60,24 @@ export async function pushToStaff(staffId: string, message: { title: string; bod
     try {
       await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(message),
         { vapidDetails: { subject, publicKey: k.publicKey, privateKey: k.privateKey }, TTL: 6 * 3600, urgency: "high" });
-      await utcQuery(pool, `UPDATE staff_push_subscriptions SET last_success_at = now() WHERE id = $1`, [s.id]);
+      await utcQuery(pool, `UPDATE ${table} SET last_success_at = now() WHERE id = $1`, [s.id]);
       sent++;
     } catch (e: any) {
-      if (e?.statusCode === 404 || e?.statusCode === 410) await utcQuery(pool, `DELETE FROM staff_push_subscriptions WHERE id = $1`, [s.id]);
+      if (e?.statusCode === 404 || e?.statusCode === 410) await utcQuery(pool, `DELETE FROM ${table} WHERE id = $1`, [s.id]);
       else console.warn("[Push] not sent:", e?.statusCode ?? "", e?.message ?? e);
     }
   }
   return sent;
+}
+
+/** Sends to every phone / browser the staff member subscribed. */
+export async function pushToStaff(staffId: string, message: PushMessage) {
+  const { rows } = await utcQuery(pool, `SELECT id, endpoint, p256dh, auth FROM staff_push_subscriptions WHERE staff_id = $1`, [staffId]);
+  return sendToSubscriptions("staff_push_subscriptions", rows, message);
+}
+
+/** DSH-05: to every dashboard browser of the account (owner and team members) that turned push on. */
+export async function pushToAccount(userId: string, message: PushMessage) {
+  const { rows } = await utcQuery(pool, `SELECT id, endpoint, p256dh, auth FROM user_push_subscriptions WHERE user_id = $1`, [userId]);
+  return sendToSubscriptions("user_push_subscriptions", rows, message);
 }

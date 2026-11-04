@@ -84,7 +84,11 @@ export const NAV_GROUPS: NavGroup[] = [
     key: "home",
     labelKey: "",
     fallbackLabel: "",
-    items: [item("dashboard", "nav.home", "Dashboard", "/app", Home)],
+    items: [
+      item("dashboard", "nav.home", "Dashboard", "/app", Home),
+      item("attention", "nav.attention", "Needs attention", "/app/attention", AlertTriangle),
+      item("briefing", "nav.briefing", "Briefing", "/app/briefing", CalendarClock),
+    ],
   },
   {
     key: "ai-employees",

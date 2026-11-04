@@ -474,6 +474,11 @@ export const workspaces = pgTable("workspaces", {
   financeReportSchedule: jsonb("finance_report_schedule").$type<Record<string, unknown>>(),
   // FIN-05: { missingInvoiceDays, duplicateWindowDays, digest } (server/finance/checks.ts)
   financeCheckSettings: jsonb("finance_check_settings").$type<Record<string, unknown>>(),
+  // DSH-05: channels per notification type, quiet hours, digest time (shared/notifications.ts)
+  notificationSettings: jsonb("notification_settings").$type<Record<string, unknown>>(),
+  // DSH-03: { enabled, time, days[], channels: { email, whatsapp } } — the scheduled briefing (server/dashboard/briefing-jobs.ts)
+  briefingSettings: jsonb("briefing_settings").$type<Record<string, unknown>>(),
+  briefingLastSentOn: text("briefing_last_sent_on"), // local date (YYYY-MM-DD) of the last scheduled briefing
   // CHT-04: when the AI hands a conversation to staff (see server/handover/service.ts for defaults).
   handoverSettings: jsonb("handover_settings").$type<Record<string, unknown>>(),
   // CAL-01/02: DNC, local calling hours, consent policy, disclosure, call caps (server/calling/settings.ts).
@@ -4502,6 +4507,7 @@ export const API_SCOPES = {
   "properties:read": "View properties, bookings and supplies",
   "finance:read": "View the ledger, reports and finance checks",
   "conversations:read": "View inbox conversations",
+  "dashboard:read": "View the briefing, campaign results, what needs attention and search",
 
   // Write scopes
   "calls:write": "Trigger and manage calls",
@@ -5202,3 +5208,107 @@ export const chatAnonymousFeedback = pgTable("chat_anonymous_feedback", {
   rating: integer("rating"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ── DSH-02: the AI assistant in the dashboard (server/assistant/) ────────────────────────
+
+/** One chat with the assistant, per person (the owner: member_id null, or a team member). */
+export const assistantConversations = pgTable("assistant_conversations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  memberId: varchar("member_id"),
+  title: text("title").notNull().default("New chat"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  personIdx: index("idx_assistant_conversations_person").on(table.userId, table.memberId, table.updatedAt),
+}));
+
+/** The chat as the model sees it: user, assistant (with tool calls) and tool messages, in order. */
+export const assistantMessages = pgTable("assistant_messages", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  conversationId: varchar("conversation_id").notNull().references(() => assistantConversations.id, { onDelete: "cascade" }),
+  role: text("role").notNull(), // user | assistant | tool
+  content: text("content"),
+  toolCalls: jsonb("tool_calls").$type<Array<Record<string, unknown>>>(),
+  toolCallId: text("tool_call_id"),
+  actionId: varchar("action_id"), // an action waiting for confirmation, shown under this message
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  conversationIdx: index("idx_assistant_messages_conversation").on(table.conversationId, table.createdAt),
+}));
+
+/** A change the assistant proposed; it runs only when the person confirms it. */
+export const assistantActions = pgTable("assistant_actions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  conversationId: varchar("conversation_id").notNull().references(() => assistantConversations.id, { onDelete: "cascade" }),
+  memberId: varchar("member_id"),
+  tool: text("tool").notNull(),
+  args: jsonb("args").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  title: text("title").notNull(), // the tool's own title (from the platform, not the model)
+  summary: text("summary"), // the model's one-line description, shown as such
+  details: jsonb("details").$type<Array<{ label: string; value: string; ok: boolean }>>(), // ids resolved by name in the account
+  risk: text("risk").notNull(), // medium | high
+  status: text("status").notNull().default("pending"), // pending | running | done | failed | cancelled | awaiting_approval | refused
+  result: text("result"),
+  approvalRequestId: varchar("approval_request_id"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  decidedAt: timestamp("decided_at"),
+}, (table) => ({
+  conversationIdx: index("idx_assistant_actions_conversation").on(table.conversationId),
+}));
+
+// ── DSH-05: notifications on the channels each person chose (server/notifications/) ──────
+
+/** One email / WhatsApp / SMS / push for a notification, sent when due (quiet hours, digest). */
+export const notificationDeliveries = pgTable("notification_deliveries", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  type: text("type").notNull(),
+  title: text("title").notNull(),
+  message: text("message").notNull(),
+  link: text("link"),
+  channel: text("channel").notNull(), // email | whatsapp | sms | push
+  digest: boolean("digest").notNull().default(false),
+  critical: boolean("critical").notNull().default(false),
+  sendAfter: timestamp("send_after").notNull().defaultNow(),
+  status: text("status").notNull().default("pending"), // pending | sent | failed | skipped
+  attempts: integer("attempts").notNull().default(0),
+  error: text("error"),
+  sentAt: timestamp("sent_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  dueIdx: index("idx_notification_deliveries_due").on(table.status, table.sendAfter),
+  userIdx: index("idx_notification_deliveries_user").on(table.userId, table.createdAt),
+}));
+
+/** Browsers of the owner / team members that turned on push notifications in the dashboard. */
+export const userPushSubscriptions = pgTable("user_push_subscriptions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  memberId: varchar("member_id"),
+  endpoint: text("endpoint").notNull().unique(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  lastSuccessAt: timestamp("last_success_at"),
+}, (table) => ({
+  userIdx: index("idx_user_push_subscriptions_user").on(table.userId),
+}));
+
+// ── DSH-07: global search — the records each person opened recently ─────────────────────
+
+export const searchRecent = pgTable("search_recent", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  memberKey: text("member_key").notNull().default(""), // "" = the owner, else the team member id
+  kind: text("kind").notNull(),
+  recordId: text("record_id").notNull(),
+  title: text("title").notNull(),
+  subtitle: text("subtitle"),
+  link: text("link").notNull(),
+  openedAt: timestamp("opened_at").notNull().defaultNow(),
+}, (table) => ({
+  recordUnique: uniqueIndex("uq_search_recent_record").on(table.userId, table.memberKey, table.kind, table.recordId),
+  personIdx: index("idx_search_recent_person").on(table.userId, table.memberKey, table.openedAt),
+}));

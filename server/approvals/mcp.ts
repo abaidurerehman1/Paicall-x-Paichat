@@ -27,6 +27,7 @@ import { registerMaintenanceTools } from "../mcp/tools/maintenance";
 import { registerHolidayHomeTools } from "../mcp/tools/holiday-homes";
 import { registerFinanceTools } from "../mcp/tools/finance";
 import { registerConversationTools } from "../mcp/tools/conversations";
+import { registerDashboardTools } from "../mcp/tools/dashboard";
 
 type ToolConfig = { title?: string; description?: string; inputSchema?: unknown; annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean } };
 type ToolHandler = (...params: any[]) => Promise<any> | any;
@@ -48,6 +49,7 @@ const GROUPS: Array<[string, (server: McpServer, ctx: McpAuthContext) => void]> 
   ["Holiday homes", registerHolidayHomeTools],
   ["Finance", registerFinanceTools],
   ["Conversations", registerConversationTools],
+  ["Dashboard", registerDashboardTools],
 ];
 
 /** Runs the tool registrations against a recorder instead of a real MCP server. */
@@ -58,6 +60,29 @@ function record(ctx: McpAuthContext) {
     register(recorder as unknown as McpServer, ctx);
   }
   return tools;
+}
+
+/** The MCP context of the in-app assistant (DSH-02): it acts for the signed-in person, never with an API key. */
+export const ASSISTANT_KEY_ID = "assistant";
+
+export type RecordedTool = ReturnType<typeof record>[number];
+
+/**
+ * DSH-02: every tool with its handler, for the in-app assistant — the guarded groups plus reading
+ * approvals (list_pending_approvals, get_approval). The assistant checks people's permissions and the
+ * approval rules itself (server/assistant/).
+ */
+export async function recordAssistantTools(ctx: McpAuthContext): Promise<RecordedTool[]> {
+  // Loaded lazily: the approval tools import the approvals service, which imports this file.
+  const { registerApprovalTools } = await import("../mcp/tools/approvals");
+  const approvals: RecordedTool[] = [];
+  const recorder = {
+    registerTool: (name: string, config: ToolConfig, handler: ToolHandler) => {
+      if (name === "list_pending_approvals" || name === "get_approval") approvals.push({ name, category: "Approvals", config, handler });
+    },
+  };
+  registerApprovalTools(recorder as unknown as McpServer, ctx);
+  return [...record(ctx), ...approvals];
 }
 
 /** Tool names, titles and annotations for the action catalogue. */
@@ -144,6 +169,11 @@ export async function registerMcpExecutor() {
   registerExecutor((key) => key.startsWith("mcp."), async (request) => {
     const p = request.payload as { tool?: string; args?: Record<string, unknown>; ctx?: McpAuthContext };
     if (!p.tool || !p.ctx || p.ctx.userId !== request.userId) return { ok: false, error: "Nothing to run" };
+    if (p.ctx.apiKeyId === ASSISTANT_KEY_ID) {
+      // DSH-02: a team member's assistant action that needed approval.
+      const { runApprovedAssistantAction } = await import("../assistant/service");
+      return runApprovedAssistantAction(request);
+    }
     const { rows } = await pool.query(
       `SELECT 1 FROM api_keys WHERE id = $1 AND user_id = $2 AND is_active = true AND (expires_at IS NULL OR expires_at > now())`,
       [p.ctx.apiKeyId, request.userId],

@@ -121,6 +121,10 @@ import { startProspectMaintenance } from "./prospecting/records";
 import { createHolidayHomesRoutes } from "./holiday-homes/routes";
 import { createMaintenanceRoutes } from "./holiday-homes/maintenance/routes";
 import { createFinanceRoutes } from "./finance/routes";
+import { createAssistantRoutes } from "./assistant/routes";
+import { createAttentionRoutes, createBriefingRoutes, createNotificationSettingsRoutes } from "./dashboard/routes";
+import { startDashboardJobs } from "./dashboard/jobs";
+import { createSearchRoutes } from "./search/routes";
 import { createTaskRoutes } from "./tasks/routes";
 import { createTaskTemplateRoutes } from "./tasks/templates-routes";
 import { createTaskReportRoutes } from "./tasks/reports-routes";
@@ -1882,6 +1886,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/finance/documents", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createDocumentRoutes());
   app.use("/api/webhooks/finance-inbox", createFinanceInboxWebhook());
   app.use("/api/finance", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createFinanceRoutes());
+
+  // DSH-02: the AI assistant · DSH-03: briefings · DSH-05: needs attention and notification channels · DSH-07: global search
+  app.use("/api/assistant", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createAssistantRoutes());
+  app.use("/api/attention", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createAttentionRoutes());
+  app.use("/api/briefing", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createBriefingRoutes());
+  app.use("/api/notification-settings", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createNotificationSettingsRoutes());
+  app.use("/api/search", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createSearchRoutes());
+  startDashboardJobs();
 
   // OPS-01: task engine (staff, automations, the AI, turnovers)
   // OPS-06: templates and repeating schedules (before /api/tasks/:id)

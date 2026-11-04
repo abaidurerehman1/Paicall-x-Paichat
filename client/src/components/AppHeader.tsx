@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Zap, HelpCircle } from "lucide-react";
+import { Zap, HelpCircle, Sparkles, AlertTriangle } from "lucide-react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import { Breadcrumbs } from "@/components/layout/Breadcrumbs";
@@ -11,6 +11,7 @@ import { useBranding } from "@/components/BrandingProvider";
 import { NotificationBell } from "@/components/NotificationBell";
 import { HeaderBannerNotifications } from "@/components/HeaderBannerNotifications";
 import { CommandPalette, useCommandMenuShortcut } from "@/components/CommandPalette";
+import { AssistantPanel, useAssistantShortcut } from "@/components/dashboard/AssistantPanel";
 import { getAllNavItems } from "@/config/navigation";
 import { AuthStorage } from "@/lib/auth-storage";
 import { TeamAuth } from "@/lib/team-auth";
@@ -115,15 +116,37 @@ function useAccountMenu(variant: "user" | "team-member" | "admin-team-member") {
   };
 }
 
+/** DSH-05: how many things wait for a person (red when one is critical). Polled every minute. */
+function AttentionButton() {
+  const [, setLocation] = useLocation();
+  const { data } = useQuery<{ data: { total: number; critical: number } }>({ queryKey: ["/api/attention"], refetchInterval: 60_000 });
+  const total = data?.data.total ?? 0;
+  const critical = data?.data.critical ?? 0;
+  return (
+    <Button variant="ghost" size="icon" className="relative" onClick={() => setLocation("/app/attention")} title={`Needs attention${total ? ` (${total})` : ""}`} data-testid="button-attention">
+      <AlertTriangle className="h-5 w-5" />
+      {total > 0 && (
+        <span className={`absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full px-1 text-[10px] font-semibold leading-[18px] text-white ${critical ? "bg-destructive" : "bg-amber-500"}`} data-testid="badge-attention">
+          {total > 99 ? "99+" : total}
+        </span>
+      )}
+    </Button>
+  );
+}
+
 /** Shared top bar for every authenticated shell: page title, global search / command palette, and account controls. */
 export function AppHeader({ showNotifications = true, variant = "user" }: AppHeaderProps) {
   const { branding, currentLogo } = useBranding();
   const [commandOpen, setCommandOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  // DSH-02 / DSH-05: the assistant and "needs attention" are for the business's own people, not the admin team.
+  const workspaceShell = variant !== "admin-team-member";
   const { t } = useTranslation();
   const pageTitle = usePageTitle();
   const accountMenu = useAccountMenu(variant);
 
   useCommandMenuShortcut(setCommandOpen);
+  useAssistantShortcut(setAssistantOpen);
 
   // Carry the refined authenticated theme to portaled overlays (dialogs,
   // dropdowns, toasts) which render to <body>, outside the shell. The class
@@ -182,6 +205,15 @@ export function AppHeader({ showNotifications = true, variant = "user" }: AppHea
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
+          {workspaceShell && (
+            <>
+              <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => setAssistantOpen(true)} title="Assistant (Ctrl+J)" data-testid="button-open-assistant">
+                <Sparkles className="h-4 w-4 text-primary" />
+                <span className="hidden lg:inline">Assistant</span>
+              </Button>
+              <AttentionButton />
+            </>
+          )}
           {showNotifications && (
             <>
               <HeaderBannerNotifications />
@@ -210,6 +242,7 @@ export function AppHeader({ showNotifications = true, variant = "user" }: AppHea
         </div>
       </header>
       <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
+      {workspaceShell && <AssistantPanel open={assistantOpen} onOpenChange={setAssistantOpen} />}
     </>
   );
 }

@@ -315,6 +315,32 @@ describe("MCP protocol: DSH-04 tools for the new modules", () => {
   });
 });
 
+describe("MCP protocol: DSH-02/03/05/07 dashboard tools", () => {
+  const DASHBOARD_TOOLS: Record<string, Record<string, unknown>> = {
+    get_briefing: {}, get_campaign_performance: { period: "yesterday" }, list_needs_attention: {}, search_records: { query: "+971501112222" },
+  };
+
+  it("are registered read-only, and refused without dashboard:read before touching any data", async () => {
+    const full = await connectedClient({ userId: "user-1", role: "user", apiKeyId: "key-1", scopes: FULL_SCOPES });
+    const { tools } = await full.listTools();
+    const byName = new Map(tools.map((t) => [t.name, t]));
+    const limited = await connectedClient({ userId: "user-1", role: "user", apiKeyId: "key-1", scopes: ["contacts:read"] });
+    for (const [name, args] of Object.entries(DASHBOARD_TOOLS)) {
+      expect(byName.get(name)?.annotations?.readOnlyHint, `${name} read-only`).toBe(true);
+      const result = await limited.callTool({ name, arguments: args });
+      expect(result.isError, `${name} refused`).toBe(true);
+      expect((result.content as any)[0].text, name).toContain("dashboard:read");
+    }
+  });
+
+  it("list_leads takes a named period and says which dates it counted", async () => {
+    const tools = (await (await connectedClient({ userId: "user-1", role: "user", apiKeyId: "key-1", scopes: FULL_SCOPES })).listTools()).tools;
+    const schema = tools.find((t) => t.name === "list_leads")!.inputSchema as { properties: Record<string, { enum?: string[] }> };
+    expect(schema.properties.period.enum).toContain("this_week");
+    expect(Object.keys(schema.properties)).toEqual(expect.arrayContaining(["createdFrom", "createdTo"]));
+  });
+});
+
 describe("MCP protocol: resource reads", () => {
   it("reading agentlabs://credits without credits:read returns a scoped error, not the balance", async () => {
     const client = await connectedClient({ userId: "user-1", role: "user", apiKeyId: "key-1", scopes: [] });

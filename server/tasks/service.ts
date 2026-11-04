@@ -46,14 +46,17 @@ export const MAX_TASK_FILES = 10;
 
 // ── Rows ─────────────────────────────────────────────────────────────────────────────
 
-const SELECT = `SELECT t.*, p.name AS property_name, tk.number AS ticket_number, cp.name AS campaign_name,
-       r.check_in AS reservation_check_in, r.check_out AS reservation_check_out, r.guest_name AS reservation_guest,
-       coalesce(c.display_name, nullif(btrim(concat_ws(' ', c.first_name, c.last_name)), ''), c.primary_phone, c.primary_email) AS contact_name,
-       CASE t.assignee_type
+/** The assignee's display name for a task aliased `t` (also used by DSH-03's briefing). */
+export const ASSIGNEE_NAME_SQL = `CASE t.assignee_type
          WHEN 'user' THEN (SELECT u.name FROM users u WHERE u.id = t.assignee_id)
          WHEN 'team_member' THEN (SELECT coalesce(nullif(btrim(concat_ws(' ', tm.first_name, tm.last_name)), ''), tm.email) FROM team_members tm WHERE tm.id::text = t.assignee_id)
          WHEN 'staff' THEN (SELECT fs.name FROM field_staff fs WHERE fs.id = t.assignee_id)
-       END AS assignee_name
+       END`;
+
+const SELECT = `SELECT t.*, p.name AS property_name, tk.number AS ticket_number, cp.name AS campaign_name,
+       r.check_in AS reservation_check_in, r.check_out AS reservation_check_out, r.guest_name AS reservation_guest,
+       coalesce(c.display_name, nullif(btrim(concat_ws(' ', c.first_name, c.last_name)), ''), c.primary_phone, c.primary_email) AS contact_name,
+       ${ASSIGNEE_NAME_SQL} AS assignee_name
   FROM tasks t
   LEFT JOIN properties p ON p.id = t.property_id
   LEFT JOIN maintenance_tickets tk ON tk.id = t.ticket_id

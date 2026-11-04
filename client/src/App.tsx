@@ -51,6 +51,8 @@ const FinancePage = lazy(() => import("@/pages/FinancePage"));
 const ExpenseApprovalsPage = lazy(() => import("@/pages/ExpenseApprovalsPage"));
 const FinanceReportsPage = lazy(() => import("@/pages/FinanceReportsPage"));
 const FinanceChecksPage = lazy(() => import("@/pages/FinanceChecksPage"));
+const AttentionPage = lazy(() => import("@/pages/AttentionPage"));
+const BriefingPage = lazy(() => import("@/pages/BriefingPage"));
 const FinanceInvoicesPage = lazy(() => import("@/pages/FinanceInvoicesPage"));
 const OwnerPortalPage = lazy(() => import("@/pages/OwnerPortalPage"));
 const TasksPage = lazy(() => import("@/pages/TasksPage"));
@@ -404,6 +406,8 @@ function UserRouter() {
                   </Route>
                   <Route path="/app" component={Dashboard} />
                   <Route path="/app/dashboard" component={Dashboard} />
+                  <Route path="/app/attention" component={AttentionPage} />
+                  <Route path="/app/briefing" component={BriefingPage} />
                   <Route path="/app/campaigns/:id" component={CampaignDetail} />
                   <Route path="/app/campaigns" component={Campaigns} />
                   <Route path="/app/calls/:id" component={CallDetail} />
@@ -512,6 +516,8 @@ function TeamMemberRouter() {
                   </Route>
                   <Route path="/app" component={Dashboard} />
                   <Route path="/app/dashboard" component={Dashboard} />
+                  <Route path="/app/attention" component={AttentionPage} />
+                  <Route path="/app/briefing" component={BriefingPage} />
                   <Route path="/app/campaigns/:id" component={CampaignDetail} />
                   <Route path="/app/campaigns" component={Campaigns} />
                   <Route path="/app/calls/:id" component={CallDetail} />

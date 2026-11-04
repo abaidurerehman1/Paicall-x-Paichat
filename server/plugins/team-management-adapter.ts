@@ -39,6 +39,7 @@ let cachedServices: {
   AdminTeamService?: any;
   TeamService?: any;
   applyTeamContext?: any;
+  decideAccess?: (method: string, path: string, permissions: unknown) => { allowed: boolean };
 } = {};
 let loadAttempted = false;
 
@@ -92,11 +93,13 @@ async function loadServices(): Promise<boolean> {
     const teamAuthBase = path.join(PLUGIN_DIR, "services", "team-auth.service");
     const adminTeamBase = path.join(PLUGIN_DIR, "services", "admin-team.service");
     const teamBase = path.join(PLUGIN_DIR, "services", "team.service");
+    const permissionsBase = path.join(PLUGIN_DIR, "services", "permissions");
     
     const results = await Promise.allSettled([
       dynamicImport(teamAuthBase),
       dynamicImport(adminTeamBase),
       dynamicImport(teamBase),
+      dynamicImport(permissionsBase),
     ]);
     
     if (results[0].status === "fulfilled") {
@@ -107,6 +110,9 @@ async function loadServices(): Promise<boolean> {
     }
     if (results[2].status === "fulfilled") {
       cachedServices.TeamService = results[2].value.TeamService;
+    }
+    if (results[3].status === "fulfilled") {
+      cachedServices.decideAccess = results[3].value.decideAccess;
     }
     
     const anyLoaded = results.some(r => r.status === "fulfilled");
@@ -153,6 +159,14 @@ export function getTeamAuthService(): any | null {
 
 export function getAdminTeamService(): any | null {
   return cachedServices.AdminTeamService || null;
+}
+
+/**
+ * DSH-02 / DSH-05 / DSH-07: would a team member's role allow `method apiPath` (the rule the API itself applies)?
+ * Fails closed when the plugin's rules could not be loaded.
+ */
+export function teamMemberMay(method: string, apiPath: string, permissions: unknown): boolean {
+  return cachedServices.decideAccess ? cachedServices.decideAccess(method, apiPath, permissions).allowed === true : false;
 }
 
 export function getTeamService(): any | null {

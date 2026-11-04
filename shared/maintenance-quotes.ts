@@ -26,7 +26,7 @@ export const DEFAULT_REPLY_MINUTES = { emergency: 30, same_day: 120, can_wait: 2
 
 type Parts = { y: number; m: number; d: number; h: number; min: number; weekday: number };
 
-function localParts(at: Date, zone: string): Parts {
+export function localParts(at: Date, zone: string): Parts {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
     timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short",
   }).formatToParts(at).map((x) => [x.type, x.value]));

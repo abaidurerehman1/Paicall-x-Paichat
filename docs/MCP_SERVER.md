@@ -8,7 +8,7 @@ English — effectively everything a person can do from the dashboard, including
 create/read/update/delete for agents, campaigns, and flows, except two flows (purchasing a
 phone number requires a search step first; test calls are annotated as destructive) that are
 deliberately gated so an AI agent can't spend real money or place a real call without the
-client surfacing that to you first. It exposes all three MCP primitives: **81 tools** (actions),
+client surfacing that to you first. It exposes all three MCP primitives: **85 tools** (actions),
 **8 resources** (direct read access by URI, plus 2 resource templates), and **3 prompts**
 (ready-to-send workflow templates using your real account data).
 
@@ -197,6 +197,20 @@ can change that per tool on the Approvals page. Reads are annotated `readOnlyHin
 
 Not yet available because the modules don't exist yet: prospecting, contact lists and outreach sequences (PRO / CAL-04 / CMP-04).
 
+### Dashboard tools (DSH-02 / DSH-03 / DSH-05 / DSH-07)
+
+The same tools the in-app assistant uses to answer questions. All read-only.
+
+| Tool | Scope | Risk | What it does |
+|---|---|---|---|
+| `get_briefing` | `dashboard:read` | low | "What's happening today?": check-ins / check-outs, cleaning and who does it, guest issues, maintenance jobs, quotes, low stock, yesterday's calling, what waits for a person. |
+| `get_campaign_performance` | `dashboard:read` | low | Calls, connected, failed, interested, appointments, follow-ups and leads that need a person, per campaign, for a period (default yesterday). |
+| `list_needs_attention` | `dashboard:read` | low | Everything waiting for a person across modules, most urgent first, with links. |
+| `search_records` | `dashboard:read` | low | Find contacts, leads, calls, conversations, properties, bookings, tasks, tickets, invoices, suppliers and campaigns by name, email, phone number (any format) or #number. |
+
+`list_leads` also takes `period` (today, this_week, last_month …, in the account's time zone) or
+`createdFrom` / `createdTo`; its `total` is the exact count for "how many leads came in this week?".
+
 **Still deliberately not included:**
 - **Updating or deleting** webhooks and forms — only create/read/list/delete exist for those
   today (no `update_webhook`/`update_form`); agents, campaigns, and flows now have full
@@ -266,6 +280,7 @@ the REST API key system and the MCP tools above:
 | `properties:read` / `properties:write` | View properties, bookings and supplies / manage direct bookings, supply usage and restocks. |
 | `finance:read` / `finance:write` | View the ledger, reports and checks / record money, resolve checks. |
 | `conversations:read` / `conversations:write` | View inbox conversations / send messages to customers and guests. |
+| `dashboard:read` | View the briefing, calling results, what needs attention, and search across records. |
 | `admin` | Implies every scope above. Grant with caution. |
 
 A key missing a tool's required scope doesn't cause a connection error — the tool still

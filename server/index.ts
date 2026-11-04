@@ -76,6 +76,10 @@ app.use(compression({
     if (req.headers["x-no-compression"]) {
       return false;
     }
+    // Streams (DSH-02 assistant answers) must reach the browser as they are written, not when gzip fills a block.
+    if (String(res.getHeader("Content-Type") ?? "").startsWith("text/event-stream")) {
+      return false;
+    }
     // Use default filter (compresses text, json, etc.)
     return compression.filter(req, res);
   }

@@ -1301,6 +1301,15 @@ export default function CRMPage() {
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [selectedSourceId, setSelectedSourceId] = useState<string>("all");
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
+  // DSH-02 / DSH-07: /app/crm?lead=<id> (search results, assistant answers) opens that lead.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("lead");
+    if (!id) return;
+    apiRequest("GET", `/api/crm/leads/${encodeURIComponent(id)}`)
+      .then((r) => r.json())
+      .then((lead: Lead) => setSelectedLead(lead))
+      .catch(() => toast({ title: "Lead not found", variant: "destructive" }));
+  }, [toast]);
   const [sortBy, setSortBy] = useState<string>("newest");
   const [columnSorts, setColumnSorts] = useState<Record<string, "score" | "date">>({});
   const [listPage, setListPage] = useState(1);

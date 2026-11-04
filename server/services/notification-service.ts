@@ -66,6 +66,13 @@ export interface NotificationOptions {
 export const NotificationService = {
   async create(options: NotificationOptions) {
     try {
+      // DSH-05: the account's channel choices (email / WhatsApp / SMS / push, quiet hours, digest).
+      // Loaded lazily: the delivery module reads workspace settings, which import this service.
+      if (options.userId) {
+        const { routeNotification } = await import("../notifications/delivery");
+        const { inApp } = await routeNotification({ userId: options.userId, type: options.type, title: options.title, message: options.message, link: options.link, priority: options.priority });
+        if (!inApp) return;
+      }
       await storage.createNotification({
         userId: options.userId,
         type: options.type,
