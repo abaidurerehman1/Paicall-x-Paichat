@@ -1,8 +1,10 @@
 /**
  * INB-01 / INB-05 / INB-07 in the CRM lead drawer: where the lead came from (source, UTM, form, page), its
  * first response (channel, seconds, each channel tried), who has it (and the history), the chat transcript,
- * and "Mark contacted" (stops the SLA timer) / reassign.
+ * and "Mark contacted" (stops the SLA timer) / reassign. INB-06 / INB-08 / INB-09: qualification answers, score
+ * and status (answers editable), alerts sent, and the lost reason.
  */
+import { LeadQualificationBlock } from "./LeadQualificationBlock";
 import { Link } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +22,9 @@ type Details = {
   touches: Array<{ sourceLabel: string; isNew: boolean; at: string }>;
   response: { run: { status: string; flow: string; channels: string[] } | null; attempts: Array<{ channel: string; outcome: string; detail: string | null; at: string }> };
   assignments: Array<{ reason: string; detail: string | null; repName: string | null; at: string }>;
+  qualification: { status: string | null; score: number | null; answers: Record<string, { value: string | number | boolean; source: string; evidence?: string | null }>; reasons: string[]; disqualifiedBy: string | null };
+  lostReason: string | null;
+  alerts: Array<{ rule: string; summary: string; at: string }>;
 };
 
 const seconds = (s: number) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`);
@@ -90,6 +95,7 @@ export function LeadInboundPanel({ leadId }: { leadId: string }) {
           {d.assignments.map((a, i) => <li key={i}>{new Date(a.at).toLocaleString()} · {a.repName ?? "Owner"} · {a.detail}</li>)}
         </ul>
       )}
+      <LeadQualificationBlock leadId={leadId} q={d.qualification} lostReason={d.lostReason} alerts={d.alerts} />
       {d.touches.length > 1 && <p className="text-xs text-muted-foreground">Enquired {d.touches.length} times: {d.touches.map((t) => t.sourceLabel).join(", ")}</p>}
     </div>
   );

@@ -120,6 +120,10 @@ export async function startHandover(input: { userId: string; conversationId: str
   await pool.query(`INSERT INTO handover_events (user_id, conversation_id, reason, detail) VALUES ($1, $2, $3, $4)`, [input.userId, c.id, input.reason, input.detail ?? null]);
   await pool.query(`SELECT pg_notify('inbox_events', $1)`, [JSON.stringify({ u: input.userId, c: c.id, k: "handover", r: input.reason })]);
   alertStaff(input.userId, c, input.reason, input.detail ?? null, wait.staffOnline).catch((e) => console.warn("[Handover] alert failed:", e?.message ?? e));
+  // INB-08: if this is a lead, their sales rep is alerted on their own channels (once a day per lead and reason).
+  import("../inbound/alerts")
+    .then(({ alertForConversation }) => alertForConversation(input.userId, c.id, input.reason, input.detail ?? null))
+    .catch((e) => console.warn("[Handover] lead alert failed:", e?.message ?? e));
   return { started: true, wait };
 }
 

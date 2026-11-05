@@ -32,6 +32,7 @@ import {
   LayoutGrid,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { SchedulingSettingsCard } from "@/components/scheduling/SchedulingSettingsCard";
 import { StatCard } from "@/components/layout/StatCard";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { LoadingState } from "@/components/layout/LoadingState";
@@ -373,6 +374,8 @@ export default function AppointmentsPage() {
           </div>
         }
       />
+
+      <SchedulingSettingsCard />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard label={t("appointments.stats.total")} value={totalAppointments} icon={CalendarDays} accent="rose" />

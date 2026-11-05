@@ -97,6 +97,14 @@ export function NotificationSettings() {
             <Input placeholder={data.data.fallback.phone ?? "+971501234567"} value={settings.alertPhone ?? ""} onChange={(e) => set({ alertPhone: e.target.value || null })} data-testid="input-alert-phone" />
             <p className="text-xs text-muted-foreground">Empty: the approvals WhatsApp number. SMS uses the SMS number in Staff → Dispatch.</p>
           </div>
+          <div className="space-y-1">
+            <Label>WhatsApp alert template</Label>
+            <div className="flex gap-2">
+              <Input placeholder="alert_notice" value={settings.alertTemplate?.name ?? ""} onChange={(e) => set({ alertTemplate: { ...settings.alertTemplate, name: e.target.value || null } })} data-testid="input-alert-template" />
+              <Input className="w-24" value={settings.alertTemplate?.language ?? "en_US"} onChange={(e) => set({ alertTemplate: { ...settings.alertTemplate, language: e.target.value } })} />
+            </div>
+            <p className="text-xs text-muted-foreground">An approved utility template ({"{{1}}"} title, {"{{2}}"} details, {"{{3}}"} link), used when the person hasn't written to your WhatsApp number in 24 hours.</p>
+          </div>
         </div>
         <div className="flex flex-wrap items-end gap-4">
           <label className="flex items-center gap-2 text-sm">

@@ -18,7 +18,7 @@ import { importPlugin } from "../utils/plugin-import";
 import { getDomain } from "../utils/domain";
 import { getTwilioClientForPhoneNumberId } from "../services/twilio-connector";
 import { getDispatchSettings } from "../staff/settings";
-import { pushToAccount } from "../staff/push";
+import { pushToAccount, pushToPerson } from "../staff/push";
 import {
   CRITICAL_PRIORITY, normalizeNotificationSettings, defaultNotificationSettings, planDeliveries, preferenceFor, notificationType,
   type ExternalChannel, type NotificationSettings,
@@ -79,9 +79,18 @@ export async function routeNotification(n: RoutedNotification): Promise<{ inApp:
 const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const absolute = (link: string | null) => (link ? (/^https?:\/\//.test(link) ? link : `${getDomain().replace(/\/+$/, "")}${link.startsWith("/") ? "" : "/"}${link}`) : null);
 
-type Row = { id: string; user_id: string; type: string; title: string; message: string; link: string | null; channel: ExternalChannel; attempts: number };
+type Row = {
+  id: string; user_id: string; type: string; title: string; message: string; link: string | null; channel: ExternalChannel; attempts: number; digest?: boolean;
+  /** INB-08: to one person (a sales rep) instead of the account's alert email / phone / browsers. */
+  recipient_email?: string | null; recipient_phone?: string | null; recipient_member_key?: string | null;
+};
 
-async function recipients(userId: string) {
+const ROW_COLUMNS = "id, user_id, type, title, message, link, channel, digest, attempts, recipient_email, recipient_phone, recipient_member_key";
+
+async function recipients(userId: string, row?: Row) {
+  if (row?.recipient_member_key != null || row?.recipient_email || row?.recipient_phone) {
+    return { email: row.recipient_email ?? null, phone: row.recipient_phone ?? null };
+  }
   const settings = await getNotificationSettings(userId);
   const { rows } = await utcQuery(pool,
     `SELECT u.email, w.approval_whatsapp FROM users u LEFT JOIN workspaces w ON w.user_id = u.id WHERE u.id = $1`, [userId]);
@@ -109,12 +118,26 @@ async function sendEmail(to: string | null, subject: string, items: Row[]) {
   if (!res.success) throw new Error(res.error ?? "Email not sent");
 }
 
+/** Template parameters can't hold new lines, tabs or long runs of spaces (WhatsApp rule). */
+const oneLine = (s: string, max: number) => s.replace(/[\r\n\t]+/g, " · ").replace(/ {4,}/g, "   ").trim().slice(0, max) || "-";
+
 async function sendWhatsApp(userId: string, to: string | null, r: Row) {
   if (!to) throw new SkipError("No WhatsApp number for alerts");
-  const { metaWhatsAppService } = await importPlugin("plugins/messaging/services/meta-whatsapp.service.ts");
+  const { metaWhatsAppService, WINDOW_CLOSED_CODE } = await importPlugin("plugins/messaging/services/meta-whatsapp.service.ts");
   if (typeof metaWhatsAppService?.sendText !== "function") throw new SkipError("WhatsApp is not connected");
   const link = absolute(r.link);
-  await metaWhatsAppService.sendText(userId, to, `${r.title}\n\n${r.message}${link ? `\n\n${link}` : ""}`.slice(0, 1500));
+  try {
+    await metaWhatsAppService.sendText(userId, to, `${r.title}\n\n${r.message}${link ? `\n\n${link}` : ""}`.slice(0, 1500));
+  } catch (e: any) {
+    if (e?.code !== WINDOW_CLOSED_CODE) throw e;
+    // The person hasn't written in 24 hours: only an approved template may be sent.
+    const { alertTemplate } = await getNotificationSettings(userId);
+    if (!alertTemplate.name) throw new SkipError("WhatsApp: no message from this number in 24 hours, and no alert template is set (Settings → Notifications)");
+    await metaWhatsAppService.sendTemplate(userId, to, alertTemplate.name, alertTemplate.language, [{
+      type: "body",
+      parameters: [{ type: "text", text: oneLine(r.title, 200) }, { type: "text", text: oneLine(r.message, 700) }, { type: "text", text: link || "-" }],
+    }]);
+  }
 }
 
 async function sendSms(userId: string, to: string | null, r: Row) {
@@ -130,7 +153,9 @@ async function sendSms(userId: string, to: string | null, r: Row) {
 }
 
 async function sendPush(userId: string, r: Row) {
-  const sent = await pushToAccount(userId, { title: r.title, body: r.message.slice(0, 300), url: r.link || "/app", tag: `n-${r.id}` });
+  const message = { title: r.title, body: r.message.slice(0, 300), url: r.link || "/app", tag: `n-${r.id}` };
+  // A person's own browsers (INB-08), else every browser of the account.
+  const sent = r.recipient_member_key != null ? await pushToPerson(userId, r.recipient_member_key, message) : await pushToAccount(userId, message);
   if (!sent) throw new SkipError("No browser has push notifications turned on");
 }
 
@@ -152,8 +177,6 @@ const failure = (e: any) => ({ ok: false as const, error: String(e?.message ?? e
 
 /** Sends what is due. Safe to run on several servers (rows are claimed with SKIP LOCKED). */
 export async function runNotificationDeliveries(): Promise<{ sent: number; failed: number }> {
-  let sent = 0;
-  let failed = 0;
   const client = await pool.connect();
   let rows: Row[] = [];
   try {
@@ -163,7 +186,7 @@ export async function runNotificationDeliveries(): Promise<{ sent: number; faile
       `UPDATE notification_deliveries SET send_after = (now() AT TIME ZONE 'UTC') + interval '10 minutes'
        WHERE id IN (SELECT id FROM notification_deliveries WHERE status = 'pending' AND send_after <= (now() AT TIME ZONE 'UTC')
                     ORDER BY critical DESC, send_after LIMIT ${BATCH} FOR UPDATE SKIP LOCKED)
-       RETURNING id, user_id, type, title, message, link, channel, digest, attempts`);
+       RETURNING ${ROW_COLUMNS}`);
     await client.query("COMMIT");
     rows = claimed.rows;
   } catch (e) {
@@ -173,6 +196,21 @@ export async function runNotificationDeliveries(): Promise<{ sent: number; faile
     client.release();
   }
 
+  return sendRows(rows);
+}
+
+/** INB-08: send these deliveries now (claimed, so the job never sends them twice); failures stay queued and retry. */
+export async function sendDeliveriesNow(ids: string[]) {
+  if (!ids.length) return { sent: 0, failed: 0 };
+  const { rows } = await utcQuery(pool,
+    `UPDATE notification_deliveries SET send_after = (now() AT TIME ZONE 'UTC') + interval '10 minutes'
+     WHERE id = ANY ($1::varchar[]) AND status = 'pending' RETURNING ${ROW_COLUMNS}`, [ids]);
+  return sendRows(rows);
+}
+
+async function sendRows(rows: Row[]) {
+  let sent = 0;
+  let failed = 0;
   // Digest rows: one email per account.
   const digests = new Map<string, Row[]>();
   for (const r of rows as Array<Row & { digest: boolean }>) if (r.digest) digests.set(r.user_id, [...(digests.get(r.user_id) ?? []), r]);
@@ -191,7 +229,7 @@ export async function runNotificationDeliveries(): Promise<{ sent: number; faile
   for (const r of rows as Array<Row & { digest: boolean }>) {
     if (r.digest) continue;
     try {
-      const to = await recipients(r.user_id);
+      const to = await recipients(r.user_id, r);
       if (r.channel === "email") await sendEmail(to.email, r.title.slice(0, 120), [r]);
       else if (r.channel === "whatsapp") await sendWhatsApp(r.user_id, to.phone, r);
       else if (r.channel === "sms") await sendSms(r.user_id, to.phone, r);

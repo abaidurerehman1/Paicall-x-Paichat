@@ -76,6 +76,12 @@ export async function pushToStaff(staffId: string, message: PushMessage) {
   return sendToSubscriptions("staff_push_subscriptions", rows, message);
 }
 
+/** INB-08: to one person's dashboard browsers ("" = the owner, else the team member id). */
+export async function pushToPerson(userId: string, memberKey: string, message: PushMessage) {
+  const { rows } = await utcQuery(pool, `SELECT id, endpoint, p256dh, auth FROM user_push_subscriptions WHERE user_id = $1 AND coalesce(member_id, '') = $2`, [userId, memberKey]);
+  return sendToSubscriptions("user_push_subscriptions", rows, message);
+}
+
 /** DSH-05: to every dashboard browser of the account (owner and team members) that turned push on. */
 export async function pushToAccount(userId: string, message: PushMessage) {
   const { rows } = await utcQuery(pool, `SELECT id, endpoint, p256dh, auth FROM user_push_subscriptions WHERE user_id = $1`, [userId]);

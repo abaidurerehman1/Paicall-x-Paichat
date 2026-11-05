@@ -48,6 +48,8 @@ export const NOTIFICATION_TYPES: readonly NotificationType[] = [
   { key: "new_lead", label: "New lead", group: "Sales", description: "A lead came in from a form, the chatbot, a webhook or the API (or could not be reached)." },
   { key: "lead_assigned", label: "Lead assigned", group: "Sales", description: "A lead was given to a sales rep." },
   { key: "lead_sla", label: "Lead not contacted in time", group: "Sales", description: "A rep missed the lead's SLA: reassigned or escalated." },
+  { key: "lead_alert", label: "Lead alert", group: "Sales", description: "A lead asked for a person, complained, scored high, is a VIP, a large deal or just qualified (each rep's own channels: Lead intake → Routing)." },
+  { key: "appointment", label: "Appointments", group: "Sales", description: "No-shows, and bookings the guest cancelled or moved." },
   { key: "handover", label: "Conversation needs a person", group: "Sales", description: "The AI handed a customer or guest conversation to a person." },
   { key: "mention", label: "You were mentioned", group: "Sales", description: "A colleague mentioned you in the inbox." },
   { key: "campaign_completed", label: "Campaign completed", group: "Sales", description: "A calling campaign finished." },
@@ -93,6 +95,11 @@ export interface NotificationSettings {
   alertEmail: string | null;
   /** WhatsApp / SMS alerts go to this number (empty: the approvals WhatsApp number). */
   alertPhone: string | null;
+  /**
+   * WhatsApp only allows free text within 24 hours of the person's last message. Outside that window alerts are
+   * sent with this approved (utility) template: {{1}} title, {{2}} details, {{3}} link.
+   */
+  alertTemplate: { name: string | null; language: string };
   quietHours: { enabled: boolean; start: string; end: string };
   /** Local time of the daily email digest. */
   digestTime: string;
@@ -104,13 +111,15 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE = /^\+[1-9]\d{6,14}$/;
 
 export function defaultNotificationSettings(): NotificationSettings {
-  return { alertEmail: null, alertPhone: null, quietHours: { enabled: false, start: "22:00", end: "07:00" }, digestTime: "08:00", types: {} };
+  return { alertEmail: null, alertPhone: null, alertTemplate: { name: null, language: "en_US" }, quietHours: { enabled: false, start: "22:00", end: "07:00" }, digestTime: "08:00", types: {} };
 }
 
 /** Keeps only valid values; anything missing keeps its default. Throws a readable message on a bad value. */
 export function normalizeNotificationSettings(raw: unknown, base: NotificationSettings = defaultNotificationSettings()): NotificationSettings {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, any>;
-  const out: NotificationSettings = { ...base, quietHours: { ...base.quietHours }, types: { ...base.types } };
+  const out: NotificationSettings = {
+    ...base, alertTemplate: { ...defaultNotificationSettings().alertTemplate, ...base.alertTemplate }, quietHours: { ...base.quietHours }, types: { ...base.types },
+  };
   if (r.alertEmail !== undefined) {
     const v = typeof r.alertEmail === "string" ? r.alertEmail.trim() : "";
     if (v && !EMAIL.test(v)) throw new Error("Alert email is not a valid email address");
@@ -120,6 +129,13 @@ export function normalizeNotificationSettings(raw: unknown, base: NotificationSe
     const v = typeof r.alertPhone === "string" ? r.alertPhone.replace(/[\s()-]/g, "") : "";
     if (v && !PHONE.test(v)) throw new Error("Alert phone must be in international format, e.g. +971501234567");
     out.alertPhone = v || null;
+  }
+  if (r.alertTemplate && typeof r.alertTemplate === "object") {
+    const name = typeof r.alertTemplate.name === "string" ? r.alertTemplate.name.trim() : "";
+    const language = typeof r.alertTemplate.language === "string" && r.alertTemplate.language.trim() ? r.alertTemplate.language.trim() : out.alertTemplate.language;
+    if (name && !/^[a-z0-9_]{1,512}$/.test(name)) throw new Error("Alert template name must be the approved template's name (lowercase letters, digits and _)");
+    if (!/^[a-z]{2,3}(_[A-Z]{2})?$/.test(language)) throw new Error("Alert template language must be like en_US");
+    out.alertTemplate = { name: name || null, language };
   }
   if (r.quietHours && typeof r.quietHours === "object") {
     const q = r.quietHours;

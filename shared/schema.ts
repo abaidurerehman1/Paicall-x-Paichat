@@ -483,6 +483,10 @@ export const workspaces = pgTable("workspaces", {
   leadResponseSettings: jsonb("lead_response_settings").$type<Record<string, unknown>>(),
   // INB-07: when leads are assigned, SLA minutes, what happens when nobody is on shift (shared/inbound.ts)
   leadRoutingSettings: jsonb("lead_routing_settings").$type<Record<string, unknown>>(),
+  // INB-06 / INB-08 / INB-10 settings (shared/qualification.ts, shared/lead-alerts.ts, shared/scheduling.ts)
+  leadQualificationSettings: jsonb("lead_qualification_settings").$type<Record<string, unknown>>(),
+  leadAlertSettings: jsonb("lead_alert_settings").$type<Record<string, unknown>>(),
+  schedulingSettings: jsonb("scheduling_settings").$type<Record<string, unknown>>(),
   // CHT-04: when the AI hands a conversation to staff (see server/handover/service.ts for defaults).
   handoverSettings: jsonb("handover_settings").$type<Record<string, unknown>>(),
   // CAL-01/02: DNC, local calling hours, consent policy, disclosure, call caps (server/calling/settings.ts).
@@ -3197,6 +3201,12 @@ export const appointments = pgTable("appointments", {
   metadata: jsonb("metadata").$type<Record<string, any>>(),
   // PLT-05: the person this row belongs to (set by the database, see migrations/0002_global_contacts_linking.sql).
   globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
+  // INB-10: the staff calendar it is in (two-way), the guest's private reschedule / cancel link, no-show
+  calendarConnectionId: varchar("calendar_connection_id"),
+  calendarEventId: text("calendar_event_id"),
+  calendarSyncedAt: timestamp("calendar_synced_at"),
+  calendarError: text("calendar_error"),
+  manageToken: text("manage_token").unique(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (table) => ({
@@ -3205,6 +3215,11 @@ export const appointments = pgTable("appointments", {
 
 export const insertAppointmentSchema = createInsertSchema(appointments).omit({
   globalContactId: true,
+  calendarConnectionId: true,
+  calendarEventId: true,
+  calendarSyncedAt: true,
+  calendarError: true,
+  manageToken: true,
   id: true,
   createdAt: true,
   updatedAt: true,
@@ -4192,6 +4207,13 @@ export const leads = pgTable("leads", {
   assignedAt: timestamp("assigned_at"),
   contactedAt: timestamp("contacted_at"),
   reassignments: integer("reassignments").notNull().default(0),
+  // INB-06: answers to the account's criteria ({ answers: { key: { value, source, evidence, at } }, reasons }), score and status by the rules
+  qualification: jsonb("qualification").$type<Record<string, unknown>>(),
+  qualificationStatus: text("qualification_status"), // qualified | nurture | disqualified | pending
+  qualificationScore: integer("qualification_score"),
+  qualificationCheckedAt: timestamp("qualification_checked_at"),
+  // INB-09: why the lead was closed (e.g. no_response after the follow-ups)
+  lostReason: text("lost_reason"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
@@ -5296,6 +5318,10 @@ export const notificationDeliveries = pgTable("notification_deliveries", {
   message: text("message").notNull(),
   link: text("link"),
   channel: text("channel").notNull(), // email | whatsapp | sms | push
+  // INB-08: to one person (a sales rep) instead of the account's alert email / phone / browsers
+  recipientEmail: text("recipient_email"),
+  recipientPhone: text("recipient_phone"),
+  recipientMemberKey: text("recipient_member_key"), // push: "" = the owner's browsers, else a team member id
   digest: boolean("digest").notNull().default(false),
   critical: boolean("critical").notNull().default(false),
   sendAfter: timestamp("send_after").notNull().defaultNow(),
@@ -5423,6 +5449,10 @@ export const salesReps = pgTable("sales_reps", {
   products: text("products").array().notNull().default(sql`'{}'::text[]`),
   workingHours: jsonb("working_hours").$type<{ days: number[]; start: string; end: string }>(),
   maxOpenLeads: integer("max_open_leads"),
+  // INB-08: how this person is alerted ({ inApp, email, whatsapp, sms, push, phone, quietHours })
+  alertSettings: jsonb("alert_settings").$type<Record<string, unknown>>(),
+  // INB-10: the calendar their bookings go into and whose busy times count
+  calendarConnectionId: varchar("calendar_connection_id"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
@@ -5458,4 +5488,37 @@ export const leadAssignments = pgTable("lead_assignments", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (table) => ({
   leadIdx: index("idx_lead_assignments_lead").on(table.leadId, table.createdAt),
+}));
+
+/** INB-08: alerts sent about a lead (one per rule per day, so a lead never floods anyone). */
+export const leadAlerts = pgTable("lead_alerts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  leadId: varchar("lead_id").notNull().references(() => leads.id, { onDelete: "cascade" }),
+  rule: text("rule").notNull(), // human_request | complaint | high_score | vip | large_deal | qualified
+  day: text("day").notNull(), // YYYY-MM-DD (UTC): repeats of the same rule wait for the next day
+  repId: varchar("rep_id"),
+  summary: text("summary").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  onePerDay: uniqueIndex("uq_lead_alerts_rule_day").on(table.leadId, table.rule, table.day),
+}));
+
+/** INB-10: confirmation and reminders of an appointment (one row each), sent when due. */
+export const appointmentReminders = pgTable("appointment_reminders", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  appointmentId: varchar("appointment_id").notNull().references(() => appointments.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // confirmation | before:1440 | before:60 …
+  dueAt: timestamp("due_at").notNull(),
+  /** The appointment start this reminder was planned for: a different start means it was moved. */
+  plannedFor: timestamp("planned_for"),
+  status: text("status").notNull().default("pending"), // pending | sent | skipped | failed | cancelled
+  channel: text("channel"),
+  detail: text("detail"),
+  sentAt: timestamp("sent_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  oneEach: uniqueIndex("uq_appointment_reminders_kind").on(table.appointmentId, table.kind),
+  dueIdx: index("idx_appointment_reminders_due").on(table.status, table.dueAt),
 }));

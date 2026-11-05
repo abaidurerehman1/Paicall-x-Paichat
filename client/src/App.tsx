@@ -56,6 +56,7 @@ const BriefingPage = lazy(() => import("@/pages/BriefingPage"));
 const LeadIntakePage = lazy(() => import("@/pages/LeadIntakePage"));
 const FinanceInvoicesPage = lazy(() => import("@/pages/FinanceInvoicesPage"));
 const OwnerPortalPage = lazy(() => import("@/pages/OwnerPortalPage"));
+const AppointmentManagePage = lazy(() => import("@/pages/AppointmentManagePage"));
 const TasksPage = lazy(() => import("@/pages/TasksPage"));
 const TaskDetailPage = lazy(() => import("@/pages/TaskDetailPage"));
 const StaffPage = lazy(() => import("@/pages/StaffPage"));
@@ -320,6 +321,7 @@ function PublicRouter() {
           <Route path="/t/:token" component={TaskLinkPage} />
           <Route path="/q/:token" component={SupplierJobPage} />
           <Route path="/o/:token" component={OwnerPortalPage} />
+          <Route path="/a/:token" component={AppointmentManagePage} />
           <Route path="/s/:token" component={StaffAppPage} />
           <Route path="/confirm/:token" component={ConfirmSubscriptionPage} />
 

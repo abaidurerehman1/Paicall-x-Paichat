@@ -69,6 +69,7 @@ function repRow(r: any) {
     name: (r.name ?? "Removed person") as string, email: (r.email ?? null) as string | null, active: r.active as boolean, away: r.away as boolean,
     languages: r.languages as string[], countries: r.countries as string[], products: r.products as string[],
     workingHours: r.working_hours as RepState["workingHours"], maxOpenLeads: r.max_open_leads as number | null, openLeads: r.open_leads as number,
+    alertSettings: (r.alert_settings ?? null) as Record<string, unknown> | null, calendarConnectionId: (r.calendar_connection_id ?? null) as string | null,
   };
 }
 
@@ -90,6 +91,8 @@ const repInput = z.object({
   products: list.optional(),
   workingHours: z.object({ days: z.array(z.number().int().min(0).max(6)).max(7), start: z.string().regex(HHMM), end: z.string().regex(HHMM) }).nullable().optional(),
   maxOpenLeads: z.number().int().min(1).max(10_000).nullable().optional(),
+  alertSettings: z.record(z.unknown()).optional(),
+  calendarConnectionId: z.string().nullable().optional(),
 });
 
 async function assertPerson(userId: string, type: string, id: string) {
@@ -104,25 +107,38 @@ async function assertPerson(userId: string, type: string, id: string) {
 
 export async function saveRep(userId: string, raw: unknown, id?: string) {
   const input = id ? repInput.partial().parse(raw) : repInput.parse(raw);
+  if (input.calendarConnectionId) {
+    const { assertCalendar } = await import("../scheduling/calendar");
+    await assertCalendar(userId, input.calendarConnectionId).catch((e) => { throw new InboundError(400, e.message); });
+  }
+  let alerts: string | null = null;
+  if (input.alertSettings !== undefined) {
+    const { parsePersonPrefs } = await import("./alerts");
+    const current = id ? (await utcQuery(pool, `SELECT alert_settings FROM sales_reps WHERE id = $1 AND user_id = $2`, [id, userId])).rows[0]?.alert_settings : null;
+    alerts = JSON.stringify(parsePersonPrefs(input.alertSettings, current ?? undefined));
+  }
   if (id) {
     if (!ID.test(id)) throw new InboundError(404, "Rep not found");
     const { rows } = await utcQuery(pool,
       `UPDATE sales_reps SET active = coalesce($3, active), away = coalesce($4, away), languages = coalesce($5, languages), countries = coalesce($6, countries),
          products = coalesce($7, products),
          working_hours = CASE WHEN $8::boolean THEN $9::jsonb ELSE working_hours END,
-         max_open_leads = CASE WHEN $10::boolean THEN $11 ELSE max_open_leads END, updated_at = now() AT TIME ZONE 'UTC'
+         max_open_leads = CASE WHEN $10::boolean THEN $11 ELSE max_open_leads END,
+         alert_settings = coalesce($12::jsonb, alert_settings),
+         calendar_connection_id = CASE WHEN $13::boolean THEN $14 ELSE calendar_connection_id END, updated_at = now() AT TIME ZONE 'UTC'
        WHERE id = $1 AND user_id = $2 RETURNING id`,
       [id, userId, input.active ?? null, input.away ?? null, input.languages ?? null, input.countries ?? null, input.products ?? null,
-        input.workingHours !== undefined, input.workingHours ? JSON.stringify(input.workingHours) : null, input.maxOpenLeads !== undefined, input.maxOpenLeads ?? null]);
+        input.workingHours !== undefined, input.workingHours ? JSON.stringify(input.workingHours) : null, input.maxOpenLeads !== undefined, input.maxOpenLeads ?? null,
+        alerts, input.calendarConnectionId !== undefined, input.calendarConnectionId ?? null]);
     if (!rows[0]) throw new InboundError(404, "Rep not found");
   } else {
     await assertPerson(userId, input.assigneeType!, input.assigneeId!);
     const { rows } = await utcQuery(pool,
-      `INSERT INTO sales_reps (user_id, assignee_type, assignee_id, active, away, languages, countries, products, working_hours, max_open_leads)
-       VALUES ($1, $2, $3, coalesce($4, true), coalesce($5, false), coalesce($6, '{}'::text[]), coalesce($7, '{}'::text[]), coalesce($8, '{}'::text[]), $9, $10)
+      `INSERT INTO sales_reps (user_id, assignee_type, assignee_id, active, away, languages, countries, products, working_hours, max_open_leads, alert_settings, calendar_connection_id)
+       VALUES ($1, $2, $3, coalesce($4, true), coalesce($5, false), coalesce($6, '{}'::text[]), coalesce($7, '{}'::text[]), coalesce($8, '{}'::text[]), $9, $10, $11::jsonb, $12)
        ON CONFLICT (user_id, assignee_type, assignee_id) DO NOTHING RETURNING id`,
       [userId, input.assigneeType, input.assigneeId, input.active ?? null, input.away ?? null, input.languages ?? null, input.countries ?? null,
-        input.products ?? null, input.workingHours ? JSON.stringify(input.workingHours) : null, input.maxOpenLeads ?? null]);
+        input.products ?? null, input.workingHours ? JSON.stringify(input.workingHours) : null, input.maxOpenLeads ?? null, alerts, input.calendarConnectionId ?? null]);
     if (!rows[0]) throw new InboundError(409, "That person is already a sales rep");
     id = rows[0].id;
   }

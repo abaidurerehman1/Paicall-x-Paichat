@@ -43,6 +43,9 @@ const ALIASES: Record<LeadField, string[]> = {
   referrer: ["referrer", "referer", "http_referer"],
 };
 
+/** The names a standard field may arrive under (e.g. "budget" for the deal value). */
+export const fieldAliases = (field: LeadField): readonly string[] => ALIASES[field];
+
 /** Internal form fields (spam checks) never kept as custom fields. */
 export const HONEYPOT_FIELD = "_hp_website";
 export const STARTED_FIELD = "_started";

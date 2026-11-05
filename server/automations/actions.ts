@@ -172,11 +172,13 @@ async function updateLead(input: ActionInput): Promise<ActionOutcome> {
   if (!input.ctx.lead) return { status: "skipped", message: "This contact has no CRM lead" };
   const stage = text(input.config.stage, input);
   const { rows } = await pool.query(`SELECT id FROM lead_stages WHERE user_id = $1 AND lower(name) = lower($2) LIMIT 1`, [input.userId, stage]).catch(() => ({ rows: [] as any[] }));
+  // INB-09: closing a lead can record why (e.g. "no_response" at the end of the follow-ups).
+  const lostReason = input.config.lostReason ? text(input.config.lostReason, input) : null;
   await pool.query(
-    `UPDATE leads SET stage = $3, stage_id = coalesce($4, stage_id), updated_at = now() WHERE id = $1 AND user_id = $2`,
-    [input.ctx.lead.id, input.userId, stage, rows[0]?.id ?? null],
+    `UPDATE leads SET stage = $3, stage_id = coalesce($4, stage_id), lost_reason = coalesce($5, lost_reason), updated_at = now() WHERE id = $1 AND user_id = $2`,
+    [input.ctx.lead.id, input.userId, stage, rows[0]?.id ?? null, lostReason],
   );
-  return { status: "ok", message: `Lead moved to "${stage}"`, result: { leadId: input.ctx.lead.id, stage } };
+  return { status: "ok", message: `Lead moved to "${stage}"${lostReason ? ` (${lostReason})` : ""}`, result: { leadId: input.ctx.lead.id, stage, lostReason } };
 }
 
 /** OPS-01: a task in the task engine, linked to the contact (overdue ones trigger task_overdue automations). */

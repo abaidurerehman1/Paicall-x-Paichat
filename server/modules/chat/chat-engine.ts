@@ -252,6 +252,8 @@ export type RunChatOptions = {
    * property's details). Added to the context, so the AI can answer from it with no documents.
    */
   extraContext?: string | null;
+  /** INB-06: extra instructions from a trusted channel (e.g. the lead's open qualification questions). */
+  instructions?: string | null;
 };
 
 export async function runChat({
@@ -266,6 +268,7 @@ export async function runChat({
   trustedChannel = false,
   conversationHasStaff = false,
   extraContext = null,
+  instructions = null,
 }: RunChatOptions): Promise<{ streamed: true } | { response: string; sources: unknown[] }> {
   const { rows: bots } = await pool.query(
     `SELECT c.*, s.is_public, s.welcome_message
@@ -465,7 +468,8 @@ export async function runChat({
       ? "\n\n---CONTEXT FROM THE BOOKING---\n(This is part of the context: use it for questions about the guest's stay and the property.)\n" +
         extraContext.slice(0, 8000) +
         "\n---END BOOKING CONTEXT---\n"
-      : "");
+      : "") +
+    (instructions ? `\n\n${instructions.slice(0, 2000)}` : "");
 
   const temperature = exactQuote
     ? 0

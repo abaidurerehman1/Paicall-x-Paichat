@@ -68,6 +68,28 @@ export class ConnectionBrokenError extends Error {}
 /** Thrown by CredentialsAuth.exchange when the provider refuses the account id / key. */
 export class CredentialsRejectedError extends Error {}
 
+/** INB-10: an event the platform puts in a staff calendar for an appointment. */
+export interface CalendarEventInput {
+  appointmentId: string;
+  title: string;
+  description: string;
+  start: Date;
+  end: Date;
+  /** The guest, invited when known. */
+  attendeeEmail?: string | null;
+}
+
+/** INB-10: what a calendar provider can do for bookings (free/busy and the booking's own event). */
+export interface CalendarApi {
+  /** Busy intervals between from and to. */
+  freeBusy(ctx: ProviderContext, from: Date, to: Date): Promise<Array<{ start: Date; end: Date }>>;
+  createEvent(ctx: ProviderContext, e: CalendarEventInput): Promise<string>;
+  updateEvent(ctx: ProviderContext, eventId: string, e: CalendarEventInput): Promise<void>;
+  deleteEvent(ctx: ProviderContext, eventId: string): Promise<void>;
+  /** The event as it is now in the calendar (null: deleted). */
+  getEvent(ctx: ProviderContext, eventId: string): Promise<{ start: Date; end: Date; cancelled: boolean } | null>;
+}
+
 export interface IntegrationProvider {
   /** Stable id used in URLs and the database, e.g. "google_calendar". */
   id: string;
@@ -92,6 +114,9 @@ export interface IntegrationProvider {
   onConnected?(ctx: ProviderContext): Promise<void>;
   /** Optional: before disconnecting, while the token still works, e.g. remove those webhooks. */
   onDisconnect?(ctx: ProviderContext): Promise<void>;
+
+  /** INB-10: optional calendar operations for bookings. */
+  calendar?: CalendarApi;
 
   /** Optional inbound webhooks at POST /api/integrations/webhooks/<id>. */
   webhook?: {

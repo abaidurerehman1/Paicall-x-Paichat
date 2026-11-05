@@ -175,7 +175,10 @@ async function answer(e: InboundEvent) {
     content: m.sender_type === "staff" ? `[Team member]: ${String(m.body)}` : String(m.body),
   }));
 
-  const result: any = await runChat({ chatbotId: ai.chatbotId!, messages, trustedChannel: true, stream: false, conversationHasStaff: hasStaff });
+  // INB-06: the AI asks the lead's open qualification questions.
+  const { qualificationPrompt } = await import("../inbound/qualification");
+  const instructions = await qualificationPrompt(e.userId, conv.global_contact_id ?? null).catch(() => null);
+  const result: any = await runChat({ chatbotId: ai.chatbotId!, messages, trustedChannel: true, stream: false, conversationHasStaff: hasStaff, instructions });
   const text = String(result?.response ?? "").trim();
   if (!text) return;
 

@@ -20,6 +20,8 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
+import { AlertsTab, FollowupsTab, QualificationTab, RepAlertFields } from "@/components/inbound/LeadIntakeExtraTabs";
+import type { PersonAlertPrefs } from "@shared/lead-alerts";
 import {
   LEAD_FIELDS, RESPONSE_CHANNELS, SOURCE_KIND_LABEL, type ResponseChannel, type ResponseSettings, type RoutingSettings, type SourceKind,
 } from "@shared/inbound";
@@ -38,6 +40,7 @@ type Hours = { days: number[]; start: string; end: string };
 type Rep = {
   id: string; assigneeType: "user" | "team_member"; assigneeId: string; name: string; email: string | null; active: boolean; away: boolean;
   languages: string[]; countries: string[]; products: string[]; workingHours: Hours | null; maxOpenLeads: number | null; openLeads: number; availableNow: string | null;
+  alertSettings: Partial<PersonAlertPrefs> | null; calendarConnectionId: string | null;
 };
 type Rule = { id: string; name: string; enabled: boolean; strategy: "round_robin" | "least_open"; repIds: string[]; match: Record<string, any> };
 
@@ -355,9 +358,13 @@ function RepCard({ rep }: { rep: Rep }) {
         <div className="space-y-1"><Label>Products</Label><Input value={csv(r.products)} onChange={(e) => setR({ ...r, products: fromCsv(e.target.value) })} placeholder="any" /></div>
         <div className="space-y-1"><Label>Max open leads</Label><Input type="number" min={1} value={r.maxOpenLeads ?? ""} onChange={(e) => setR({ ...r, maxOpenLeads: e.target.value ? Number(e.target.value) : null })} placeholder="no limit" /></div>
       </div>
+      <RepAlertFields value={r.alertSettings} calendarId={r.calendarConnectionId} onChange={(alertSettings, calendarConnectionId) => setR({ ...r, alertSettings, calendarConnectionId })} />
       <div className="flex justify-between">
         <Button variant="ghost" size="sm" onClick={() => remove.mutate(undefined)}><Trash2 className="h-4 w-4 mr-1" />Remove</Button>
-        <Button size="sm" onClick={() => save.mutate({ active: r.active, away: r.away, workingHours: r.workingHours, languages: r.languages, countries: r.countries, products: r.products, maxOpenLeads: r.maxOpenLeads })} data-testid="button-save-rep">Save</Button>
+        <Button size="sm" onClick={() => save.mutate({
+          active: r.active, away: r.away, workingHours: r.workingHours, languages: r.languages, countries: r.countries, products: r.products, maxOpenLeads: r.maxOpenLeads,
+          ...(r.alertSettings ? { alertSettings: r.alertSettings } : {}), calendarConnectionId: r.calendarConnectionId,
+        })} data-testid="button-save-rep">Save</Button>
       </div>
     </Card>
   );
@@ -503,16 +510,22 @@ export default function LeadIntakePage() {
   const tab = new URLSearchParams(window.location.search).get("tab") ?? "sources";
   return (
     <div className="space-y-6">
-      <PageHeader icon={Inbox} title="Lead intake" description="Where leads come in, how they are answered in seconds, and who gets them." />
+      <PageHeader icon={Inbox} title="Lead intake" description="Where leads come in, how they are answered in seconds, who gets them, how they are qualified and followed up." />
       <Tabs defaultValue={tab}>
         <TabsList>
           <TabsTrigger value="sources" data-testid="tab-sources">Sources</TabsTrigger>
           <TabsTrigger value="response" data-testid="tab-response">Instant response</TabsTrigger>
           <TabsTrigger value="routing" data-testid="tab-routing">Routing</TabsTrigger>
+          <TabsTrigger value="qualification" data-testid="tab-qualification">Qualification</TabsTrigger>
+          <TabsTrigger value="alerts" data-testid="tab-alerts">Alerts</TabsTrigger>
+          <TabsTrigger value="followups" data-testid="tab-followups">Follow-ups</TabsTrigger>
         </TabsList>
         <TabsContent value="sources" className="mt-4"><SourcesTab /></TabsContent>
         <TabsContent value="response" className="mt-4"><ResponseTab /></TabsContent>
         <TabsContent value="routing" className="mt-4"><RoutingTab /></TabsContent>
+        <TabsContent value="qualification" className="mt-4"><QualificationTab /></TabsContent>
+        <TabsContent value="alerts" className="mt-4"><AlertsTab /></TabsContent>
+        <TabsContent value="followups" className="mt-4"><FollowupsTab /></TabsContent>
       </Tabs>
     </div>
   );

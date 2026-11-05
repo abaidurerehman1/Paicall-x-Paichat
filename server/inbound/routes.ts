@@ -25,6 +25,9 @@ import { LeadInputError, looksLikeSpam, originAllowed } from "@shared/inbound";
 import { builtInSource, createSource, deleteSource, getSource, InboundError, listSources, rotateToken, sourceByToken, updateSource, type LeadSource } from "./sources";
 import { ingestLead } from "./intake";
 import { getResponseSettings, responseFor, saveResponseSettings } from "./response";
+import { getQualificationSettings, qualifyLead, saveQualificationSettings, setAnswer } from "./qualification";
+import { getAlertSettings, saveAlertSettings } from "./alerts";
+import { createFollowups, DEFAULT_STEPS, listFollowups } from "./followups";
 import {
   assignManually, assignmentsFor, deleteRep, deleteRule, getRoutingSettings, listReps, listRules, markContacted, reorderRules,
   saveRep, saveRoutingSettings, saveRule,
@@ -69,6 +72,14 @@ export function createInboundRoutes(): Router {
   router.get("/routing", wrap(async (req, res) => res.json({ success: true, data: await getRoutingSettings(userIdOf(req)) })));
   router.put("/routing", wrap(async (req, res) => res.json({ success: true, data: await saveRoutingSettings(userIdOf(req), req.body) })));
 
+  // INB-06 / INB-08 / INB-09
+  router.get("/qualification", wrap(async (req, res) => res.json({ success: true, data: await getQualificationSettings(userIdOf(req)) })));
+  router.put("/qualification", wrap(async (req, res) => res.json({ success: true, data: await saveQualificationSettings(userIdOf(req), req.body) })));
+  router.get("/alerts", wrap(async (req, res) => res.json({ success: true, data: await getAlertSettings(userIdOf(req)) })));
+  router.put("/alerts", wrap(async (req, res) => res.json({ success: true, data: await saveAlertSettings(userIdOf(req), req.body) })));
+  router.get("/followups", wrap(async (req, res) => res.json({ success: true, data: { sequences: await listFollowups(userIdOf(req)), defaultSteps: DEFAULT_STEPS } })));
+  router.post("/followups", wrap(async (req, res) => res.status(201).json({ success: true, data: await createFollowups(userIdOf(req), req.body) })));
+
   router.get("/reps", wrap(async (req, res) => res.json({ success: true, data: await listReps(userIdOf(req)) })));
   router.post("/reps", wrap(async (req, res) => res.status(201).json({ success: true, data: await saveRep(userIdOf(req), req.body) })));
   router.patch("/reps/:id", wrap(async (req, res) => res.json({ success: true, data: await saveRep(userIdOf(req), req.body, req.params.id) })));
@@ -85,7 +96,8 @@ export function createInboundRoutes(): Router {
     if (!ID.test(req.params.id)) throw new InboundError(404, "Lead not found");
     const { rows } = await utcQuery(pool,
       `SELECT l.id, l.source_type, l.source_id, l.source_label, l.attribution, l.conversation_id, l.language, l.country, l.product, l.deal_value,
-              l.first_response_at, l.first_response_channel, l.response_seconds, l.assigned_rep_id, l.assigned_at, l.contacted_at, l.reassignments, l.created_at
+              l.first_response_at, l.first_response_channel, l.response_seconds, l.assigned_rep_id, l.assigned_at, l.contacted_at, l.reassignments, l.created_at,
+              l.qualification, l.qualification_status, l.qualification_score, l.lost_reason
        FROM leads l WHERE l.id = $1 AND l.user_id = $2`, [req.params.id, userId]);
     if (!rows[0]) throw new InboundError(404, "Lead not found");
     const l = rows[0];
@@ -101,7 +113,19 @@ export function createInboundRoutes(): Router {
       assignedRepId: l.assigned_rep_id, assignedAt: l.assigned_at, contactedAt: l.contacted_at, reassignments: l.reassignments, createdAt: l.created_at,
       touches: touches.rows.map((t) => ({ sourceLabel: t.source_label, attribution: t.attribution ?? {}, isNew: t.is_new, at: t.created_at })),
       response, assignments,
+      qualification: { status: l.qualification_status, score: l.qualification_score, answers: l.qualification?.answers ?? {}, reasons: l.qualification?.reasons ?? [], disqualifiedBy: l.qualification?.disqualifiedBy ?? null },
+      lostReason: l.lost_reason,
+      alerts: (await utcQuery(pool, `SELECT rule, summary, created_at FROM lead_alerts WHERE lead_id = $1 AND user_id = $2 ORDER BY created_at`, [l.id, userId])).rows
+        .map((a) => ({ rule: a.rule, summary: a.summary, at: a.created_at })),
     } });
+  }));
+  router.post("/leads/:id/qualification", wrap(async (req, res) => {
+    const userId = userIdOf(req);
+    if (!ID.test(req.params.id)) throw new InboundError(404, "Lead not found");
+    // { key, value }: a staff answer; {}: read the conversations again now.
+    const data = typeof req.body?.key === "string" ? await setAnswer(userId, req.params.id, req.body.key, req.body.value ?? null) : await qualifyLead(userId, req.params.id);
+    if (!data) throw new InboundError(400, "Qualification is off (Lead intake → Qualification)");
+    res.json({ success: true, data });
   }));
   router.post("/leads/:id/contacted", wrap(async (req, res) => { await markContacted(userIdOf(req), req.params.id); res.json({ success: true }); }));
   router.post("/leads/:id/assign", wrap(async (req, res) => { await assignManually(userIdOf(req), req.params.id, String(req.body?.repId ?? "")); res.json({ success: true }); }));

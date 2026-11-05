@@ -1,4 +1,5 @@
 "use strict";
+import { checkSlot } from "../scheduling/availability";
 import { Request, Response } from "express";
 import { db } from "../db";
 import { calls, campaigns, users, creditTransactions, contacts, globalSettings, phoneNumbers, incomingAgents, incomingConnections, agents, knowledgeBase, appointments, appointmentSettings, flows, sipCalls, sipPhoneNumbers, elevenLabsCredentials } from "../../shared/schema";
@@ -4662,6 +4663,13 @@ export async function handleAppointmentToolWebhook(req: Request, res: Response) 
       metadata.verifiedName = verifiedCallerName;
     }
     
+    // INB-10: only a free time — the staff calendar's busy times, other bookings and the hours rules.
+    const calendarSlot = await checkSlot(userId, { date: finalDate, time: String(finalTime).slice(0, 5), durationMin: duration || 30, phone: contactPhone });
+    if (!calendarSlot.ok) {
+      console.log(`📅 [Appointment Webhook] Not free: ${calendarSlot.message}`);
+      return res.json({ success: false, message: calendarSlot.message });
+    }
+
     // Double-booking check + insert, wrapped in a Postgres advisory lock keyed on
     // (userId, date) so two concurrent bookings for the same slot (two callers, or the same
     // caller calling twice) can't both pass a plain check-then-insert. This mirrors the

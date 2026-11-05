@@ -169,6 +169,7 @@ const ROUTE_SECTIONS: { prefix: string; section: string; subsection: string }[] 
   { prefix: "/api/global-contacts", section: "contacts", subsection: "contacts" },
   { prefix: "/api/crm", section: "crm", subsection: "crm" },
   { prefix: "/api/inbound", section: "crm", subsection: "crm" }, // INB-01/02/05/07: lead sources, instant response, routing
+  { prefix: "/api/scheduling", section: "agents", subsection: "flow_builder" }, // INB-10: with appointments
   { prefix: "/api/calls", section: "calls", subsection: "calls" },
   { prefix: "/api/messaging", section: "messaging", subsection: "conversations" },
   { prefix: "/api/whatsapp", section: "messaging", subsection: "conversations" },

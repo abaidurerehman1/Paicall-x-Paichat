@@ -26,6 +26,7 @@ import { db } from "../../../db";
 import { appointments, appointmentSettings, formSubmissions, agents, forms, formFields } from "@shared/schema";
 import { eq, and } from "drizzle-orm";
 import { nanoid } from "nanoid";
+import { availabilityForAgent, checkSlot } from "../../../scheduling/availability";
 import { webhookDeliveryService } from "../../../services/webhook-delivery";
 import { validateWebhookUrl, fetchPinnedWebhookUrl } from "../../../utils/url-validator";
 import net from "net";
@@ -223,9 +224,30 @@ export class OpenAIAgentFactory {
       ? `Book an appointment for the caller. The caller's phone number is ${callerPhone} - do NOT ask for their phone number unless they want to use a different one. For contactPhone, use "${callerPhone}" unless they explicitly provide a different number. Collect their name, preferred date and time before calling this tool.`
       : "Book an appointment for the caller. Collect their name, phone number, preferred date and time before calling this tool.";
 
+    // INB-10: the agent asks which times are free before offering any.
+    const availabilityTool: AgentTool = {
+      name: "check_availability",
+      description: "Free appointment times (from the business's hours, existing bookings and the staff calendar). Call this before suggesting any time, and only offer the times it returns. Without a date it returns the next days with free times.",
+      parameters: {
+        type: "object",
+        properties: {
+          date: { type: "string", description: "Date in YYYY-MM-DD format (optional)" },
+          duration: { type: "number", description: "Duration in minutes (default 30)" },
+        },
+      },
+      handler: async (params: Record<string, unknown>) => {
+        try {
+          return await availabilityForAgent(userId, params, { phone: callerPhone ?? null });
+        } catch (error: any) {
+          console.error(`[Availability Tool] Error:`, error.message);
+          return { success: false, message: "I can't check the calendar right now. A team member will contact you to book." };
+        }
+      },
+    };
+
     const appointmentTool: AgentTool = {
       name: "book_appointment",
-      description: toolDescription,
+      description: `${toolDescription} Only book a time check_availability returned as free.`,
       parameters: {
         type: "object",
         properties: {
@@ -433,6 +455,16 @@ export class OpenAIAgentFactory {
             }
           }
           
+          // INB-10: only a time that is free (working hours, other bookings, the staff calendar's busy times).
+          const slot = await checkSlot(userId, {
+            date: params.appointmentDate as string, time: String(params.appointmentTime).slice(0, 5),
+            durationMin: (params.duration as number) || 30, phone: params.contactPhone as string,
+          });
+          if (!slot.ok) {
+            console.log(`[Appointment Tool] Not free: ${slot.message}`);
+            return { success: false, message: slot.message, freeTimes: slot.alternatives };
+          }
+
           const appointmentId = nanoid();
           const [newAppointment] = await db
             .insert(appointments)
@@ -473,7 +505,7 @@ export class OpenAIAgentFactory {
 
     return {
       ...config,
-      tools: [...(config.tools || []), appointmentTool],
+      tools: [...(config.tools || []), availabilityTool, appointmentTool],
     };
   }
 

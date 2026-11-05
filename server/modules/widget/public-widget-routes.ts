@@ -1,3 +1,4 @@
+import { checkSlot } from "../../scheduling/availability";
 import { Router, Request, Response, NextFunction } from "express";
 import crypto from "crypto";
 import { widgetService } from "./widget-service";
@@ -1415,6 +1416,9 @@ router.post("/widget/session/:sessionId/book-appointment", async (req: Request, 
     }
     
     const slotDuration = 30;
+    // INB-10: only a free time — the staff calendar's busy times, other bookings and the hours rules.
+    const calendarSlot = await checkSlot(widget.userId, { date: appointmentDate, time: String(appointmentTime).slice(0, 5), durationMin: slotDuration, phone: contactPhone });
+    if (!calendarSlot.ok) return res.status(409).json({ success: false, message: calendarSlot.message, freeTimes: calendarSlot.alternatives });
     const slotEnd = new Date(scheduledAt.getTime() + slotDuration * 60000);
     const allowOverlapping = settings?.allowOverlapping || false;
 

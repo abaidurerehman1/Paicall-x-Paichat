@@ -78,7 +78,7 @@ export const nodeConfigSchemas: Record<NodeType, z.ZodTypeAny> = {
     removeTags: z.array(tag).max(20).optional(),
     fields: z.record(z.string().max(500)).optional(),
   }).refine((c) => c.addTags?.length || c.removeTags?.length || Object.keys(c.fields ?? {}).length, "Choose something to update"),
-  update_lead: z.object({ stage: shortText(100) }),
+  update_lead: z.object({ stage: shortText(100), lostReason: shortText(100).optional() }),
   // OPS-01: a task in the task engine, linked to the run's contact (a sales follow-up by default).
   create_task: z.object({
     title: shortText(300),
