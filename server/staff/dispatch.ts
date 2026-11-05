@@ -19,8 +19,6 @@ import { getDomain } from "../utils/domain";
 import { importPlugin } from "../utils/plugin-import";
 import { NotificationService } from "../services/notification-service";
 import { getWorkspaceSettings } from "../services/workspace";
-import { getTwilioClientForPhoneNumberId } from "../services/twilio-connector";
-import { recordMessage } from "../services/conversations";
 import { canMoveTask, isOpen, TASK_STATUS_LABEL, type TaskStatus } from "@shared/tasks";
 import type { DispatchSettings, StaffIntent } from "@shared/staff";
 import { TaskError, addEvent, getTask, setTaskStatus, taskChanges, updateTask, type TaskActor, type TaskView } from "../tasks/service";
@@ -117,18 +115,13 @@ function taskMessage(task: TaskView, staff: StaffView, from: string, when: strin
 
 type SendResult = { channel: "whatsapp" | "sms"; messageId: string };
 
+/** CHT-02: the shared SMS sender (Twilio or Plivo; a staff member who texted STOP gets no SMS; metered). */
 async function sendSms(userId: string, settings: DispatchSettings, to: string, text: string): Promise<SendResult> {
   if (!settings.smsFromPhoneNumberId) throw new DispatchError("No SMS number is set (Staff → Dispatch)");
-  const { rows } = await utcQuery(pool, `SELECT id, phone_number FROM phone_numbers WHERE id = $1 AND user_id = $2`, [settings.smsFromPhoneNumberId, userId]);
-  if (!rows[0]) throw new DispatchError("The SMS number is no longer in this account");
-  const client = await getTwilioClientForPhoneNumberId(rows[0].id);
-  if (!client) throw new DispatchError("Twilio is not set up for the SMS number");
-  const msg = await client.messages.create({ from: rows[0].phone_number, to, body: text });
-  await recordMessage({
-    userId, channel: "sms", threadKey: to, direction: "outbound", senderType: "system", body: text,
-    provider: "twilio", providerMessageId: msg.sid, deliveryStatus: msg.status ?? "queued", contact: { phone: to },
-  }).catch((e) => console.warn("[Dispatch] SMS not recorded in conversations:", e?.message ?? e));
-  return { channel: "sms", messageId: msg.sid };
+  const { sendSms: send } = await import("../sms/send");
+  const r = await send(userId, { to, body: text, category: "transactional", numberId: settings.smsFromPhoneNumberId, senderType: "system", metadata: { source: "dispatch" } });
+  if (r.status !== "sent") throw new DispatchError(r.detail);
+  return { channel: "sms", messageId: r.result.messageId };
 }
 
 /**

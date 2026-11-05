@@ -7,7 +7,7 @@ import { z } from "zod";
 import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import { encrypt, decrypt } from "../integrations/crypto";
-import { LEAD_FIELDS, SOURCE_KINDS, SOURCE_KIND_LABEL, type SourceKind } from "@shared/inbound";
+import { CREATABLE_SOURCE_KINDS, LEAD_FIELDS, SOURCE_KIND_LABEL, type SourceKind } from "@shared/inbound";
 
 export class InboundError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -68,7 +68,7 @@ const fieldSchema = z.object({
 
 const sourceInput = z.object({
   name: z.string().trim().min(1).max(100),
-  kind: z.enum(SOURCE_KINDS),
+  kind: z.enum(CREATABLE_SOURCE_KINDS),
   sourceLabel: z.string().trim().min(1).max(100).optional(),
   fieldMapping: z.record(z.enum(LEAD_FIELDS), z.string().trim().min(1).max(200)).optional(),
   formConfig: z.object({
@@ -165,6 +165,14 @@ export async function deleteSource(userId: string, id: string) {
 }
 
 /** The account's built-in source for a kind (API leads without a source, chatbot leads), created on first use. */
+/** INB-03: the lead source of a Facebook / Instagram lead form (created when the form is switched on). */
+export async function createMetaFormSource(userId: string, formName: string, fieldMapping: Record<string, string>) {
+  const { rows } = await utcQuery(pool,
+    `INSERT INTO lead_sources (user_id, name, kind, token, source_label, field_mapping) VALUES ($1, $2, 'meta_lead_ads', $3, $4, $5) RETURNING *`,
+    [userId, `Facebook: ${formName}`.slice(0, 100), newToken(), `Facebook lead ads: ${formName}`.slice(0, 100), JSON.stringify(fieldMapping)]);
+  return sourceRow(rows[0]);
+}
+
 export async function builtInSource(userId: string, kind: "api" | "chat") {
   const { rows } = await utcQuery(pool, `SELECT * FROM lead_sources WHERE user_id = $1 AND kind = $2 ORDER BY created_at LIMIT 1`, [userId, kind]);
   if (rows[0]) return sourceRow(rows[0]);

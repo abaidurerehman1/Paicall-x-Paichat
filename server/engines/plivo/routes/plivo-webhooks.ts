@@ -84,7 +84,7 @@ function isPlivoV2SignatureValid(req: Request, authToken: string, fullUrl: strin
  * Every branch therefore fails closed: missing signature, bad digest, or a credential we cannot
  * resolve an auth token for.
  */
-async function isPlivoWebhookAuthentic(
+export async function isPlivoWebhookAuthentic(
   req: Request,
   credentialId: string | null | undefined,
   fullUrl: string,

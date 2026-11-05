@@ -11,7 +11,6 @@
 import { pool } from "../db";
 import { emailService } from "../services/email-service";
 import { recordMessage } from "../services/conversations";
-import { getTwilioClientForPhoneNumberId } from "../services/twilio-connector";
 import { callInternalApi } from "../mcp/internal-api-client";
 import { importPlugin } from "../utils/plugin-import";
 import { checkDial } from "../calling/compliance";
@@ -65,31 +64,14 @@ export async function sendEmailTo(userId: string, m: {
   return { status: "sent", detail: `Email sent to ${m.to}`, result: { to: m.to, messageId: res.messageId ?? null } };
 }
 
+/** CHT-02: through the shared SMS sender (Twilio or Plivo, STOP / consent checks, Inbox, metering). */
 export async function sendSmsTo(userId: string, m: {
   to: string | null; body: string; fromPhoneNumberId: string | null; category: Category; metadata: Meta;
 }): Promise<OutreachResult> {
-  if (!m.to) return { status: "skipped", detail: "No phone number" };
-  const check = await precheckRecipient(userId, "sms", m.to, m.category);
-  if (!check.allowed) return { status: "skipped", detail: `Not sent: ${check.detail}` };
   if (!m.fromPhoneNumberId) return { status: "failed", detail: "No sending number is set" };
-  const { rows } = await pool.query(`SELECT id, phone_number FROM phone_numbers WHERE id = $1 AND user_id = $2`, [m.fromPhoneNumberId, userId]);
-  if (!rows[0]) return { status: "failed", detail: "The sending number is not in this account" };
-  const client = await getTwilioClientForPhoneNumberId(rows[0].id);
-  if (!client) return { status: "failed", detail: "Twilio is not set up for this number" };
-  // Marketing texts say how to opt out (carrier and TCPA practice) unless the text already does.
-  const body = m.category === "marketing" && !/\bstop\b/i.test(m.body) ? `${m.body}\nReply STOP to opt out.` : m.body;
-  try {
-    const msg = await client.messages.create({ from: rows[0].phone_number, to: m.to, body });
-    await recordMessage({
-      userId, channel: "sms", threadKey: m.to, direction: "outbound", senderType: "ai", body,
-      provider: "twilio", providerMessageId: msg.sid, deliveryStatus: msg.status ?? "queued", metadata: m.metadata, contact: { phone: m.to },
-    }).catch((e) => console.warn("[Outreach] could not record SMS in conversations:", e.message));
-    return { status: "sent", detail: `SMS sent to ${m.to}`, result: { to: m.to, sid: msg.sid } };
-  } catch (e: any) {
-    const status = Number(e?.status);
-    if (status === 429 || status >= 500) return { status: "retry", detail: `SMS provider busy (${status})` };
-    return { status: "failed", detail: `SMS not sent: ${e?.message ?? e}` };
-  }
+  const { sendSms } = await import("../sms/send");
+  const r = await sendSms(userId, { to: m.to, body: m.body, category: m.category, numberId: m.fromPhoneNumberId, senderType: "ai", metadata: m.metadata });
+  return r.status === "sent" ? { status: "sent", detail: r.detail, result: { to: r.result.to, sid: r.result.messageId } } : { status: r.status, detail: r.detail };
 }
 
 export async function sendWhatsAppTemplateTo(userId: string, m: {

@@ -455,6 +455,14 @@ export class OpenAIAgentFactory {
             }
           }
           
+          // CHT-06 / PLT-07: the agent's approval rule for booking (the same as chat agents').
+          const { voiceBookingGate } = await import("../../../chat-tools/registry");
+          const gated = await voiceBookingGate(userId, agentId, {
+            name: params.contactName as string, phone: params.contactPhone as string, date: params.appointmentDate as string,
+            time: String(params.appointmentTime), service: (params.serviceName as string) || null, notes: (params.notes as string) || null,
+          });
+          if (gated) return gated;
+
           // INB-10: only a time that is free (working hours, other bookings, the staff calendar's busy times).
           const slot = await checkSlot(userId, {
             date: params.appointmentDate as string, time: String(params.appointmentTime).slice(0, 5),

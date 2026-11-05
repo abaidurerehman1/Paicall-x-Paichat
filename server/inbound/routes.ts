@@ -9,6 +9,11 @@
  *   GET POST            /rules                   PATCH DELETE /rules/:id     PUT /rules/order { ids }
  *   GET                 /leads/:id               source, attribution, touches, response attempts, assignments
  *   POST                /leads/:id/contacted     POST /leads/:id/assign { repId }
+ *   GET PUT             /qualification · /alerts (INB-06 / INB-08)   GET POST /followups (INB-09)
+ *   POST                /leads/:id/qualification { key, value } or {} (check again)
+ *   GET                 /funnel?from&to&by       INB-13 funnel report (by source | channel | rep | agent)
+ *   GET PUT             /funnel/settings         won / lost stages      GET /funnel/stages (the account's stages)
+ *   PUT                 /leads/:id/lost-reason   { reason } (null clears)
  *
  * Public:
  *   POST /api/v1/leads                           API key with leads:write. Body: the lead (+ optional sourceId).
@@ -28,6 +33,8 @@ import { getResponseSettings, responseFor, saveResponseSettings } from "./respon
 import { getQualificationSettings, qualifyLead, saveQualificationSettings, setAnswer } from "./qualification";
 import { getAlertSettings, saveAlertSettings } from "./alerts";
 import { createFollowups, DEFAULT_STEPS, listFollowups } from "./followups";
+import { funnelReport, getFunnelSettings, saveFunnelSettings, setLostReason, stageOptions } from "./funnel";
+import { FunnelInputError, normalizeLostReason } from "@shared/funnel";
 import {
   assignManually, assignmentsFor, deleteRep, deleteRule, getRoutingSettings, listReps, listRules, markContacted, reorderRules,
   saveRep, saveRoutingSettings, saveRule,
@@ -80,6 +87,12 @@ export function createInboundRoutes(): Router {
   router.get("/followups", wrap(async (req, res) => res.json({ success: true, data: { sequences: await listFollowups(userIdOf(req)), defaultSteps: DEFAULT_STEPS } })));
   router.post("/followups", wrap(async (req, res) => res.status(201).json({ success: true, data: await createFollowups(userIdOf(req), req.body) })));
 
+  // INB-13
+  router.get("/funnel", wrap(async (req, res) => res.json({ success: true, data: await funnelReport(userIdOf(req), req.query) })));
+  router.get("/funnel/settings", wrap(async (req, res) => res.json({ success: true, data: await getFunnelSettings(userIdOf(req)) })));
+  router.put("/funnel/settings", wrap(async (req, res) => res.json({ success: true, data: await saveFunnelSettings(userIdOf(req), req.body) })));
+  router.get("/funnel/stages", wrap(async (req, res) => res.json({ success: true, data: await stageOptions(userIdOf(req)) })));
+
   router.get("/reps", wrap(async (req, res) => res.json({ success: true, data: await listReps(userIdOf(req)) })));
   router.post("/reps", wrap(async (req, res) => res.status(201).json({ success: true, data: await saveRep(userIdOf(req), req.body) })));
   router.patch("/reps/:id", wrap(async (req, res) => res.json({ success: true, data: await saveRep(userIdOf(req), req.body, req.params.id) })));
@@ -118,6 +131,12 @@ export function createInboundRoutes(): Router {
       alerts: (await utcQuery(pool, `SELECT rule, summary, created_at FROM lead_alerts WHERE lead_id = $1 AND user_id = $2 ORDER BY created_at`, [l.id, userId])).rows
         .map((a) => ({ rule: a.rule, summary: a.summary, at: a.created_at })),
     } });
+  }));
+  router.put("/leads/:id/lost-reason", wrap(async (req, res) => {
+    if (!ID.test(req.params.id)) throw new InboundError(404, "Lead not found");
+    let reason: string | null;
+    try { reason = normalizeLostReason(req.body?.reason); } catch (e) { throw new InboundError(400, (e as FunnelInputError).message); }
+    res.json({ success: true, data: await setLostReason(userIdOf(req), req.params.id, reason) });
   }));
   router.post("/leads/:id/qualification", wrap(async (req, res) => {
     const userId = userIdOf(req);
@@ -197,7 +216,7 @@ export function createPublicLeadRoutes(): { v1: Router; webhook: Router; forms: 
   webhook.post("/:token", async (req: Request, res: Response) => {
     try {
       const found = await sourceByToken(req.params.token);
-      if (!found || found.source.kind === "website_form" || found.source.kind === "chat") return res.status(404).json({ success: false, error: "Unknown lead URL" });
+      if (!found || (found.source.kind !== "webhook" && found.source.kind !== "api")) return res.status(404).json({ success: false, error: "Unknown lead URL" });
       if (limited(`wh:${found.source.id}`, 600, 60_000)) return res.status(429).json({ success: false, error: "Too many leads at once. Please slow down." });
       const out = await ingestLead(found.source.userId, found.source, req.body ?? {});
       res.status(out.created ? 201 : 200).json({ success: true, data: { leadId: out.leadId, created: out.created } });

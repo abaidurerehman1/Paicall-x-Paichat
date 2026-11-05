@@ -12,7 +12,7 @@
  *   POST /u/:token                              RFC 8058 one-click unsubscribe (List-Unsubscribe-Post)
  *   GET  POST /api/public/messaging/preferences/:token   preference centre
  *   POST /api/public/messaging/confirm/:token   double opt-in confirmation
- *   POST /api/webhooks/twilio/sms               inbound SMS: STOP / START
+ *   (inbound SMS STOP / START / HELP moved to server/sms: CHT-02)
  */
 import { Router, type Request, type Response } from "express";
 import multer from "multer";
@@ -22,11 +22,10 @@ import { pool } from "../db";
 import { emailService } from "../services/email-service";
 import { getDomain as appBaseUrl } from "../utils/domain";
 import { utcQuery } from "../utils/utc-query";
-import { HELP_WORDS, isChannel, normalizeAddress, signLinkToken, START_WORDS, STOP_WORDS, verifyLinkToken, type Channel } from "./addresses";
+import { isChannel, normalizeAddress, signLinkToken, verifyLinkToken, type Channel } from "./addresses";
 import { consentProof, getConsentSettings, recordConsent, saveConsentSettings } from "./consent";
 import { precheckRecipients } from "./precheck";
 import { exportSuppressions, importSuppressions, listSuppressions, removeSuppression, resubscribe, suppress, SuppressionError } from "./suppressions";
-import { handleStaffMessage } from "../staff/replies";
 
 type AuthedRequest = Request & { userId?: string; user?: { name?: string; email?: string } };
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
@@ -230,30 +229,4 @@ export function createPublicMessagingRoutes(): Router {
     res.json({ success: true, data: { business: state.business, address: state.address, confirmed: true } });
   }));
   return router;
-}
-
-/** Inbound SMS (Twilio): STOP suppresses SMS for that workspace, START lifts it; field staff replies go to their task (OPS-03). */
-export function inboundSmsHandler() {
-  return wrap(async (req, res) => {
-    const from = String(req.body?.From ?? "");
-    const to = String(req.body?.To ?? "");
-    const body = String(req.body?.Body ?? "");
-    const twiml = () => res.type("text/xml").send("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response/>");
-    const { rows } = await utcQuery(pool, `SELECT user_id FROM phone_numbers WHERE phone_number = $1 LIMIT 1`, [to]);
-    const userId = rows[0]?.user_id;
-    if (!userId || !from) return twiml();
-    if (STOP_WORDS.test(body)) {
-      await suppress(userId, { channel: "sms", address: from, reason: "stop", source: "SMS reply", detail: body.trim().slice(0, 40) });
-      console.log(`[Messaging compliance] SMS STOP from ${from} for workspace ${userId}`);
-    } else if (START_WORDS.test(body)) {
-      await resubscribe(userId, "sms", from, { method: "start", source: "SMS reply", proof: body.trim().slice(0, 40) });
-    } else if (HELP_WORDS.test(body)) {
-      // Carriers / Twilio Advanced Opt-Out answer HELP; nothing to record.
-    } else {
-      // OPS-03: field staff answering about their task by SMS.
-      await handleStaffMessage({ userId, channel: "sms", from, text: body }).catch((e) => console.error("[SMS] staff reply failed:", e?.message ?? e));
-    }
-    // Twilio sends its own STOP / START confirmations on long codes; an empty response avoids duplicates.
-    twiml();
-  });
 }

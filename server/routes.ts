@@ -141,7 +141,10 @@ import { createDocumentRoutes, createFinanceInboxWebhook } from "./finance/docum
 import { createStaffAppRoutes } from "./staff/app";
 import { startStaffJobs } from "./staff/jobs";
 import { startHolidayHomesJobs } from "./holiday-homes/jobs";
-import { createMessagingComplianceRoutes, createPublicMessagingRoutes, inboundSmsHandler, oneClickUnsubscribe } from "./messaging-compliance/routes";
+import { createMessagingComplianceRoutes, createPublicMessagingRoutes, oneClickUnsubscribe } from "./messaging-compliance/routes";
+import { createSmsRoutes, plivoSmsWebhook, twilioSmsWebhook } from "./sms/routes";
+import { registerToolExecutor } from "./chat-tools/registry";
+import { createMetaLeadRoutes, metaPageWebhook } from "./meta-leads/routes";
 import { createEmailSendingRoutes, createBulkEmailWebhookRoutes } from "./bulk-email/routes";
 import { startApprovalScheduler } from "./approvals/service";
 import { registerMcpExecutor } from "./approvals/mcp";
@@ -387,6 +390,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/plugins", authenticateAnyToken, pluginRoutes.userPluginRouter);
 
   console.log("✅ Plugin Management routes initialized");
+
+  // INB-03: Facebook / Instagram leadgen events share the Meta callback URL with WhatsApp; registered before the
+  // messaging plugin so page events are handled here and everything else passes on to it.
+  app.post("/api/webhooks/messaging/meta", metaPageWebhook());
 
   // Auto-load any additional plugins from /plugins directory
   // This allows installing new plugins by just copying the folder and restarting
@@ -1873,7 +1880,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // CMP-02: unsubscribe (RFC 8058 one-click), preference centre, suppressions, consent, SMS STOP
   app.post("/u/:token", oneClickUnsubscribe());
   app.use("/api/public/messaging", createPublicMessagingRoutes());
-  app.post("/api/webhooks/twilio/sms", validateTwilioWebhook, inboundSmsHandler());
+  // CHT-02: two-way SMS (STOP / START / HELP, staff replies, Inbox, metering, AI replies)
+  app.post("/api/webhooks/twilio/sms", validateTwilioWebhook, twilioSmsWebhook());
+  app.post("/api/webhooks/plivo/sms", plivoSmsWebhook());
+  app.use("/api/sms", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createSmsRoutes());
+  // CHT-06: chatbot / agent actions that needed approval run once approved.
+  registerToolExecutor();
   app.use("/api/messaging-compliance", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createMessagingComplianceRoutes());
   startApprovalScheduler();
 
@@ -1901,6 +1913,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // INB-01/02/05/07: lead sources, instant response, routing (management); jobs answer and route new leads
   app.use("/api/inbound", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createInboundRoutes());
+  // INB-03: Facebook / Instagram lead forms
+  app.use("/api/meta-leads", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createMetaLeadRoutes());
   startInboundJobs();
 
   // INB-10: booking calendars (Google / Microsoft 365), reminders, no-shows

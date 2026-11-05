@@ -1,6 +1,7 @@
 /**
  * INB-06 / INB-08 / INB-09 on the lead: each qualification criterion with its answer (and where it came from),
- * the score and status the rules computed, staff edits, "Check again", the alerts sent and the lost reason.
+ * the score and status the rules computed, staff edits, "Check again", the alerts sent and the lost reason
+ * (INB-13: staff record why a lead was lost; INB-09 sets "no response" itself).
  */
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -12,6 +13,8 @@ import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { ALERT_RULE_LABEL, type AlertRule } from "@shared/lead-alerts";
 import type { QualificationSettings } from "@shared/qualification";
+import { LOST_REASONS, lostReasonLabel } from "@shared/funnel";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type Answer = { value: string | number | boolean; source: string; evidence?: string | null };
 type Props = {
@@ -35,6 +38,12 @@ export function LeadQualificationBlock({ leadId, q, lostReason, alerts }: Props)
     onError: (e) => toast({ title: "Not updated", description: errText(e), variant: "destructive" }),
   });
   const criteria = settings?.data.enabled ? settings.data.criteria : [];
+  const lost = useMutation({
+    mutationFn: async (reason: string | null) => (await apiRequest("PUT", `${key}/lost-reason`, { reason })).json(),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: [key] }); toast({ title: "Lost reason saved" }); },
+    onError: (e) => toast({ title: "Not saved", description: errText(e), variant: "destructive" }),
+  });
+  const reasons = lostReason && !(LOST_REASONS as readonly string[]).includes(lostReason) ? [...LOST_REASONS, lostReason] : [...LOST_REASONS];
 
   return (
     <div className="space-y-2 border-t pt-2" data-testid="lead-qualification">
@@ -72,7 +81,16 @@ export function LeadQualificationBlock({ leadId, q, lostReason, alerts }: Props)
           {alerts.map((a, i) => <Badge key={i} variant="secondary" title={`${a.summary} · ${new Date(a.at).toLocaleString()}`}>{ALERT_RULE_LABEL[a.rule as AlertRule] ?? a.rule}</Badge>)}
         </div>
       )}
-      {lostReason && <p className="text-xs" data-testid="lead-lost-reason"><span className="font-medium">Lost reason:</span> {lostReason.replace(/_/g, " ")}</p>}
+      <div className="flex items-center gap-2 text-xs" data-testid="lead-lost-reason">
+        <span className="font-medium">Lost reason:</span>
+        <Select value={lostReason ?? "__none"} onValueChange={(v) => lost.mutate(v === "__none" ? null : v)}>
+          <SelectTrigger className="h-7 w-48" data-testid="select-lost-reason"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none">Not lost / not recorded</SelectItem>
+            {reasons.map((r) => <SelectItem key={r} value={r}>{lostReasonLabel(r)}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
     </div>
   );
 }

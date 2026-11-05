@@ -16,7 +16,6 @@ import { emailService } from "../services/email-service";
 import { getOrCreateWorkspace, getWorkspaceSettings } from "../services/workspace";
 import { importPlugin } from "../utils/plugin-import";
 import { getDomain } from "../utils/domain";
-import { getTwilioClientForPhoneNumberId } from "../services/twilio-connector";
 import { getDispatchSettings } from "../staff/settings";
 import { pushToAccount, pushToPerson } from "../staff/push";
 import {
@@ -144,12 +143,15 @@ async function sendSms(userId: string, to: string | null, r: Row) {
   if (!to) throw new SkipError("No phone number for alerts");
   const settings = await getDispatchSettings(userId);
   if (!settings.smsFromPhoneNumberId) throw new SkipError("No SMS number is set (Staff → Dispatch)");
-  const { rows } = await utcQuery(pool, `SELECT id, phone_number FROM phone_numbers WHERE id = $1 AND user_id = $2`, [settings.smsFromPhoneNumberId, userId]);
-  if (!rows[0]) throw new SkipError("The SMS number is no longer in this account");
-  const client = await getTwilioClientForPhoneNumberId(rows[0].id);
-  if (!client) throw new SkipError("Twilio is not set up for the SMS number");
   const link = absolute(r.link);
-  await client.messages.create({ from: rows[0].phone_number, to, body: `${r.title}: ${r.message}${link ? ` ${link}` : ""}`.slice(0, 600) });
+  // CHT-02: the shared sender (Twilio or Plivo; a number that texted STOP gets nothing; metered, not in the Inbox).
+  const { sendSms: send } = await import("../sms/send");
+  const res = await send(userId, {
+    to, body: `${r.title}: ${r.message}${link ? ` ${link}` : ""}`.slice(0, 600), category: "transactional", numberId: settings.smsFromPhoneNumberId,
+    senderType: "system", record: false, metadata: { source: "notification" },
+  });
+  if (res.status === "skipped" || (res.status === "failed" && /number|set up/i.test(res.detail))) throw new SkipError(res.detail);
+  if (res.status !== "sent") throw new Error(res.detail);
 }
 
 async function sendPush(userId: string, r: Row) {

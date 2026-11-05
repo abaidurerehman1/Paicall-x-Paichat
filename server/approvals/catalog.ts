@@ -54,6 +54,17 @@ const PLATFORM_ACTIONS: CatalogAction[] = [
     hasAmount: false,
     source: "platform",
   },
+  // CHT-06 / AGT: what voice and chat agents may do on their own (server/chat-tools). Rules per agent (or chatbot)
+  // apply to both: forbidden → the agent doesn't offer it; needs approval → a person confirms, then it runs.
+  ...([
+    ["agent.book_appointment", "Book an appointment", "A voice or chat agent books a free time for the person.", "Appointments", "medium"],
+    ["agent.create_lead", "Create or update a lead", "A chat agent records the person as a CRM lead (name, contact details, what they want).", "CRM", "low"],
+    ["agent.lookup_booking", "Look up a booking", "A chat agent tells the person about their own appointment or stay (after checking it is theirs).", "Appointments", "low"],
+    ["agent.report_issue", "Report an issue", "A chat agent opens a maintenance ticket for a guest's problem (or alerts the team).", "Maintenance", "medium"],
+    ["agent.handover", "Hand over to a person", "A chat agent passes the conversation to the team.", "Conversations", "low"],
+  ] as const).map(([key, label, description, category, risk]): CatalogAction => ({
+    key, label, description, category, risk, defaultMode: "autonomous", hasAmount: false, source: "platform",
+  })),
 ];
 
 let cache: Map<string, CatalogAction> | null = null;

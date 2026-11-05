@@ -12,6 +12,7 @@ import { Checkbox } from "@/chat/components/ui/checkbox";
 import { Slider } from "@/chat/components/ui/slider";
 import { ArrowLeft, Save, Send, Loader2 } from "lucide-react";
 import { DOCS_ONLY_HINT } from "@/chat/lib/docsPrompt";
+import { CHAT_TOOL_INFO, CHAT_TOOL_NAMES } from "@shared/chat-tools";
 
 type Msg = { role: "user" | "assistant"; content: string };
 
@@ -32,6 +33,7 @@ const ChatbotBuilderPage = () => {
   const [welcomeMessage, setWelcomeMessage] = useState("Hi! How can I help?");
   const [primaryColor, setPrimaryColor] = useState("#0f766e");
   const [leadCapture, setLeadCapture] = useState(false);
+  const [tools, setTools] = useState<string[]>([]);
   const [isPublic, setIsPublic] = useState(true);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [chatbotType, setChatbotType] = useState("knowledge");
@@ -55,6 +57,7 @@ const ChatbotBuilderPage = () => {
         setWelcomeMessage(r.settings?.welcome_message || "Hi! How can I help?");
         setPrimaryColor(r.settings?.primary_color || "#0f766e");
         setLeadCapture(Boolean(r.settings?.lead_capture_enabled));
+        setTools(Array.isArray(r.settings?.tools) ? r.settings.tools : []);
         setIsPublic(r.settings?.is_public !== false);
         const appearance = r.settings?.appearance || {};
         setVoiceEnabled(
@@ -106,6 +109,7 @@ const ChatbotBuilderPage = () => {
           welcome_message: welcomeMessage,
           primary_color: primaryColor,
           lead_capture_enabled: leadCapture,
+          tools,
           is_public: isPublic,
           appearance: { builder: true, voice_enabled: voiceEnabled },
         }),
@@ -213,6 +217,7 @@ const ChatbotBuilderPage = () => {
                 <TabsTrigger value="config">Config</TabsTrigger>
                 <TabsTrigger value="appearance">Appearance</TabsTrigger>
                 <TabsTrigger value="knowledge">Knowledge</TabsTrigger>
+                <TabsTrigger value="actions" data-testid="tab-chatbot-actions">Actions</TabsTrigger>
               </TabsList>
               <TabsContent value="config" className="space-y-3 mt-4">
                 <div className="space-y-2">
@@ -262,6 +267,26 @@ const ChatbotBuilderPage = () => {
                   />
                   Enable voice (mic + spoken replies by default)
                 </label>
+              </TabsContent>
+              <TabsContent value="actions" className="space-y-2 mt-4" data-testid="chatbot-actions">
+                <p className="text-xs text-muted-foreground">
+                  What this chatbot may do in website chat, WhatsApp and SMS. Each action is logged in the conversation (Inbox).
+                  Approval rules (Approvals → rules) apply per chatbot: "needs approval" sends it to your team first, "forbidden" turns it off.
+                </p>
+                {CHAT_TOOL_NAMES.map((name) => (
+                  <label key={name} className="flex items-start gap-2 text-sm border rounded p-2">
+                    <Checkbox
+                      checked={tools.includes(name)}
+                      onCheckedChange={(v) => setTools((prev) => (v ? [...new Set([...prev, name])] : prev.filter((t) => t !== name)))}
+                      data-testid={`checkbox-tool-${name}`}
+                    />
+                    <span>
+                      <span className="font-medium">{CHAT_TOOL_INFO[name].label}</span>
+                      <span className="block text-xs text-muted-foreground">{CHAT_TOOL_INFO[name].description}</span>
+                    </span>
+                  </label>
+                ))}
+                <p className="text-xs text-muted-foreground">Booking offers only free times from Appointments → Calendar & reminders. Actions don't run in this preview.</p>
               </TabsContent>
               <TabsContent value="knowledge" className="space-y-2 mt-4 max-h-80 overflow-y-auto">
                 {knowledge.map((k) => (

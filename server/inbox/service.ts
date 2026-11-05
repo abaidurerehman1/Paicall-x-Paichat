@@ -20,7 +20,6 @@ import { pool } from "../db";
 import { emailService } from "../services/email-service";
 import { NotificationService } from "../services/notification-service";
 import { recordMessage } from "../services/conversations";
-import { getTwilioClientForPhoneNumberId } from "../services/twilio-connector";
 import { importPlugin } from "../utils/plugin-import";
 
 export class InboxError extends Error {
@@ -138,25 +137,15 @@ async function assertReplyAllowed(userId: string, channel: "email" | "sms" | "wh
   if (!check.allowed) throw new InboxError(409, `Not sent: ${check.detail}`, "SUPPRESSED");
 }
 
+/** CHT-02: from the number this person texted (else the account default), Twilio or Plivo; metered. */
 async function replySms(userId: string, conv: any, actor: Actor, text: string) {
   const to = conv.contact_address || conv.source_id;
   await assertReplyAllowed(userId, "sms", to);
-  const { rows } = await pool.query(
-    `SELECT id, phone_number FROM phone_numbers WHERE user_id = $1 AND coalesce(status, 'active') IN ('active', 'assigned') ORDER BY created_at LIMIT 1`, [userId],
-  );
-  if (!rows[0]) throw new InboxError(409, "Add a phone number to send SMS");
-  const client = await getTwilioClientForPhoneNumberId(rows[0].id);
-  if (!client) throw new InboxError(503, "Twilio is not set up for your number");
-  let sid: string;
-  try {
-    sid = (await client.messages.create({ from: rows[0].phone_number, to, body: text })).sid;
-  } catch (e: any) {
-    throw new InboxError(502, `SMS not sent: ${e?.message ?? e}`);
-  }
-  await recordMessage({
-    userId, channel: "sms", threadKey: conv.source_id, direction: "outbound", senderType: "staff", senderId: senderIdOf(actor, userId),
-    body: text, provider: "twilio", providerMessageId: sid, deliveryStatus: "queued", metadata: senderMeta(actor),
-  });
+  const { sendSms } = await import("../sms/send");
+  const r = await sendSms(userId, { to, body: text, category: "transactional", senderType: "staff", senderId: senderIdOf(actor, userId), metadata: senderMeta(actor) });
+  if (r.status === "sent") return;
+  if (r.status === "skipped") throw new InboxError(409, r.detail, "SUPPRESSED");
+  throw new InboxError(/number/i.test(r.detail) ? 409 : 502, r.detail);
 }
 
 async function replyEmail(userId: string, conv: any, actor: Actor, text: string, subject?: string) {

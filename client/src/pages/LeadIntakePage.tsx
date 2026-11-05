@@ -21,6 +21,8 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { AlertsTab, FollowupsTab, QualificationTab, RepAlertFields } from "@/components/inbound/LeadIntakeExtraTabs";
+import { FunnelTab } from "@/components/inbound/FunnelTab";
+import { MetaLeadAdsCard } from "@/components/inbound/MetaLeadAdsCard";
 import type { PersonAlertPrefs } from "@shared/lead-alerts";
 import {
   LEAD_FIELDS, RESPONSE_CHANNELS, SOURCE_KIND_LABEL, type ResponseChannel, type ResponseSettings, type RoutingSettings, type SourceKind,
@@ -114,6 +116,7 @@ function SourceDetails({ s }: { s: Source }) {
         <CopyBox label="API (key with the leads:write scope, Settings → Developer)" value={`curl -X POST ${origin}/api/v1/leads \\\n  -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \\\n  -d '{"sourceId":"${s.id}","name":"Sara Khan","phone":"+971501112222","utm_source":"google"}'`} />
       )}
       {s.kind === "chat" && <p className="text-sm text-muted-foreground">Leads your website chatbot collects arrive here, linked to the chat transcript.</p>}
+      {s.kind === "meta_lead_ads" && <p className="text-sm text-muted-foreground">Leads from a Facebook / Instagram lead form. Switch the form and edit its field mapping under Facebook & Instagram lead ads above.</p>}
       {s.kind === "website_form" && (
         <>
           <CopyBox label="Ready-made form: paste where it should appear" testId="embed-code"
@@ -196,6 +199,7 @@ function SourcesTab() {
   const toggle = useMutation({ mutationFn: async (s: Source) => apiRequest("PATCH", `${API}/sources/${s.id}`, { enabled: !s.enabled }), onSuccess: refresh });
   return (
     <div className="space-y-4">
+      <MetaLeadAdsCard />
       <Card className="flex flex-wrap items-end gap-3 p-4">
         <div className="space-y-1"><Label>New source</Label><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Facebook ads (Zapier)" className="w-64" data-testid="input-source-name" /></div>
         <Select value={kind} onValueChange={(v) => setKind(v as SourceKind)}>
@@ -519,6 +523,7 @@ export default function LeadIntakePage() {
           <TabsTrigger value="qualification" data-testid="tab-qualification">Qualification</TabsTrigger>
           <TabsTrigger value="alerts" data-testid="tab-alerts">Alerts</TabsTrigger>
           <TabsTrigger value="followups" data-testid="tab-followups">Follow-ups</TabsTrigger>
+          <TabsTrigger value="funnel" data-testid="tab-funnel">Funnel</TabsTrigger>
         </TabsList>
         <TabsContent value="sources" className="mt-4"><SourcesTab /></TabsContent>
         <TabsContent value="response" className="mt-4"><ResponseTab /></TabsContent>
@@ -526,6 +531,7 @@ export default function LeadIntakePage() {
         <TabsContent value="qualification" className="mt-4"><QualificationTab /></TabsContent>
         <TabsContent value="alerts" className="mt-4"><AlertsTab /></TabsContent>
         <TabsContent value="followups" className="mt-4"><FollowupsTab /></TabsContent>
+        <TabsContent value="funnel" className="mt-4"><FunnelTab /></TabsContent>
       </Tabs>
     </div>
   );

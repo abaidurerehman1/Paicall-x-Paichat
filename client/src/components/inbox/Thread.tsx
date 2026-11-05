@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Bot, CheckCheck, Clock, FileText, Loader2, PanelRight, Send, Sparkles, StickyNote, User, XCircle } from "lucide-react";
+import { ArrowLeft, Bot, CheckCheck, Clock, FileText, Loader2, PanelRight, Send, Sparkles, StickyNote, User, Wrench, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -49,6 +49,17 @@ function AuthedMedia({ a }: { a: { type: string; url?: string; name?: string; mi
 
 function MessageBubble({ m }: { m: Message }) {
   const time = new Date(m.occurredAt).toLocaleString();
+  // CHT-06: an action the AI took (or asked approval for) in this conversation.
+  if (m.kind === "tool") {
+    const status = String(m.metadata?.status ?? "");
+    return (
+      <div className="flex justify-center" data-testid="tool-call">
+        <span className={`inline-flex items-center gap-1 rounded-md border px-3 py-1 text-xs ${status === "done" ? "border-emerald-500/40 text-emerald-700 dark:text-emerald-400" : status === "pending_approval" ? "border-amber-500/40 text-amber-700 dark:text-amber-400" : "border-destructive/40 text-destructive"}`}>
+          <Wrench className="h-3 w-3" />AI action: {m.body} · {new Date(m.occurredAt).toLocaleTimeString()}
+        </span>
+      </div>
+    );
+  }
   if (m.direction === "internal") {
     return (
       <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sm" data-testid="note">

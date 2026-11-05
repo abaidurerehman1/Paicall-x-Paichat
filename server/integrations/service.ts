@@ -425,6 +425,19 @@ export async function markBroken(c: ConnRow, message: string) {
   }
 }
 
+/** Replaces a connection's access token, e.g. a provider's long-lived token exchanged right after connecting (Meta). */
+export async function storeAccessToken(connectionId: string, token: string, expiresAt: Date | null) {
+  await utcQuery(pool,
+    `UPDATE integration_connections SET access_token_enc = $2, token_expires_at = $3, updated_at = now() WHERE id = $1`,
+    [connectionId, encrypt(token), expiresAt]);
+}
+
+/** Marks a connection broken from outside a sync (e.g. a webhook finds the provider revoked access). */
+export async function markConnectionBroken(connectionId: string, message: string) {
+  const c = await loadConn(connectionId);
+  if (c) await markBroken(c, message);
+}
+
 // ── Sync (called by sync.ts) ─────────────────────────────────────────────────────────
 
 export async function runSync(connectionId: string, requested?: "full" | "incremental"): Promise<{ ok: boolean; message: string }> {

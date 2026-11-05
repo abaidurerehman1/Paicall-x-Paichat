@@ -487,6 +487,9 @@ export const workspaces = pgTable("workspaces", {
   leadQualificationSettings: jsonb("lead_qualification_settings").$type<Record<string, unknown>>(),
   leadAlertSettings: jsonb("lead_alert_settings").$type<Record<string, unknown>>(),
   schedulingSettings: jsonb("scheduling_settings").$type<Record<string, unknown>>(),
+  // INB-13 won / lost stages (shared/funnel.ts); CHT-02 SMS AI replies (shared/sms.ts)
+  leadFunnelSettings: jsonb("lead_funnel_settings").$type<Record<string, unknown>>(),
+  smsSettings: jsonb("sms_settings").$type<Record<string, unknown>>(),
   // CHT-04: when the AI hands a conversation to staff (see server/handover/service.ts for defaults).
   handoverSettings: jsonb("handover_settings").$type<Record<string, unknown>>(),
   // CAL-01/02: DNC, local calling hours, consent policy, disclosure, call caps (server/calling/settings.ts).
@@ -5134,6 +5137,8 @@ export const chatChatbotSettings = pgTable("chat_chatbot_settings", {
   embedEnabled: boolean("embed_enabled").notNull().default(true),
   bubbleStyle: text("bubble_style").default("rounded"),
   leadCaptureEnabled: boolean("lead_capture_enabled").default(false),
+  /** CHT-06: the actions this chatbot may take (server/chat-tools), e.g. ["book_appointment", "handover_to_human"]. */
+  tools: jsonb("tools").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
   avatarUrl: text("avatar_url"),
   appearance: jsonb("appearance").notNull().default(sql`'{}'::jsonb`),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -5373,7 +5378,7 @@ export const leadSources = pgTable("lead_sources", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
-  kind: text("kind").notNull(), // api | webhook | website_form | chat
+  kind: text("kind").notNull(), // api | webhook | website_form | chat | meta_lead_ads
   token: text("token").notNull().unique(), // in the webhook / form URL
   sourceLabel: text("source_label").notNull(), // stored on each lead as its source
   fieldMapping: jsonb("field_mapping").$type<Record<string, string>>().notNull().default(sql`'{}'::jsonb`), // lead field → path in the payload
@@ -5502,6 +5507,66 @@ export const leadAlerts = pgTable("lead_alerts", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (table) => ({
   onePerDay: uniqueIndex("uq_lead_alerts_rule_day").on(table.leadId, table.rule, table.day),
+}));
+
+/** INB-03: Facebook / Instagram pages of a Meta Lead Ads connection (page tokens encrypted). */
+export const metaLeadPages = pgTable("meta_lead_pages", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  connectionId: varchar("connection_id").notNull().references(() => integrationConnections.id, { onDelete: "cascade" }),
+  pageId: text("page_id").notNull(),
+  pageName: text("page_name").notNull(),
+  accessTokenEnc: text("access_token_enc"),
+  /** Subscribed to the page's leadgen webhook (only pages with an enabled form). */
+  subscribed: boolean("subscribed").notNull().default(false),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  onePage: uniqueIndex("uq_meta_lead_pages_user_page").on(table.userId, table.pageId),
+  pageIdx: index("idx_meta_lead_pages_page").on(table.pageId),
+}));
+
+/** INB-03: lead forms of those pages. An enabled form feeds its own lead source (with that source's field mapping). */
+export const metaLeadForms = pgTable("meta_lead_forms", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  pageRowId: varchar("page_row_id").notNull().references(() => metaLeadPages.id, { onDelete: "cascade" }),
+  formId: text("form_id").notNull(),
+  formName: text("form_name").notNull(),
+  metaStatus: text("meta_status"), // ACTIVE | ARCHIVED … (Meta)
+  questions: jsonb("questions").$type<Array<{ key: string; label: string; type: string }>>().notNull().default(sql`'[]'::jsonb`),
+  enabled: boolean("enabled").notNull().default(false),
+  sourceId: varchar("source_id").references(() => leadSources.id, { onDelete: "set null" }),
+  leadsReceived: integer("leads_received").notNull().default(0),
+  lastLeadAt: timestamp("last_lead_at"),
+  /** Leads created before this were imported once (backfill); the webhook delivers the rest. */
+  backfilledAt: timestamp("backfilled_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  oneForm: uniqueIndex("uq_meta_lead_forms_user_form").on(table.userId, table.formId),
+  formIdx: index("idx_meta_lead_forms_form").on(table.formId),
+}));
+
+/** CHT-02: every SMS sent or received, with its segments and cost (metered per workspace). */
+export const smsUsage = pgTable("sms_usage", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  direction: text("direction").notNull(), // inbound | outbound
+  provider: text("provider").notNull(), // twilio | plivo
+  providerMessageId: text("provider_message_id").notNull(),
+  ourNumber: text("our_number").notNull(),
+  otherNumber: text("other_number").notNull(),
+  segments: integer("segments").notNull(),
+  encoding: text("encoding").notNull(), // gsm7 | ucs2
+  unitCost: decimal("unit_cost", { precision: 10, scale: 5 }).notNull(),
+  cost: decimal("cost", { precision: 12, scale: 5 }).notNull(),
+  category: text("category"), // marketing | transactional | conversation
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  oneMessage: uniqueIndex("uq_sms_usage_message").on(table.provider, table.providerMessageId),
+  userMonth: index("idx_sms_usage_user_created").on(table.userId, table.createdAt),
 }));
 
 /** INB-10: confirmation and reminders of an appointment (one row each), sent when due. */

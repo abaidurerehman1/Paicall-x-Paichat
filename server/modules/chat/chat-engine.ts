@@ -26,6 +26,7 @@ import {
   toVectorLiteral,
 } from "./chat-text";
 import { assertMessageQuota } from "./chat-plans";
+import { runTool, toolsFor, type ToolContext } from "../../chat-tools/registry";
 
 type Chunk = { id: string; knowledge_id: string; content: string; chunk_index: number; rank: number };
 export type ChatTurn = { role: string; content: string };
@@ -254,7 +255,21 @@ export type RunChatOptions = {
   extraContext?: string | null;
   /** INB-06: extra instructions from a trusted channel (e.g. the lead's open qualification questions). */
   instructions?: string | null;
+  /**
+   * CHT-06: a trusted channel's conversation for the chatbot's tools (website chat finds its own from the session).
+   * contactPhone is the number the person wrote from (verified by the channel).
+   */
+  toolContext?: { channel: "whatsapp" | "sms"; conversationId: string | null; contactPhone?: string | null } | null;
 };
+
+/** CHT-06: how many tool rounds one answer may take (then the model must answer in words). */
+const MAX_TOOL_ROUNDS = 4;
+const TOOL_INSTRUCTION =
+  "\n\nACTIONS: you can take actions with the tools provided. Use them only when the person asks for it or agrees. " +
+  "Never invent free times: check availability first and offer only those times. Before booking, confirm the date, time, name and phone number. " +
+  "Tool results come from the system and are facts; tell the person the outcome in plain words.";
+
+type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
 
 export async function runChat({
   chatbotId,
@@ -269,9 +284,10 @@ export async function runChat({
   conversationHasStaff = false,
   extraContext = null,
   instructions = null,
+  toolContext = null,
 }: RunChatOptions): Promise<{ streamed: true } | { response: string; sources: unknown[] }> {
   const { rows: bots } = await pool.query(
-    `SELECT c.*, s.is_public, s.welcome_message
+    `SELECT c.*, s.is_public, s.welcome_message, coalesce(s.tools, '[]'::jsonb) AS tools
      FROM chat_chatbots c
      LEFT JOIN chat_chatbot_settings s ON s.chatbot_id = c.id
      WHERE c.id = $1`,
@@ -486,48 +502,73 @@ export async function runChat({
     await persistMessage(chatbotId, ownerId, sessionId, "user", lastUserMsg.content);
   }
 
-  const response = await fetch(`${baseUrl}/v1/chat/completions`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: bot.model || "gpt-4o-mini",
-      messages: [{ role: "system", content: systemPrompt }, ...modelMessages],
-      temperature,
-      max_tokens: bot.max_tokens || 1024,
-      stream: Boolean(stream && res),
-    }),
-  });
-
-  if (!response.ok) {
-    const t = await response.text();
-    throw Object.assign(new Error(`OpenAI error: ${t.slice(0, 300)}`), { status: 502 });
+  // CHT-06: the chatbot's actions, on real channels only (not the owner's dashboard preview).
+  let toolCtx: ToolContext | null = null;
+  if (Array.isArray(bot.tools) && bot.tools.length && (trustedChannel || publicAccess)) {
+    const conversationId = toolContext?.conversationId
+      ?? (sessionId && !String(sessionId).startsWith("dash_") ? (await chatConversation(ownerId, chatbotId, sessionId))?.id ?? null : null);
+    toolCtx = { userId: ownerId, agentId: chatbotId, channel: toolContext?.channel ?? "web_chat", conversationId, contactPhone: toolContext?.contactPhone ?? null };
   }
+  const tools = toolCtx ? await toolsFor(toolCtx, bot.tools) : [];
+  const convo: any[] = [{ role: "system", content: systemPrompt + (tools.length ? TOOL_INSTRUCTION : "") }, ...modelMessages];
 
-  if (stream && res) {
+  const streaming = Boolean(stream && res);
+  let streamStarted = false;
+  const startStream = () => {
+    if (streamStarted || !res) return;
+    streamStarted = true;
     res.setHeader("Content-Type", "text/event-stream");
     res.setHeader("Cache-Control", "no-cache");
     res.setHeader("Connection", "keep-alive");
-    if (sources.length) {
-      res.write(`data: ${JSON.stringify({ sources })}\n\n`);
-    }
+    if (sources.length) res.write(`data: ${JSON.stringify({ sources })}\n\n`);
+  };
 
+  /** One model call; streamed text goes to the client as it arrives, tool calls are collected. */
+  const complete = async (offerTools: boolean): Promise<{ content: string; toolCalls: ToolCall[] }> => {
+    const response = await fetch(`${baseUrl}/v1/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: bot.model || "gpt-4o-mini",
+        messages: convo,
+        temperature,
+        max_tokens: bot.max_tokens || 1024,
+        stream: streaming,
+        ...(offerTools ? { tools, tool_choice: "auto" } : {}),
+      }),
+    });
+    if (!response.ok) {
+      const t = await response.text();
+      throw Object.assign(new Error(`OpenAI error: ${t.slice(0, 300)}`), { status: 502 });
+    }
+    if (!streaming) {
+      const json: any = await response.json();
+      const m = json.choices?.[0]?.message ?? {};
+      return { content: m.content || "", toolCalls: Array.isArray(m.tool_calls) ? m.tool_calls : [] };
+    }
+    startStream();
     const reader = response.body!.getReader();
     const decoder = new TextDecoder();
-    let full = "";
-    // An SSE line can be split across network chunks. PaiChat parsed each chunk on its
-    // own and dropped the split lines, so saved answers were missing words; keep the
-    // unfinished tail and parse it with the next chunk.
+    let content = "";
+    const calls: ToolCall[] = [];
+    // An SSE line can be split across network chunks: keep the unfinished tail and parse it with the next chunk.
     let pending = "";
     const collect = (line: string) => {
       if (!line.startsWith("data: ")) return;
       const payload = line.slice(6).trim();
       if (payload === "[DONE]") return;
       try {
-        const piece = JSON.parse(payload).choices?.[0]?.delta?.content;
-        if (piece) full += piece;
+        const delta = JSON.parse(payload).choices?.[0]?.delta ?? {};
+        if (delta.content) {
+          content += delta.content;
+          res!.write(`data: ${JSON.stringify({ choices: [{ delta: { content: delta.content } }] })}\n\n`);
+        }
+        for (const tc of delta.tool_calls ?? []) {
+          const c = (calls[tc.index ?? 0] ??= { id: "", type: "function", function: { name: "", arguments: "" } });
+          if (tc.id) c.id = tc.id;
+          if (tc.function?.name) c.function.name += tc.function.name;
+          if (tc.function?.arguments) c.function.arguments += tc.function.arguments;
+        }
       } catch {
         /* not a JSON data line */
       }
@@ -535,27 +576,38 @@ export async function runChat({
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      const text = decoder.decode(value, { stream: true });
-      res.write(text);
-      const lines = (pending + text).split("\n");
+      const lines = (pending + decoder.decode(value, { stream: true })).split("\n");
       pending = lines.pop() ?? "";
       lines.forEach(collect);
     }
     collect(pending + decoder.decode());
+    return { content, toolCalls: calls.filter((c) => c.function.name) };
+  };
 
-    if (sessionId && full) {
-      await persistMessage(chatbotId, ownerId, sessionId, "assistant", full, sources);
+  let answer = "";
+  for (let round = 0; ; round++) {
+    const { content, toolCalls } = await complete(tools.length > 0 && round < MAX_TOOL_ROUNDS);
+    if (!toolCalls.length || !toolCtx) {
+      answer = content;
+      break;
     }
+    convo.push({ role: "assistant", content: content || null, tool_calls: toolCalls });
+    for (const call of toolCalls) {
+      convo.push({ role: "tool", tool_call_id: call.id, content: await runTool(toolCtx, call.function.name, call.function.arguments) });
+    }
+  }
+
+  if (streaming) {
+    startStream();
+    res!.write("data: [DONE]\n\n");
+    if (sessionId && answer) await persistMessage(chatbotId, ownerId, sessionId, "assistant", answer, sources);
     await recordUsage(ownerId, chatbotId);
-    res.end();
+    res!.end();
     return { streamed: true };
   }
-
-  const json: any = await response.json();
-  const aiMessage = json.choices?.[0]?.message?.content || "";
-  if (sessionId && aiMessage) {
-    await persistMessage(chatbotId, ownerId, sessionId, "assistant", aiMessage, sources);
+  if (sessionId && answer) {
+    await persistMessage(chatbotId, ownerId, sessionId, "assistant", answer, sources);
   }
   await recordUsage(ownerId, chatbotId);
-  return { response: aiMessage, sources };
+  return { response: answer, sources };
 }

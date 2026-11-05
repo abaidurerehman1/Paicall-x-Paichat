@@ -48,7 +48,12 @@ async function findExisting(userId: string, lead: NormalizedLead, sourceId: stri
   return rows[0] ?? null;
 }
 
-export async function ingestLead(userId: string, source: LeadSource, raw: unknown, opts: { conversationId?: string | null; externalRef?: string } = {}): Promise<IntakeResult> {
+/**
+ * opts.respond = false: no instant response (e.g. leads imported hours later, INB-03 backfill).
+ * opts.receivedAt: when the lead really came in (imported leads keep their time for the funnel report).
+ */
+export async function ingestLead(userId: string, source: LeadSource, raw: unknown,
+  opts: { conversationId?: string | null; externalRef?: string; respond?: boolean; receivedAt?: Date | null } = {}): Promise<IntakeResult> {
   const lead = normalizeLead(raw, source.fieldMapping);
   const existing = await findExisting(userId, lead, source.id, source.kind);
   const custom = { ...lead.customFields, ...(lead.message ? { message: lead.message } : {}), ...(lead.city ? { city: lead.city } : {}) };
@@ -72,11 +77,13 @@ export async function ingestLead(userId: string, source: LeadSource, raw: unknow
   } else {
     const { rows } = await utcQuery(pool,
       `INSERT INTO leads (user_id, source_type, source_id, source_label, attribution, external_ref, first_name, last_name, phone, email, company,
-         language, country, product, deal_value, custom_fields, conversation_id, stage, total_calls)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9, ''), $10, $11, $12, $13, $14, $15, $16, $17, 'new', 0)
+         language, country, product, deal_value, custom_fields, conversation_id, stage, total_calls, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9, ''), $10, $11, $12, $13, $14, $15, $16, $17, 'new', 0,
+               coalesce($18::timestamptz AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'))
        ON CONFLICT (user_id, external_ref) DO NOTHING RETURNING *`,
       [userId, source.kind, source.id, source.sourceLabel, JSON.stringify(lead.attribution), externalRef, lead.firstName, lead.lastName,
-        lead.phone, lead.email, lead.company, lead.language, lead.country, lead.product, lead.value, JSON.stringify(custom), opts.conversationId ?? null]);
+        lead.phone, lead.email, lead.company, lead.language, lead.country, lead.product, lead.value, JSON.stringify(custom), opts.conversationId ?? null,
+        opts.receivedAt ?? null]);
     row = rows[0];
     if (!row && externalRef) {
       // The same sender id arrived twice at the same moment: the other request created it.
@@ -109,7 +116,7 @@ export async function ingestLead(userId: string, source: LeadSource, raw: unknow
 
   // Loaded lazily: both import this module's neighbours.
   const [{ startResponse }, { onLeadCreated }] = await Promise.all([import("./response"), import("./routing")]);
-  await startResponse(userId, row.id, { repeat: !created }).catch((e) => console.error("[Inbound] instant response not started:", e));
+  if (opts.respond !== false) await startResponse(userId, row.id, { repeat: !created }).catch((e) => console.error("[Inbound] instant response not started:", e));
   if (created) await onLeadCreated(userId, row.id).catch((e) => console.error("[Inbound] routing failed:", e));
   return { leadId: row.id, created, contactId: row.global_contact_id ?? null };
 }

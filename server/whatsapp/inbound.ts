@@ -178,7 +178,11 @@ async function answer(e: InboundEvent) {
   // INB-06: the AI asks the lead's open qualification questions.
   const { qualificationPrompt } = await import("../inbound/qualification");
   const instructions = await qualificationPrompt(e.userId, conv.global_contact_id ?? null).catch(() => null);
-  const result: any = await runChat({ chatbotId: ai.chatbotId!, messages, trustedChannel: true, stream: false, conversationHasStaff: hasStaff, instructions });
+  const result: any = await runChat({
+    chatbotId: ai.chatbotId!, messages, trustedChannel: true, stream: false, conversationHasStaff: hasStaff, instructions,
+    // CHT-06: the chatbot's actions, with the number they wrote from as their verified phone.
+    toolContext: { channel: "whatsapp", conversationId: conv.id, contactPhone: `+${String(e.from).replace(/\D/g, "")}` },
+  });
   const text = String(result?.response ?? "").trim();
   if (!text) return;
 

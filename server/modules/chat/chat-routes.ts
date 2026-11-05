@@ -16,6 +16,7 @@
  *   them and they let anyone send arbitrary email from the platform
  * - uploaded files are not served publicly (PaiChat exposed them at /uploads)
  */
+import { normalizeChatTools } from "@shared/chat-tools";
 import { Router, type Request, type Response, type NextFunction, type RequestHandler } from "express";
 import { chatState } from "../../handover/service";
 import crypto from "crypto";
@@ -580,6 +581,11 @@ export function createChatPlatformRouter(): Router {
 
   router.patch("/chatbots/:id", ...requireUser, handle(async (req, res) => {
     const body = req.body || {};
+    // CHT-06: the actions this chatbot may take (checked before anything is saved).
+    let tools: string[] | null = null;
+    if (body.tools != null) {
+      try { tools = normalizeChatTools(body.tools); } catch (e: any) { return res.status(400).json({ error: e.message }); }
+    }
     const { rows } = await pool.query(
       `UPDATE chat_chatbots SET
         name = COALESCE($1, name),
@@ -650,6 +656,11 @@ export function createChatPlatformRouter(): Router {
           appearance ? JSON.stringify(appearance) : null,
         ],
       );
+    }
+    if (tools) {
+      await pool.query(
+        `INSERT INTO chat_chatbot_settings (chatbot_id, tools) VALUES ($1, $2::jsonb)
+         ON CONFLICT (chatbot_id) DO UPDATE SET tools = EXCLUDED.tools`, [req.params.id, JSON.stringify(tools)]);
     }
     const { rows: settings } = await pool.query(`SELECT * FROM chat_chatbot_settings WHERE chatbot_id = $1`, [req.params.id]);
     res.json({ data: rows[0], settings: settings[0] || null });
