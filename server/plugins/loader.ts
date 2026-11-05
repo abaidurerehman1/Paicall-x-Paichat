@@ -330,6 +330,7 @@ export async function loadPlugins(app: Express, options: PluginLoaderOptions): P
           const { handleInbound } = await import("../whatsapp/inbound");
           const { recordStatus, onQuality, onTemplateStatus } = await import("../whatsapp/usage");
           const { metaPlatform } = await import("../whatsapp/config");
+          const { gateAgentAction } = await import("../agent-permissions/service");
           enrichedOptions = {
             ...options,
             messagingServices: {
@@ -342,6 +343,8 @@ export async function loadPlugins(app: Express, options: PluginLoaderOptions): P
               onWhatsAppQuality: onQuality,
               onWhatsAppTemplateStatus: onTemplateStatus,
               metaPlatform,
+              // AGT-03: the agent's permission before an ElevenLabs messaging tool sends anything.
+              gateAgentAction,
             },
           } as typeof options;
           console.log(`[Plugin Loader] Injected messaging services for '${manifest.name}'`);

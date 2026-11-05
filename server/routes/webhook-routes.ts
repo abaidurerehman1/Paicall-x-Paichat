@@ -367,6 +367,15 @@ function setupElevenLabsMessageHandlers(
                 throw new Error("Transfer phone number not configured for this agent");
               }
               
+              // AGT-03: the agent's permission to transfer (off / needs approval / autonomous, daily limit).
+              const { gateAgentAction } = await import("../agent-permissions/service");
+              const transferGate = await gateAgentAction({
+                userId: agent.userId, agentId: agent.id, actionKey: "agent.transfer_call", title: `Transfer the call to ${agent.transferPhoneNumber}`,
+                channel: "voice", payload: { kind: "voice_follow_up", toolName: "transfer_call", params: toolCall.parameters ?? {}, callId },
+                entity: { type: "call", id: callId },
+              });
+              if (!transferGate.allowed) throw new Error(`Transfer not allowed: ${transferGate.message}`);
+
               const transferNumber = agent.transferPhoneNumber;
               console.log(`   📲 Transferring to: ${transferNumber}`);
               
@@ -426,7 +435,9 @@ function setupElevenLabsMessageHandlers(
               
               // Determine detailed error message for ElevenLabs
               let errorMessage = "We encountered a technical difficulty while transferring your call";
-              if (error.message?.includes("not found")) {
+              if (error.message?.startsWith("Transfer not allowed")) {
+                errorMessage = "Transferring isn't available on this call; tell the caller a team member will follow up";
+              } else if (error.message?.includes("not found")) {
                 errorMessage = "Call not found or ended";
               } else if (error.message?.includes("not configured")) {
                 errorMessage = "Transfer phone number not configured for this agent";
@@ -4663,6 +4674,13 @@ export async function handleAppointmentToolWebhook(req: Request, res: Response) 
       metadata.verifiedName = verifiedCallerName;
     }
     
+    // AGT-03: the agent's booking permission (off / needs approval / autonomous, daily limit).
+    const { voiceBookingGate } = await import("../chat-tools/registry");
+    const gated = await voiceBookingGate(userId, dbAgentId, {
+      name: contactName || "Caller", phone: contactPhone || "", date: finalDate, time: String(finalTime), service: serviceName || null, notes: notes || null,
+    });
+    if (gated) return res.json(gated);
+
     // INB-10: only a free time — the staff calendar's busy times, other bookings and the hours rules.
     const calendarSlot = await checkSlot(userId, { date: finalDate, time: String(finalTime).slice(0, 5), durationMin: duration || 30, phone: contactPhone });
     if (!calendarSlot.ok) {
@@ -5005,6 +5023,14 @@ export async function handleFormSubmissionWebhook(req: Request, res: Response) {
     
     const finalContactPhone = verifiedCallerPhone || contactPhone || null;
     const finalContactName = verifiedCallerName || contactName || "Unknown Caller";
+
+    // AGT-03: the agent's permission to save form answers.
+    const { gateAgentAction } = await import("../agent-permissions/service");
+    const formGate = await gateAgentAction({
+      userId, agentId: agent[0].id, actionKey: "agent.submit_form", title: `Save form answers for ${finalContactName}`, channel: "voice",
+      payload: { kind: "voice_follow_up", toolName: "submit_form", params: { contactName: finalContactName, contactPhone: finalContactPhone } },
+    });
+    if (!formGate.allowed) return res.json({ success: false, message: formGate.message });
     
     // Create form submission
     const submissionId = nanoid();

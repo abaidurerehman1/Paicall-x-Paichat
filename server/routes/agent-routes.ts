@@ -1,5 +1,6 @@
 "use strict";
 
+import { permissionsOf, restorePermissions, type PermissionEntry } from "../agent-permissions/service";
 import { Router, Request, Response } from "express";
 import { RouteContext, AuthRequest } from "./common";
 import { eq, and } from "drizzle-orm";
@@ -1257,7 +1258,8 @@ export function createAgentRoutes(ctx: RouteContext): Router {
           await storage.createAgentVersion({
             agentId: agent.id,
             versionNumber: nextVersionNumber,
-            snapshot: currentSnapshot,
+            // AGT-03: each version also keeps the agent's permissions matrix.
+            snapshot: { ...currentSnapshot, permissions: await permissionsOf(req.userId!, agent.id) },
             changesSummary: changeDescriptions.join(", ") || "Configuration updated",
             changedFields,
             editedBy: req.userId!,
@@ -1804,7 +1806,7 @@ export function createAgentRoutes(ctx: RouteContext): Router {
       await storage.createAgentVersion({
         agentId: req.params.agentId,
         versionNumber: nextVersionNumber,
-        snapshot: currentSnapshot,
+        snapshot: { ...currentSnapshot, permissions: await permissionsOf(req.userId!, req.params.agentId) },
         changesSummary: `Snapshot before rollback to version ${versionNumber}`,
         changedFields: [],
         editedBy: req.userId!,
@@ -1834,6 +1836,8 @@ export function createAgentRoutes(ctx: RouteContext): Router {
         config: targetSnapshot.config,
         updatedAt: new Date(),
       });
+      // AGT-03: the permissions matrix as it was in that version (versions from before AGT-03 keep today's rules).
+      await restorePermissions(req.userId!, req.params.agentId, targetVersion.snapshot as { permissions?: PermissionEntry[] }, req.userId!);
       
       if (agent.elevenLabsAgentId) {
         try {

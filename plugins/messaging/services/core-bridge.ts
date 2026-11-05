@@ -28,6 +28,10 @@ export type CoreServices = {
   onWhatsAppTemplateStatus?: (userId: string, e: { name: string | null; status: string | null; reason: string | null }) => Promise<unknown>;
   /** CHT-01: the platform's Meta app (Embedded Signup): one webhook URL for every connected number. */
   metaPlatform?: () => { appSecret: string | null; verifyToken: string | null };
+  /** AGT-03: may this agent do this now (off / needs approval / autonomous, daily limit)? */
+  gateAgentAction?: (i: {
+    userId: string; agentId: string | null; actionKey: string; title: string; channel: string; payload?: Record<string, unknown>;
+  }) => Promise<{ allowed: true } | { allowed: false; outcome: string; message: string }>;
 };
 
 let services: CoreServices = {};

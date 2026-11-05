@@ -47,8 +47,59 @@ function AuthedMedia({ a }: { a: { type: string; url?: string; name?: string; mi
   return <a href={src} download={a.name ?? "file"} className="mt-1 inline-block text-xs underline">Download {a.name ?? "file"}</a>;
 }
 
-function MessageBubble({ m }: { m: Message }) {
+/** INB-12: an email attachment — private, fetched with the login token when clicked. */
+function AuthedDownload({ a }: { a: { url?: string; name?: string } }) {
+  const { toast } = useToast();
+  const download = async () => {
+    try {
+      const blob = await (await apiRequest("GET", a.url!)).blob();
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = href;
+      link.download = a.name ?? "attachment";
+      link.click();
+      URL.revokeObjectURL(href);
+    } catch (e) {
+      toast({ title: "Download failed", description: errText(e), variant: "destructive" });
+    }
+  };
+  return <button type="button" onClick={download} className="mt-1 mr-2 inline-flex items-center gap-1 text-xs underline" data-testid="email-attachment"><FileText className="h-3 w-3" />{a.name ?? "attachment"}</button>;
+}
+
+/** INB-12 approval mode: the AI's email reply waits here — send it as is, edit it, or discard it. */
+function DraftCard({ m, conversationId }: { m: Message; conversationId: string }) {
+  const { toast } = useToast();
+  const status = String(m.metadata?.status ?? "");
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(m.body ?? "");
+  const act = useMutation({
+    mutationFn: async (kind: "send" | "discard") => kind === "send"
+      ? (await apiRequest("POST", `/api/conversations/${conversationId}/drafts/${m.id}/send`, editing ? { text } : {})).json()
+      : (await apiRequest("DELETE", `/api/conversations/${conversationId}/drafts/${m.id}`)).json(),
+    onSuccess: (_r, kind) => { invalidateInbox(conversationId); toast({ title: kind === "send" ? "Email sent" : "Draft discarded" }); },
+    onError: (e) => toast({ title: "Not done", description: errText(e), variant: "destructive" }),
+  });
+  if (status !== "pending") {
+    return <div className="flex justify-center"><span className="rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">AI draft {status === "sent" ? "sent" : status === "discarded" ? "discarded" : "replaced by a newer one"}</span></div>;
+  }
+  return (
+    <div className="rounded-md border border-primary/40 bg-primary/5 p-3 text-sm" data-testid="email-draft">
+      <div className="mb-2 flex items-center gap-2 text-xs font-medium text-primary"><Sparkles className="h-3 w-3" />AI draft — review and send</div>
+      {editing
+        ? <Textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} data-testid="input-draft" />
+        : <p className="whitespace-pre-wrap">{m.body}</p>}
+      <div className="mt-2 flex flex-wrap justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={() => act.mutate("discard")} disabled={act.isPending} data-testid="button-discard-draft">Discard</Button>
+        {!editing && <Button size="sm" variant="outline" onClick={() => setEditing(true)} data-testid="button-edit-draft">Edit</Button>}
+        <Button size="sm" onClick={() => act.mutate("send")} disabled={act.isPending || !text.trim()} data-testid="button-send-draft"><Send className="h-3 w-3 mr-1" />Send</Button>
+      </div>
+    </div>
+  );
+}
+
+function MessageBubble({ m, conversationId }: { m: Message; conversationId: string }) {
   const time = new Date(m.occurredAt).toLocaleString();
+  if (m.kind === "draft") return <DraftCard m={m} conversationId={conversationId} />;
   // CHT-06: an action the AI took (or asked approval for) in this conversation.
   if (m.kind === "tool") {
     const status = String(m.metadata?.status ?? "");
@@ -88,6 +139,7 @@ function MessageBubble({ m }: { m: Message }) {
         <p className="whitespace-pre-wrap break-words">{m.body}</p>
         {recording && <audio controls preload="none" src={recording} className="mt-2 w-full max-w-xs" />}
         {m.attachments?.filter((x) => x.url?.startsWith("/api/whatsapp/media/")).map((x) => <AuthedMedia key={x.url} a={x as any} />)}
+        {m.attachments?.filter((x) => x.url?.startsWith("/api/conversations/files/")).map((x) => <AuthedDownload key={x.url} a={x} />)}
         {transcript && (
           <details className="mt-1"><summary className="inline-flex cursor-pointer items-center gap-1 text-xs opacity-80"><FileText className="h-3 w-3" />Transcript</summary>
             <pre className="mt-1 max-h-60 overflow-y-auto whitespace-pre-wrap text-xs">{transcript}</pre></details>
@@ -304,7 +356,7 @@ export function Thread({ id, me, people, typingName, onTyping, onBack, onShowCon
       ) : null}
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3" data-testid="thread-messages">
         {conv.hasOlderMessages && <p className="text-center text-xs text-muted-foreground">Showing the latest {conv.messages.length} messages</p>}
-        {conv.messages.map((m) => <MessageBubble key={m.id} m={m} />)}
+        {conv.messages.map((m) => <MessageBubble key={m.id} m={m} conversationId={conv.id} />)}
         <div ref={bottom} />
       </div>
       {typingName && <p className="px-3 pb-1 text-xs text-muted-foreground" data-testid="typing">{typingName} is typing…</p>}

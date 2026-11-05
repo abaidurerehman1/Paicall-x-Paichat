@@ -86,6 +86,8 @@ export interface AgentTool {
   description: string;
   parameters: Record<string, unknown>;
   handler: (params: Record<string, unknown>) => Promise<unknown>;
+  /** AGT-03: the permission action this tool needs, when its name doesn't say (webhook / API / custom tools). */
+  actionKey?: string;
 }
 
 export interface VADSettings {

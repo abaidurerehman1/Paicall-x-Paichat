@@ -63,6 +63,8 @@ export async function resolveActor(userId: string, memberId: string | null | und
 /** The owner's id goes in sender_id (it auto-assigns the owner); a team member is recorded in metadata and assigned below. */
 const senderIdOf = (actor: Actor, userId: string) => (actor.type === "user" ? userId : null);
 const senderMeta = (actor: Actor) => ({ source: "inbox", senderName: actor.name, ...(actor.type === "team_member" ? { memberId: actor.id } : {}) });
+/** Who sent a staff message (for channels that record it themselves, e.g. a mailbox draft sent with one click). */
+export const senderInfo = (actor: Actor, userId: string) => ({ senderId: senderIdOf(actor, userId), metadata: senderMeta(actor) });
 
 async function afterStaffMessage(userId: string, conv: any, actor: Actor) {
   await pool.query(
@@ -92,6 +94,8 @@ export async function reply(userId: string, conversationId: string, actor: Actor
     case "email": await replyEmail(userId, conv, actor, text, input.subject); break;
     case "web_chat": await replyWebChat(userId, conv, actor, text); break;
     case "pms": await replyGuest(userId, conv, actor, text); break;
+    case "messenger":
+    case "instagram": await replyDm(userId, conv, actor, text); break;
     case "call": throw new InboxError(400, "Calls cannot be answered with a message. Open the contact to call back.", "NOT_REPLYABLE");
     default: throw new InboxError(400, `Replies on ${conv.channel} are not available yet`, "NOT_REPLYABLE");
   }
@@ -131,6 +135,17 @@ async function replyWhatsApp(userId: string, conv: any, actor: Actor, text: stri
   });
 }
 
+/** CHT-03: Messenger / Instagram, from the page the person wrote to (within Meta's 24-hour window). */
+async function replyDm(userId: string, conv: any, actor: Actor, text: string) {
+  const { replySocial, SocialError } = await import("../social/service");
+  try {
+    await replySocial(userId, conv, text, { senderId: senderIdOf(actor, userId), metadata: senderMeta(actor) });
+  } catch (e) {
+    if (e instanceof SocialError) throw new InboxError(e.status, e.message);
+    throw e;
+  }
+}
+
 /** CMP-02: replies are transactional; STOP, bounces, complaints and manual suppressions still block them. */
 async function assertReplyAllowed(userId: string, channel: "email" | "sms" | "whatsapp", to: string) {
   const check = await precheckRecipient(userId, channel, to, "transactional");
@@ -149,6 +164,17 @@ async function replySms(userId: string, conv: any, actor: Actor, text: string) {
 }
 
 async function replyEmail(userId: string, conv: any, actor: Actor, text: string, subject?: string) {
+  // INB-12: email that came through a connected mailbox is answered from that mailbox, in the same thread.
+  const mail = await import("../mail/service");
+  if (await mail.hasMailbox(userId, conv.id)) {
+    try {
+      await mail.sendMailReply(userId, conv.id, text, { senderType: "staff", senderId: senderIdOf(actor, userId), metadata: senderMeta(actor), subject });
+    } catch (e) {
+      if (e instanceof mail.MailError) throw new InboxError(e.status, e.message);
+      throw e;
+    }
+    return;
+  }
   const to = conv.contact_address || conv.source_id;
   if (!to || !to.includes("@")) throw new InboxError(400, "This conversation has no email address");
   await assertReplyAllowed(userId, "email", to);

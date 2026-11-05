@@ -21,14 +21,16 @@ const v = graphVersion();
 
 export const metaLeadAds: IntegrationProvider = {
   id: "meta_lead_ads",
-  name: "Facebook & Instagram lead ads",
-  description: "Leads from Facebook and Instagram lead forms arrive in the CRM in real time and get an instant response.",
+  name: "Facebook & Instagram",
+  description: "Lead ads arrive in the CRM in real time; Messenger and Instagram DMs are answered by your AI in the Inbox.",
   category: "ads",
   setupHint: "Meta app → Facebook Login redirect URI + Page webhook (leadgen) → META_APP_ID / META_APP_SECRET.",
   oauth: {
     authorizeUrl: `https://www.facebook.com/${v}/dialog/oauth`,
     tokenUrl: `${GRAPH_BASE}/${v}/oauth/access_token`,
-    scopes: ["pages_show_list", "pages_read_engagement", "pages_manage_metadata", "pages_manage_ads", "leads_retrieval"],
+    // Lead ads (INB-03) and Messenger / Instagram DMs (CHT-03). Accounts connected before CHT-03 reconnect to allow DMs.
+    scopes: ["pages_show_list", "pages_read_engagement", "pages_manage_metadata", "pages_manage_ads", "leads_retrieval",
+      "pages_messaging", "instagram_basic", "instagram_manage_messages"],
     clientIdEnv: "META_APP_ID",
     clientSecretEnv: "META_APP_SECRET",
   },

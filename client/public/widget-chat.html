@@ -107,6 +107,9 @@ body{background:#0f0f14;color:#fff;font-family:-apple-system,BlinkMacSystemFont,
   var chatbotId=params.get("id");
   var color=params.get("color")||"#0f766e";
   var sessionId="w_"+chatbotId+"_"+Math.random().toString(36).slice(2);
+  // CHT-07: a visitor id kept in this browser, so a returning visitor's earlier chats give the AI context.
+  var visitorId=(function(){var k="pc_visitor_"+chatbotId;try{var v=localStorage.getItem(k);if(v&&/^[A-Za-z0-9_-]{12,80}$/.test(v))return v;
+    v="v_"+(window.crypto&&crypto.randomUUID?crypto.randomUUID().replace(/-/g,""):Math.random().toString(36).slice(2)+Date.now().toString(36));localStorage.setItem(k,v);return v}catch(e){return null}})();
 
   if(!chatbotId){document.body.innerHTML="<p style='padding:20px;font-family:system-ui'>Missing chatbot ID</p>";return}
 
@@ -297,6 +300,7 @@ body{background:#0f0f14;color:#fff;font-family:-apple-system,BlinkMacSystemFont,
         chatbot_id:chatbotId,
         public_access:true,
         session_id:sessionId,
+        visitor_id:visitorId,
         stream:true
       })
     }).then(function(r){

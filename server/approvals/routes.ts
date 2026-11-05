@@ -15,6 +15,7 @@
  *   /api/approvals/act/:token (public, one-tap link from the approval email / WhatsApp)
  *     GET  → page with the request and Approve / Reject;  POST → decides
  */
+import { exportAgent, getMatrix, listAllAgents, readExport, saveMatrix } from "../agent-permissions/service";
 import express, { Router, type Request, type Response } from "express";
 import {
   ApprovalError, catalog, countPending, decide, decideByToken, deletePolicy, findByToken, getRequest, getSettings, guard,
@@ -52,6 +53,18 @@ export function createApprovalRoutes(): Router {
   }));
   router.get("/count", wrap(async (req, res) => res.json({ success: true, data: { pending: await countPending(userIdOf(req)) } })));
   router.get("/catalog", wrap(async (_req, res) => res.json({ success: true, data: catalog() })));
+  // AGT-03: per-agent permissions matrix, and agent export files.
+  router.get("/agents", wrap(async (req, res) => res.json({ success: true, data: await listAllAgents(userIdOf(req)) })));
+  router.get("/agents/:agentId/matrix", wrap(async (req, res) => res.json({ success: true, data: await getMatrix(userIdOf(req), req.params.agentId) })));
+  router.put("/agents/:agentId/matrix", wrap(async (req, res) => {
+    res.json({ success: true, data: await saveMatrix(userIdOf(req), req.params.agentId, req.body?.rows, userIdOf(req), { note: typeof req.body?.note === "string" ? req.body.note.slice(0, 300) : undefined }) });
+  }));
+  router.get("/agents/:agentId/export", wrap(async (req, res) => {
+    const bundle = await exportAgent(userIdOf(req), req.params.agentId);
+    res.setHeader("Content-Disposition", `attachment; filename="agent-${String(bundle.agent.name ?? "export").replace(/[^\w-]+/g, "_").slice(0, 60)}.json"`);
+    res.json(bundle);
+  }));
+  router.post("/agents/import/check", wrap(async (req, res) => res.json({ success: true, data: readExport(req.body) })));
   router.get("/policies", wrap(async (req, res) => res.json({ success: true, data: await listPolicies(userIdOf(req)) })));
   router.put("/policies", wrap(async (req, res) => res.json({ success: true, data: await savePolicy(userIdOf(req), req.body) })));
   router.delete("/policies/:id", wrap(async (req, res) => {

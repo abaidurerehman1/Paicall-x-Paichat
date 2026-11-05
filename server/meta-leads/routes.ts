@@ -66,20 +66,32 @@ export function createMetaLeadRoutes(): Router {
   return router;
 }
 
-/** Page events (leadgen) on the app's Meta webhook; anything else goes on to the WhatsApp handler. */
+/**
+ * Page events on the app's Meta webhook: lead ads (INB-03, entry.changes "leadgen") and Messenger / Instagram DMs
+ * (CHT-03, entry.messaging, objects "page" and "instagram"). WhatsApp (object whatsapp_business_account) goes on to
+ * the messaging plugin.
+ */
 export function metaPageWebhook() {
   return (req: Request, res: Response, next: NextFunction) => {
-    if (req.body?.object !== "page") return next();
+    const object = req.body?.object;
+    if (object !== "page" && object !== "instagram") return next();
     if (!validMetaSignature((req as any).rawBody, req.headers["x-hub-signature-256"], process.env.META_APP_SECRET)) {
       return res.sendStatus(403);
     }
-    // Meta wants a quick 200; the leads are read after answering (the sync catches up if this process stops).
+    // Meta wants a quick 200; the work happens after answering (the lead-ads sync catches up if this process stops).
     res.sendStatus(200);
-    const changes = (Array.isArray(req.body.entry) ? req.body.entry : []).flatMap((e: any) => (Array.isArray(e?.changes) ? e.changes : []))
-      .filter((c: any) => c?.field === "leadgen" && c.value);
+    const entries: any[] = Array.isArray(req.body.entry) ? req.body.entry : [];
     (async () => {
-      for (const c of changes) {
-        await handleLeadgen(c.value).catch((e) => console.error("[Meta lead ads] webhook lead failed:", e?.message ?? e));
+      for (const entry of entries) {
+        for (const c of Array.isArray(entry?.changes) ? entry.changes : []) {
+          if (object === "page" && c?.field === "leadgen" && c.value) {
+            await handleLeadgen(c.value).catch((e) => console.error("[Meta lead ads] webhook lead failed:", e?.message ?? e));
+          }
+        }
+        if (Array.isArray(entry?.messaging)) {
+          const { handleMessagingEntry } = await import("../social/service");
+          await handleMessagingEntry(object, entry).catch((e) => console.error(`[${object}] webhook message failed:`, e?.message ?? e));
+        }
       }
     })();
   };

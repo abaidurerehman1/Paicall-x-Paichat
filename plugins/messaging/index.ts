@@ -277,6 +277,8 @@ export function registerMessagingRoutes(app: Express, options: Options) {
     if (!webhookTokenOk(req.params.secret, core)) return res.status(401).json({ success: false, message: "Unauthorized" });
     const agent = await findAgentByElevenLabsId(req.params.agentId);
     if (!agent) return res.status(404).json({ success: false, message: "Agent not found" });
+    const blocked = await agentGate(agent, "agent.send_email", `Send email to ${String(req.body?.recipient_email ?? "").slice(0, 120)}`, req.body);
+    if (blocked) return res.json(blocked);
     res.json(await elevenLabsSendEmail(agent, req.body || {}));
   }));
 
@@ -284,10 +286,22 @@ export function registerMessagingRoutes(app: Express, options: Options) {
     if (!webhookTokenOk(req.params.secret, core)) return res.status(401).json({ success: false, message: "Unauthorized" });
     const agent = await findAgentByElevenLabsId(req.params.agentId);
     if (!agent) return res.status(404).json({ success: false, message: "Agent not found" });
+    const blocked = await agentGate(agent, "agent.send_whatsapp", `Send WhatsApp to ${String(req.body?.phone_number ?? "").slice(0, 40)}`, req.body);
+    if (blocked) return res.json(blocked);
     res.json(await elevenLabsSendWhatsApp(agent, req.body || {}));
   }));
 
   app.use("/api/webhooks/messaging", hooks);
+
+  /** AGT-03 (host's permission check, when the host provides it): null = go ahead, else the answer for the agent. */
+  async function agentGate(agent: { id: string; user_id: string }, actionKey: string, title: string, body: any) {
+    if (typeof core.gateAgentAction !== "function") return null;
+    const g = await core.gateAgentAction({
+      userId: agent.user_id, agentId: agent.id, actionKey, title, channel: "voice",
+      payload: { kind: "voice_follow_up", toolName: actionKey.replace("agent.", ""), params: body ?? {} },
+    });
+    return g.allowed ? null : { success: false, message: g.message };
+  }
 
   console.log("[Messaging] Routes registered: /api/messaging, /api/webhooks/messaging");
 }

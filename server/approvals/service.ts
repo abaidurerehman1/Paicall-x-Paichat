@@ -102,6 +102,7 @@ function ruleRow(r: any) {
     agentId: (r.agent_id as string | null) ?? null,
     mode: r.mode as Mode,
     autoApproveBelow: r.auto_approve_below == null ? null : Number(r.auto_approve_below),
+    dailyLimit: (r.daily_limit as number | null) ?? null,
     approvers: (r.approvers ?? []) as Approver[],
     escalateAfterMinutes: r.escalate_after_minutes as number,
   };
@@ -171,18 +172,26 @@ export async function savePolicy(userId: string, input: any) {
     if (!action.hasAmount) throw new ApprovalError(400, "This action has no amount, so it cannot have an auto-approve limit");
     if (!Number.isFinite(autoApproveBelow) || autoApproveBelow <= 0 || autoApproveBelow > 1e12) throw new ApprovalError(400, "autoApproveBelow must be a positive amount");
   }
+  // AGT-03: at most N times a day on its own (per agent and action).
+  let dailyLimit: number | null = null;
+  if (input?.dailyLimit != null && input.dailyLimit !== "") {
+    dailyLimit = Number(input.dailyLimit);
+    if (!Number.isInteger(dailyLimit) || dailyLimit < 1 || dailyLimit > 100_000) throw new ApprovalError(400, "dailyLimit must be a whole number from 1 to 100000");
+  }
   const approvers = await assertApprovers(userId, input?.approvers);
   const minutes = input?.escalateAfterMinutes == null ? DEFAULT_ESCALATE_MINUTES : Number(input.escalateAfterMinutes);
   if (!Number.isInteger(minutes) || minutes < 5 || minutes > 7 * 24 * 60) throw new ApprovalError(400, "escalateAfterMinutes must be between 5 and 10080");
 
   const { rows } = await pool.query(
-    `INSERT INTO approval_policies (user_id, action_key, agent_id, mode, auto_approve_below, approvers, escalate_after_minutes)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `INSERT INTO approval_policies (user_id, action_key, agent_id, mode, auto_approve_below, approvers, escalate_after_minutes, daily_limit)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      ON CONFLICT (user_id, action_key, coalesce(agent_id, '')) DO UPDATE SET
        mode = EXCLUDED.mode, auto_approve_below = EXCLUDED.auto_approve_below, approvers = EXCLUDED.approvers,
-       escalate_after_minutes = EXCLUDED.escalate_after_minutes, updated_at = now()
+       escalate_after_minutes = EXCLUDED.escalate_after_minutes,
+       -- Only changed when sent: older callers (rule dialog, API) that don't know about limits keep them.
+       daily_limit = CASE WHEN $9::boolean THEN EXCLUDED.daily_limit ELSE approval_policies.daily_limit END, updated_at = now()
      RETURNING *`,
-    [userId, actionKey, agentId, input.mode, autoApproveBelow, JSON.stringify(approvers), minutes],
+    [userId, actionKey, agentId, input.mode, autoApproveBelow, JSON.stringify(approvers), minutes, dailyLimit, input?.dailyLimit !== undefined],
   );
   return ruleRow(rows[0]);
 }

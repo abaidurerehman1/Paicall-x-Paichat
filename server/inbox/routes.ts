@@ -15,9 +15,10 @@
  */
 import { Router, type Request, type Response } from "express";
 import {
-  addNote, createCanned, deleteCanned, InboxError, listCanned, listPeople, panel, reply, resolveActor, snooze, suggest, updateCanned,
+  addNote, createCanned, deleteCanned, InboxError, listCanned, listPeople, panel, reply, resolveActor, senderInfo, snooze, suggest, updateCanned,
 } from "./service";
 import { HandoverError, getHandoverSettings, returnToAi, saveHandoverSettings, takeOver } from "../handover/service";
+import { deleteMemories, getMemorySettings, memoryOf, memoryStats, saveMemorySettings } from "../memory/service";
 
 type AuthedRequest = Request & { userId?: string; isTeamMember?: boolean; teamMember?: { memberId: string } };
 
@@ -53,6 +54,15 @@ export function createInboxRoutes(): Router {
 
   // CHT-04: human handover
   router.get("/handover-settings", wrap(async (req, res) => res.json({ success: true, data: await getHandoverSettings(userIdOf(req)) })));
+  // CHT-07: conversation memory (privacy: on / off, delete all, delete one contact's)
+  router.get("/memory-settings", wrap(async (req, res) => {
+    const userId = userIdOf(req);
+    res.json({ success: true, data: { ...(await getMemorySettings(userId)), ...(await memoryStats(userId)) } });
+  }));
+  router.put("/memory-settings", wrap(async (req, res) => res.json({ success: true, data: await saveMemorySettings(userIdOf(req), req.body) })));
+  router.delete("/memories", wrap(async (req, res) => res.json({ success: true, data: { deleted: await deleteMemories(userIdOf(req)) } })));
+  router.get("/memories/:contactId", wrap(async (req, res) => res.json({ success: true, data: await memoryOf(userIdOf(req), req.params.contactId) })));
+  router.delete("/memories/:contactId", wrap(async (req, res) => res.json({ success: true, data: { deleted: await deleteMemories(userIdOf(req), req.params.contactId) } })));
   router.put("/handover-settings", wrap(async (req, res) => {
     if (req.isTeamMember) throw new InboxError(403, "Only the account owner can change this");
     res.json({ success: true, data: await saveHandoverSettings(userIdOf(req), req.body ?? {}) });
@@ -65,6 +75,38 @@ export function createInboxRoutes(): Router {
   router.post("/:id/return-to-ai", wrap(async (req, res) => {
     await returnToAi(userIdOf(req), req.params.id);
     res.json({ success: true });
+  }));
+
+  // INB-12: email attachments (downloads only) and the AI's drafts (one-click send / discard)
+  router.get("/files/:fileId", wrap(async (req, res) => {
+    const { fileFor, MailError } = await import("../mail/service");
+    try {
+      const f = await fileFor(userIdOf(req), req.params.fileId);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.download(f.path, f.name);
+    } catch (e) {
+      if (e instanceof MailError) throw new InboxError(e.status, e.message);
+      throw e;
+    }
+  }));
+  router.post("/:id/drafts/:draftId/send", wrap(async (req, res) => {
+    const { sendDraft, MailError } = await import("../mail/service");
+    const actor = await actorOf(req);
+    try {
+      res.json({ success: true, data: await sendDraft(userIdOf(req), req.params.id, req.params.draftId, typeof req.body?.text === "string" ? req.body.text : null, senderInfo(actor, userIdOf(req))) });
+    } catch (e) {
+      if (e instanceof MailError) throw new InboxError(e.status, e.message);
+      throw e;
+    }
+  }));
+  router.delete("/:id/drafts/:draftId", wrap(async (req, res) => {
+    const { discardDraft, MailError } = await import("../mail/service");
+    try {
+      res.json({ success: true, data: await discardDraft(userIdOf(req), req.params.id, req.params.draftId) });
+    } catch (e) {
+      if (e instanceof MailError) throw new InboxError(e.status, e.message);
+      throw e;
+    }
   }));
 
   router.post("/:id/reply", wrap(async (req, res) => {

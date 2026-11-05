@@ -59,17 +59,19 @@ async function graphList(path: string, token: string, params: Record<string, str
 
 /** Reads the connection's pages and their lead forms (called after connecting and on every sync). */
 export async function refreshPages(conn: { connectionId: string; userId: string }, userToken: string) {
-  const pages = await graphList("me/accounts", userToken, { fields: "id,name,access_token" });
+  const pages = await graphList("me/accounts", userToken, { fields: "id,name,access_token,instagram_business_account{id,username}" });
   const seen: string[] = [];
   let forms = 0;
   for (const p of pages) {
     if (!p.id || !p.access_token) continue;
     seen.push(String(p.id));
     const { rows } = await utcQuery(pool,
-      `INSERT INTO meta_lead_pages (user_id, connection_id, page_id, page_name, access_token_enc) VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO meta_lead_pages (user_id, connection_id, page_id, page_name, access_token_enc, ig_account_id, ig_username) VALUES ($1, $2, $3, $4, $5, $6, $7)
        ON CONFLICT (user_id, page_id) DO UPDATE SET connection_id = EXCLUDED.connection_id, page_name = EXCLUDED.page_name,
-         access_token_enc = EXCLUDED.access_token_enc, last_error = NULL, updated_at = now() AT TIME ZONE 'UTC'
-       RETURNING id`, [conn.userId, conn.connectionId, String(p.id), String(p.name ?? p.id).slice(0, 200), encrypt(String(p.access_token))]);
+         access_token_enc = EXCLUDED.access_token_enc, ig_account_id = EXCLUDED.ig_account_id, ig_username = EXCLUDED.ig_username,
+         last_error = NULL, updated_at = now() AT TIME ZONE 'UTC'
+       RETURNING id`, [conn.userId, conn.connectionId, String(p.id), String(p.name ?? p.id).slice(0, 200), encrypt(String(p.access_token)),
+        p.instagram_business_account?.id ? String(p.instagram_business_account.id) : null, p.instagram_business_account?.username ?? null]);
     const pageRowId = rows[0].id;
     try {
       const list = await graphList(`${p.id}/leadgen_forms`, String(p.access_token), { fields: "id,name,status,questions" });
@@ -101,14 +103,34 @@ async function pageOfForm(userId: string, formRowId: string) {
   return rows[0];
 }
 
-const pageToken = (row: { access_token_enc: string | null }) => {
+export const pageToken = (row: { access_token_enc: string | null }) => {
   const t = decrypt(row.access_token_enc);
   if (!t) throw new MetaTokenError("The page's access is missing; reconnect Facebook");
   return t;
 };
 
+/**
+ * The page's webhook subscription follows what is switched on: leadgen for lead forms (INB-03), messages for
+ * Messenger / Instagram DMs (CHT-03). Nothing on → unsubscribed.
+ */
+export async function syncPageSubscription(pageRowId: string) {
+  const { rows } = await utcQuery(pool,
+    `SELECT p.id, p.page_id, p.access_token_enc, p.messaging_enabled,
+            EXISTS (SELECT 1 FROM meta_lead_forms f WHERE f.page_row_id = p.id AND f.enabled) AS has_forms
+     FROM meta_lead_pages p WHERE p.id = $1`, [pageRowId]);
+  const p = rows[0];
+  if (!p) return;
+  const fields = [...(p.has_forms ? ["leadgen"] : []), ...(p.messaging_enabled ? ["messages", "messaging_postbacks"] : [])];
+  if (fields.length) {
+    await graph(`${p.page_id}/subscribed_apps`, pageToken(p), { method: "POST", params: { subscribed_fields: fields.join(",") } });
+  } else {
+    await graph(`${p.page_id}/subscribed_apps`, pageToken(p), { method: "DELETE" }).catch(() => {});
+  }
+  await utcQuery(pool, `UPDATE meta_lead_pages SET subscribed = $2, last_error = NULL WHERE id = $1`, [p.id, fields.length > 0]);
+}
+
 /** Token trouble on a page → the connection needs reconnecting (red in Integrations, prompt in Lead intake). */
-async function tokenFailed(connectionId: string, pageRowId: string, e: unknown) {
+export async function tokenFailed(connectionId: string, pageRowId: string, e: unknown) {
   const msg = e instanceof Error ? e.message : String(e);
   await utcQuery(pool, `UPDATE meta_lead_pages SET last_error = $2 WHERE id = $1`, [pageRowId, msg.slice(0, 500)]);
   await markConnectionBroken(connectionId, `Facebook access expired or was revoked (${msg}). Reconnect to keep receiving lead ads.`);
@@ -125,18 +147,14 @@ export async function setFormEnabled(userId: string, formRowId: string, enabled:
       } else {
         await utcQuery(pool, `UPDATE lead_sources SET enabled = true WHERE id = $1`, [f.source_id]);
       }
-      await graph(`${f.page_id}/subscribed_apps`, pageToken(f), { method: "POST", params: { subscribed_fields: "leadgen" } });
-      await utcQuery(pool, `UPDATE meta_lead_pages SET subscribed = true, last_error = NULL WHERE id = $1`, [f.page_row]);
       // Leads from now on come in by webhook; earlier ones only through "Import recent leads".
       await utcQuery(pool, `UPDATE meta_lead_forms SET enabled = true, backfilled_at = coalesce(backfilled_at, now() AT TIME ZONE 'UTC'), updated_at = now() AT TIME ZONE 'UTC' WHERE id = $1`, [f.id]);
+      await syncPageSubscription(f.page_row);
     } else {
       await utcQuery(pool, `UPDATE meta_lead_forms SET enabled = false, updated_at = now() AT TIME ZONE 'UTC' WHERE id = $1`, [f.id]);
       if (f.source_id) await utcQuery(pool, `UPDATE lead_sources SET enabled = false WHERE id = $1`, [f.source_id]);
-      const { rows } = await utcQuery(pool, `SELECT 1 FROM meta_lead_forms WHERE page_row_id = $1 AND enabled LIMIT 1`, [f.page_row]);
-      if (!rows[0]) {
-        await graph(`${f.page_id}/subscribed_apps`, pageToken(f), { method: "DELETE" }).catch(() => {});
-        await utcQuery(pool, `UPDATE meta_lead_pages SET subscribed = false WHERE id = $1`, [f.page_row]);
-      }
+      // Messages keep the page subscribed when DMs are on.
+      await syncPageSubscription(f.page_row);
     }
   } catch (e) {
     if (e instanceof MetaTokenError) {
@@ -271,13 +289,14 @@ export async function metaOverview(userId: string) {
      WHERE user_id = $1 AND provider = 'meta_lead_ads' AND status <> 'disconnected' ORDER BY created_at`, [userId]);
   const { rows: forms } = await utcQuery(pool,
     `SELECT f.id, f.form_id, f.form_name, f.meta_status, f.questions, f.enabled, f.source_id, f.leads_received, f.last_lead_at, f.backfilled_at,
-            p.id AS page_row_id, p.page_id, p.page_name, p.subscribed, p.last_error, p.connection_id, s.field_mapping
+            p.id AS page_row_id, p.page_id, p.page_name, p.subscribed, p.last_error, p.connection_id, p.messaging_enabled, p.ig_account_id, p.ig_username, s.field_mapping
      FROM meta_lead_pages p LEFT JOIN meta_lead_forms f ON f.page_row_id = p.id LEFT JOIN lead_sources s ON s.id = f.source_id
      WHERE p.user_id = $1 ORDER BY p.page_name, f.form_name`, [userId]);
   const pages = new Map<string, any>();
   for (const r of forms) {
     const page = pages.get(r.page_row_id) ?? {
-      id: r.page_row_id, pageId: r.page_id, name: r.page_name, subscribed: r.subscribed, lastError: r.last_error, connectionId: r.connection_id, forms: [] as any[],
+      id: r.page_row_id, pageId: r.page_id, name: r.page_name, subscribed: r.subscribed, lastError: r.last_error, connectionId: r.connection_id,
+      messagingEnabled: r.messaging_enabled, instagram: r.ig_account_id ? { id: r.ig_account_id, username: r.ig_username } : null, forms: [] as any[],
     };
     if (r.id) {
       page.forms.push({

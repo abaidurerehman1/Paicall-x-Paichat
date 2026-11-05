@@ -316,6 +316,8 @@ export interface RecordMessageInput {
   metadata?: Record<string, unknown>;
   occurredAt?: Date;
   contact?: { phone?: string | null; email?: string | null; name?: string | null };
+  /** An already-known contact (e.g. matched by Messenger / Instagram id), used instead of phone / email matching. */
+  contactId?: string | null;
   agent?: { type: string; id: string } | null;
 }
 
@@ -326,9 +328,9 @@ export async function recordMessage(input: RecordMessageInput) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    let gcId: string | null = null;
+    let gcId: string | null = input.contactId ?? null;
     const c = input.contact;
-    if (c && (c.phone || c.email)) {
+    if (!gcId && c && (c.phone || c.email)) {
       const { rows } = await client.query(
         `SELECT gc_resolve($1, $2, $3, NULL, NULL, $4, NULL, $5, false) AS id`,
         [input.userId, c.phone ?? null, c.email ?? null, c.name ?? null, input.channel],

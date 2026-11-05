@@ -619,9 +619,22 @@ BACKGROUND NOISE HANDLING:
       }
 
       let result: unknown;
+
+      // AGT-03: the agent's permission for this action (off / needs approval / autonomous, daily limit), read now.
+      const toolDef = session.agentConfig.tools?.find((t) => t.name === toolName);
+      const toolCtx = ((session.agentConfig as unknown as { toolContext?: { userId?: string; agentId?: string; callId?: string } }).toolContext)
+        ?? this.getMessagingContext(session, toolName);
+      const { gateVoiceTool } = await import("../../../agent-permissions/voice");
+      const blocked = await gateVoiceTool(toolCtx, toolName, toolDef, params).catch((e) => {
+        console.error(`[Voice permissions] check failed for ${toolName}:`, e?.message ?? e);
+        return { success: false, blocked: true, message: "That can't be done right now. Tell the caller a team member will follow up." };
+      });
       
+      if (blocked) {
+        result = blocked;
+      }
       // Handle end_call as a special built-in tool
-      if (toolName === "end_call") {
+      else if (toolName === "end_call") {
         console.log(`[TwilioOpenAI Bridge] Built-in end_call tool invoked for ${callSid}`);
         result = { 
           action: "end_call", 

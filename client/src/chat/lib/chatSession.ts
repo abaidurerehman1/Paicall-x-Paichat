@@ -38,6 +38,20 @@ export function getChatSessionId(
   }
 }
 
+/** CHT-07: a random visitor id kept in this browser per chatbot (its earlier chats are the AI's context). */
+export function getVisitorId(chatbotId: string): string | null {
+  const key = `paichat_visitor_${chatbotId}`;
+  try {
+    const existing = localStorage.getItem(key);
+    if (existing && /^[A-Za-z0-9_-]{12,80}$/.test(existing)) return existing;
+    const id = `v_${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().replace(/-/g, "") : `${Date.now()}${Math.random().toString(36).slice(2)}`}`;
+    localStorage.setItem(key, id);
+    return id;
+  } catch {
+    return null;
+  }
+}
+
 export type StoredChatMessage = {
   role: "user" | "assistant";
   content: string;

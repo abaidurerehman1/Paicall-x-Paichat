@@ -148,6 +148,7 @@ export {
   List as Menu,
   ChatCircle as MessageCircle,
   ChatText as MessageSquare,
+  InstagramLogo as Instagram,
   NotePencil as MessageSquarePlus,
   SealWarning as MessageSquareWarning,
   Chats as MessagesSquare,

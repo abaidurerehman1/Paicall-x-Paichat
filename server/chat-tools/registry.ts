@@ -19,7 +19,8 @@
 import crypto from "crypto";
 import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
-import { checkAction, guard, registerExecutor } from "../approvals/service";
+import { checkAction, registerExecutor } from "../approvals/service";
+import { gateAgentAction } from "../agent-permissions/service";
 import { NotificationService } from "../services/notification-service";
 import { CHAT_TOOL_NAMES, type ChatToolName } from "@shared/chat-tools";
 
@@ -27,7 +28,7 @@ export interface ToolContext {
   userId: string;
   /** The chatbot (or voice agent) acting — approval rules are per agent. */
   agentId: string;
-  channel: "web_chat" | "whatsapp" | "sms" | "voice";
+  channel: "web_chat" | "whatsapp" | "sms" | "messenger" | "instagram" | "email" | "voice";
   conversationId: string | null;
   /** Verified by the channel (the number that texted / called). Never taken from what the person types. */
   contactPhone?: string | null;
@@ -118,6 +119,11 @@ async function createLead(ctx: ToolContext, a: Record<string, any>): Promise<Too
   const r = await ingestLead(ctx.userId, source, raw, {
     conversationId: ctx.conversationId, ...(ctx.conversationId ? { externalRef: `chat_conversation:${ctx.conversationId}` } : {}),
   });
+  // CHT-07: the conversation now belongs to that person (it feeds their memory; a website chat never reads it).
+  if (ctx.conversationId && r.contactId) {
+    await utcQuery(pool, `UPDATE conversations SET global_contact_id = $3, updated_at = now() WHERE id = $1 AND user_id = $2 AND global_contact_id IS NULL`,
+      [ctx.conversationId, ctx.userId, r.contactId]);
+  }
   return { ok: true, message: r.created ? "Saved their details; the team will follow up." : "Updated their details.", data: { leadId: r.leadId, created: r.created } };
 }
 
@@ -305,17 +311,17 @@ export async function runTool(ctx: ToolContext, name: string, rawArgs: string): 
   const summary = t.summary(args);
   try {
     if (t.action) {
-      const gate = await guard({
-        userId: ctx.userId, actionKey: t.action, agentId: ctx.agentId, actor: { type: "ai_agent", id: ctx.agentId, label: `AI (${ctx.channel})` },
-        title: summary, reason: "Requested in a conversation", payload: { tool: t.name, args, ctx },
-        entity: ctx.conversationId ? { type: "conversation", id: ctx.conversationId } : null,
+      // AGT-03: the agent's permission (off / needs approval / autonomous, daily limit), read now.
+      const gate = await gateAgentAction({
+        userId: ctx.userId, agentId: ctx.agentId, actionKey: t.action, title: summary, channel: ctx.channel,
+        payload: { tool: t.name, args, ctx }, entity: ctx.conversationId ? { type: "conversation", id: ctx.conversationId } : null,
       });
-      if (gate.decision === "denied") {
-        const out = { ok: false, message: "This isn't something I can do here; a team member will help." };
+      if (!gate.allowed && gate.outcome !== "approval") {
+        const out = { ok: false, message: gate.message };
         await logCall(ctx, t.name, summary, out);
         return JSON.stringify(out);
       }
-      if (gate.decision === "pending") {
+      if (!gate.allowed) {
         const message = "Sent to the team to confirm. Tell the person it will be confirmed shortly.";
         await logCall(ctx, t.name, summary, { pending: true, message });
         return JSON.stringify({ ok: true, pending: true, message });
@@ -339,13 +345,13 @@ export async function runTool(ctx: ToolContext, name: string, rawArgs: string): 
 export async function voiceBookingGate(userId: string, agentId: string, b: { name: string; phone: string; date: string; time: string; service?: string | null; notes?: string | null }) {
   const args = { name: b.name, phone: b.phone, date: b.date, time: b.time.slice(0, 5), service: b.service ?? "", notes: b.notes ?? "" };
   const ctx: ToolContext = { userId, agentId, channel: "voice", conversationId: null, contactPhone: b.phone };
-  const gate = await guard({
-    userId, actionKey: "agent.book_appointment", agentId, actor: { type: "ai_agent", id: agentId, label: "AI (voice)" },
-    title: BY_NAME.get("book_appointment")!.summary(args), reason: "Requested on a call", payload: { tool: "book_appointment", args, ctx },
+  const gate = await gateAgentAction({
+    userId, agentId, actionKey: "agent.book_appointment", title: BY_NAME.get("book_appointment")!.summary(args), channel: "voice",
+    payload: { tool: "book_appointment", args, ctx },
   });
-  if (gate.decision === "approved") return null;
-  if (gate.decision === "denied") return { success: false, message: "I can't book appointments on this call. A team member will contact you to arrange it." };
-  return { success: true, pending: true, message: `I've passed your request for ${args.date} at ${args.time} to the team. They'll confirm it shortly.` };
+  if (gate.allowed) return null;
+  if (gate.outcome === "approval") return { success: true, pending: true, message: `I've passed your request for ${args.date} at ${args.time} to the team. They'll confirm it shortly.` };
+  return { success: false, message: "I can't book that on this call. A team member will contact you to arrange it." };
 }
 
 /** Approved tool requests run here (PLT-07 executor), with what was asked; the result is logged in the conversation. */
@@ -354,7 +360,9 @@ export function registerToolExecutor() {
   if (registered) return;
   registered = true;
   registerExecutor((key) => key.startsWith("agent."), async (request) => {
-    const p = request.payload as { tool?: string; args?: Record<string, any>; ctx?: ToolContext };
+    const p = request.payload as { tool?: string; args?: Record<string, any>; ctx?: ToolContext; kind?: string; toolName?: string };
+    // AGT-03: an in-call action can't run after the call — approving it means "a team member follows up".
+    if (p.kind === "voice_follow_up") return { ok: true, result: { followUp: true, note: `Approved: follow up with the caller (${String(p.toolName ?? "action").replace(/_/g, " ")})` } };
     const t = p.tool ? BY_NAME.get(p.tool as ChatToolName) : undefined;
     if (!t || !p.ctx || p.ctx.userId !== request.userId) return { ok: false, error: "Nothing to run" };
     const out = await t.run(p.ctx, p.args ?? {});

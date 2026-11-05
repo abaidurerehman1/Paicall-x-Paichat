@@ -1019,6 +1019,7 @@ LANGUAGE DETECTION: You have automatic language detection enabled. Listen carefu
       name: toolName,
       description,
       parameters: enhancedParameters,
+      actionKey: "agent.call_webhook",
       handler: async (params: Record<string, unknown>) => {
         try {
           let payload: unknown;
@@ -1103,6 +1104,7 @@ LANGUAGE DETECTION: You have automatic language detection enabled. Listen carefu
       _responseMapping?: Record<string, string>;
     } = {
       name: toolName,
+      actionKey: "agent.call_webhook",
       description: apiConfig.description || `Make an API request to ${apiConfig.url}`,
       parameters: {
         type: "object",
@@ -1244,6 +1246,7 @@ LANGUAGE DETECTION: You have automatic language detection enabled. Listen carefu
       name: toolConfig.name,
       description: toolConfig.description,
       parameters: toolConfig.parameters,
+      ...(toolConfig.action === "webhook" ? { actionKey: "agent.call_webhook" } : {}),
       handler: async (params: Record<string, unknown>) => {
         console.log(`[Custom Tool ${toolConfig.name}] Params:`, params);
 

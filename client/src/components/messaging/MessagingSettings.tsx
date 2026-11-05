@@ -16,6 +16,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { DataCard } from "@/components/layout/DataCard";
 import { DeleteTemplateButton, NewTemplateButton, WhatsAppAi, WhatsAppSignup, WhatsAppUsage } from "./WhatsAppChannel";
 import { SmsChannel } from "./SmsChannel";
+import { SocialChannel } from "./SocialChannel";
+import { MailboxesCard } from "./MailboxesCard";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -568,6 +570,8 @@ export function MessagingSettings() {
       <WhatsAppTemplates />
       <WhatsAppUsage />
       <SmsChannel />
+      <SocialChannel />
+      <MailboxesCard />
       <EmailTemplates />
     </div>
   );

@@ -27,6 +27,7 @@ import {
 } from "./chat-text";
 import { assertMessageQuota } from "./chat-plans";
 import { runTool, toolsFor, type ToolContext } from "../../chat-tools/registry";
+import { contextForConversation } from "../../memory/service";
 
 type Chunk = { id: string; knowledge_id: string; content: string; chunk_index: number; rank: number };
 export type ChatTurn = { role: string; content: string };
@@ -259,7 +260,9 @@ export type RunChatOptions = {
    * CHT-06: a trusted channel's conversation for the chatbot's tools (website chat finds its own from the session).
    * contactPhone is the number the person wrote from (verified by the channel).
    */
-  toolContext?: { channel: "whatsapp" | "sms"; conversationId: string | null; contactPhone?: string | null } | null;
+  toolContext?: { channel: "whatsapp" | "sms" | "messenger" | "instagram" | "email"; conversationId: string | null; contactPhone?: string | null } | null;
+  /** CHT-07: website chat — the browser's visitor id (its earlier visits are its memory). */
+  visitorId?: string | null;
 };
 
 /** CHT-06: how many tool rounds one answer may take (then the model must answer in words). */
@@ -285,6 +288,7 @@ export async function runChat({
   extraContext = null,
   instructions = null,
   toolContext = null,
+  visitorId = null,
 }: RunChatOptions): Promise<{ streamed: true } | { response: string; sources: unknown[] }> {
   const { rows: bots } = await pool.query(
     `SELECT c.*, s.is_public, s.welcome_message, coalesce(s.tools, '[]'::jsonb) AS tools
@@ -510,7 +514,14 @@ export async function runChat({
     toolCtx = { userId: ownerId, agentId: chatbotId, channel: toolContext?.channel ?? "web_chat", conversationId, contactPhone: toolContext?.contactPhone ?? null };
   }
   const tools = toolCtx ? await toolsFor(toolCtx, bot.tools) : [];
-  const convo: any[] = [{ role: "system", content: systemPrompt + (tools.length ? TOOL_INSTRUCTION : "") }, ...modelMessages];
+  // CHT-07: what we know about a returning customer (verified channels), or this browser's earlier visits.
+  const memoryConversation = toolContext?.conversationId
+    ?? (sessionId && !String(sessionId).startsWith("dash_") && (trustedChannel || publicAccess) ? (await chatConversation(ownerId, chatbotId, sessionId))?.id ?? null : null);
+  const memory = await contextForConversation(ownerId, memoryConversation, visitorId).catch((e) => {
+    console.warn("[Memory] not added:", e?.message ?? e);
+    return null;
+  });
+  const convo: any[] = [{ role: "system", content: systemPrompt + (memory ?? "") + (tools.length ? TOOL_INSTRUCTION : "") }, ...modelMessages];
 
   const streaming = Boolean(stream && res);
   let streamStarted = false;

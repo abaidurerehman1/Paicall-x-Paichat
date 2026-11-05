@@ -36,8 +36,8 @@ export const CHANNELS: Record<string, { label: string; icon: LucideIcon; canRepl
   sms: { label: "SMS", icon: MessageSquare, canReply: true },
   email: { label: "Email", icon: Mail, canReply: true },
   call: { label: "Call", icon: Phone, canReply: false },
-  messenger: { label: "Messenger", icon: MessageCircle, canReply: false },
-  instagram: { label: "Instagram", icon: MessageCircle, canReply: false },
+  messenger: { label: "Messenger", icon: MessageCircle, canReply: true },
+  instagram: { label: "Instagram", icon: MessageCircle, canReply: true },
   // HHO-03: Airbnb / Booking.com guests through the PMS (the reply goes back through the PMS).
   pms: { label: "Booking guest", icon: Home, canReply: true },
 };

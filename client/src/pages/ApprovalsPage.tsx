@@ -20,6 +20,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { AgentPermissions } from "@/components/approvals/AgentPermissions";
 
 type Option = { id: string; label: string };
 type ApprovalRequest = {
@@ -31,7 +32,7 @@ type ApprovalRequest = {
 type Action = { key: string; label: string; description: string; category: string; risk: "low" | "medium" | "high"; defaultMode: Mode; hasAmount: boolean };
 type Mode = "autonomous" | "needs_approval" | "forbidden";
 type Approver = { type: "user" | "team_member" | "property_owner"; id: string };
-type Rule = { id: string; actionKey: string; agentId: string | null; mode: Mode; autoApproveBelow: number | null; approvers: Approver[]; escalateAfterMinutes: number };
+type Rule = { id: string; actionKey: string; agentId: string | null; mode: Mode; autoApproveBelow: number | null; dailyLimit: number | null; approvers: Approver[]; escalateAfterMinutes: number };
 type AuditEntry = { id: string; actorType: string; actorLabel: string | null; action: string; actionLabel: string; outcome: string; data: Record<string, unknown>; createdAt: string };
 
 const MODE_LABEL: Record<Mode, string> = { autonomous: "Runs on its own", needs_approval: "Needs approval", forbidden: "Not allowed" };
@@ -136,6 +137,7 @@ function RuleDialog({ action, rule, agents, members, onClose }: {
   const [limit, setLimit] = useState(rule?.autoApproveBelow != null ? String(rule.autoApproveBelow) : "");
   const [approver2, setApprover2] = useState(rule?.approvers?.find((a) => a.type === "team_member")?.id ?? "none");
   const [minutes, setMinutes] = useState(String(rule?.escalateAfterMinutes ?? 60));
+  const [daily, setDaily] = useState(rule?.dailyLimit != null ? String(rule.dailyLimit) : "");
   const save = useMutation({
     mutationFn: async () => (await apiRequest("PUT", "/api/approvals/policies", {
       actionKey: action.key, agentId: agentId === "all" ? null : agentId, mode,
@@ -143,6 +145,7 @@ function RuleDialog({ action, rule, agents, members, onClose }: {
       // Escalation order: the owner first, then the chosen team member.
       approvers: approver2 !== "none" ? [{ type: "user" }, { type: "team_member", id: approver2 }] : [],
       escalateAfterMinutes: Number(minutes),
+      dailyLimit: mode === "autonomous" && daily ? Number(daily) : null,
     })).json(),
     onSuccess: () => { invalidateAll(); toast({ title: "Rule saved" }); onClose(); },
     onError: (e) => toast({ title: "Could not save", description: errText(e), variant: "destructive" }),
@@ -172,6 +175,12 @@ function RuleDialog({ action, rule, agents, members, onClose }: {
               <SelectContent>{(Object.keys(MODE_LABEL) as Mode[]).map((m) => <SelectItem key={m} value={m}>{MODE_LABEL[m]}</SelectItem>)}</SelectContent>
             </Select>
           </div>
+          {mode === "autonomous" && (
+            <div className="space-y-1.5">
+              <Label>At most this many times a day on its own (optional)</Label>
+              <Input type="number" min={1} value={daily} onChange={(e) => setDaily(e.target.value)} placeholder="no limit" data-testid="input-rule-daily-limit" />
+            </div>
+          )}
           {mode === "needs_approval" && action.hasAmount && (
             <div className="space-y-1.5">
               <Label>Auto-approve below (optional)</Label>
@@ -217,7 +226,8 @@ function RulesTab() {
   const { data: cat } = useQuery<{ data: Action[] }>({ queryKey: ["/api/approvals/catalog"] });
   const { data: pol } = useQuery<{ data: Rule[] }>({ queryKey: ["/api/approvals/policies"] });
   const { data: settings } = useQuery<{ data: { approvalWhatsapp: string | null } }>({ queryKey: ["/api/approvals/settings"] });
-  const { data: agentsRaw } = useQuery<any>({ queryKey: ["/api/agents"] });
+  // AGT-03: every kind of agent (voice, incoming, chatbots) can have its own rules.
+  const { data: agentsRaw } = useQuery<any>({ queryKey: ["/api/approvals/agents"] });
   const { data: membersRaw } = useQuery<any>({ queryKey: ["/api/team/members"], retry: false });
   const [editing, setEditing] = useState<{ action: Action; rule: Partial<Rule> | null } | null>(null);
   const [search, setSearch] = useState("");
@@ -376,11 +386,13 @@ export default function ApprovalsPage() {
           <TabsTrigger value="pending" data-testid="tab-approvals-pending">Waiting{pending > 0 && <Badge className="ml-2">{pending}</Badge>}</TabsTrigger>
           <TabsTrigger value="history" data-testid="tab-approvals-history">History</TabsTrigger>
           <TabsTrigger value="rules" data-testid="tab-approvals-rules">Rules</TabsTrigger>
+          <TabsTrigger value="agents" data-testid="tab-approvals-agents">Agent permissions</TabsTrigger>
           <TabsTrigger value="audit" data-testid="tab-approvals-audit">Activity log</TabsTrigger>
         </TabsList>
         <TabsContent value="pending" className="mt-4"><RequestList status="pending" highlightId={highlightId} /></TabsContent>
         <TabsContent value="history" className="mt-4"><RequestList status="history" highlightId={highlightId} /></TabsContent>
         <TabsContent value="rules" className="mt-4"><RulesTab /></TabsContent>
+        <TabsContent value="agents" className="mt-4"><AgentPermissions /></TabsContent>
         <TabsContent value="audit" className="mt-4"><AuditTab /></TabsContent>
       </Tabs>
     </div>

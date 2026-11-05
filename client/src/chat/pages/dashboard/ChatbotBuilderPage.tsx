@@ -271,7 +271,7 @@ const ChatbotBuilderPage = () => {
               <TabsContent value="actions" className="space-y-2 mt-4" data-testid="chatbot-actions">
                 <p className="text-xs text-muted-foreground">
                   What this chatbot may do in website chat, WhatsApp and SMS. Each action is logged in the conversation (Inbox).
-                  Approval rules (Approvals → rules) apply per chatbot: "needs approval" sends it to your team first, "forbidden" turns it off.
+                  Approvals → Agent permissions sets, per chatbot, what runs on its own, what needs approval (and daily limits); "Off" removes the action.
                 </p>
                 {CHAT_TOOL_NAMES.map((name) => (
                   <label key={name} className="flex items-start gap-2 text-sm border rounded p-2">

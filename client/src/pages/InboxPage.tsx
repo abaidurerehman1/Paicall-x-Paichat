@@ -16,6 +16,7 @@ import { Thread } from "@/components/inbox/Thread";
 import { ContactPanel } from "@/components/inbox/ContactPanel";
 import { CannedRepliesDialog } from "@/components/inbox/CannedRepliesDialog";
 import { HandoverSettingsDialog } from "@/components/inbox/HandoverSettingsDialog";
+import { MemorySettingsDialog } from "@/components/inbox/MemorySettingsDialog";
 import { HANDOVER_REASON, type Person } from "@/components/inbox/shared";
 import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/hooks/use-toast";
@@ -28,6 +29,7 @@ export default function InboxPage() {
   const [typing, setTyping] = useState<{ conversationId: string; name: string; at: number } | null>(null);
   const [cannedOpen, setCannedOpen] = useState(false);
   const [handoverOpen, setHandoverOpen] = useState(false);
+  const [memoryOpen, setMemoryOpen] = useState(false);
   const { toast } = useToast();
   const { data: meData } = useQuery<{ data: Person }>({ queryKey: ["/api/conversations/me"] });
   const { data: peopleData } = useQuery<{ data: Person[] }>({ queryKey: ["/api/conversations/people"] });
@@ -86,6 +88,7 @@ export default function InboxPage() {
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => setHandoverOpen(true)} data-testid="button-handover-rules">Handover rules</Button>
+          <Button variant="outline" size="sm" onClick={() => setMemoryOpen(true)} data-testid="button-memory">Memory</Button>
           <Button variant="outline" size="sm" onClick={() => setCannedOpen(true)} data-testid="button-manage-canned"><Settings2 className="mr-1 h-4 w-4" />Saved replies</Button>
         </div>
       </div>
@@ -114,6 +117,7 @@ export default function InboxPage() {
       </Card>
       {cannedOpen && <CannedRepliesDialog onClose={() => setCannedOpen(false)} />}
       {handoverOpen && <HandoverSettingsDialog onClose={() => setHandoverOpen(false)} />}
+      {memoryOpen && <MemorySettingsDialog onClose={() => setMemoryOpen(false)} />}
     </div>
   );
 }

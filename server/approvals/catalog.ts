@@ -62,6 +62,12 @@ const PLATFORM_ACTIONS: CatalogAction[] = [
     ["agent.lookup_booking", "Look up a booking", "A chat agent tells the person about their own appointment or stay (after checking it is theirs).", "Appointments", "low"],
     ["agent.report_issue", "Report an issue", "A chat agent opens a maintenance ticket for a guest's problem (or alerts the team).", "Maintenance", "medium"],
     ["agent.handover", "Hand over to a person", "A chat agent passes the conversation to the team.", "Conversations", "low"],
+    // AGT-03: what voice agents do during a call (and ElevenLabs tools).
+    ["agent.send_email", "Send an email", "An agent emails the person (e.g. a brochure or confirmation) during a call.", "Messages", "medium"],
+    ["agent.send_whatsapp", "Send a WhatsApp message", "An agent sends the person a WhatsApp template during a call.", "Messages", "medium"],
+    ["agent.transfer_call", "Transfer the call", "An agent transfers the caller to a person or another number.", "Calls", "low"],
+    ["agent.submit_form", "Save form answers", "An agent records the caller's answers to a form (and its webhook runs).", "CRM", "low"],
+    ["agent.call_webhook", "Call an external system", "An agent calls a webhook or API configured in its flow (e.g. your booking or CRM system).", "Integrations", "medium"],
   ] as const).map(([key, label, description, category, risk]): CatalogAction => ({
     key, label, description, category, risk, defaultMode: "autonomous", hasAmount: false, source: "platform",
   })),

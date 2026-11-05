@@ -300,7 +300,7 @@ const getChatbotMessages = handle(async (req, res) => {
 });
 
 const postChat = handle(async (req, res) => {
-  const { chatbot_id, messages, session_id, include_sources, stream = true } = req.body || {};
+  const { chatbot_id, messages, session_id, include_sources, stream = true, visitor_id } = req.body || {};
   if (!chatbot_id || !messages?.length) {
     return res.status(400).json({ error: "chatbot_id and messages required" });
   }
@@ -314,6 +314,7 @@ const postChat = handle(async (req, res) => {
     includeSources: include_sources !== false,
     stream: stream !== false,
     res: stream !== false ? res : null,
+    visitorId: typeof visitor_id === "string" ? visitor_id : null,
   });
   if (!("streamed" in result)) res.json(result);
 });

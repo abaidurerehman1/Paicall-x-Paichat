@@ -1415,6 +1415,15 @@ router.post("/widget/session/:sessionId/book-appointment", async (req: Request, 
       }
     }
     
+    // AGT-03: the widget agent's booking permission (off / needs approval / autonomous, daily limit).
+    if (widget.agentId) {
+      const { voiceBookingGate } = await import("../../chat-tools/registry");
+      const gated = await voiceBookingGate(widget.userId, widget.agentId, {
+        name: contactName, phone: contactPhone, date: appointmentDate, time: String(appointmentTime), service: null, notes: contactNotes || null,
+      });
+      if (gated) return res.status(gated.success ? 202 : 403).json({ success: gated.success, pending: (gated as any).pending ?? false, message: gated.message });
+    }
+
     const slotDuration = 30;
     // INB-10: only a free time — the staff calendar's busy times, other bookings and the hours rules.
     const calendarSlot = await checkSlot(widget.userId, { date: appointmentDate, time: String(appointmentTime).slice(0, 5), durationMin: slotDuration, phone: contactPhone });

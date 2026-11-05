@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "@/chat/lib/router";
 import { api, getApiBase } from "@/chat/lib/api";
-import { getChatSessionId, mapApiMessages } from "@/chat/lib/chatSession";
+import { getChatSessionId, getVisitorId, mapApiMessages } from "@/chat/lib/chatSession";
 import { Button } from "@/chat/components/ui/button";
 import { Input } from "@/chat/components/ui/input";
 import { Label } from "@/chat/components/ui/label";
@@ -192,6 +192,7 @@ const PublicChatbot = () => {
             chatbot_id: chatbotId,
             messages: history.map(({ role, content }) => ({ role, content })),
             session_id: sessionId.current,
+            visitor_id: getVisitorId(chatbotId),
             stream: true,
           }),
         });

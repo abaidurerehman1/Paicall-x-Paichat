@@ -425,6 +425,12 @@ export async function markBroken(c: ConnRow, message: string) {
   }
 }
 
+/** The saved account details of a credentials connection (e.g. an IMAP mailbox's server and password), decrypted. */
+export async function connectionFields(connectionId: string): Promise<Record<string, string> | null> {
+  const c = await loadConn(connectionId);
+  return c ? readFields(c.refresh_token_enc) : null;
+}
+
 /** Replaces a connection's access token, e.g. a provider's long-lived token exchanged right after connecting (Meta). */
 export async function storeAccessToken(connectionId: string, token: string, expiresAt: Date | null) {
   await utcQuery(pool,

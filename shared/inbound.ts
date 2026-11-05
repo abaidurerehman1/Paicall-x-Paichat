@@ -7,12 +7,12 @@ import { localParts } from "./maintenance-quotes";
 
 // ── Sources ──────────────────────────────────────────────────────────────────────────
 
-export const SOURCE_KINDS = ["api", "webhook", "website_form", "chat", "meta_lead_ads"] as const;
+export const SOURCE_KINDS = ["api", "webhook", "website_form", "chat", "meta_lead_ads", "email_inbox"] as const;
 export type SourceKind = (typeof SOURCE_KINDS)[number];
 /** Kinds created in Lead intake → Sources (Meta lead ads sources come from enabling a form, INB-03). */
 export const CREATABLE_SOURCE_KINDS = ["api", "webhook", "website_form", "chat"] as const;
 export const SOURCE_KIND_LABEL: Record<SourceKind, string> = {
-  api: "API", webhook: "Webhook", website_form: "Website form", chat: "Website chat", meta_lead_ads: "Facebook / Instagram lead ads",
+  api: "API", webhook: "Webhook", website_form: "Website form", chat: "Website chat", meta_lead_ads: "Facebook / Instagram lead ads", email_inbox: "Email inbox",
 };
 
 /** Lead fields a source can map from its payload. */

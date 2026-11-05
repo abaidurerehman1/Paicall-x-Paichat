@@ -143,7 +143,10 @@ import { startStaffJobs } from "./staff/jobs";
 import { startHolidayHomesJobs } from "./holiday-homes/jobs";
 import { createMessagingComplianceRoutes, createPublicMessagingRoutes, oneClickUnsubscribe } from "./messaging-compliance/routes";
 import { createSmsRoutes, plivoSmsWebhook, twilioSmsWebhook } from "./sms/routes";
+import { createSocialRoutes } from "./social/routes";
+import { createMailboxRoutes } from "./mail/routes";
 import { registerToolExecutor } from "./chat-tools/registry";
+import { startMemoryJob } from "./memory/service";
 import { createMetaLeadRoutes, metaPageWebhook } from "./meta-leads/routes";
 import { createEmailSendingRoutes, createBulkEmailWebhookRoutes } from "./bulk-email/routes";
 import { startApprovalScheduler } from "./approvals/service";
@@ -1884,8 +1887,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/webhooks/twilio/sms", validateTwilioWebhook, twilioSmsWebhook());
   app.post("/api/webhooks/plivo/sms", plivoSmsWebhook());
   app.use("/api/sms", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createSmsRoutes());
+  // INB-12: connected mailboxes
+  app.use("/api/mailboxes", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createMailboxRoutes());
+  // CHT-03: Messenger and Instagram DMs
+  app.use("/api/social", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createSocialRoutes());
   // CHT-06: chatbot / agent actions that needed approval run once approved.
   registerToolExecutor();
+  // CHT-07: rolling memory of each contact's conversations.
+  startMemoryJob();
   app.use("/api/messaging-compliance", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createMessagingComplianceRoutes());
   startApprovalScheduler();
 

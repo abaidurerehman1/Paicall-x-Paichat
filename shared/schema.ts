@@ -490,6 +490,9 @@ export const workspaces = pgTable("workspaces", {
   // INB-13 won / lost stages (shared/funnel.ts); CHT-02 SMS AI replies (shared/sms.ts)
   leadFunnelSettings: jsonb("lead_funnel_settings").$type<Record<string, unknown>>(),
   smsSettings: jsonb("sms_settings").$type<Record<string, unknown>>(),
+  // CHT-07 conversation memory on/off (shared/memory.ts); CHT-03 AI replies on Messenger / Instagram
+  memorySettings: jsonb("memory_settings").$type<Record<string, unknown>>(),
+  socialSettings: jsonb("social_settings").$type<Record<string, unknown>>(),
   // CHT-04: when the AI hands a conversation to staff (see server/handover/service.ts for defaults).
   handoverSettings: jsonb("handover_settings").$type<Record<string, unknown>>(),
   // CAL-01/02: DNC, local calling hours, consent policy, disclosure, call caps (server/calling/settings.ts).
@@ -539,10 +542,13 @@ export const conversations = pgTable("conversations", {
   // CHT-04: the customer is waiting for a person (set on handover, cleared on "return to AI").
   handoverAt: timestamp("handover_at"),
   handoverReason: text("handover_reason"), // human_request | keyword | negative_sentiment | low_confidence | staff
+  // CHT-07: website chat — the browser's visitor id (its earlier visits are this visitor's memory).
+  visitorId: text("visitor_id"),
 
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
+  visitorIdx: index("idx_conversations_visitor").on(table.userId, table.visitorId),
   sourceUnique: unique("uq_conversations_source").on(table.userId, table.sourceType, table.sourceId),
   // Inbox: newest open conversations of an account.
   openInboxIdx: index("idx_conversations_open_inbox").on(table.userId, table.lastMessageAt.desc(), table.id.desc()).where(sql`status <> 'closed'`),
@@ -605,6 +611,8 @@ export const approvalPolicies = pgTable("approval_policies", {
   mode: text("mode").notNull(), // autonomous | needs_approval | forbidden
   // needs_approval only: amounts below this run on their own (and are logged).
   autoApproveBelow: decimal("auto_approve_below", { precision: 14, scale: 2 }),
+  /** AGT-03: at most this many times a day on its own (per agent and action); more are blocked and logged. */
+  dailyLimit: integer("daily_limit"),
   approvers: jsonb("approvers").$type<Approver[]>().notNull().default(sql`'[]'::jsonb`), // in escalation order; empty = owner
   escalateAfterMinutes: integer("escalate_after_minutes").notNull().default(60),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -2505,6 +2513,8 @@ export const agentVersions = pgTable("agent_versions", {
     knowledgeBaseIds?: string[] | null;
     maxDurationSeconds?: number | null;
     config?: Record<string, unknown> | null;
+    /** AGT-03: the agent's own permission rules at that version. */
+    permissions?: Array<{ actionKey: string; mode: string; dailyLimit?: number | null; autoApproveBelow?: number | null }>;
   }>(),
   changesSummary: text("changes_summary"), // Human-readable summary of what changed
   changedFields: text("changed_fields").array(), // Array of field names that changed
@@ -5517,13 +5527,18 @@ export const metaLeadPages = pgTable("meta_lead_pages", {
   pageId: text("page_id").notNull(),
   pageName: text("page_name").notNull(),
   accessTokenEnc: text("access_token_enc"),
-  /** Subscribed to the page's leadgen webhook (only pages with an enabled form). */
+  /** Subscribed to the page's webhook (leadgen for enabled forms, messages when messaging is on). */
   subscribed: boolean("subscribed").notNull().default(false),
+  /** CHT-03: Messenger and Instagram DMs of this page go to the Inbox (and the AI). */
+  messagingEnabled: boolean("messaging_enabled").notNull().default(false),
+  igAccountId: text("ig_account_id"),
+  igUsername: text("ig_username"),
   lastError: text("last_error"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
   onePage: uniqueIndex("uq_meta_lead_pages_user_page").on(table.userId, table.pageId),
+  igIdx: index("idx_meta_lead_pages_ig").on(table.igAccountId),
   pageIdx: index("idx_meta_lead_pages_page").on(table.pageId),
 }));
 
@@ -5547,6 +5562,56 @@ export const metaLeadForms = pgTable("meta_lead_forms", {
 }, (table) => ({
   oneForm: uniqueIndex("uq_meta_lead_forms_user_form").on(table.userId, table.formId),
   formIdx: index("idx_meta_lead_forms_form").on(table.formId),
+}));
+
+/** CHT-07: a rolling summary of everything a contact discussed (all channels), for the AI's context. */
+export const contactMemories = pgTable("contact_memories", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  globalContactId: varchar("global_contact_id").notNull().references(() => globalContacts.id, { onDelete: "cascade" }),
+  summary: text("summary").notNull(),
+  lastChannel: text("last_channel"),
+  /** The newest message the summary covers. */
+  lastMessageAt: timestamp("last_message_at"),
+  messageCount: integer("message_count").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  oneEach: uniqueIndex("uq_contact_memories_contact").on(table.userId, table.globalContactId),
+}));
+
+/** INB-12: a connected mailbox (Gmail, Microsoft 365 or IMAP) and how its email is answered. */
+export const mailboxes = pgTable("mailboxes", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  connectionId: varchar("connection_id").notNull().references(() => integrationConnections.id, { onDelete: "cascade" }),
+  address: text("address").notNull(),
+  displayName: text("display_name"),
+  /** off: only the Inbox · draft: the AI drafts, staff send with one click · auto: the AI replies. */
+  replyMode: text("reply_mode").notNull().default("draft"),
+  chatbotId: varchar("chatbot_id"),
+  signature: text("signature"),
+  createLeads: boolean("create_leads").notNull().default(true),
+  sourceId: varchar("source_id").references(() => leadSources.id, { onDelete: "set null" }),
+  lastCheckedAt: timestamp("last_checked_at"),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  oneConnection: uniqueIndex("uq_mailboxes_connection").on(table.connectionId),
+}));
+
+/** INB-12: files attached to messages (email attachments), served to signed-in staff only. */
+export const messageFiles = pgTable("message_files", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  path: text("path").notNull(),
+  name: text("name").notNull(),
+  mime: text("mime").notNull(),
+  size: integer("size").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_message_files_user").on(table.userId),
 }));
 
 /** CHT-02: every SMS sent or received, with its segments and cost (metered per workspace). */
