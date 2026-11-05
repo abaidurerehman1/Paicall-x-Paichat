@@ -14,6 +14,7 @@ import { runChat } from "../modules/chat/chat-engine";
 import { NO_CONTEXT_REPLY } from "../modules/chat/chat-text";
 import { detectHandover } from "../handover/detect";
 import { getHandoverSettings, isAiPaused, startHandover } from "../handover/service";
+import { answerSources } from "@shared/knowledge";
 
 export type AnswerChannel = "sms" | "messenger" | "instagram" | "email";
 
@@ -95,7 +96,9 @@ export async function answerNow(i: AnswerInput) {
   }
   // Staff may have taken over while the AI was thinking.
   if (isAiPaused(await conversation(i.conversationId))) return;
-  await i.send(text, "ai", { source: "ai", chatbotId: i.chatbotId });
+  // AGT-04: the knowledge documents the answer came from (shown in the Inbox).
+  const sources = answerSources(result?.sources);
+  await i.send(text, "ai", { source: "ai", chatbotId: i.chatbotId, ...(sources.length ? { sources } : {}) });
 }
 
 async function handOver(i: AnswerInput, hit: { reason: any; detail: string }, notice: string) {

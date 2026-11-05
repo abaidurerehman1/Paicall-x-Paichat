@@ -2,6 +2,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { McpAuthContext } from "./context";
 import { registerAgentTools } from "./tools/agents";
+import { registerAiEmployeeTools } from "./tools/ai-employees";
 import { registerCampaignTools } from "./tools/campaigns";
 import { registerFlowTools } from "./tools/flows";
 import { registerPhoneAndKnowledgeBaseTools } from "./tools/phone-and-knowledge-base";
@@ -42,6 +43,7 @@ export function createSessionMcpServer(ctx: McpAuthContext): McpServer {
   guardMcpTools(server, ctx);
 
   registerAgentTools(server, ctx);
+  registerAiEmployeeTools(server, ctx);
   registerCampaignTools(server, ctx);
   registerFlowTools(server, ctx);
   registerPhoneAndKnowledgeBaseTools(server, ctx);

@@ -1,3 +1,4 @@
+import { CampaignOutcomes } from "@/components/campaigns/CampaignOutcomes";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, useLocation } from "wouter";
 import { Card } from "@/components/ui/card";
@@ -1088,6 +1089,8 @@ export default function CampaignDetail() {
               hint={`${calls.length > 0 ? Math.round((lostLeads / calls.length) * 100) : 0}% ${t("campaignDetail.leads.ofLeads")}`}
             />
           </div>
+
+          <CampaignOutcomes campaignId={id!} calls={calls as any} />
 
           <Card className="p-6">
             <h3 className="text-lg font-semibold mb-4">{t("campaignDetail.leads.classificationDetails")}</h3>

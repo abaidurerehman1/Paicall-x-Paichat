@@ -4,7 +4,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Bot, CheckCheck, Clock, FileText, Loader2, PanelRight, Send, Sparkles, StickyNote, User, Wrench, XCircle } from "lucide-react";
+import { ArrowLeft, BookOpen, Bot, CheckCheck, Clock, FileText, Loader2, PanelRight, Send, Sparkles, StickyNote, User, Wrench, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -137,6 +137,20 @@ function MessageBubble({ m, conversationId }: { m: Message; conversationId: stri
       <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm ${inbound ? "rounded-bl-sm bg-muted" : m.senderType === "ai" ? "rounded-br-sm bg-primary/15" : "rounded-br-sm bg-primary text-primary-foreground"}`} data-testid={`msg-${m.direction}`}>
         {who && <div className="mb-0.5 inline-flex items-center gap-1 text-[11px] opacity-80">{m.senderType === "ai" ? <Bot className="h-3 w-3" /> : <User className="h-3 w-3" />}{who}</div>}
         <p className="whitespace-pre-wrap break-words">{m.body}</p>
+        {inbound && (m.metadata?.campaignReply || m.metadata?.autoReply) && (
+          <div className="mt-1 text-[11px] opacity-80" data-testid="campaign-reply-tag">
+            {m.metadata?.campaignReply ? `Reply to ${m.metadata.campaignReply.campaign}${m.metadata.campaignReply.intent ? ` · ${String(m.metadata.campaignReply.intent).replace(/_/g, " ")}` : ""}` : "Automatic reply"}
+            {m.metadata?.autoReply ? " · the sequence continues" : ""}
+          </div>
+        )}
+        {m.kind === "call" && m.metadata?.outcomeLabel && (
+          <div className="mt-1 text-[11px] font-medium opacity-90" data-testid="call-outcome">Outcome: {m.metadata.outcomeLabel}</div>
+        )}
+        {(!inbound || m.kind === "call") && Array.isArray(m.metadata?.sources) && m.metadata.sources.length > 0 && (
+          <div className="mt-1 inline-flex flex-wrap items-center gap-1 text-[11px] opacity-80" data-testid="answer-sources">
+            <BookOpen className="h-3 w-3" />Source: {m.metadata.sources.join(", ")}
+          </div>
+        )}
         {recording && <audio controls preload="none" src={recording} className="mt-2 w-full max-w-xs" />}
         {m.attachments?.filter((x) => x.url?.startsWith("/api/whatsapp/media/")).map((x) => <AuthedMedia key={x.url} a={x as any} />)}
         {m.attachments?.filter((x) => x.url?.startsWith("/api/conversations/files/")).map((x) => <AuthedDownload key={x.url} a={x} />)}

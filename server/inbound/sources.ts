@@ -164,7 +164,6 @@ export async function deleteSource(userId: string, id: string) {
   await utcQuery(pool, `DELETE FROM lead_sources WHERE id = $1 AND user_id = $2`, [id, userId]);
 }
 
-/** The account's built-in source for a kind (API leads without a source, chatbot leads), created on first use. */
 /** INB-03: the lead source of a Facebook / Instagram lead form (created when the form is switched on). */
 export async function createMetaFormSource(userId: string, formName: string, fieldMapping: Record<string, string>) {
   const { rows } = await utcQuery(pool,
@@ -173,10 +172,14 @@ export async function createMetaFormSource(userId: string, formName: string, fie
   return sourceRow(rows[0]);
 }
 
-export async function builtInSource(userId: string, kind: "api" | "chat") {
+/**
+ * The account's built-in source for a kind, created on first use: API leads without a source, chatbot leads,
+ * positive replies to campaigns (CMP-05) and contacts from an external CRM (INB-11).
+ */
+export async function builtInSource(userId: string, kind: "api" | "chat" | "campaign_reply" | "crm_sync") {
   const { rows } = await utcQuery(pool, `SELECT * FROM lead_sources WHERE user_id = $1 AND kind = $2 ORDER BY created_at LIMIT 1`, [userId, kind]);
   if (rows[0]) return sourceRow(rows[0]);
-  const name = kind === "api" ? "API" : "Website chat";
+  const name = { api: "API", chat: "Website chat", campaign_reply: "Campaign replies", crm_sync: "External CRM" }[kind];
   const { rows: made } = await utcQuery(pool,
     `INSERT INTO lead_sources (user_id, name, kind, token, source_label) VALUES ($1, $2, $3, $4, $2) RETURNING *`, [userId, name, kind, newToken()]);
   return sourceRow(made[0]);

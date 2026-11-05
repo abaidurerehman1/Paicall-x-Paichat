@@ -204,7 +204,10 @@ async function answer(e: InboundEvent) {
   // Staff may have taken over while the AI was thinking.
   const fresh = await unifiedConversation(e.userId, e.messagingConversationId);
   if (isAiPaused(fresh)) return;
-  await sendAndStore(e, text, "agent", { source: "ai", chatbotId: ai.chatbotId });
+  // AGT-04: the knowledge documents the answer came from (shown in the Inbox).
+  const { answerSources } = await import("@shared/knowledge");
+  const sources = answerSources(result?.sources);
+  await sendAndStore(e, text, "agent", { source: "ai", chatbotId: ai.chatbotId, ...(sources.length ? { sources } : {}) });
 }
 
 async function handOver(e: InboundEvent, conversationId: string, hit: { reason: any; detail: string }, notice: string) {

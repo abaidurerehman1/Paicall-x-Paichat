@@ -1,6 +1,6 @@
 /**
  * PLT-09: the automation loop (every second while there is work, otherwise every 2 s).
- *   1. events (automation_events outbox) → exits first (replied / unsubscribed / booked), then
+ *   1. events (automation_events outbox) → exits first (replied — not by an automatic reply, CMP-05 — / unsubscribed / booked), then
  *      enrollment into automations whose trigger matches
  *   2. schedule triggers that are due → enroll their audience
  *   3. overdue tasks → task_overdue events (every minute)
@@ -15,6 +15,7 @@ import { pool } from "../db";
 import { claimDueRuns, enroll, enrollMany, exitRunsForContact, loadVersion, processRun, type Version } from "./engine";
 import { nextScheduleTime } from "./logic";
 import { getWorkspaceSettings } from "../services/workspace";
+import { noteInboundReply } from "../replies/service";
 
 const WORKERS = Number(process.env.AUTOMATION_WORKERS) || 16;
 const EVENT_BATCH = 500;
@@ -92,7 +93,16 @@ async function processEvents(): Promise<number> {
       if (!e.global_contact_id) continue;
       const at = new Date(e.at_iso);
       try {
-        if (e.type === "message_received") await exitRunsForContact(e.user_id, e.global_contact_id, "replied", at);
+        if (e.type === "message_received") {
+          // CMP-05: the reply is linked to its campaign first; an automatic reply (out of office) doesn't stop the sequence.
+          const reply = e.payload?.messageId
+            ? await noteInboundReply(e.user_id, String(e.payload.messageId)).catch((err) => {
+                console.error("[Automations] campaign reply not recorded:", err?.message ?? err);
+                return { autoReply: false };
+              })
+            : { autoReply: false };
+          if (!reply.autoReply) await exitRunsForContact(e.user_id, e.global_contact_id, "replied", at);
+        }
         if (e.type === "unsubscribed") await exitRunsForContact(e.user_id, e.global_contact_id, "unsubscribed", at);
         if (e.type === "booking" && e.payload?.event === "created") await exitRunsForContact(e.user_id, e.global_contact_id, "booked", at);
         for (const a of live) {

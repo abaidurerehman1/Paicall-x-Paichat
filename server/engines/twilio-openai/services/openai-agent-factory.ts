@@ -22,6 +22,8 @@ import type {
 import { OPENAI_VOICES, MODEL_TIER_CONFIG } from "../types";
 import { TWILIO_OPENAI_CONFIG } from "../config/twilio-openai-config";
 import { RAGKnowledgeService } from "../../../services/rag-knowledge";
+import { recordCallSources } from "../../../knowledge-library/sources";
+import { callWrapTools } from "../../../call-wrapup/voice-tools";
 import { db } from "../../../db";
 import { appointments, appointmentSettings, formSubmissions, agents, forms, formFields } from "@shared/schema";
 import { eq, and } from "drizzle-orm";
@@ -119,7 +121,8 @@ export class OpenAIAgentFactory {
       systemPrompt,
       firstMessage: params.firstMessage,
       temperature: params.temperature ?? 0.7,
-      tools: [],
+      // CAL-07 / CAL-08 / AGT-02: outcome, callback and escalation tools on every call.
+      tools: callWrapTools("twilio_openai_calls", params.toolContext) as AgentTool[],
       toolContext: params.toolContext,
     };
   }
@@ -174,6 +177,8 @@ export class OpenAIAgentFactory {
           }
           
           const formattedResponse = RAGKnowledgeService.formatResultsForAgent(results, 400);
+          // AGT-04: the documents used are shown on the call in the Inbox.
+          void recordCallSources("twilio_openai_calls", config.toolContext?.callId, results.map((r) => r.source));
           console.log(`[KB Tool] Found ${results.length} results`);
           
           return { 

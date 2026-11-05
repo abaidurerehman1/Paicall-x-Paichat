@@ -1,6 +1,7 @@
 "use strict";
 
 import { permissionsOf, restorePermissions, type PermissionEntry } from "../agent-permissions/service";
+import { playbookOfAgent, restoreFromAgentVersion } from "../ai-employees/service";
 import { Router, Request, Response } from "express";
 import { RouteContext, AuthRequest } from "./common";
 import { eq, and } from "drizzle-orm";
@@ -1164,6 +1165,12 @@ export function createAgentRoutes(ctx: RouteContext): Router {
   });
 
   router.patch("/api/agents/:id", authenticateHybrid, async (req: AuthRequest, res: Response) => {
+    // AGT-01: a saved agent's instructions go to its AI employee and the employee's other channels.
+    res.on("finish", () => {
+      if (res.statusCode >= 300 || !req.userId) return;
+      import("../ai-employees/service").then((m) => m.syncFromChannel(req.userId!, "agent", req.params.id))
+        .catch((e) => console.warn("[AI employees] agent edit not synced:", e?.message ?? e));
+    });
     try {
       const agent = await storage.getAgent(req.params.id);
       if (!agent || agent.userId !== req.userId) {
@@ -1259,7 +1266,8 @@ export function createAgentRoutes(ctx: RouteContext): Router {
             agentId: agent.id,
             versionNumber: nextVersionNumber,
             // AGT-03: each version also keeps the agent's permissions matrix.
-            snapshot: { ...currentSnapshot, permissions: await permissionsOf(req.userId!, agent.id) },
+            // AGT-02: and the AI employee's playbook.
+            snapshot: { ...currentSnapshot, permissions: await permissionsOf(req.userId!, agent.id), playbook: await playbookOfAgent(req.userId!, agent.id) },
             changesSummary: changeDescriptions.join(", ") || "Configuration updated",
             changedFields,
             editedBy: req.userId!,
@@ -1806,7 +1814,7 @@ export function createAgentRoutes(ctx: RouteContext): Router {
       await storage.createAgentVersion({
         agentId: req.params.agentId,
         versionNumber: nextVersionNumber,
-        snapshot: { ...currentSnapshot, permissions: await permissionsOf(req.userId!, req.params.agentId) },
+        snapshot: { ...currentSnapshot, permissions: await permissionsOf(req.userId!, req.params.agentId), playbook: await playbookOfAgent(req.userId!, req.params.agentId) },
         changesSummary: `Snapshot before rollback to version ${versionNumber}`,
         changedFields: [],
         editedBy: req.userId!,
@@ -1838,6 +1846,9 @@ export function createAgentRoutes(ctx: RouteContext): Router {
       });
       // AGT-03: the permissions matrix as it was in that version (versions from before AGT-03 keep today's rules).
       await restorePermissions(req.userId!, req.params.agentId, targetVersion.snapshot as { permissions?: PermissionEntry[] }, req.userId!);
+      // AGT-02: the AI employee (playbook, instructions) goes back with it, on every channel.
+      await restoreFromAgentVersion(req.userId!, req.params.agentId, targetVersion.snapshot as { systemPrompt?: string; playbook?: unknown }, req.userId!)
+        .catch((e) => console.warn("[AI employees] employee not rolled back with the agent:", e?.message ?? e));
       
       if (agent.elevenLabsAgentId) {
         try {

@@ -310,7 +310,10 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
         return res.status(404).json({ error: "Campaign not found" });
       }
 
-      const callsList = await storage.getCampaignCalls(campaign.id);
+      // CAL-07: the outcome column, and ?outcome= to export only those calls.
+      const outcomeFilter = typeof req.query.outcome === "string" && req.query.outcome ? req.query.outcome : null;
+      const callsList = (await withOutcomes(req.userId!, await storage.getCampaignCalls(campaign.id)))
+        .filter((c) => !outcomeFilter || c.outcome === outcomeFilter);
       
       const contactIds = callsList.map(c => c.contactId).filter(Boolean) as string[];
       const uniqueContactIds = Array.from(new Set(contactIds));
@@ -328,6 +331,7 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
         "Email",
         "Call Status",
         "Lead Classification",
+        "Outcome",
         "Duration (seconds)",
         "Call Started",
         "Call Ended",
@@ -350,6 +354,7 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
           escapeCSV(email),
           escapeCSV(call.status || ""),
           escapeCSV(call.classification || ""),
+          escapeCSV(call.outcomeLabel || ""),
           call.duration || 0,
           escapeCSV(call.startedAt ? new Date(call.startedAt).toISOString() : ""),
           escapeCSV(call.endedAt ? new Date(call.endedAt).toISOString() : ""),
@@ -576,8 +581,10 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
         return res.status(404).json({ error: "Campaign not found" });
       }
 
-      const callsList = await storage.getCampaignCalls(req.params.campaignId);
-      res.json(callsList);
+      // CAL-07: each call with its outcome; ?outcome= filters by it.
+      const callsList = await withOutcomes(req.userId!, await storage.getCampaignCalls(req.params.campaignId));
+      const outcome = typeof req.query.outcome === "string" && req.query.outcome ? req.query.outcome : null;
+      res.json(outcome ? callsList.filter((c) => c.outcome === outcome) : callsList);
     } catch (error: any) {
       console.error("Get campaign calls error:", error);
       res.status(500).json({ error: "Failed to get campaign calls" });
@@ -1375,4 +1382,16 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
   });
 
   return router;
+}
+
+/** CAL-07: the outcome of each call (call_outcomes), with its label from the workspace's list. */
+async function withOutcomes<T extends { id: string }>(userId: string, list: T[]): Promise<Array<T & { outcome: string | null; outcomeLabel: string | null }>> {
+  if (!list.length) return [];
+  const [{ pool }, { getOutcomeList }, { outcomeLabel }] = await Promise.all([import("../db"), import("../call-wrapup/service"), import("@shared/call-outcomes")]);
+  const [{ rows }, defs] = await Promise.all([
+    pool.query(`SELECT call_id, outcome FROM call_outcomes WHERE user_id = $1 AND call_table = 'calls' AND call_id = ANY ($2::varchar[])`, [userId, list.map((c) => c.id)]),
+    getOutcomeList(userId),
+  ]);
+  const byCall = new Map(rows.map((r: any) => [r.call_id, r.outcome as string | null]));
+  return list.map((c) => { const o = byCall.get(c.id) ?? null; return { ...c, outcome: o, outcomeLabel: o ? outcomeLabel(defs, o) : null }; });
 }

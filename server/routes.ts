@@ -144,6 +144,18 @@ import { startHolidayHomesJobs } from "./holiday-homes/jobs";
 import { createMessagingComplianceRoutes, createPublicMessagingRoutes, oneClickUnsubscribe } from "./messaging-compliance/routes";
 import { createSmsRoutes, plivoSmsWebhook, twilioSmsWebhook } from "./sms/routes";
 import { createSocialRoutes } from "./social/routes";
+import { publicLimits } from "./middleware/public-limits";
+import { createReplyRoutes } from "./replies/routes";
+import { startReplyJob } from "./replies/service";
+import { createCrmSyncRoutes } from "./crm-sync/routes";
+import { startCrmSyncJob } from "./crm-sync/service";
+import { createPrivacyRoutes } from "./privacy/routes";
+import { startRetentionJob } from "./privacy/service";
+import { createAiEmployeeRoutes } from "./ai-employees/routes";
+import { createKnowledgeLibraryRoutes } from "./knowledge-library/routes";
+import { startKnowledgeJob } from "./knowledge-library/service";
+import { createCallbackRoutes, createCallOutcomeRoutes } from "./call-wrapup/routes";
+import { startCallJobs } from "./call-wrapup/service";
 import { createMailboxRoutes } from "./mail/routes";
 import { registerToolExecutor } from "./chat-tools/registry";
 import { startMemoryJob } from "./memory/service";
@@ -1882,7 +1894,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // CMP-02: unsubscribe (RFC 8058 one-click), preference centre, suppressions, consent, SMS STOP
   app.post("/u/:token", oneClickUnsubscribe());
-  app.use("/api/public/messaging", createPublicMessagingRoutes());
+  app.use("/api/public/messaging", publicLimits.messaging, createPublicMessagingRoutes());
   // CHT-02: two-way SMS (STOP / START / HELP, staff replies, Inbox, metering, AI replies)
   app.post("/api/webhooks/twilio/sms", validateTwilioWebhook, twilioSmsWebhook());
   app.post("/api/webhooks/plivo/sms", plivoSmsWebhook());
@@ -1891,6 +1903,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/mailboxes", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createMailboxRoutes());
   // CHT-03: Messenger and Instagram DMs
   app.use("/api/social", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createSocialRoutes());
+  // CMP-05: replies to campaigns (classification, leads, alerts)
+  app.use("/api/replies", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createReplyRoutes());
+  startReplyJob();
+  // INB-11: two-way sync with an external CRM (HubSpot)
+  app.use("/api/crm-sync", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCrmSyncRoutes());
+  startCrmSyncJob();
+  // PLT-14: a person's data export / erasure, retention of recordings, transcripts and messages
+  app.use("/api/privacy", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createPrivacyRoutes());
+  startRetentionJob();
+  // AGT-01: AI employees (one employee, several channels)
+  app.use("/api/ai-employees", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createAiEmployeeRoutes());
+  // AGT-04: the shared knowledge library (documents, web pages, FAQ, products & prices, hours, policies)
+  app.use("/api/knowledge-library", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createKnowledgeLibraryRoutes());
+  startKnowledgeJob();
+  // CAL-07 / CAL-08 / AGT-02: after every call — outcome, actions, playbook answers, escalation — and callbacks
+  app.use("/api/call-outcomes", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCallOutcomeRoutes());
+  app.use("/api/callbacks", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCallbackRoutes());
+  startCallJobs();
   // CHT-06: chatbot / agent actions that needed approval run once approved.
   registerToolExecutor();
   // CHT-07: rolling memory of each contact's conversations.
@@ -1967,10 +1997,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // routes and the authenticated catch-all.
   const publicLeads = createPublicLeadRoutes();
   app.use("/api/v1/leads", publicLeads.v1);
-  app.use("/api/public/leads", publicLeads.webhook);
+  app.use("/api/public/leads", publicLimits.leadWebhooks, publicLeads.webhook);
   app.use("/api/public/lead-forms", publicLeads.forms);
   // INB-10: the guest's private reschedule / cancel link
-  app.use("/api/public/appointments", createPublicAppointmentRoutes());
+  app.use("/api/public/appointments", publicLimits.appointments, createPublicAppointmentRoutes());
 
   // Website Widget routes - Embeddable voice widgets (isolated module)
   // Public widget routes must be registered BEFORE authenticated routes to allow external website embedding
@@ -1978,6 +2008,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Chat platform (merged from PaiChat). Must come before the authenticateHybrid
   // catch-all below: the widget, public chatbot links and /api/v1/chat are anonymous.
+  // PLT-14: anonymous chat messages, leads and feedback are limited per IP.
+  for (const prefix of ["/api/chat-platform", "/api"]) {
+    app.use(`${prefix}/chat`, publicLimits.chat);
+    app.use(`${prefix}/v1/chat`, publicLimits.chat);
+    app.use(`${prefix}/leads`, publicLimits.chatLeads);
+    app.use(`${prefix}/feedback`, publicLimits.chatFeedback);
+  }
   app.use("/api/chat-platform", createChatPlatformRouter());
   app.use("/api", createChatPublicCompatRouter());
 

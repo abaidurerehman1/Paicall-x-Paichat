@@ -149,6 +149,7 @@ export {
   ChatCircle as MessageCircle,
   ChatText as MessageSquare,
   InstagramLogo as Instagram,
+  ArrowBendUpLeft as MessageSquareReply,
   NotePencil as MessageSquarePlus,
   SealWarning as MessageSquareWarning,
   Chats as MessagesSquare,

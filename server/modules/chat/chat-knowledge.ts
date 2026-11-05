@@ -198,7 +198,7 @@ async function fetchPublicPage(rawUrl: string): Promise<string> {
   throw new Error("Too many redirects fetching URL");
 }
 
-async function extractTextFromUrl(rawUrl: string): Promise<string> {
+export async function extractTextFromUrl(rawUrl: string): Promise<string> {
   let formatted = rawUrl.trim();
   if (!formatted.startsWith("http://") && !formatted.startsWith("https://")) {
     formatted = `https://${formatted}`;
@@ -282,7 +282,7 @@ export async function processKnowledge({ knowledgeId, userId, type, content, url
         );
       }
       await client.query(
-        `UPDATE chat_knowledge_base SET status = 'ready', source_content = $1 WHERE id = $2`,
+        `UPDATE chat_knowledge_base SET status = 'ready', source_content = $1, updated_at = now() WHERE id = $2`,
         [textContent.slice(0, 50000), knowledgeId],
       );
       await client.query("COMMIT");

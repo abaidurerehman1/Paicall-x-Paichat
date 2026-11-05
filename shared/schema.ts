@@ -493,6 +493,11 @@ export const workspaces = pgTable("workspaces", {
   // CHT-07 conversation memory on/off (shared/memory.ts); CHT-03 AI replies on Messenger / Instagram
   memorySettings: jsonb("memory_settings").$type<Record<string, unknown>>(),
   socialSettings: jsonb("social_settings").$type<Record<string, unknown>>(),
+  // CMP-05 what happens to replies to campaigns (shared/replies.ts); PLT-14 how long call data and messages are kept (shared/privacy.ts)
+  replySettings: jsonb("reply_settings").$type<Record<string, unknown>>(),
+  // CAL-07: the workspace's call outcomes (shared/call-outcomes.ts)
+  callOutcomes: jsonb("call_outcomes").$type<unknown[]>(),
+  retentionSettings: jsonb("retention_settings").$type<Record<string, unknown>>(),
   // CHT-04: when the AI hands a conversation to staff (see server/handover/service.ts for defaults).
   handoverSettings: jsonb("handover_settings").$type<Record<string, unknown>>(),
   // CAL-01/02: DNC, local calling hours, consent policy, disclosure, call caps (server/calling/settings.ts).
@@ -2162,6 +2167,8 @@ export const calls = pgTable("calls", {
   userIdCreatedAtIdx: index("calls_user_id_created_at_idx").on(table.userId, table.createdAt),
   campaignIdIdx: index("calls_campaign_id_idx").on(table.campaignId),
   globalContactIdx: index("idx_calls_global_contact_id").on(table.globalContactId),
+  // AGT-01: an AI employee's last activity
+  agentCreatedIdx: index("idx_calls_agent_created").on(table.agentId, table.createdAt),
 }));
 
 export const creditTransactions = pgTable("credit_transactions", {
@@ -2515,6 +2522,8 @@ export const agentVersions = pgTable("agent_versions", {
     config?: Record<string, unknown> | null;
     /** AGT-03: the agent's own permission rules at that version. */
     permissions?: Array<{ actionKey: string; mode: string; dailyLimit?: number | null; autoApproveBelow?: number | null }>;
+    // AGT-02: the AI employee's playbook at that version (shared/playbook.ts).
+    playbook?: object | null;
   }>(),
   changesSummary: text("changes_summary"), // Human-readable summary of what changed
   changedFields: text("changed_fields").array(), // Array of field names that changed
@@ -4227,6 +4236,8 @@ export const leads = pgTable("leads", {
   qualificationCheckedAt: timestamp("qualification_checked_at"),
   // INB-09: why the lead was closed (e.g. no_response after the follow-ups)
   lostReason: text("lost_reason"),
+  // CAL-07: the outcome of the latest call with this lead
+  lastCallOutcome: text("last_call_outcome"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
@@ -5164,7 +5175,17 @@ export const chatKnowledgeBase = pgTable("chat_knowledge_base", {
   sourceContent: text("source_content"),
   status: text("status").default("pending"), // 'pending' | 'processing' | 'ready' | 'error'
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  // AGT-04: one library for every agent and channel (shared/knowledge.ts)
+  kind: text("kind").notNull().default("document"), // document | website | text | faq | catalog | hours | policy
+  structured: jsonb("structured").$type<Record<string, unknown>>(), // FAQ / catalogue / hours entries
+  sourceUrl: text("source_url"),
+  refresh: text("refresh").notNull().default("off"), // website re-crawl: off | daily | weekly
+  refreshedAt: timestamp("refreshed_at", { withTimezone: true }),
+  contentHash: text("content_hash"),
+  legacyVoiceId: varchar("legacy_voice_id"), // the knowledge_base row it was migrated from
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
+  legacyVoiceUnique: uniqueIndex("uq_chat_knowledge_legacy_voice").on(table.legacyVoiceId),
   userIdIdx: index("idx_chat_knowledge_base_user_id").on(table.userId),
 }));
 
@@ -5651,4 +5672,164 @@ export const appointmentReminders = pgTable("appointment_reminders", {
 }, (table) => ({
   oneEach: uniqueIndex("uq_appointment_reminders_kind").on(table.appointmentId, table.kind),
   dueIdx: index("idx_appointment_reminders_due").on(table.status, table.dueAt),
+}));
+
+/** CMP-05: an inbound reply to a campaign (automation) message, what the AI made of it and what was done. */
+export const campaignReplies = pgTable("campaign_replies", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  messageId: varchar("message_id").notNull().references(() => conversationMessages.id, { onDelete: "cascade" }),
+  conversationId: varchar("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+  globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "cascade" }),
+  automationId: varchar("automation_id").references(() => automations.id, { onDelete: "set null" }),
+  runId: varchar("run_id"),
+  channel: text("channel").notNull(),
+  intent: text("intent"), // shared/replies.ts REPLY_INTENTS
+  confidence: integer("confidence"),
+  autoReply: boolean("auto_reply").notNull().default(false),
+  summary: text("summary"),
+  leadId: varchar("lead_id").references(() => leads.id, { onDelete: "set null" }),
+  actions: jsonb("actions").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  status: text("status").notNull().default("pending"), // pending | done | failed
+  error: text("error"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  processedAt: timestamp("processed_at"),
+}, (table) => ({
+  oneEach: uniqueIndex("uq_campaign_replies_message").on(table.messageId),
+  userCreated: index("idx_campaign_replies_user").on(table.userId, table.createdAt),
+  pending: index("idx_campaign_replies_pending").on(table.status, table.createdAt),
+}));
+
+/**
+ * AGT-01: one AI employee — who it is and what it knows — working on several channels. The channel rows
+ * (a voice agent, a chatbot, a legacy incoming agent) keep running the calls and chats; their instructions are
+ * written from here (server/ai-employees/service.ts).
+ */
+export const aiEmployees = pgTable("ai_employees", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  role: text("role"),
+  department: text("department"),
+  objectives: text("objectives"),
+  instructions: text("instructions").notNull().default(""),
+  tone: text("tone"),
+  languages: text("languages").array().notNull().default(sql`'{}'::text[]`),
+  knowledgeIds: text("knowledge_ids").array().notNull().default(sql`'{}'::text[]`), // chat_knowledge_base ids
+  tools: text("tools").array().notNull().default(sql`'{}'::text[]`), // shared/ai-employees.ts EMPLOYEE_TOOLS
+  channelSettings: jsonb("channel_settings").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  playbook: jsonb("playbook").$type<Record<string, unknown>>(), // AGT-02 (shared/playbook.ts)
+  agentId: varchar("agent_id").references(() => agents.id, { onDelete: "set null" }),
+  chatbotId: varchar("chatbot_id").references(() => chatChatbots.id, { onDelete: "set null" }),
+  incomingAgentId: varchar("incoming_agent_id").references(() => incomingAgents.id, { onDelete: "set null" }),
+  status: text("status").notNull().default("active"), // active | paused
+  origin: text("origin").notNull().default("created"), // created | migrated
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_ai_employees_user").on(table.userId),
+  agentUnique: uniqueIndex("uq_ai_employees_agent").on(table.agentId),
+  chatbotUnique: uniqueIndex("uq_ai_employees_chatbot").on(table.chatbotId),
+  incomingUnique: uniqueIndex("uq_ai_employees_incoming").on(table.incomingAgentId),
+}));
+
+/** INB-11: the two-way sync with an external CRM connection (HubSpot): settings and cursors. */
+export const crmSyncStates = pgTable("crm_sync_states", {
+  connectionId: varchar("connection_id").primaryKey().references(() => integrationConnections.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`), // shared/crm-sync.ts
+  pullCursor: timestamp("pull_cursor"), // the CRM's last-modified time already read
+  activityCursor: timestamp("activity_cursor"), // calls / messages logged up to here
+  lastPushAt: timestamp("last_push_at"),
+  lastPullAt: timestamp("last_pull_at"),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+/** INB-11: which local record is which record in the external CRM (and what was last sent, to skip repeats). */
+export const crmLinks = pgTable("crm_links", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  connectionId: varchar("connection_id").notNull().references(() => integrationConnections.id, { onDelete: "cascade" }),
+  localType: text("local_type").notNull(), // lead | call | conversation
+  localId: varchar("local_id").notNull(),
+  remoteType: text("remote_type").notNull(), // contact | call | note | deal
+  remoteId: text("remote_id").notNull(),
+  pushedHash: text("pushed_hash"),
+  remoteUpdatedAt: timestamp("remote_updated_at"),
+  syncedAt: timestamp("synced_at").notNull().defaultNow(),
+}, (table) => ({
+  local: uniqueIndex("uq_crm_links_local").on(table.connectionId, table.localType, table.localId, table.remoteType),
+  remote: index("idx_crm_links_remote").on(table.connectionId, table.remoteType, table.remoteId),
+}));
+
+/** CAL-07: the one outcome of each completed call (every engine), and what it set off. */
+export const callOutcomes = pgTable("call_outcomes", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  callTable: text("call_table").notNull(), // calls | plivo_calls | twilio_openai_calls | sip_calls
+  callId: varchar("call_id").notNull(),
+  messageId: varchar("message_id").references(() => conversationMessages.id, { onDelete: "set null" }), // the call in the Inbox
+  campaignId: varchar("campaign_id"),
+  agentId: varchar("agent_id"),
+  globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "cascade" }),
+  leadId: varchar("lead_id").references(() => leads.id, { onDelete: "set null" }),
+  outcome: text("outcome"), // shared/call-outcomes.ts key; null until decided
+  source: text("source"), // agent | ai | legacy | staff | fallback
+  confidence: integer("confidence"),
+  note: text("note"),
+  summary: text("summary"),
+  actions: jsonb("actions").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
+  wrappedAt: timestamp("wrapped_at"), // the after-call work is done
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  oneEach: uniqueIndex("uq_call_outcomes_call").on(table.callTable, table.callId),
+  userOutcome: index("idx_call_outcomes_user").on(table.userId, table.outcome, table.createdAt),
+  campaignIdx: index("idx_call_outcomes_campaign").on(table.campaignId, table.outcome),
+}));
+
+/** CAL-08: a callback the person asked for, dialled at the agreed time with the same agent and a summary. */
+export const callbacks = pgTable("callbacks", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "cascade" }),
+  leadId: varchar("lead_id").references(() => leads.id, { onDelete: "set null" }),
+  agentId: varchar("agent_id").references(() => agents.id, { onDelete: "set null" }),
+  phone: text("phone").notNull(),
+  timezone: text("timezone"),
+  dueAt: timestamp("due_at").notNull(),
+  reason: text("reason"),
+  summary: text("summary"), // what was said last time (the callback opens with it)
+  sourceCallTable: text("source_call_table"),
+  sourceCallId: varchar("source_call_id"),
+  requestedAt: timestamp("requested_at").notNull().defaultNow(),
+  requestedBy: text("requested_by").notNull().default("agent"), // agent | ai | staff
+  status: text("status").notNull().default("scheduled"), // scheduled | dialing | placed | failed | blocked | cancelled
+  attempts: integer("attempts").notNull().default(0),
+  resultCallTable: text("result_call_table"),
+  resultCallId: varchar("result_call_id"),
+  detail: text("detail"),
+  lockedUntil: timestamp("locked_until"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  dueIdx: index("idx_callbacks_due").on(table.status, table.dueAt),
+  userIdx: index("idx_callbacks_user").on(table.userId, table.dueAt),
+  oneFromCall: uniqueIndex("uq_callbacks_source_call").on(table.sourceCallTable, table.sourceCallId),
+}));
+
+/** AGT-02: saved versions of an AI employee (instructions + playbook), for rollback. */
+export const aiEmployeeVersions = pgTable("ai_employee_versions", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  employeeId: varchar("employee_id").notNull().references(() => aiEmployees.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
+  createdBy: varchar("created_by"),
+  note: text("note"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  oneEach: uniqueIndex("uq_ai_employee_versions").on(table.employeeId, table.version),
 }));

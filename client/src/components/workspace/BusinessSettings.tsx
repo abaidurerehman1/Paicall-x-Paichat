@@ -17,6 +17,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { CURRENCIES, INDUSTRIES, LANGUAGES, type ModuleState } from "@shared/modules";
 import { RetentionSetting } from "@/components/conversations/RetentionSetting";
+import { DataRetentionCard } from "@/components/workspace/DataRetentionCard";
 
 type WorkspaceModule = ModuleState & { label: string; description: string; status: "live" | "coming_soon" };
 type Workspace = {
@@ -176,6 +177,7 @@ export function BusinessSettings() {
       </DataCard>
 
       <RetentionSetting />
+      <DataRetentionCard />
     </div>
   );
 }

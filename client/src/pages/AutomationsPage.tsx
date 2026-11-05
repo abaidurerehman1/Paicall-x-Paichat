@@ -1,6 +1,7 @@
 /**
- * PLT-09: list of automations (triggers → conditions → actions across channels).
+ * PLT-09: list of automations (triggers → conditions → actions across channels); CMP-05: replies to them.
  */
+import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { Loader2, Pause, Play, Plus, Trash2, Workflow } from "lucide-react";
@@ -12,6 +13,8 @@ import { EmptyState } from "@/components/layout/EmptyState";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { TRIGGERS, type TriggerType } from "@/components/automations/catalog";
+import { CampaignReplies } from "@/components/automations/CampaignReplies";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export type AutomationSummary = {
   id: string; name: string; description: string | null; status: "draft" | "active" | "paused"; trigger: { type: TriggerType; config: any };
@@ -38,6 +41,7 @@ export default function AutomationsPage() {
     onError: (e) => toast({ title: "Not done", description: errText(e), variant: "destructive" }),
   });
   const items = data?.data ?? [];
+  const [tab, setTab] = useState(() => (new URLSearchParams(window.location.search).get("tab") === "replies" ? "replies" : "automations"));
 
   return (
     <div className="space-y-6" data-testid="automations-page">
@@ -47,6 +51,13 @@ export default function AutomationsPage() {
         icon={Workflow}
         actions={<Button onClick={() => create.mutate()} disabled={create.isPending} data-testid="button-new-automation"><Plus className="mr-2 h-4 w-4" />New automation</Button>}
       />
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTrigger value="automations" data-testid="tab-automations">Automations</TabsTrigger>
+          <TabsTrigger value="replies" data-testid="tab-replies">Replies</TabsTrigger>
+        </TabsList>
+        <TabsContent value="replies" className="mt-4"><CampaignReplies /></TabsContent>
+        <TabsContent value="automations" className="mt-4">
       {isLoading ? (
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       ) : !items.length ? (
@@ -83,6 +94,8 @@ export default function AutomationsPage() {
           })}
         </div>
       )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

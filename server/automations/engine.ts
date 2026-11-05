@@ -16,6 +16,7 @@ import { getWorkspaceSettings } from "../services/workspace";
 import { ACTIONS, type ActionOutcome, type RunContext } from "./actions";
 import { nextNodeId, OUTREACH_NODES, settingsSchema, triggerNode, type Graph, type GraphNode, type NodeType, type Settings } from "./definition";
 import { isValidTimeZone, nextAllowedTime } from "./logic";
+import { isAutoReply } from "@shared/replies";
 
 const utcTypes = {
   getTypeParser: ((oid: number, format?: "text" | "binary") =>
@@ -90,13 +91,18 @@ export async function exitReason(userId: string, contact: RunContext["contact"],
   if (!replied && !booked) return null;
   const { rows } = await pool.query(
     `SELECT
-       $4::boolean AND EXISTS (SELECT 1 FROM conversations c JOIN conversation_messages m ON m.conversation_id = c.id
-         WHERE c.user_id = $1 AND c.global_contact_id = $2 AND m.direction = 'inbound' AND m.occurred_at > $3::timestamptz::timestamp) AS replied,
+       CASE WHEN $4::boolean THEN (SELECT coalesce(json_agg(json_build_object('body', left(x.body, 3000), 'auto', x.auto)), '[]'::json) FROM (
+         SELECT m.body, coalesce(m.metadata ->> 'autoReply', '') = 'true' AS auto
+         FROM conversations c JOIN conversation_messages m ON m.conversation_id = c.id
+         WHERE c.user_id = $1 AND c.global_contact_id = $2 AND m.direction = 'inbound' AND m.occurred_at > $3::timestamptz::timestamp
+         ORDER BY m.occurred_at DESC LIMIT 20) x) END AS replies,
        $5::boolean AND EXISTS (SELECT 1 FROM appointments WHERE user_id = $1 AND global_contact_id = $2 AND created_at > $3::timestamptz::timestamp
          AND coalesce(status, '') NOT IN ('cancelled', 'canceled')) AS booked`,
     [userId, contact.id, since, replied, booked],
   );
-  return rows[0].replied ? "replied" : rows[0].booked ? "booked" : null;
+  // CMP-05: an automatic reply (out of office) is not the person replying.
+  const personReplied = ((rows[0].replies ?? []) as Array<{ body: string | null; auto: boolean }>).some((m) => !m.auto && !isAutoReply(m.body));
+  return personReplied ? "replied" : rows[0].booked ? "booked" : null;
 }
 
 /** Stops every live run of a contact whose automation exits on `reason`. Returns how many stopped. */

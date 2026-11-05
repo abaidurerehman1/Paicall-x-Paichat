@@ -158,6 +158,10 @@ export class RecordingService {
    * ```
    */
   async getRecordingAudio(call: Call): Promise<RecordingResult | RecordingError> {
+    // PLT-14: removed by the retention policy or a privacy request — never fetched from the provider again.
+    if ((call.metadata as any)?.recordingDeletedAt) {
+      return { error: "This recording was deleted", details: "Removed under the account's data retention policy or a privacy request" };
+    }
     // Check for ElevenLabs conversation ID in the dedicated field or in metadata (for widget calls)
     const elevenLabsConvId = call.elevenLabsConversationId || 
       (call.metadata as any)?.conversationId;
@@ -229,6 +233,53 @@ export class RecordingService {
    * fresh rather than using cached URLs. The audio is returned as a buffer
    * to be streamed directly to the client.
    */
+  /**
+   * PLT-14: deletes a call's recording where the provider keeps it — the ElevenLabs conversation (audio and
+   * transcript) and / or the Twilio recording. Best effort: returns what happened, never throws.
+   */
+  async deleteRecordingAtProvider(call: Pick<Call, "id" | "elevenLabsConversationId" | "recordingUrl" | "metadata"> & Partial<Call>): Promise<string[]> {
+    const done: string[] = [];
+    const conversationId = call.elevenLabsConversationId || (call.metadata as any)?.conversationId;
+    if (conversationId) {
+      try {
+        const credential = await this.resolveCredentialForCall(call as Call);
+        await (credential ? new ElevenLabsService(credential.apiKey) : elevenLabsService).deleteConversation(String(conversationId));
+        done.push("elevenlabs");
+      } catch (e: any) {
+        console.warn(`[Recording] ElevenLabs conversation ${conversationId} not deleted:`, e?.message ?? e);
+      }
+    }
+    const sid = RecordingService.twilioRecordingSid(call.recordingUrl);
+    if (sid) {
+      done.push(...(await RecordingService.deleteTwilioRecording(sid)));
+    }
+    return done;
+  }
+
+  /** The Twilio recording SID in a recording URL (…/Recordings/RE…), or null. */
+  static twilioRecordingSid(url: string | null | undefined): string | null {
+    if (!url) return null;
+    try {
+      const u = new URL(url);
+      if (u.hostname !== "api.twilio.com" && !u.hostname.endsWith(".twilio.com")) return null;
+    } catch {
+      return null;
+    }
+    return /\/Recordings\/(RE[0-9a-f]{32})/i.exec(url)?.[1] ?? null;
+  }
+
+  static async deleteTwilioRecording(sid: string): Promise<string[]> {
+    try {
+      const client = await getTwilioClient();
+      await client.recordings(sid).remove();
+      return ["twilio"];
+    } catch (e: any) {
+      if (e?.status === 404) return ["twilio"]; // already gone
+      console.warn(`[Recording] Twilio recording ${sid} not deleted:`, e?.message ?? e);
+      return [];
+    }
+  }
+
   async fetchElevenLabsRecording(
     conversationId: string,
     call: Call

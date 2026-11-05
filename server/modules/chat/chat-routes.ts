@@ -582,6 +582,12 @@ export function createChatPlatformRouter(): Router {
 
   router.patch("/chatbots/:id", ...requireUser, handle(async (req, res) => {
     const body = req.body || {};
+    // AGT-01: a saved chatbot's instructions go to its AI employee and the employee's other channels.
+    res.on("finish", () => {
+      if (res.statusCode >= 300 || !req.chatUser) return;
+      import("../../ai-employees/service").then((m) => m.syncFromChannel(req.chatUser!.id, "chatbot", req.params.id))
+        .catch((e) => console.warn("[AI employees] chatbot edit not synced:", e?.message ?? e));
+    });
     // CHT-06: the actions this chatbot may take (checked before anything is saved).
     let tools: string[] | null = null;
     if (body.tools != null) {
@@ -744,6 +750,12 @@ export function createChatPlatformRouter(): Router {
 
   router.post("/chatbots/:id/knowledge/link", ...requireUser, handle(async (req, res) => {
     const { knowledge_id, linked } = req.body || {};
+    // AGT-01: the AI employee's knowledge follows (and so does its phone agent).
+    res.on("finish", () => {
+      if (res.statusCode >= 300 || !req.chatUser) return;
+      import("../../ai-employees/service").then((m) => m.syncFromChannel(req.chatUser!.id, "chatbot", req.params.id))
+        .catch((e) => console.warn("[AI employees] knowledge change not synced:", e?.message ?? e));
+    });
     if (!knowledge_id) return res.status(400).json({ error: "knowledge_id required" });
     if (!(await ownsChatbot(req.params.id, req.chatUser!.id))) return res.status(404).json({ error: "Not found" });
     if (linked === false) {

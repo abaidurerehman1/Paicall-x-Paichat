@@ -1,7 +1,7 @@
 /**
  * /app/contacts/:id (PLT-05): one person, every channel. Identities, details, tags, consent,
  * campaigns, a timeline across calls / chat / WhatsApp / email / CRM / appointments / forms,
- * and manual merge (audited).
+ * manual merge (audited), and the person's data export / erasure (PLT-14).
  */
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -27,6 +27,7 @@ import { ContactConversations } from "@/components/conversations/ContactConversa
 import { CallConsentEditor, type CallConsent } from "@/components/calling/CallConsentEditor";
 import { MessagingConsentPanel } from "@/components/calling/MessagingConsentPanel";
 import { EntityTasks } from "@/components/tasks/TaskParts";
+import { PrivacyActions } from "@/components/contacts/PrivacyActions";
 
 type Identity = { id: string; type: string; value: string; isPrimary: boolean; source: string | null };
 type Contact = {
@@ -149,9 +150,10 @@ export default function ContactDetail() {
         description={[contact.company, contact.source ? `first seen via ${contact.source}` : null].filter(Boolean).join(" · ") || undefined}
         icon={Users}
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setEditing(true)} data-testid="button-edit-contact"><Pencil className="mr-2 h-4 w-4" />Edit</Button>
             <Button variant="outline" onClick={() => setMerging(true)} data-testid="button-merge-contact"><Users className="mr-2 h-4 w-4" />Merge</Button>
+            <PrivacyActions contactId={contact.id} name={contact.displayName} />
           </div>
         }
       />

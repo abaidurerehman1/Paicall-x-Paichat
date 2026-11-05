@@ -13,6 +13,7 @@ import type { McpAuthContext } from "../mcp/context";
 import { errorResult, jsonResult } from "../mcp/context";
 import { registerAccountTools } from "../mcp/tools/account";
 import { registerAgentTools } from "../mcp/tools/agents";
+import { registerAiEmployeeTools } from "../mcp/tools/ai-employees";
 import { registerAppointmentTools } from "../mcp/tools/appointments";
 import { registerCallTools } from "../mcp/tools/calls";
 import { registerCampaignTools } from "../mcp/tools/campaigns";
@@ -34,6 +35,7 @@ type ToolHandler = (...params: any[]) => Promise<any> | any;
 
 const GROUPS: Array<[string, (server: McpServer, ctx: McpAuthContext) => void]> = [
   ["Agents", registerAgentTools],
+  ["AI employees", registerAiEmployeeTools],
   ["Campaigns", registerCampaignTools],
   ["Flows", registerFlowTools],
   ["Phone numbers & knowledge base", registerPhoneAndKnowledgeBaseTools],

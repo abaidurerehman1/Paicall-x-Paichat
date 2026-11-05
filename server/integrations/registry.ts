@@ -7,9 +7,10 @@ import { hostaway } from "./providers/hostaway";
 import { microsoftCalendar } from "./providers/microsoft-calendar";
 import { metaLeadAds } from "./providers/meta-lead-ads";
 import { gmailMailbox, imapMailbox, microsoftMailbox } from "./providers/mail-providers";
+import { hubspot } from "./providers/hubspot";
 import { createTestProvider } from "./providers/test-provider";
 
-const providers: IntegrationProvider[] = [googleCalendar, microsoftCalendar, hostaway, metaLeadAds, gmailMailbox, microsoftMailbox, imapMailbox];
+const providers: IntegrationProvider[] = [googleCalendar, microsoftCalendar, hostaway, metaLeadAds, gmailMailbox, microsoftMailbox, imapMailbox, hubspot];
 
 if (process.env.INTEGRATIONS_TEST_PROVIDER_URL && process.env.NODE_ENV !== "production") {
   providers.push(createTestProvider(process.env.INTEGRATIONS_TEST_PROVIDER_URL.replace(/\/+$/, "")));

@@ -61,8 +61,15 @@ export function createInboxRoutes(): Router {
   }));
   router.put("/memory-settings", wrap(async (req, res) => res.json({ success: true, data: await saveMemorySettings(userIdOf(req), req.body) })));
   router.delete("/memories", wrap(async (req, res) => res.json({ success: true, data: { deleted: await deleteMemories(userIdOf(req)) } })));
-  router.get("/memories/:contactId", wrap(async (req, res) => res.json({ success: true, data: await memoryOf(userIdOf(req), req.params.contactId) })));
-  router.delete("/memories/:contactId", wrap(async (req, res) => res.json({ success: true, data: { deleted: await deleteMemories(userIdOf(req), req.params.contactId) } })));
+  // A contact of another workspace is "not found" (PLT-14: the same answer as for one that doesn't exist).
+  const ownContact = async (req: Request) => {
+    const { pool } = await import("../db");
+    const { rows } = await pool.query(`SELECT 1 FROM global_contacts WHERE id = $1 AND user_id = $2`, [req.params.contactId, userIdOf(req)]);
+    if (!rows[0]) throw new InboxError(404, "Contact not found");
+    return req.params.contactId;
+  };
+  router.get("/memories/:contactId", wrap(async (req, res) => res.json({ success: true, data: await memoryOf(userIdOf(req), await ownContact(req)) })));
+  router.delete("/memories/:contactId", wrap(async (req, res) => res.json({ success: true, data: { deleted: await deleteMemories(userIdOf(req), await ownContact(req)) } })));
   router.put("/handover-settings", wrap(async (req, res) => {
     if (req.isTeamMember) throw new InboxError(403, "Only the account owner can change this");
     res.json({ success: true, data: await saveHandoverSettings(userIdOf(req), req.body ?? {}) });

@@ -16,7 +16,7 @@
  */
 
 import OpenAI from "openai";
-import { db } from "../db";
+import { db, pool } from "../db";
 import { 
   knowledgeBase, 
   knowledgeChunks, 
@@ -171,6 +171,9 @@ function estimateTokens(text: string): number {
   // Rough estimate: ~4 characters per token for English
   return Math.ceil(text.length / 4);
 }
+
+/** AGT-01: a chat knowledge document in a voice agent's knowledge list (shared/ai-employees.ts). */
+const CHAT_KNOWLEDGE_PREFIX = "chat:";
 
 export class RAGKnowledgeService {
   
@@ -327,9 +330,57 @@ export class RAGKnowledgeService {
   }
   
   /**
-   * Search knowledge base using semantic similarity
+   * Search knowledge base using semantic similarity.
+   *
+   * AGT-01: ids written "chat:<id>" are chat knowledge documents (chat_knowledge_base) — an AI employee's knowledge,
+   * shared by its phone agent and its chatbot. They are searched with the chat engine's search and merged in.
    */
   static async searchKnowledge(
+    query: string,
+    knowledgeBaseIds: string[],
+    userId: string,
+    maxResults: number = 5
+  ): Promise<Array<{ chunk: KnowledgeChunk; score: number; source: string }>> {
+    const chatIds = knowledgeBaseIds.filter((id) => id.startsWith(CHAT_KNOWLEDGE_PREFIX)).map((id) => id.slice(CHAT_KNOWLEDGE_PREFIX.length));
+    let voiceIds = knowledgeBaseIds.filter((id) => !id.startsWith(CHAT_KNOWLEDGE_PREFIX));
+    // AGT-04: old voice items live on in the shared library (migrated with their embeddings); search them there.
+    if (voiceIds.length) {
+      const { rows } = await pool.query<{ id: string; legacy_voice_id: string }>(
+        `SELECT id, legacy_voice_id FROM chat_knowledge_base WHERE user_id = $1 AND status = 'ready' AND legacy_voice_id = ANY ($2::varchar[])`, [userId, voiceIds]);
+      for (const r of rows) chatIds.push(r.id);
+      const migrated = new Set(rows.map((r) => r.legacy_voice_id));
+      voiceIds = voiceIds.filter((id) => !migrated.has(id));
+    }
+    if (!chatIds.length) return RAGKnowledgeService.searchVoiceKnowledge(query, voiceIds, userId, maxResults);
+    const [voice, chat] = await Promise.all([
+      voiceIds.length ? RAGKnowledgeService.searchVoiceKnowledge(query, voiceIds, userId, maxResults) : Promise.resolve([]),
+      RAGKnowledgeService.searchChatKnowledge(query, chatIds, userId, maxResults),
+    ]);
+    // Chat results are already in rank order; interleave so both sources are represented.
+    const merged: Array<{ chunk: KnowledgeChunk; score: number; source: string }> = [];
+    for (let i = 0; merged.length < maxResults && (i < voice.length || i < chat.length); i++) {
+      if (chat[i]) merged.push(chat[i]);
+      if (voice[i] && merged.length < maxResults) merged.push(voice[i]);
+    }
+    return merged;
+  }
+
+  private static async searchChatKnowledge(query: string, knowledgeIds: string[], userId: string, maxResults: number) {
+    try {
+      const { searchChunks } = await import("../modules/chat/chat-engine");
+      const rows = await searchChunks({ userId, queryText: query, knowledgeIds, limit: maxResults });
+      return rows.map((r) => ({
+        chunk: { id: r.id, knowledgeBaseId: `${CHAT_KNOWLEDGE_PREFIX}${r.knowledge_id}`, userId, chunkIndex: r.chunk_index, chunkText: r.content } as unknown as KnowledgeChunk,
+        score: Number(r.rank) || 0,
+        source: `${CHAT_KNOWLEDGE_PREFIX}${r.knowledge_id}`,
+      }));
+    } catch (error: any) {
+      console.error(`[RAG] Chat knowledge search error:`, error.message);
+      return [];
+    }
+  }
+
+  private static async searchVoiceKnowledge(
     query: string,
     knowledgeBaseIds: string[],
     userId: string,

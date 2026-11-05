@@ -14,6 +14,7 @@ import {
   MessageSquare,
   Target,
   ContactRound,
+  Briefcase,
   Bot,
   BarChart3,
   Calendar,
@@ -95,10 +96,11 @@ export const NAV_GROUPS: NavGroup[] = [
     labelKey: "sidebar.aiEmployees",
     fallbackLabel: "AI Employees",
     items: [
+      item("ai-employees", "nav.aiEmployeesList", "All employees", "/app/ai-employees", Briefcase),
       item("agents", "nav.agents", "Agents", "/app/agents", Bot),
       item("chat-chatbots", "nav.chatbots", "Chatbots", "/app/chat/chatbots", MessagesSquare),
-      item("knowledge-base", "nav.knowledgeBase", "Knowledge Base", "/app/knowledge-base", BookOpen),
-      item("chat-knowledge", "nav.chatKnowledge", "Chat Knowledge", "/app/chat/knowledge", FolderOpen),
+      // AGT-04: one library for voice and chat (the old pages stay reachable by their links).
+      item("knowledge-library", "nav.knowledgeLibrary", "Knowledge library", "/app/knowledge", BookOpen),
       item("voices", "nav.voices", "Voices", "/app/voices", Mic),
       item("prompt-templates", "nav.promptTemplates", "Prompt Templates", "/app/prompt-templates", FileText),
       item("tools", "nav.tools", "Tools", "/app/tools", Wrench),
@@ -112,6 +114,7 @@ export const NAV_GROUPS: NavGroup[] = [
       item("inbox", "nav.inbox", "Inbox", "/app/inbox", Inbox),
       item("conversations", "nav.conversations", "Conversations", "/app/conversations", MessageSquare, { when: (ctx) => ctx.messagingEnabled }),
       item("calls", "nav.calls", "Calls", "/app/calls", Phone),
+      item("callbacks", "nav.callbacks", "Callbacks & outcomes", "/app/callbacks", CalendarClock),
     ],
   },
   {

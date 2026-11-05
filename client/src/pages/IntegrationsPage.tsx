@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { CrmSyncDialog } from "@/components/integrations/CrmSyncDialog";
 
 type Conn = {
   id: string;
@@ -50,6 +51,7 @@ export default function IntegrationsPage() {
   const [, setLocation] = useLocation();
   const { data, isLoading } = useQuery<{ data: { providers: Provider[] } }>({ queryKey: [KEY], refetchInterval: 30_000 });
   const [logsFor, setLogsFor] = useState<Conn | null>(null);
+  const [crmFor, setCrmFor] = useState<Conn | null>(null);
   const [disconnecting, setDisconnecting] = useState<{ provider: Provider; conn: Conn } | null>(null);
   const [credentialsFor, setCredentialsFor] = useState<Provider | null>(null);
 
@@ -140,6 +142,10 @@ export default function IntegrationsPage() {
                     <div className="flex gap-1">
                       {c.status === "error" ? (
                         <Button size="sm" onClick={() => startConnect(p)} data-testid={`button-reconnect-${c.id}`}>Reconnect</Button>
+                      ) : p.category === "crm" ? (
+                        <Button size="sm" variant="ghost" onClick={() => setCrmFor(c)} data-testid={`button-crm-settings-${c.id}`}>
+                          <RefreshCw className="mr-1 h-4 w-4" />Sync settings
+                        </Button>
                       ) : (
                         <Button size="sm" variant="ghost" onClick={() => sync.mutate(c.id)} disabled={sync.isPending} data-testid={`button-sync-${c.id}`}>
                           <RefreshCw className={`mr-1 h-4 w-4 ${sync.isPending && sync.variables === c.id ? "animate-spin" : ""}`} />Sync now
@@ -154,8 +160,9 @@ export default function IntegrationsPage() {
                   {c.status === "error" && c.lastError && <p className="mt-2 text-destructive">{c.lastError}</p>}
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                     <span>Connected {when(c.connectedAt)}</span>
-                    <span>Last sync {when(c.lastSyncAt)}{c.lastSyncStatus === "failed" ? " (failed)" : ""}</span>
-                    {c.status === "connected" && <span>Next sync {when(c.nextSyncAt)}</span>}
+                    {p.category !== "crm" && <span>Last sync {when(c.lastSyncAt)}{c.lastSyncStatus === "failed" ? " (failed)" : ""}</span>}
+                    {c.status === "connected" && p.category !== "crm" && <span>Next sync {when(c.nextSyncAt)}</span>}
+                    {p.category === "crm" && <span>Two-way sync every few seconds</span>}
                   </div>
                 </div>
               ))}
@@ -165,6 +172,7 @@ export default function IntegrationsPage() {
       )}
 
       {logsFor && <LogsDialog conn={logsFor} onClose={() => setLogsFor(null)} />}
+      {crmFor && <CrmSyncDialog connectionId={crmFor.id} onClose={() => setCrmFor(null)} />}
       {credentialsFor && <CredentialsDialog provider={credentialsFor} onClose={() => setCredentialsFor(null)} />}
       <Dialog open={Boolean(disconnecting)} onOpenChange={(o) => !o && setDisconnecting(null)}>
         <DialogContent>

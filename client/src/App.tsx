@@ -32,6 +32,9 @@ const Billing = lazy(() => import("@/pages/Billing"));
 const PaymentResult = lazy(() => import("@/pages/PaymentResult"));
 const KnowledgeBase = lazy(() => import("@/pages/KnowledgeBase"));
 const Agents = lazy(() => import("@/pages/Agents"));
+const AiEmployeesPage = lazy(() => import("@/pages/AiEmployeesPage"));
+const KnowledgeLibraryPage = lazy(() => import("@/pages/KnowledgeLibraryPage"));
+const CallbacksPage = lazy(() => import("@/pages/CallbacksPage"));
 const VoicePlayground = lazy(() => import("@/pages/VoicePlayground"));
 const Voices = lazy(() => import("@/pages/Voices"));
 const PhoneNumbers = lazy(() => import("@/pages/PhoneNumbers"));
@@ -457,6 +460,9 @@ function UserRouter() {
                     <Redirect to="/app/billing?tab=plans" />
                   </Route>
                   <Route path="/app/knowledge-base" component={KnowledgeBase} />
+                  <Route path="/app/ai-employees" component={AiEmployeesPage} />
+                  <Route path="/app/knowledge" component={KnowledgeLibraryPage} />
+                  <Route path="/app/callbacks" component={CallbacksPage} />
                   <Route path="/app/agents" component={Agents} />
                   <Route path="/app/agents/:id/voice-playground" component={VoicePlayground} />
                   <Route path="/app/conversations" component={PluginConversationsPage} />
@@ -569,6 +575,9 @@ function TeamMemberRouter() {
                     <Redirect to="/app/billing?tab=plans" />
                   </Route>
                   <Route path="/app/knowledge-base" component={KnowledgeBase} />
+                  <Route path="/app/ai-employees" component={AiEmployeesPage} />
+                  <Route path="/app/knowledge" component={KnowledgeLibraryPage} />
+                  <Route path="/app/callbacks" component={CallbacksPage} />
                   <Route path="/app/agents" component={Agents} />
                   <Route path="/app/agents/:id/voice-playground" component={VoicePlayground} />
                   <Route path="/app/conversations" component={PluginConversationsPage} />
