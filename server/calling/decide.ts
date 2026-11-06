@@ -11,7 +11,9 @@ import type { CallingRules } from "./settings";
 import { nextAllowedFor, allowedFor, type CallingWindow, type WindowConstraint } from "./window";
 
 export type DialPurpose = "campaign" | "automation" | "test" | "lead_response" | "callback"; // callback: CAL-08
-export type ComplianceReason = "dnc" | "no_consent" | "frequency_cap" | "outside_hours";
+export type ComplianceReason = "dnc" | "no_consent" | "frequency_cap" | "outside_hours"
+  // CAL-05 / CAL-06: the campaign's own retry and pacing rules (server/campaign-dialing/service.ts)
+  | "attempts_used" | "campaign_limit";
 
 export type DialDecision =
   | { allowed: true }

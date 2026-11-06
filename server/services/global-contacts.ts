@@ -65,12 +65,12 @@ async function getOwned(userId: string, id: string) {
   return rows[0];
 }
 
-export async function listContacts(userId: string, opts: { search?: string; tag?: string; limit?: number; offset?: number } = {}) {
+export async function listContacts(userId: string, opts: { search?: string; tag?: string; limit?: number; offset?: number; ids?: string[] | null } = {}) {
   const limit = Math.min(Math.max(Number(opts.limit) || 50, 1), 200);
   const offset = Math.max(Number(opts.offset) || 0, 0);
   const search = opts.search?.trim() || null;
   const digits = search ? search.replace(/\D/g, "") : "";
-  const params: unknown[] = [userId, search, digits.length >= 4 ? digits : null, opts.tag || null, limit, offset];
+  const params: unknown[] = [userId, search, digits.length >= 4 ? digits : null, opts.tag || null, limit, offset, opts.ids ?? null];
   const where = `
     c.user_id = $1 AND c.merged_into_id IS NULL
     AND ($2::text IS NULL
@@ -78,7 +78,8 @@ export async function listContacts(userId: string, opts: { search?: string; tag?
          OR c.company ILIKE '%' || $2 || '%'
          OR EXISTS (SELECT 1 FROM global_contact_identities i WHERE i.contact_id = c.id
                     AND (i.value ILIKE '%' || $2 || '%' OR ($3::text IS NOT NULL AND i.type = 'phone' AND regexp_replace(i.value, '\\D', '', 'g') LIKE '%' || $3 || '%'))))
-    AND ($4::text IS NULL OR $4 = ANY (c.tags))`;
+    AND ($4::text IS NULL OR $4 = ANY (c.tags))
+    AND ($7::varchar[] IS NULL OR c.id = ANY ($7::varchar[]))`;
   const [list, total] = await Promise.all([
     pool.query(
       `SELECT c.*,
@@ -90,7 +91,7 @@ export async function listContacts(userId: string, opts: { search?: string; tag?
        LIMIT $5 OFFSET $6`,
       params,
     ),
-    pool.query(`SELECT count(*)::int AS n FROM global_contacts c WHERE ${where}`, params.slice(0, 4)),
+    pool.query(`SELECT count(*)::int AS n FROM global_contacts c WHERE ${where.replace(/\$7/g, "$5")}`, [...params.slice(0, 4), params[6]]),
   ]);
   return {
     data: list.rows.map((r) => ({ ...contactRow(r), identities: r.identities, campaignCount: r.campaign_count })),

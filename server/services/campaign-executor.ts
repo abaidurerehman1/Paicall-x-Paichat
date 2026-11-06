@@ -223,12 +223,16 @@ export class CampaignExecutor {
   private async screenForBatch<T extends Contact>(campaign: Campaign, list: T[]): Promise<ScreenResult<T> & { waiting: number }> {
     const now = new Date();
     const waitingAlready = list.filter((c) => c.status !== "skipped" && c.nextCallAt && c.nextCallAt > now).length;
-    const candidates = list.filter((c) => c.status !== "skipped" && !(c.nextCallAt && c.nextCallAt > now));
+    const due = list.filter((c) => c.status !== "skipped" && !(c.nextCallAt && c.nextCallAt > now));
+    // CAL-05 / CAL-06: attempts and gap per contact, and the campaign's pacing (the batch is cut to what is allowed now).
+    const { capBatch } = await import("../campaign-dialing/service");
+    const capped = await capBatch(campaign, due, now);
+    const candidates = capped.dial;
     const result = await screenContacts(campaign.userId, { id: campaign.id, ...scheduleOf(campaign) }, candidates, now);
     if (result.blocked.length || result.deferred.length) {
       console.log(`[Campaign Executor] Compliance: ${result.dial.length} to call now, ${result.deferred.length} postponed, ${result.blocked.length} not called (campaign ${campaign.id})`);
     }
-    return { ...result, waiting: waitingAlready + result.deferred.length };
+    return { ...result, waiting: waitingAlready + capped.waiting + result.deferred.length };
   }
 
   /** CAL-02: the ElevenLabs agent opens with the account's AI disclosure / recording notice. */

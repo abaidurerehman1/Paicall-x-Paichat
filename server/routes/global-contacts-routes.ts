@@ -49,7 +49,11 @@ export function createGlobalContactsRoutes(): Router {
   const router = Router();
 
   router.get("/", wrap(async (req, res) => {
+    // CAL-04: ?listId= shows the people of a list or segment.
+    const listId = typeof req.query.listId === "string" && /^[0-9a-f-]{36}$/i.test(req.query.listId) ? req.query.listId : null;
+    const ids = listId ? await (await import("../contact-lists/service")).memberIds(userIdOf(req), listId) : null;
     const result = await listContacts(userIdOf(req), {
+      ids,
       search: typeof req.query.search === "string" ? req.query.search : undefined,
       tag: typeof req.query.tag === "string" ? req.query.tag : undefined,
       limit: Number(req.query.limit) || undefined,

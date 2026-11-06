@@ -1,4 +1,5 @@
 import { CampaignOutcomes } from "@/components/campaigns/CampaignOutcomes";
+import { CampaignDialing } from "@/components/campaigns/CampaignDialing";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, useLocation } from "wouter";
 import { Card } from "@/components/ui/card";
@@ -973,7 +974,8 @@ export default function CampaignDetail() {
           </div>
         </TabsContent>
 
-        <TabsContent value="recipients">
+        <TabsContent value="recipients" className="space-y-4">
+          <CampaignDialing campaignId={id!} campaignName={campaign.name} />
           <Card>
             <div className="p-6 border-b">
               <h2 className="text-lg font-semibold">{t("campaignDetail.recipients.title")}</h2>

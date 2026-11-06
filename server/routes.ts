@@ -156,6 +156,10 @@ import { createKnowledgeLibraryRoutes } from "./knowledge-library/routes";
 import { startKnowledgeJob } from "./knowledge-library/service";
 import { createCallbackRoutes, createCallOutcomeRoutes } from "./call-wrapup/routes";
 import { startCallJobs } from "./call-wrapup/service";
+import { createContactImportRoutes } from "./contact-imports/routes";
+import { createContactListRoutes } from "./contact-lists/routes";
+import { createCampaignDialingRoutes } from "./campaign-dialing/routes";
+import { startCampaignResultsJob } from "./campaign-dialing/service";
 import { createMailboxRoutes } from "./mail/routes";
 import { registerToolExecutor } from "./chat-tools/registry";
 import { startMemoryJob } from "./memory/service";
@@ -1921,6 +1925,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/call-outcomes", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCallOutcomeRoutes());
   app.use("/api/callbacks", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCallbackRoutes());
   startCallJobs();
+  // CAL-03 import wizard · CAL-04 lists & segments · CAL-05 retries / CAL-06 pacing on campaigns
+  app.use("/api/contact-imports", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createContactImportRoutes());
+  app.use("/api/contact-lists", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createContactListRoutes());
+  app.use("/api/campaigns", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCampaignDialingRoutes());
+  startCampaignResultsJob();
   // CHT-06: chatbot / agent actions that needed approval run once approved.
   registerToolExecutor();
   // CHT-07: rolling memory of each contact's conversations.

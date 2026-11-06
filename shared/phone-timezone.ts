@@ -22,7 +22,7 @@ const MAX_PREFIX = 9;
 /** Fixed national number lengths, by calling code (the +1 plan is always 10 digits). */
 const NATIONAL_LENGTH: Record<string, number> = { "1": 10 };
 
-function callingCodeOf(country: string | null | undefined): string | null {
+export function callingCodeOf(country: string | null | undefined): string | null {
   if (!country) return null;
   const upper = country.toUpperCase();
   for (const [code, region] of Object.entries(CALLING_CODE_REGION)) if (region === upper) return code;

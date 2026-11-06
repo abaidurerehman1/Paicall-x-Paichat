@@ -158,9 +158,15 @@ export async function deleteAutomation(userId: string, id: string) {
 export async function enrollContacts(userId: string, id: string, input: any) {
   const a = await load(userId, id);
   if (a.status !== "active" || !a.published_version_id) throw new AutomationError(409, "Activate the automation first");
-  const contactIds = Array.isArray(input?.contactIds) ? input.contactIds.filter((x: unknown) => typeof x === "string" && ID.test(x)).slice(0, 10_000) : null;
+  let contactIds = Array.isArray(input?.contactIds) ? input.contactIds.filter((x: unknown) => typeof x === "string" && ID.test(x)).slice(0, 10_000) : null;
+  // CAL-04: a contact list or segment (its people as they are now).
+  if (typeof input?.listId === "string" && ID.test(input.listId)) {
+    const { memberIds } = await import("../contact-lists/service");
+    contactIds = (await memberIds(userId, input.listId)).slice(0, 10_000);
+    if (!contactIds.length) throw new AutomationError(400, "That list has nobody in it");
+  }
   const tag = typeof input?.tag === "string" && input.tag.trim() ? input.tag.trim().slice(0, 50) : null;
-  if (!contactIds?.length && !tag && input?.all !== true) throw new AutomationError(400, "Choose contacts, a tag, or all contacts");
+  if (!contactIds?.length && !tag && input?.all !== true) throw new AutomationError(400, "Choose contacts, a list, a tag, or all contacts");
   const version = await loadVersion(a.published_version_id);
   if (!version) throw new AutomationError(409, "Activate the automation first");
   const enrolled = await enrollMany(version, userId, { tag, contactIds: contactIds?.length ? contactIds : undefined }, { type: "manual", at: new Date().toISOString() });

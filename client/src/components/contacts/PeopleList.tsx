@@ -2,6 +2,8 @@
  * Contacts → People (PLT-05): one row per person across every campaign and channel.
  * Rows open the contact page (/app/contacts/:id) with the full timeline.
  */
+import { Checkbox } from "@/components/ui/checkbox";
+import { BulkActions, ListsToolbar } from "@/components/contacts/ContactLists";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
@@ -36,8 +38,12 @@ export function PeopleList() {
   const [, setLocation] = useLocation();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
+  // CAL-04: which list / segment is shown, and the people selected for a bulk action.
+  const [listId, setListId] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
   const q = new URLSearchParams({ limit: String(PAGE), offset: String(page * PAGE) });
   if (search.trim()) q.set("search", search.trim());
+  if (listId) q.set("listId", listId);
   const { data, isLoading } = useQuery<{ data: PersonListItem[]; total: number }>({
     queryKey: [`/api/global-contacts?${q.toString()}`],
   });
@@ -45,7 +51,9 @@ export function PeopleList() {
   const total = data?.total ?? 0;
 
   return (
-    <Card className="p-4" data-testid="people-list">
+    <Card className="space-y-3 p-4" data-testid="people-list">
+      <ListsToolbar listId={listId} onList={(id) => { setListId(id); setPage(0); setSelected([]); }} />
+      <BulkActions ids={selected} onDone={() => setSelected([])} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative min-w-[220px] flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -79,6 +87,11 @@ export function PeopleList() {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-8">
+                    <Checkbox aria-label="Select all on this page" data-testid="check-all-people"
+                      checked={people.length > 0 && people.every((p) => selected.includes(p.id))}
+                      onCheckedChange={(v) => setSelected(v ? [...new Set([...selected, ...people.map((p) => p.id)])] : selected.filter((id) => !people.some((p) => p.id === id)))} />
+                  </TableHead>
                   <TableHead>Name</TableHead>
                   <TableHead>Phone</TableHead>
                   <TableHead>Email</TableHead>
@@ -98,6 +111,10 @@ export function PeopleList() {
                       onClick={() => setLocation(`/app/contacts/${p.id}`)}
                       data-testid={`row-person-${p.id}`}
                     >
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <Checkbox aria-label={`Select ${p.displayName}`} checked={selected.includes(p.id)} data-testid={`check-person-${p.id}`}
+                          onCheckedChange={(v) => setSelected(v ? [...selected, p.id] : selected.filter((x) => x !== p.id))} />
+                      </TableCell>
                       <TableCell>
                         <Link href={`/app/contacts/${p.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
                           {p.displayName}

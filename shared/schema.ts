@@ -331,6 +331,11 @@ export const campaigns = pgTable("campaigns", {
   batchJobId: text("batch_job_id"), // ElevenLabs batch job ID when campaign is running
   batchJobStatus: text("batch_job_status"), // pending, in_progress, completed, failed, cancelled
   retryEnabled: boolean("retry_enabled").notNull().default(false), // Whether to auto-retry failed/no-response calls
+  // CAL-05 / CAL-06: retry rules and pacing (shared/campaign-dialing.ts); why the campaign is waiting, if it is
+  dialRules: jsonb("dial_rules").$type<Record<string, unknown>>(),
+  dialStatus: text("dial_status"),
+  // CAL-04: the contact lists this campaign calls and leaves out (shared/segments.ts)
+  audience: jsonb("audience").$type<{ include: string[]; exclude: string[] }>(),
   
   // Error tracking for failed campaigns
   errorMessage: text("error_message"), // Detailed error message when campaign fails
@@ -357,6 +362,10 @@ export const contacts = pgTable("contacts", {
   status: text("status").notNull().default("pending"),
   // CAL-02: outside the contact's calling hours or over the call cap; dial again from this time.
   nextCallAt: timestamp("next_call_at"),
+  // CAL-05: calls made to this contact by the campaign, the last one and how it ended (shared/campaign-dialing.ts)
+  attempts: integer("attempts").notNull().default(0),
+  lastAttemptAt: timestamp("last_attempt_at"),
+  lastResult: text("last_result"),
   // PLT-05: the person this row belongs to (set by the database, see migrations/0002_global_contacts_linking.sql).
   globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -2247,6 +2256,9 @@ export const plans = pgTable("plans", {
   maxAgents: integer("max_agents").notNull().default(1),
   maxCampaigns: integer("max_campaigns").notNull().default(1),
   maxContactsPerCampaign: integer("max_contacts_per_campaign").notNull().default(5),
+  // CAL-06: what a campaign may set (null = the platform default, shared/campaign-dialing.ts PLATFORM_CAPS)
+  maxConcurrentCalls: integer("max_concurrent_calls"),
+  maxCallsPerDay: integer("max_calls_per_day"),
   maxWebhooks: integer("max_webhooks").notNull().default(3), // Max webhook subscriptions
   maxKnowledgeBases: integer("max_knowledge_bases").notNull().default(5), // Max knowledge base items
   maxFlows: integer("max_flows").notNull().default(3), // Max flow automations
@@ -5832,4 +5844,76 @@ export const aiEmployeeVersions = pgTable("ai_employee_versions", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (table) => ({
   oneEach: uniqueIndex("uq_ai_employee_versions").on(table.employeeId, table.version),
+}));
+
+/** CAL-05: each finished campaign call — the attempt history per contact, and what was decided after it. */
+export const campaignCallResults = pgTable("campaign_call_results", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  campaignId: varchar("campaign_id").notNull().references(() => campaigns.id, { onDelete: "cascade" }),
+  contactId: varchar("contact_id").notNull().references(() => contacts.id, { onDelete: "cascade" }),
+  callTable: text("call_table").notNull(),
+  callId: varchar("call_id").notNull(),
+  attempt: integer("attempt").notNull(),
+  result: text("result").notNull(), // shared/campaign-dialing.ts CALL_RESULTS
+  callStartedAt: timestamp("call_started_at"),
+  decision: text("decision").notNull(), // retry | final
+  retryAt: timestamp("retry_at"),
+  detail: text("detail"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  oneEach: uniqueIndex("uq_campaign_call_results_call").on(table.callTable, table.callId),
+  contactIdx: index("idx_campaign_call_results_contact").on(table.contactId, table.attempt),
+  campaignIdx: index("idx_campaign_call_results_campaign").on(table.campaignId, table.createdAt),
+}));
+
+/** CAL-03: an uploaded spreadsheet waiting to be mapped and imported (kept 7 days), then its report. */
+export const contactImports = pgTable("contact_imports", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  fileName: text("file_name").notNull(),
+  sheets: jsonb("sheets").$type<Array<{ name: string; rows: string[][] }>>().notNull(),
+  settings: jsonb("settings").$type<Record<string, unknown>>(), // sheet, header row, mapping, default country, target
+  status: text("status").notNull().default("uploaded"), // uploaded | imported
+  report: jsonb("report").$type<Record<string, unknown>>(), // counts and per-row results
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  importedAt: timestamp("imported_at"),
+}, (table) => ({
+  userIdx: index("idx_contact_imports_user").on(table.userId, table.createdAt),
+}));
+
+/** CAL-03: a column mapping remembered for a set of headers, re-applied to the next file with the same headers. */
+export const importMappings = pgTable("import_mappings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  headerKey: text("header_key").notNull(),
+  headers: text("headers").array().notNull(),
+  mapping: jsonb("mapping").$type<Record<string, string>>().notNull(),
+  defaultCountry: text("default_country"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  oneEach: uniqueIndex("uq_import_mappings_headers").on(table.userId, table.headerKey),
+}));
+
+/** CAL-04: a contact list — static (members) or a segment (a saved filter, shared/segments.ts). */
+export const contactLists = pgTable("contact_lists", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  description: text("description"),
+  kind: text("kind").notNull().default("static"), // static | segment
+  filter: jsonb("filter").$type<Record<string, unknown>>(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_contact_lists_user").on(table.userId),
+}));
+
+export const contactListMembers = pgTable("contact_list_members", {
+  listId: varchar("list_id").notNull().references(() => contactLists.id, { onDelete: "cascade" }),
+  globalContactId: varchar("global_contact_id").notNull().references(() => globalContacts.id, { onDelete: "cascade" }),
+  addedAt: timestamp("added_at").notNull().defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.listId, table.globalContactId] }),
+  contactIdx: index("idx_contact_list_members_contact").on(table.globalContactId),
 }));

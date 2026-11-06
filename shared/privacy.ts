@@ -48,7 +48,7 @@ const csvCell = (v: unknown) => {
   if (v === null || v === undefined) return "";
   let s = typeof v === "object" ? JSON.stringify(v) : String(v);
   // Spreadsheet formula injection: a cell starting with = + - @ (or tab / CR) is shown as text.
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?\d[\d ().-]*$/.test(s)) s = `'${s}`; // a plain number like "+971…" stays a number
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 

@@ -819,6 +819,15 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
       if (campaign.status !== "pending" && campaign.status !== "draft" && campaign.status !== "scheduled") {
         return res.status(400).json({ error: "Campaign is already running or completed" });
       }
+
+      // CAL-04: the campaign's lists / segments become its contacts now (segments as they are at launch).
+      try {
+        const { syncAudience } = await import("../contact-lists/service");
+        await syncAudience(req.userId!, campaign.id);
+        Object.assign(campaign, await storage.getCampaign(campaign.id));
+      } catch (e: any) {
+        return res.status(e?.status ?? 500).json({ error: e?.message ?? "The campaign's lists could not be applied" });
+      }
       
       // Check for phone number based on agent type
       // SIP phone numbers are only valid when SIP plugin is enabled
