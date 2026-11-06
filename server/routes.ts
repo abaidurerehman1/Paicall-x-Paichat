@@ -160,6 +160,12 @@ import { createContactImportRoutes } from "./contact-imports/routes";
 import { createContactListRoutes } from "./contact-lists/routes";
 import { createCampaignDialingRoutes } from "./campaign-dialing/routes";
 import { startCampaignResultsJob } from "./campaign-dialing/service";
+import { createVoicemailWebhooks } from "./voicemail/routes";
+import { createLiveCallRoutes, createLiveTransferWebhooks } from "./live-calls/routes";
+import { setupLiveCallRealtime } from "./live-calls/realtime";
+import { sweepTransfers } from "./live-calls/warm-transfer";
+import { createCampaignAnalyticsRoutes, createCampaignInsightRoutes } from "./campaign-analytics/routes";
+import { startCampaignReportJob } from "./campaign-analytics/report-job";
 import { createMailboxRoutes } from "./mail/routes";
 import { registerToolExecutor } from "./chat-tools/registry";
 import { startMemoryJob } from "./memory/service";
@@ -1872,6 +1878,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // CHT-05: unified inbox (reply, notes, snooze, panel, AI suggestion, canned replies) + realtime socket
   app.use("/api/conversations", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createInboxRoutes(), createConversationsRoutes());
   setupInboxRealtime(httpServer);
+  // CAL-10: listen to / take over live calls from the browser
+  setupLiveCallRealtime(httpServer);
 
   // CHT-01: WhatsApp channel (Embedded Signup, AI replies, templates, usage, media)
   app.use("/api/whatsapp", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createWhatsAppRoutes());
@@ -1930,6 +1938,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/contact-lists", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createContactListRoutes());
   app.use("/api/campaigns", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCampaignDialingRoutes());
   startCampaignResultsJob();
+  // CAL-11 / CAL-12: analytics, A/B variants, the scheduled campaign report
+  app.use("/api/campaigns", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCampaignInsightRoutes());
+  app.use("/api/campaign-analytics", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCampaignAnalyticsRoutes());
+  startCampaignReportJob();
+  // CAL-10: live calls board, whisper, warm transfer
+  app.use("/api/live-calls", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createLiveCallRoutes());
+  setInterval(() => sweepTransfers().catch((e) => console.error("[Warm transfer] sweep:", e?.message ?? e)), 60_000).unref();
   // CHT-06: chatbot / agent actions that needed approval run once approved.
   registerToolExecutor();
   // CHT-07: rolling memory of each contact's conversations.
@@ -1949,6 +1964,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // FIN-02: invoices read by the AI (before /api/finance), and the forwarded-email inbox
   app.use("/api/finance/documents", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createDocumentRoutes());
   app.use("/api/webhooks/finance-inbox", createFinanceInboxWebhook());
+  // CAL-09: answering-machine webhooks from Twilio / Plivo (signed URLs)
+  app.use("/api/voicemail", createVoicemailWebhooks());
+  // CAL-10: the team member's phone during a warm transfer (URLs carry the transfer's token)
+  app.use("/api/live-transfer", createLiveTransferWebhooks());
   app.use("/api/finance", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createFinanceRoutes());
 
   // DSH-02: the AI assistant · DSH-03: briefings · DSH-05: needs attention and notification channels · DSH-07: global search

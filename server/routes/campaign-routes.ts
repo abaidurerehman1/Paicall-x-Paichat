@@ -824,6 +824,9 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
       try {
         const { syncAudience } = await import("../contact-lists/service");
         await syncAudience(req.userId!, campaign.id);
+        // CAL-12: every contact gets its A/B variant before the first dial (exact shares).
+        const { assignVariants } = await import("../campaign-variants/service");
+        await assignVariants(campaign.id);
         Object.assign(campaign, await storage.getCampaign(campaign.id));
       } catch (e: any) {
         return res.status(e?.status ?? 500).json({ error: e?.message ?? "The campaign's lists could not be applied" });

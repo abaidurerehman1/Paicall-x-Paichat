@@ -25,6 +25,7 @@ import { getDomain } from "../../../utils/domain";
 import { webhookDeliveryService } from "../../../services/webhook-delivery";
 import { CRMLeadService } from "../../../services/crm-lead.service";
 import { assertDialable } from "../../../calling/compliance";
+import { plivoAmdOptions } from "../../../voicemail/service";
 
 type InsertPlivoCall = typeof plivoCalls.$inferInsert;
 type PlivoCallRecord = typeof plivoCalls.$inferSelect;
@@ -100,6 +101,8 @@ export class PlivoCallService {
     agentId?: string;
     plivoPhoneNumberId?: string;
     flowId?: string; // Override flowId for test calls (uses agent.flowId if not provided)
+    /** Extra call metadata (CAL-12: the A/B variant). */
+    metadata?: Record<string, unknown>;
     agentConfig: {
       voice: OpenAIVoice;
       model: OpenAIRealtimeModel;
@@ -199,6 +202,7 @@ export class PlivoCallService {
           firstMessage: params.agentConfig.firstMessage,
           tools: serializedTools,
           plivoCredentialId: credential.id,
+          ...(params.metadata ?? {}),
         },
       } as InsertPlivoCall)
       .returning();
@@ -225,6 +229,8 @@ export class PlivoCallService {
           maxDuration: PlivoEngineConfig.defaults.maxCallDuration,
           maxRingingDuration: 45,
           hangupOnRingTimeout: true,
+          // CAL-09: answering-machine detection when the campaign handles voicemail
+          ...(await plivoAmdOptions(params.campaignId, callRecord.id)),
         }
       );
 

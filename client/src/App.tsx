@@ -35,6 +35,7 @@ const Agents = lazy(() => import("@/pages/Agents"));
 const AiEmployeesPage = lazy(() => import("@/pages/AiEmployeesPage"));
 const KnowledgeLibraryPage = lazy(() => import("@/pages/KnowledgeLibraryPage"));
 const CallbacksPage = lazy(() => import("@/pages/CallbacksPage"));
+const LiveCallsPage = lazy(() => import("@/pages/LiveCallsPage"));
 const VoicePlayground = lazy(() => import("@/pages/VoicePlayground"));
 const Voices = lazy(() => import("@/pages/Voices"));
 const PhoneNumbers = lazy(() => import("@/pages/PhoneNumbers"));
@@ -463,6 +464,7 @@ function UserRouter() {
                   <Route path="/app/ai-employees" component={AiEmployeesPage} />
                   <Route path="/app/knowledge" component={KnowledgeLibraryPage} />
                   <Route path="/app/callbacks" component={CallbacksPage} />
+                  <Route path="/app/live-calls" component={LiveCallsPage} />
                   <Route path="/app/agents" component={Agents} />
                   <Route path="/app/agents/:id/voice-playground" component={VoicePlayground} />
                   <Route path="/app/conversations" component={PluginConversationsPage} />
@@ -578,6 +580,7 @@ function TeamMemberRouter() {
                   <Route path="/app/ai-employees" component={AiEmployeesPage} />
                   <Route path="/app/knowledge" component={KnowledgeLibraryPage} />
                   <Route path="/app/callbacks" component={CallbacksPage} />
+                  <Route path="/app/live-calls" component={LiveCallsPage} />
                   <Route path="/app/agents" component={Agents} />
                   <Route path="/app/agents/:id/voice-playground" component={VoicePlayground} />
                   <Route path="/app/conversations" component={PluginConversationsPage} />

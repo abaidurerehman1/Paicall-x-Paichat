@@ -366,6 +366,8 @@ export const contacts = pgTable("contacts", {
   attempts: integer("attempts").notNull().default(0),
   lastAttemptAt: timestamp("last_attempt_at"),
   lastResult: text("last_result"),
+  // CAL-12: the A/B variant (campaign_variants) this contact is called with
+  variantId: varchar("variant_id").references(() => campaignVariants.id, { onDelete: "set null" }),
   // PLT-05: the person this row belongs to (set by the database, see migrations/0002_global_contacts_linking.sql).
   globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -481,6 +483,10 @@ export const workspaces = pgTable("workspaces", {
   financeInboxToken: text("finance_inbox_token").unique(),
   // FIN-04: { enabled, recipients[], groupBy[] } — the monthly report by email (server/finance/report-jobs.ts)
   financeReportSchedule: jsonb("finance_report_schedule").$type<Record<string, unknown>>(),
+  // CAL-11: { enabled, recipients[], frequency } — the campaign report by email (server/campaign-analytics/report-job.ts)
+  campaignReportSchedule: jsonb("campaign_report_schedule").$type<Record<string, unknown>>(),
+  // CAL-10: { warmTransfer: { enabled, ringSeconds, maxReps, callbackAfterMinutes } } (shared/live-calls.ts)
+  liveCallSettings: jsonb("live_call_settings").$type<Record<string, unknown>>(),
   // FIN-05: { missingInvoiceDays, duplicateWindowDays, digest } (server/finance/checks.ts)
   financeCheckSettings: jsonb("finance_check_settings").$type<Record<string, unknown>>(),
   // DSH-05: channels per notification type, quiet hours, digest time (shared/notifications.ts)
@@ -5865,6 +5871,61 @@ export const campaignCallResults = pgTable("campaign_call_results", {
   oneEach: uniqueIndex("uq_campaign_call_results_call").on(table.callTable, table.callId),
   contactIdx: index("idx_campaign_call_results_contact").on(table.contactId, table.attempt),
   campaignIdx: index("idx_campaign_call_results_campaign").on(table.campaignId, table.createdAt),
+}));
+
+/** CAL-12: an A/B variant of a campaign — another agent and/or script, with its share of the contacts. */
+export const campaignVariants = pgTable("campaign_variants", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  campaignId: varchar("campaign_id").notNull().references(() => campaigns.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  agentId: varchar("agent_id").notNull().references(() => agents.id, { onDelete: "cascade" }),
+  firstMessage: text("first_message"), // replaces the agent's first message for this variant
+  instructions: text("instructions"), // added to the agent's prompt for this variant (the "script")
+  weight: integer("weight").notNull().default(50), // share of the contacts, relative to the other variants
+  status: text("status").notNull().default("active"), // active | stopped | winner
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  campaignIdx: index("idx_campaign_variants_campaign").on(table.campaignId),
+}));
+
+/** CAL-10: a warm transfer — the team members rung, who took it, or the callback booked instead. */
+export const callTransfers = pgTable("call_transfers", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  engine: text("engine").notNull(), // twilio-openai | plivo
+  callTable: text("call_table").notNull(),
+  callId: varchar("call_id").notNull(),
+  callKey: text("call_key").notNull(), // Twilio CallSid / Plivo CallUUID of the prospect's call
+  campaignId: varchar("campaign_id"),
+  prospectName: text("prospect_name"),
+  prospectPhone: text("prospect_phone"),
+  fromNumber: text("from_number").notNull(),
+  summary: text("summary").notNull(),
+  token: text("token").notNull(), // in the webhook URLs of this transfer
+  status: text("status").notNull().default("ringing"), // ringing | connected | no_answer | failed
+  reps: jsonb("reps").$type<Array<{ repId: string; name: string; phone: string; legId: string | null; state: string }>>().notNull(),
+  acceptedRepId: varchar("accepted_rep_id"),
+  requestedBy: text("requested_by").notNull().default("ai"), // ai | supervisor
+  callbackId: varchar("callback_id"),
+  detail: text("detail"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  connectedAt: timestamp("connected_at"),
+  endedAt: timestamp("ended_at"),
+}, (table) => ({
+  callIdx: index("idx_call_transfers_call").on(table.callTable, table.callId),
+  userIdx: index("idx_call_transfers_user").on(table.userId, table.createdAt),
+}));
+
+/** CAL-11: one scheduled campaign report sent per account and period. */
+export const campaignReportSends = pgTable("campaign_report_sends", {
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  period: text("period").notNull(), // "2026-W45" or "2026-11-06"
+  result: text("result"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.userId, table.period] }),
 }));
 
 /** CAL-03: an uploaded spreadsheet waiting to be mapped and imported (kept 7 days), then its report. */

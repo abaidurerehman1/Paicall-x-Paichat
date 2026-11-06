@@ -1,23 +1,29 @@
 /**
- * CAL-03 / 04 / 05 / 06 on a campaign: who it calls (lists and segments to include / leave out, or an imported
- * file), its retry rules and pacing, why it is waiting, and the attempts per contact with the next retry.
+ * CAL-03 / 04 / 05 / 06 / 09 on a campaign: who it calls (lists and segments to include / leave out, or an imported
+ * file), its retry rules and pacing, what happens when a machine answers, why it is waiting, and the attempts per
+ * contact with the next retry.
  */
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Gauge, History, Loader2, RefreshCw, Upload, Users } from "lucide-react";
+import { Gauge, History, Loader2, RefreshCw, Sparkles, Upload, Users, Voicemail } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AuthStorage } from "@/lib/auth-storage";
 import { DataCard } from "@/components/layout/DataCard";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { ImportWizard } from "@/components/contacts/ImportWizard";
 import { useLists } from "@/components/contacts/ContactLists";
-import { CALL_RESULT_LABEL, RETRYABLE, type CallResult, type DialRules } from "@shared/campaign-dialing";
+import {
+  CALL_RESULT_LABEL, RETRYABLE, VOICEMAIL_ACTION_LABEL, VOICEMAIL_ACTIONS, type CallResult, type DialRules, type VoicemailRules,
+} from "@shared/campaign-dialing";
 
 type RulesResponse = { rules: DialRules; caps: { maxConcurrent: number; maxPerDay: number | null }; provider: string; dialStatus: string | null };
 type Attempt = {
@@ -102,8 +108,9 @@ function RulesCard({ campaignId }: { campaignId: string }) {
         <div className="flex flex-wrap items-center gap-3">
           <span>Retry when:</span>
           {RETRYABLE.map((x) => (
-            <label key={x} className="flex items-center gap-1"><Checkbox checked={r.retry.retryOn.includes(x)} data-testid={`retry-on-${x}`}
-              onCheckedChange={(v) => setR({ ...r, retry: { ...r.retry, retryOn: v ? [...r.retry.retryOn, x] : r.retry.retryOn.filter((y) => y !== x) } })} />{CALL_RESULT_LABEL[x]}</label>
+            <label key={x} className="flex items-center gap-1" title={x === "voicemail" && r.voicemail.action !== "off" ? "Set by 'When a machine answers' below" : undefined}>
+              <Checkbox checked={r.retry.retryOn.includes(x)} data-testid={`retry-on-${x}`} disabled={x === "voicemail" && r.voicemail.action !== "off"}
+                onCheckedChange={(v) => setR({ ...r, retry: { ...r.retry, retryOn: v ? [...r.retry.retryOn, x] : r.retry.retryOn.filter((y) => y !== x) } })} />{CALL_RESULT_LABEL[x]}</label>
           ))}
           <span className="text-xs text-muted-foreground">Answered calls (interested, not interested…) are never retried.</span>
         </div>
@@ -117,9 +124,90 @@ function RulesCard({ campaignId }: { campaignId: string }) {
           Your plan allows up to {data.data.caps.maxConcurrent} calls at once{data.data.caps.maxPerDay ? ` and ${data.data.caps.maxPerDay} a day` : ""}. Calling hours, Do-not-call and the frequency cap always apply.
           {elevenLabs && " This agent's engine dials in batches: each batch takes at most the calls-at-once limit, and the next one starts when it has finished."}
         </p>
+        <VoicemailSection campaignId={campaignId} value={r.voicemail} supported={!elevenLabs}
+          onChange={(voicemail) => setR({
+            ...r, voicemail,
+            retry: {
+              ...r.retry,
+              retryOn: voicemail.action === "retry" ? [...new Set<CallResult>([...r.retry.retryOn, "voicemail"])]
+                : voicemail.action === "off" ? r.retry.retryOn : r.retry.retryOn.filter((x) => x !== "voicemail"),
+            },
+          })} />
         <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending} data-testid="button-save-dial-rules">Save</Button>
       </div>
     </DataCard>
+  );
+}
+
+/** CAL-09: what happens when an answering machine picks up. */
+function VoicemailSection({ campaignId, value, supported, onChange }: { campaignId: string; value: VoicemailRules; supported: boolean; onChange: (v: VoicemailRules) => void }) {
+  const { toast } = useToast();
+  const [busy, setBusy] = useState<"upload" | "generate" | null>(null);
+  const upload = async (file: File) => {
+    setBusy("upload");
+    try {
+      const fd = new FormData();
+      fd.append("audio", file);
+      const auth = AuthStorage.getAuthHeader();
+      const res = await fetch("/api/audio/upload", { method: "POST", body: fd, headers: auth ? { Authorization: auth } : {} });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || !body?.url) throw new Error(body?.error || "Upload failed");
+      onChange({ ...value, audioUrl: body.url });
+    } catch (e) {
+      toast({ title: "Not uploaded", description: errText(e), variant: "destructive" });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const generate = async () => {
+    setBusy("generate");
+    try {
+      const res = await (await apiRequest("POST", `/api/campaigns/${campaignId}/voicemail/recording`, { text: value.text })).json();
+      onChange({ ...value, audioUrl: res.data.audioUrl });
+    } catch (e) {
+      toast({ title: "Not generated", description: errText(e), variant: "destructive" });
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="space-y-3 rounded-md border p-3" data-testid="voicemail-settings">
+      <div className="flex flex-wrap items-center gap-3">
+        <Voicemail className="h-4 w-4 text-muted-foreground" />
+        <Label className="font-medium">When a machine answers</Label>
+        <Select value={value.action} onValueChange={(action) => onChange({ ...value, action: action as VoicemailRules["action"] })} disabled={!supported && value.action === "off"}>
+          <SelectTrigger className="w-80" data-testid="select-voicemail-action"><SelectValue /></SelectTrigger>
+          <SelectContent>{VOICEMAIL_ACTIONS.map((a) => <SelectItem key={a} value={a}>{VOICEMAIL_ACTION_LABEL[a]}</SelectItem>)}</SelectContent>
+        </Select>
+      </div>
+      {!supported && <p className="text-xs text-muted-foreground">Voicemail handling needs a Plivo or Twilio + OpenAI agent (ElevenLabs places its calls itself).</p>}
+      {value.action === "message" && (
+        <div className="space-y-2">
+          <p className="text-xs text-muted-foreground">Played after the beep, then the call ends. Upload an MP3 / WAV, or write the message and generate it in the agent's voice.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border px-3 py-1.5 text-xs hover:bg-muted">
+              {busy === "upload" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}Upload recording
+              <input type="file" accept="audio/mpeg,audio/wav,.mp3,.wav" className="hidden" data-testid="input-voicemail-file" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+            </label>
+            {value.audioUrl && <audio controls src={value.audioUrl} className="h-8" data-testid="voicemail-audio" />}
+            {value.audioUrl && <Button size="sm" variant="ghost" onClick={() => onChange({ ...value, audioUrl: null })}>Remove</Button>}
+          </div>
+          <Textarea rows={2} value={value.text ?? ""} placeholder="Hi {{first_name}}, this is Sara from Palm Homes about the villa launch. Call us back on 04 123 4567." onChange={(e) => onChange({ ...value, text: e.target.value })} data-testid="input-voicemail-text" />
+          <Button size="sm" variant="outline" onClick={generate} disabled={busy !== null || !(value.text ?? "").trim()} data-testid="button-generate-voicemail">
+            {busy === "generate" ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Sparkles className="mr-1 h-3.5 w-3.5" />}Generate recording from the text
+          </Button>
+        </div>
+      )}
+      {value.action === "ai_message" && (
+        <div className="space-y-1">
+          <Label className="text-xs">What the message should say</Label>
+          <Textarea rows={3} value={value.text ?? ""} placeholder="Introduce Sara from Palm Homes, mention the new villas in Dubai Hills from AED 2M, ask them to call back on 04 123 4567." onChange={(e) => onChange({ ...value, text: e.target.value })} data-testid="input-voicemail-brief" />
+          <p className="text-xs text-muted-foreground">For each person AI writes a short message from this (with their name and details) and leaves it in the agent's voice after the beep.</p>
+        </div>
+      )}
+      {value.action === "retry" && <p className="text-xs text-muted-foreground">Hangs up and tries again later, by the retry rules above (calls per contact and time apart).</p>}
+      {value.action === "hangup" && <p className="text-xs text-muted-foreground">Hangs up at once; the contact is not called again.</p>}
+    </div>
   );
 }
 

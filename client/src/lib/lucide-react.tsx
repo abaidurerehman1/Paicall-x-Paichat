@@ -269,4 +269,9 @@ export {
   Camera as Camera,
   HardHat as HardHat,
   Archive as Archive,
+  Voicemail as Voicemail,
+  Trophy as Trophy,
+  Flask as FlaskConical,
+  Ear as Ear,
+  Broadcast as Broadcast,
 } from "@phosphor-icons/react";

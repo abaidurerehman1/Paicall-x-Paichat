@@ -81,6 +81,10 @@ export async function saveDialRules(userId: string, campaignId: string, raw: unk
     if (e instanceof DialRulesInputError) throw new DialRulesError(400, e.message);
     throw e;
   }
+  // CAL-09: machine detection runs on our own call engines; ElevenLabs places its calls itself.
+  if (rules.voicemail.action !== "off" && !["plivo", "twilio_openai"].includes(String(c.telephony_provider ?? ""))) {
+    throw new DialRulesError(400, "Voicemail handling needs a Plivo or Twilio + OpenAI agent on this campaign");
+  }
   // The Plivo / Twilio + OpenAI runs read their calls-at-once limit from config.maxConcurrentCalls.
   await utcQuery(pool,
     `UPDATE campaigns SET dial_rules = $3::jsonb, retry_enabled = $4,
@@ -91,7 +95,7 @@ export async function saveDialRules(userId: string, campaignId: string, raw: unk
 
 // ── Counts for pacing ────────────────────────────────────────────────────────────────
 
-async function zoneOf(c: any): Promise<string> {
+export async function zoneOf(c: any): Promise<string> {
   if (isTimeZone(c.schedule_timezone)) return c.schedule_timezone;
   const ws = await getWorkspaceSettings(c.user_id).catch(() => null);
   return isTimeZone(ws?.timezone) ? ws!.timezone! : "UTC";
@@ -244,7 +248,7 @@ async function recordResult(k: any) {
     const attempt = (contact.attempts ?? 0) + 1;
     const plan = contact.status === "skipped"
       ? { kind: "final" as const, contactStatus: "failed" as const, detail: "Skipped (not allowed to call)" }
-      : afterCall(rulesOf(contact).retry, attempt, result, new Date(k.ended_at));
+      : afterCall(rulesOf(contact).retry, attempt, result, new Date(k.ended_at), k.metadata?.voicemail?.left === true);
     const inserted = await utcQuery(client,
       `INSERT INTO campaign_call_results (user_id, campaign_id, contact_id, call_table, call_id, attempt, result, call_started_at, decision, retry_at, detail)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (call_table, call_id) DO NOTHING`,

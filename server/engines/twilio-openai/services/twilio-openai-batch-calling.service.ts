@@ -17,6 +17,7 @@ import { dialableContacts, gateQueuedContact, nextDeferredAt, queueContext, type
 import { campaigns, contacts, twilioOpenaiCalls, agents, phoneNumbers } from "@shared/schema";
 import { eq, inArray, ne, and, sql } from "drizzle-orm";
 import { TwilioOpenAICallService } from "./twilio-openai-call.service";
+import { agentForContact } from "../../../campaign-variants/service";
 import { logger } from "../../../utils/logger";
 import { OpenAIPoolService } from "../../plivo/services/openai-pool.service";
 import { TWILIO_OPENAI_CONFIG } from "../config/twilio-openai-config";
@@ -486,12 +487,15 @@ export class TwilioOpenAIBatchCallingService {
         .set({ status: "in_progress" })
         .where(eq(contacts.id, contact.id));
 
-      const systemPrompt = this.buildSystemPrompt(contact);
-      const firstMessage = this.buildFirstMessage(contact);
+      // CAL-12: in an A/B test the contact is called with its variant's agent and script.
+      const { agent, variantId } = await agentForContact(this.config.campaignId, contact, this.agent, async (id) =>
+        (await db.select().from(agents).where(and(eq(agents.id, id), eq(agents.userId, this.config!.userId))).limit(1))[0] ?? null);
+      const systemPrompt = this.buildSystemPrompt(contact, agent);
+      const firstMessage = this.buildFirstMessage(contact, agent);
 
       const result = await TwilioOpenAICallService.initiateCall({
         userId: this.config.userId,
-        agentId: this.config.agentId,
+        agentId: agent.id,
         toNumber: contact.phone,
         fromNumberId: this.config.phoneNumberId,
         campaignId: this.config.campaignId,
@@ -501,6 +505,7 @@ export class TwilioOpenAIBatchCallingService {
           contactName: `${contact.firstName} ${contact.lastName || ""}`.trim(),
           customSystemPrompt: systemPrompt,
           customFirstMessage: firstMessage,
+          ...(variantId ? { variantId } : {}),
         },
       });
 
@@ -697,8 +702,8 @@ export class TwilioOpenAIBatchCallingService {
     this.activeCalls.clear();
   }
 
-  private buildSystemPrompt(contact: Contact): string {
-    let prompt = this.agent?.systemPrompt || "";
+  private buildSystemPrompt(contact: Contact, agent: Agent | null = this.agent): string {
+    let prompt = agent?.systemPrompt || "";
     
     // Substitute contact variables in the prompt
     prompt = prompt.replace(/\{firstName\}/g, contact.firstName);
@@ -730,8 +735,8 @@ export class TwilioOpenAIBatchCallingService {
     return prompt;
   }
 
-  private buildFirstMessage(contact: Contact): string | undefined {
-    let message = this.agent?.firstMessage || "";
+  private buildFirstMessage(contact: Contact, agent: Agent | null = this.agent): string | undefined {
+    let message = agent?.firstMessage || "";
     if (!message) return undefined;
 
     const fullName = contact.lastName 

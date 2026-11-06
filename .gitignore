@@ -21,3 +21,6 @@ uploads/
 .play-audio-webhook-secret
 .migrations-check-*/
 data/
+
+# Uploaded / generated audio (voicemail recordings, CAL-09): user content, never committed
+public/audio/

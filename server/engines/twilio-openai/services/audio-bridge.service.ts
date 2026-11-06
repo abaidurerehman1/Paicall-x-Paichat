@@ -32,6 +32,8 @@ import type {
 } from "../types";
 import { getTwilioClient, resolveTwilioCredentialsForE164, getTwilioClientFromCredentials } from "../../../services/twilio-connector";
 import { getDomain } from "../../../utils/domain";
+import { liveHub } from "../../../live-calls/hub";
+import { startWarmTransfer } from "../../../live-calls/warm-transfer";
 import { validateWebhookUrl } from "../../../utils/url-validator";
 import { generateTransferTwiML, generateHangupTwiML } from "../config/twilio-openai-config";
 import { openaiPoolManager } from "../../../infrastructure";
@@ -474,6 +476,8 @@ BACKGROUND NOISE HANDLING:
         case "response.audio.delta":
         case "response.output_audio.delta":
           if (message.delta) {
+            // CAL-10: while a supervisor has the call, the AI's audio is dropped.
+            if (liveHub.isTakenOver(callSid)) break;
             if (session.onAudioCallback) {
               session.onAudioCallback(message.delta);
             }
@@ -487,6 +491,7 @@ BACKGROUND NOISE HANDLING:
                 },
               }));
             }
+            liveHub.agentAudio(callSid, message.delta);
           }
           break;
 
@@ -513,6 +518,7 @@ BACKGROUND NOISE HANDLING:
             if (session.onTranscriptCallback) {
               session.onTranscriptCallback(message.transcript, true);
             }
+            liveHub.transcript(callSid, "assistant", message.transcript);
             console.log(`[TwilioOpenAI Bridge] Agent: "${message.transcript.substring(0, 100)}..."`);
           }
           break;
@@ -524,6 +530,7 @@ BACKGROUND NOISE HANDLING:
               text: message.transcript,
               timestamp: new Date(),
             });
+            liveHub.transcript(callSid, "user", message.transcript);
             console.log(`[TwilioOpenAI Bridge] User: "${message.transcript.substring(0, 100)}..."`);
           }
           break;
@@ -832,7 +839,16 @@ BACKGROUND NOISE HANDLING:
         const actionResult = result as Record<string, unknown>;
         
         // Track successful transfers
-        if (actionResult.action === "transfer") {
+        // CAL-10: a warm transfer to an available team member first, when the workspace switched it on.
+        const warm = actionResult.action === "transfer"
+          ? await startWarmTransfer({ engine: "twilio-openai", callKey: callSid, requestedBy: "ai" }).catch((e: any) => {
+              console.error(`[TwilioOpenAI Bridge] Warm transfer failed, using the transfer number:`, e?.message ?? e);
+              return null;
+            })
+          : null;
+        if (warm?.started) {
+          result = { ...actionResult, warmTransfer: true, transferSuccess: true, message: warm.message };
+        } else if (actionResult.action === "transfer") {
           const targetNumber = actionResult.phoneNumber as string;
           console.log(`[TwilioOpenAI Bridge] Executing transfer to ${targetNumber}`);
           
@@ -1016,6 +1032,7 @@ BACKGROUND NOISE HANDLING:
           session.twilioStreamReady = true;
           console.log(`[TwilioOpenAI Bridge] Stream started: ${event.start.streamSid}, callSid: ${event.start.callSid}`);
           this.armDeadLineWatchdog(session);
+          this.registerLive(session);
           this.trySendFirstMessage(session);
           
           // Process any pending audio requests that were queued before stream was ready
@@ -1029,6 +1046,9 @@ BACKGROUND NOISE HANDLING:
       case "media":
         if (event.media?.payload) {
           this.observeInboundFrame(session, event.media.payload);
+          liveHub.callerAudio(callSid, event.media.payload);
+          // CAL-10: while a supervisor has the call, the caller talks to them, not to the AI.
+          if (liveHub.isTakenOver(callSid)) break;
           if (session.openaiWs && session.openaiWs.readyState === WebSocket.OPEN) {
             session.openaiWs.send(JSON.stringify({
               type: "input_audio_buffer.append",
@@ -1159,6 +1179,7 @@ BACKGROUND NOISE HANDLING:
       }));
       console.log(`[TwilioOpenAI Bridge] Cleared Twilio audio buffer for ${callSid}`);
     }
+    liveHub.agentInterrupted(callSid);
     
     // 3. Optionally clear OpenAI's input audio buffer to start fresh
     // (commented out as it may discard user's speech - let VAD handle this)
@@ -1176,6 +1197,7 @@ BACKGROUND NOISE HANDLING:
     }
 
     console.log(`[TwilioOpenAI Bridge] Ending session for ${callSid}`);
+    liveHub.unregister(callSid);
     
     // Remove connection from the pool manager
     openaiPoolManager.removeConnection(callSid);
@@ -1203,6 +1225,29 @@ BACKGROUND NOISE HANDLING:
       transcript,
       transcriptParts: session.transcriptParts,
     };
+  }
+
+  /** CAL-10: lets supervisors listen, whisper to the AI and take the call over (server/live-calls/hub.ts). */
+  private static registerLive(session: AudioBridgeSession): void {
+    const callSid = session.callSid;
+    liveHub.register(callSid, {
+      engine: "twilio-openai",
+      recordId: null,
+      startedAt: session.startedAt,
+      sendToCaller: (payload) => {
+        if (session.twilioWs && session.twilioWs.readyState === WebSocket.OPEN && session.streamSid) {
+          session.twilioWs.send(JSON.stringify({ event: "media", streamSid: session.streamSid, media: { payload } }));
+        }
+      },
+      interruptAi: () => this.interrupt(callSid),
+      note: (text) => {
+        if (session.openaiWs && session.openaiWs.readyState === WebSocket.OPEN) {
+          session.openaiWs.send(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text }] } }));
+        }
+      },
+      prompt: (text) => { void this.sendMessage(callSid, text); },
+      transcript: () => session.transcriptParts,
+    });
   }
 
   static getSession(callSid: string): AudioBridgeSession | undefined {

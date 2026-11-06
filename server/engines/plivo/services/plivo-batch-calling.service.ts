@@ -17,6 +17,7 @@ import { dialableContacts, gateQueuedContact, nextDeferredAt, queueContext, type
 import { campaigns, contacts, plivoCalls, agents, plivoPhoneNumbers, users, flows } from "@shared/schema";
 import { eq, and, inArray, sql, ne } from "drizzle-orm";
 import { PlivoCallService } from "./plivo-call.service";
+import { agentForContact } from "../../../campaign-variants/service";
 import { logger } from "../../../utils/logger";
 import { OpenAIPoolService } from "./openai-pool.service";
 import { OpenAIAgentFactory } from "./openai-agent-factory";
@@ -507,11 +508,14 @@ export class PlivoBatchCallingService {
         .set({ status: "in_progress" })
         .where(eq(contacts.id, contact.id));
 
-      const agentConfigData = this.agent.config as Record<string, any> || {};
+      // CAL-12: in an A/B test the contact is called with its variant's agent and script.
+      const { agent, variantId } = await agentForContact(this.config.campaignId, contact, this.agent, async (id) =>
+        (await db.select().from(agents).where(and(eq(agents.id, id), eq(agents.userId, this.config!.userId))).limit(1))[0] ?? null);
+      const agentConfigData = agent.config as Record<string, any> || {};
       
       // Use validated voice and model from OpenAIAgentFactory
       const validatedVoice = OpenAIAgentFactory.validateVoice(
-        this.agent.openaiVoice || PlivoEngineConfig.defaults.voice
+        agent.openaiVoice || PlivoEngineConfig.defaults.voice
       );
       const validatedModel = OpenAIAgentFactory.validateModel(
         agentConfigData.openaiModel || PlivoEngineConfig.defaults.model,
@@ -532,13 +536,13 @@ export class PlivoBatchCallingService {
       };
 
       // Check if agent is flow-based and compile the flow
-      if (this.agent.type === "flow" && this.agent.flowId) {
-        logger.info(`Agent is flow-based, fetching flow ${this.agent.flowId}`, undefined, "PlivoBatch");
+      if (agent.type === "flow" && agent.flowId) {
+        logger.info(`Agent is flow-based, fetching flow ${agent.flowId}`, undefined, "PlivoBatch");
         
         const [flow] = await db
           .select()
           .from(flows)
-          .where(eq(flows.id, this.agent.flowId))
+          .where(eq(flows.id, agent.flowId))
           .limit(1);
 
         if (flow) {
@@ -552,7 +556,7 @@ export class PlivoBatchCallingService {
           };
 
           // Use agent language (flows don't have language column)
-          const language = this.agent.language || "en";
+          const language = agent.language || "en";
 
           // Check if flow has pre-compiled data (compiled at save time)
           if (flow.compiledSystemPrompt && flow.compiledTools) {
@@ -575,16 +579,16 @@ export class PlivoBatchCallingService {
               compiledStates: (flow.compiledStates || []) as any[],
               voice: validatedVoice,
               model: validatedModel,
-              temperature: this.agent.temperature ?? 0.7,
+              temperature: agent.temperature ?? 0.7,
               toolContext: {
                 userId: this.config.userId,
                 agentId: this.config.agentId,
                 callId: "", // Will be set after call creation
               },
               language,
-              knowledgeBaseIds: this.agent.knowledgeBaseIds || [],
-              transferPhoneNumber: this.agent.transferPhoneNumber || undefined,
-              transferEnabled: !!this.agent.transferPhoneNumber,
+              knowledgeBaseIds: agent.knowledgeBaseIds || [],
+              transferPhoneNumber: agent.transferPhoneNumber || undefined,
+              transferEnabled: !!agent.transferPhoneNumber,
             });
             
             agentConfig = {
@@ -610,7 +614,7 @@ export class PlivoBatchCallingService {
               model: validatedModel,
               userId: this.config.userId,
               agentId: this.config.agentId,
-              temperature: this.agent.temperature ?? 0.7,
+              temperature: agent.temperature ?? 0.7,
               language,
             });
 
@@ -623,12 +627,12 @@ export class PlivoBatchCallingService {
             };
           }
         } else {
-          logger.warn(`Flow ${this.agent.flowId} not found, falling back to natural agent`, undefined, "PlivoBatch");
+          logger.warn(`Flow ${agent.flowId} not found, falling back to natural agent`, undefined, "PlivoBatch");
           agentConfig = {
             voice: validatedVoice,
             model: validatedModel,
-            systemPrompt: this.buildSystemPrompt(contact),
-            firstMessage: this.buildFirstMessage(contact),
+            systemPrompt: this.buildSystemPrompt(contact, agent),
+            firstMessage: this.buildFirstMessage(contact, agent),
           };
         }
       } else {
@@ -636,8 +640,8 @@ export class PlivoBatchCallingService {
         agentConfig = {
           voice: validatedVoice,
           model: validatedModel,
-          systemPrompt: this.buildSystemPrompt(contact),
-          firstMessage: this.buildFirstMessage(contact),
+          systemPrompt: this.buildSystemPrompt(contact, agent),
+          firstMessage: this.buildFirstMessage(contact, agent),
         };
       }
 
@@ -647,9 +651,10 @@ export class PlivoBatchCallingService {
         userId: this.config.userId,
         campaignId: this.config.campaignId,
         contactId: contact.id,
-        agentId: this.config.agentId,
+        agentId: agent.id,
         plivoPhoneNumberId: this.config.phoneNumberId,
         agentConfig,
+        ...(variantId ? { metadata: { variantId } } : {}),
       });
 
       this.activeCalls.set(plivoCall.id, {
@@ -867,8 +872,8 @@ export class PlivoBatchCallingService {
   /**
    * Build system prompt with contact personalization
    */
-  private buildSystemPrompt(contact: Contact): string {
-    let prompt = this.agent?.systemPrompt || "";
+  private buildSystemPrompt(contact: Contact, agent: Agent | null = this.agent): string {
+    let prompt = agent?.systemPrompt || "";
     
     prompt = prompt.replace(/\{firstName\}/g, contact.firstName);
     prompt = prompt.replace(/\{lastName\}/g, contact.lastName || "");
@@ -887,8 +892,8 @@ export class PlivoBatchCallingService {
    * Build first message with contact personalization
    * Supports both {{contact_name}} (double braces) and {firstName} (single braces) formats
    */
-  private buildFirstMessage(contact: Contact): string | undefined {
-    let message = this.agent?.firstMessage || "";
+  private buildFirstMessage(contact: Contact, agent: Agent | null = this.agent): string | undefined {
+    let message = agent?.firstMessage || "";
     if (!message) return undefined;
 
     const fullName = contact.lastName 

@@ -11,6 +11,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   Home,
   Phone,
+  Radio,
   MessageSquare,
   Target,
   ContactRound,
@@ -114,6 +115,7 @@ export const NAV_GROUPS: NavGroup[] = [
       item("inbox", "nav.inbox", "Inbox", "/app/inbox", Inbox),
       item("conversations", "nav.conversations", "Conversations", "/app/conversations", MessageSquare, { when: (ctx) => ctx.messagingEnabled }),
       item("calls", "nav.calls", "Calls", "/app/calls", Phone),
+      item("live-calls", "nav.liveCalls", "Live calls", "/app/live-calls", Radio),
       item("callbacks", "nav.callbacks", "Callbacks & outcomes", "/app/callbacks", CalendarClock),
     ],
   },

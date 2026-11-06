@@ -1,5 +1,7 @@
 import { CampaignOutcomes } from "@/components/campaigns/CampaignOutcomes";
 import { CampaignDialing } from "@/components/campaigns/CampaignDialing";
+import { CampaignAnalytics } from "@/components/campaigns/CampaignAnalytics";
+import { CampaignVariants } from "@/components/campaigns/CampaignVariants";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, useLocation } from "wouter";
 import { Card } from "@/components/ui/card";
@@ -616,6 +618,7 @@ export default function CampaignDetail() {
           <TabsTrigger value="analytics" data-testid="tab-analytics">{t("campaignDetail.tabs.analytics")}</TabsTrigger>
           <TabsTrigger value="recipients" data-testid="tab-recipients">{t("campaignDetail.tabs.recipients")}</TabsTrigger>
           <TabsTrigger value="lead-quality" data-testid="tab-lead-quality">{t("campaignDetail.tabs.leadQuality")}</TabsTrigger>
+          <TabsTrigger value="ab-test" data-testid="tab-ab-test">A/B test</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="space-y-4">
@@ -887,6 +890,7 @@ export default function CampaignDetail() {
         </TabsContent>
 
         <TabsContent value="analytics" className="space-y-4">
+          <CampaignAnalytics campaignId={id!} campaignName={campaign.name} />
           <ChartCard
             title={t("campaignDetail.analytics.callsOverTime", "Calls Over Time")}
             isEmpty={callsOverTimeData.length === 0}
@@ -1057,6 +1061,10 @@ export default function CampaignDetail() {
               </Table>
             </div>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="ab-test" className="space-y-4">
+          <CampaignVariants campaignId={id!} />
         </TabsContent>
 
         <TabsContent value="lead-quality" className="space-y-4">

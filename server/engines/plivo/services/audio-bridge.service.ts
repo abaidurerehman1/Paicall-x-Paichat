@@ -18,6 +18,8 @@ import axios from "axios";
 import type { AgentConfig, AgentTool, OpenAIVoice, OpenAIRealtimeModel } from "../types";
 import { logger } from "../../../utils/logger";
 import { getDomain } from "../../../utils/domain";
+import { liveHub } from "../../../live-calls/hub";
+import { startWarmTransfer } from "../../../live-calls/warm-transfer";
 import { getTransferWebhookUrl } from "../config/plivo-config";
 import { PlivoRecordingService } from "./plivo-recording.service";
 import { db } from "../../../db";
@@ -389,6 +391,7 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
 
     session.plivoStreamReady = true;
     logger.info(`Plivo stream marked as ready for ${callUuid}`, undefined, "AudioBridge");
+    this.registerLive(session);
     this.trySendFirstMessage(session);
     
     // Start recording after 2 seconds to let call stabilize
@@ -520,6 +523,9 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
             // Convert PCM16 24kHz to mulaw 8kHz for Plivo
             const mulawBuffer = this.pcm16ToMulaw(pcmBuffer);
             const mulawBase64 = mulawBuffer.toString("base64");
+            // CAL-10: while a supervisor has the call, the AI's audio is dropped.
+            if (liveHub.isTakenOver(callUuid)) break;
+            liveHub.agentAudio(callUuid, mulawBase64);
             
             // Send to Plivo via callback
             if (session.onAudioCallback) {
@@ -573,6 +579,7 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
             if (session.onTranscriptCallback) {
               session.onTranscriptCallback(message.transcript, true);
             }
+            liveHub.transcript(callUuid, "assistant", message.transcript);
             logger.info(`Agent said: "${message.transcript.substring(0, 100)}..."`, undefined, "AudioBridge");
           }
           break;
@@ -585,6 +592,7 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
               text: message.transcript,
               timestamp: new Date(),
             });
+            liveHub.transcript(callUuid, "user", message.transcript);
             logger.info(`User said: "${message.transcript.substring(0, 100)}..."`, undefined, "AudioBridge");
           }
           break;
@@ -899,7 +907,16 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
       if (typeof result === "object" && result !== null) {
         const actionResult = result as Record<string, unknown>;
         
-        if (actionResult.action === "transfer") {
+        // CAL-10: a warm transfer to an available team member first, when the workspace switched it on.
+        const warm = actionResult.action === "transfer"
+          ? await startWarmTransfer({ engine: "plivo", callKey: callUuid, recordId: session.callRecordId, requestedBy: "ai" }).catch((e: any) => {
+              logger.error(`Warm transfer failed, using the transfer number: ${e?.message ?? e}`, undefined, "AudioBridge");
+              return null;
+            })
+          : null;
+        if (warm?.started) {
+          result = { ...actionResult, warmTransfer: true, transferSuccess: true, message: warm.message };
+        } else if (actionResult.action === "transfer") {
           const targetNumber = actionResult.phoneNumber as string;
           logger.info(`Executing transfer to ${targetNumber}`, undefined, "AudioBridge");
           
@@ -1007,6 +1024,10 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
       logger.warn(`No session for call ${callUuid}`, undefined, "AudioBridge");
       return;
     }
+
+    liveHub.callerAudio(callUuid, audioBase64);
+    // CAL-10: while a supervisor has the call, the caller talks to them, not to the AI.
+    if (liveHub.isTakenOver(callUuid)) return;
 
     if (!session.openaiWs || session.openaiWs.readyState !== WebSocket.OPEN) {
       return;
@@ -1163,6 +1184,7 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
       }));
       logger.info(`Cleared Plivo audio buffer for ${callUuid}`, undefined, "AudioBridge");
     }
+    liveHub.agentInterrupted(callUuid);
 
     // 3. The cancelled response will never emit response.audio.done - release anything
     // waiting on waitForAudioDone() (e.g. a pending transfer) so it doesn't hang.
@@ -1212,6 +1234,7 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
     }
 
     logger.info(`Ending session for ${callUuid}`, undefined, "AudioBridge");
+    liveHub.unregister(callUuid);
 
     session.status = "disconnected";
     session.endedAt = new Date();
@@ -1843,6 +1866,29 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
   /**
    * Get active session count
    */
+  /** CAL-10: lets supervisors listen, whisper to the AI and take the call over (server/live-calls/hub.ts). */
+  private static registerLive(session: AudioBridgeSession): void {
+    const callUuid = session.callUuid;
+    liveHub.register(callUuid, {
+      engine: "plivo",
+      recordId: session.callRecordId,
+      startedAt: session.startedAt,
+      sendToCaller: (payload) => {
+        if (session.plivoWs && session.plivoWs.readyState === WebSocket.OPEN) {
+          session.plivoWs.send(JSON.stringify({ event: "playAudio", media: { contentType: "audio/x-mulaw", sampleRate: 8000, payload } }));
+        }
+      },
+      interruptAi: () => this.interrupt(callUuid),
+      note: (text) => {
+        if (session.openaiWs && session.openaiWs.readyState === WebSocket.OPEN) {
+          session.openaiWs.send(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text }] } }));
+        }
+      },
+      prompt: (text) => { void this.sendMessage(callUuid, text); },
+      transcript: () => session.transcriptParts,
+    });
+  }
+
   static getActiveSessionCount(): number {
     return this.activeSessions.size;
   }

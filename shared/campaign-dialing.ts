@@ -30,11 +30,31 @@ export interface PacingRules {
   perCallerIdPerDay: number | null;
 }
 
-export interface DialRules { retry: RetryRules; pacing: PacingRules }
+/**
+ * CAL-09: what happens when an answering machine picks up (Plivo, Twilio + OpenAI; ElevenLabs runs its own calls).
+ *   off         no detection: the agent talks as it does today
+ *   hangup      hang up; the contact is done
+ *   message     after the beep, play a recorded message (audioUrl), or read `text` if there is no recording
+ *   ai_message  after the beep, a message written for this contact from `text` (what it should say), in the agent's voice
+ *   retry       hang up and call again later (the retry rules: attempts and gap)
+ */
+export const VOICEMAIL_ACTIONS = ["off", "hangup", "message", "ai_message", "retry"] as const;
+export type VoicemailAction = (typeof VOICEMAIL_ACTIONS)[number];
+export const VOICEMAIL_ACTION_LABEL: Record<VoicemailAction, string> = {
+  off: "Don't detect (the agent talks as usual)",
+  hangup: "Hang up",
+  message: "Leave a recorded message",
+  ai_message: "Leave a personal message written by AI",
+  retry: "Hang up and try again later",
+};
+export interface VoicemailRules { action: VoicemailAction; audioUrl: string | null; text: string | null }
+
+export interface DialRules { retry: RetryRules; pacing: PacingRules; voicemail: VoicemailRules }
 
 export const DEFAULT_DIAL_RULES: DialRules = {
   retry: { maxAttempts: 1, minGapMinutes: 240, retryOn: ["no_answer", "busy"], rotateTimeOfDay: true },
   pacing: { maxConcurrent: 5, perHour: null, perDay: null, perCallerIdPerDay: null },
+  voicemail: { action: "off", audioUrl: null, text: null },
 };
 
 /** What the plan allows (null = the platform default). */
@@ -55,6 +75,7 @@ export function normalizeDialRules(raw: unknown, caps: PlanDialCaps = PLATFORM_C
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, any>;
   const rr = r.retry && typeof r.retry === "object" ? r.retry : {};
   const pr = r.pacing && typeof r.pacing === "object" ? r.pacing : {};
+  const voicemail = normalizeVoicemail(r.voicemail, base.voicemail);
   let retryOn = base.retry.retryOn;
   if (rr.retryOn !== undefined) {
     if (!Array.isArray(rr.retryOn) || rr.retryOn.some((x: unknown) => !(RETRYABLE as readonly unknown[]).includes(x))) {
@@ -62,6 +83,9 @@ export function normalizeDialRules(raw: unknown, caps: PlanDialCaps = PLATFORM_C
     }
     retryOn = [...new Set(rr.retryOn as CallResult[])];
   }
+  // The voicemail choice decides whether a voicemail is retried.
+  if (voicemail.action === "retry" && !retryOn.includes("voicemail")) retryOn = [...retryOn, "voicemail"];
+  if (["hangup", "message", "ai_message"].includes(voicemail.action)) retryOn = retryOn.filter((x) => x !== "voicemail");
   const retry: RetryRules = {
     maxAttempts: rr.maxAttempts === undefined ? base.retry.maxAttempts : int(rr.maxAttempts, "Attempts per contact", 1, 10),
     minGapMinutes: rr.minGapMinutes === undefined ? base.retry.minGapMinutes : int(rr.minGapMinutes, "Time between attempts (minutes)", 10, 7 * 24 * 60),
@@ -78,7 +102,22 @@ export function normalizeDialRules(raw: unknown, caps: PlanDialCaps = PLATFORM_C
   if (caps.maxPerDay !== null && (pacing.perDay ?? Infinity) > caps.maxPerDay) {
     throw new DialRulesInputError(`Your plan allows up to ${caps.maxPerDay.toLocaleString("en-US")} calls per day per campaign`);
   }
-  return { retry, pacing };
+  return { retry, pacing, voicemail };
+}
+
+const AUDIO_URL = /^(\/audio\/[\w.-]+\.(mp3|wav)|https:\/\/[^\s"'<>]+)$/i;
+
+function normalizeVoicemail(raw: unknown, base: VoicemailRules): VoicemailRules {
+  if (raw === undefined) return base;
+  const v = (raw && typeof raw === "object" ? raw : {}) as Record<string, any>;
+  const action = (VOICEMAIL_ACTIONS as readonly string[]).includes(v.action) ? v.action as VoicemailAction : null;
+  if (!action) throw new DialRulesInputError(`When a machine answers: one of ${VOICEMAIL_ACTIONS.join(", ")}`);
+  const audioUrl = v.audioUrl ? String(v.audioUrl).trim() : null;
+  if (audioUrl && !AUDIO_URL.test(audioUrl)) throw new DialRulesInputError("Voicemail recording: an uploaded .mp3 / .wav or an https:// link");
+  const text = v.text ? String(v.text).trim().slice(0, 1000) : null;
+  if (action === "message" && !audioUrl && !text) throw new DialRulesInputError("Recorded message: upload or generate a recording (or write the text to read)");
+  if (action === "ai_message" && !text) throw new DialRulesInputError("Personal message: write what the message should say");
+  return { action, audioUrl, text };
 }
 
 // ── CAL-05: after a call ─────────────────────────────────────────────────────────────
@@ -108,8 +147,9 @@ const MIN = 60_000;
  * What happens to the contact after attempt number `attempt` (1-based) ended with `result` at `endedAt`.
  * Retries are at least the gap after this call; with rotation each retry moves 90 minutes later in the day.
  */
-export function afterCall(rules: RetryRules, attempt: number, result: CallResult, endedAt: Date): AfterCall {
+export function afterCall(rules: RetryRules, attempt: number, result: CallResult, endedAt: Date, voicemailLeft = false): AfterCall {
   if (result === "answered") return { kind: "final", contactStatus: "completed", detail: "Answered" };
+  if (result === "voicemail" && voicemailLeft) return { kind: "final", contactStatus: "completed", detail: "Voicemail left" };
   if (!rules.retryOn.includes(result)) return { kind: "final", contactStatus: "failed", detail: `${result.replace("_", " ")}: not retried by this campaign` };
   if (attempt >= rules.maxAttempts) return { kind: "final", contactStatus: "failed", detail: `No more attempts (${attempt} of ${rules.maxAttempts})` };
   const shift = rules.rotateTimeOfDay ? attempt * 90 * MIN : 0;

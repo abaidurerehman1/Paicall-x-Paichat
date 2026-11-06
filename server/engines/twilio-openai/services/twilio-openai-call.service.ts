@@ -28,6 +28,7 @@ import {
 } from "../config/twilio-openai-config";
 import { OpenAIPoolService } from "../../plivo/services/openai-pool.service";
 import { OpenAIAgentFactory } from "./openai-agent-factory";
+import { twilioAmdOptions } from "../../../voicemail/service";
 import { TwilioOpenAIAudioBridge } from "./audio-bridge.service";
 import { getTwilioClient, getTwilioClientForPhoneNumberId } from "../../../services/twilio-connector";
 import { 
@@ -324,6 +325,8 @@ export class TwilioOpenAICallService {
         statusCallback: getStatusWebhookUrl(),
         statusCallbackEvent: ["initiated", "ringing", "answered", "completed"],
         statusCallbackMethod: "POST",
+        // CAL-09: answering-machine detection when the campaign handles voicemail
+        ...(await twilioAmdOptions(campaignId)),
       });
 
       // Remap session from internal callId to Twilio CallSid so answer webhook can find it
