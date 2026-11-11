@@ -166,6 +166,14 @@ import { setupLiveCallRealtime } from "./live-calls/realtime";
 import { sweepTransfers } from "./live-calls/warm-transfer";
 import { createCampaignAnalyticsRoutes, createCampaignInsightRoutes } from "./campaign-analytics/routes";
 import { startCampaignReportJob } from "./campaign-analytics/report-job";
+import { createCallerIdRoutes } from "./caller-id/routes";
+import { createAgentPerformanceRoutes } from "./agent-performance/routes";
+import { createAgentSandboxRoutes } from "./agent-sandbox/routes";
+import { createMessagingCampaignRoutes, createMessagingReviewRoutes } from "./messaging-campaigns/routes";
+import { startCampaignJobs } from "./messaging-campaigns/service";
+import { createSmsStatusWebhooks, createTrackingRoutes } from "./messaging-tracking/routes";
+import { startReputationJob } from "./messaging-limits/service";
+import { startNumberHealthJob } from "./caller-id/service";
 import { createMailboxRoutes } from "./mail/routes";
 import { registerToolExecutor } from "./chat-tools/registry";
 import { startMemoryJob } from "./memory/service";
@@ -1906,6 +1914,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // CMP-02: unsubscribe (RFC 8058 one-click), preference centre, suppressions, consent, SMS STOP
   app.post("/u/:token", oneClickUnsubscribe());
+  // CMP-06: email open pixel and tracked links (public), and carriers' SMS delivery reports (signed per account)
+  app.use(createTrackingRoutes());
+  app.use("/api/webhooks/sms-status", createSmsStatusWebhooks());
   app.use("/api/public/messaging", publicLimits.messaging, createPublicMessagingRoutes());
   // CHT-02: two-way SMS (STOP / START / HELP, staff replies, Inbox, metering, AI replies)
   app.post("/api/webhooks/twilio/sms", validateTwilioWebhook, twilioSmsWebhook());
@@ -1942,6 +1953,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/campaigns", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCampaignInsightRoutes());
   app.use("/api/campaign-analytics", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCampaignAnalyticsRoutes());
   startCampaignReportJob();
+  // CAL-13: caller-ID health (answer rate per number) and its hourly check
+  app.use("/api/caller-ids", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCallerIdRoutes());
+  startNumberHealthJob();
+  // AGT-05: agent performance dashboard
+  app.use("/api/agent-performance", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createAgentPerformanceRoutes());
+  // AGT-06: agent test sandbox and scenarios
+  app.use("/api/agent-sandbox", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createAgentSandboxRoutes());
+  // CMP-03 / CMP-06 messaging campaigns · CMP-07 auto-pause and the admins' review queue
+  app.use("/api/messaging-campaigns", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createMessagingCampaignRoutes());
+  app.use("/api/admin/messaging-reviews", authenticateToken, requireRole("admin"), createMessagingReviewRoutes());
+  startCampaignJobs();
+  startReputationJob();
   // CAL-10: live calls board, whisper, warm transfer
   app.use("/api/live-calls", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createLiveCallRoutes());
   setInterval(() => sweepTransfers().catch((e) => console.error("[Warm transfer] sweep:", e?.message ?? e)), 60_000).unref();

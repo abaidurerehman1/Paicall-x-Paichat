@@ -36,6 +36,10 @@ const AiEmployeesPage = lazy(() => import("@/pages/AiEmployeesPage"));
 const KnowledgeLibraryPage = lazy(() => import("@/pages/KnowledgeLibraryPage"));
 const CallbacksPage = lazy(() => import("@/pages/CallbacksPage"));
 const LiveCallsPage = lazy(() => import("@/pages/LiveCallsPage"));
+const AgentPerformancePage = lazy(() => import("@/pages/AgentPerformancePage"));
+const AgentSandboxPage = lazy(() => import("@/pages/AgentSandboxPage"));
+const MessagingCampaignsPage = lazy(() => import("@/pages/MessagingCampaignsPage"));
+const MessagingCampaignPage = lazy(() => import("@/pages/MessagingCampaignPage"));
 const VoicePlayground = lazy(() => import("@/pages/VoicePlayground"));
 const Voices = lazy(() => import("@/pages/Voices"));
 const PhoneNumbers = lazy(() => import("@/pages/PhoneNumbers"));
@@ -465,8 +469,12 @@ function UserRouter() {
                   <Route path="/app/knowledge" component={KnowledgeLibraryPage} />
                   <Route path="/app/callbacks" component={CallbacksPage} />
                   <Route path="/app/live-calls" component={LiveCallsPage} />
+                  <Route path="/app/agent-performance" component={AgentPerformancePage} />
                   <Route path="/app/agents" component={Agents} />
                   <Route path="/app/agents/:id/voice-playground" component={VoicePlayground} />
+                  <Route path="/app/agents/:id/sandbox" component={AgentSandboxPage} />
+                  <Route path="/app/messaging-campaigns" component={MessagingCampaignsPage} />
+                  <Route path="/app/messaging-campaigns/:id" component={MessagingCampaignPage} />
                   <Route path="/app/conversations" component={PluginConversationsPage} />
                   <Route path="/app/prompt-templates" component={PromptTemplates} />
                   <Route path="/app/incoming-connections" component={IncomingConnections} />
@@ -581,8 +589,12 @@ function TeamMemberRouter() {
                   <Route path="/app/knowledge" component={KnowledgeLibraryPage} />
                   <Route path="/app/callbacks" component={CallbacksPage} />
                   <Route path="/app/live-calls" component={LiveCallsPage} />
+                  <Route path="/app/agent-performance" component={AgentPerformancePage} />
                   <Route path="/app/agents" component={Agents} />
                   <Route path="/app/agents/:id/voice-playground" component={VoicePlayground} />
+                  <Route path="/app/agents/:id/sandbox" component={AgentSandboxPage} />
+                  <Route path="/app/messaging-campaigns" component={MessagingCampaignsPage} />
+                  <Route path="/app/messaging-campaigns/:id" component={MessagingCampaignPage} />
                   <Route path="/app/conversations" component={PluginConversationsPage} />
                   <Route path="/app/prompt-templates" component={PromptTemplates} />
                   <Route path="/app/incoming-connections" component={IncomingConnections} />

@@ -24,6 +24,12 @@ export async function handleProviderEvent(evt: ProviderEvent): Promise<{ handled
     await utcQuery(pool, `UPDATE bulk_email_messages SET status = $2, error = coalesce($3, error), updated_at = now() WHERE id = $1`, [msg.id, next, evt.detail]);
   }
 
+  // CMP-06: the event on the campaign step that sent this email.
+  if (evt.type === "delivered" || evt.type === "bounced" || evt.type === "complained") {
+    const { recordProviderEvent } = await import("../messaging-tracking/tracking");
+    await recordProviderEvent(msg.user_id, evt.messageId, evt.type, "email").catch((e) => console.warn(`[Bulk email] event not recorded: ${e.message}`));
+  }
+
   let suppressed = 0;
   if (evt.type === "bounced" || evt.type === "complained") {
     const recipients = evt.recipients.length ? evt.recipients : [msg.to_address];

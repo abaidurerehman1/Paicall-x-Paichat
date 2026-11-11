@@ -20,6 +20,7 @@ import {
   retryGate, type DialRules, type PacingCounts, type PlanDialCaps,
 } from "@shared/campaign-dialing";
 import { isTimeZone } from "@shared/callbacks";
+import { callerIdFor, poolCallerIdToday } from "../caller-id/service";
 
 const JOB_MS = Math.max(Number(process.env.CAMPAIGN_RESULTS_JOB_MS) || 10_000, 500);
 const SETTLE_SECONDS = Number(process.env.CAMPAIGN_RESULTS_SETTLE_S) || 15;
@@ -132,11 +133,13 @@ export async function pacingCounts(c: any, now = new Date()): Promise<{ counts: 
        $6::int AS ws_max`,
     [c.id, c.user_id, now.toISOString(), dayStart.toISOString(), callerId, caps.maxConcurrent, IN_CALL]);
   const r = rows[0];
+  // CAL-13: with a number pool, the caller-ID cap only bites when the pool's freest number is at it.
+  const poolToday = await poolCallerIdToday(c, zone, now);
   return {
     zone,
     counts: {
       live: r.live, lastHour: r.last_hour, oldestInLastHour: r.oldest ? new Date(r.oldest) : null, today: r.today,
-      callerIdToday: r.caller_today, workspaceLive: r.ws_live, workspaceMax: r.ws_max,
+      callerIdToday: poolToday ?? r.caller_today, workspaceLive: r.ws_live, workspaceMax: r.ws_max,
     },
   };
 }
@@ -168,6 +171,16 @@ export async function campaignGate(userId: string, campaignId: string, contact: 
   }
   if (c.dial_status) await setDialStatus(campaignId, null);
   return { ok: true };
+}
+
+/**
+ * CAL-13: the number to call this contact from — from the campaign's pool (local presence, rotation, under the
+ * per-caller-ID cap), or null to use the campaign's own number.
+ */
+export async function fromNumberFor(userId: string, campaignId: string, contactPhone: string): Promise<{ id: string; phone: string; local: boolean } | null> {
+  const c = await campaignRow(userId, campaignId).catch(() => null);
+  if (!c?.number_pool) return null;
+  return callerIdFor(c, contactPhone, await zoneOf(c), rulesOf(c).pacing.perCallerIdPerDay);
 }
 
 // ── ElevenLabs batches ───────────────────────────────────────────────────────────────

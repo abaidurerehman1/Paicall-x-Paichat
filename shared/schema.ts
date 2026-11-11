@@ -336,6 +336,8 @@ export const campaigns = pgTable("campaigns", {
   dialStatus: text("dial_status"),
   // CAL-04: the contact lists this campaign calls and leaves out (shared/segments.ts)
   audience: jsonb("audience").$type<{ include: string[]; exclude: string[] }>(),
+  // CAL-13: the numbers this campaign rotates through, local presence (shared/caller-id.ts)
+  numberPool: jsonb("number_pool").$type<Record<string, unknown>>(),
   
   // Error tracking for failed campaigns
   errorMessage: text("error_message"), // Detailed error message when campaign fails
@@ -487,6 +489,10 @@ export const workspaces = pgTable("workspaces", {
   campaignReportSchedule: jsonb("campaign_report_schedule").$type<Record<string, unknown>>(),
   // CAL-10: { warmTransfer: { enabled, ringSeconds, maxReps, callbackAfterMinutes } } (shared/live-calls.ts)
   liveCallSettings: jsonb("live_call_settings").$type<Record<string, unknown>>(),
+  // FIN-07: { creditPrice, usdRate, emailCost } — campaign costs in money (server/campaign-costs/service.ts)
+  campaignCostSettings: jsonb("campaign_cost_settings").$type<Record<string, unknown>>(),
+  // CMP-03: { tone, audience, dos[], donts[], signature, example } — how AI writes campaign messages
+  brandVoice: jsonb("brand_voice").$type<Record<string, unknown>>(),
   // FIN-05: { missingInvoiceDays, duplicateWindowDays, digest } (server/finance/checks.ts)
   financeCheckSettings: jsonb("finance_check_settings").$type<Record<string, unknown>>(),
   // DSH-05: channels per notification type, quiet hours, digest time (shared/notifications.ts)
@@ -716,6 +722,9 @@ export const automations = pgTable("automations", {
   settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
   publishedVersionId: varchar("published_version_id"),
   nextScheduleAt: timestamp("next_schedule_at"), // schedule triggers only
+  // CMP-07: paused automatically (bounce / complaint rates) and waiting for an admin's review before it may resume
+  pausedReason: text("paused_reason"),
+  reviewStatus: text("review_status"), // null | needs_review | cleared | blocked
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
@@ -2265,6 +2274,9 @@ export const plans = pgTable("plans", {
   // CAL-06: what a campaign may set (null = the platform default, shared/campaign-dialing.ts PLATFORM_CAPS)
   maxConcurrentCalls: integer("max_concurrent_calls"),
   maxCallsPerDay: integer("max_calls_per_day"),
+  // CMP-07: marketing messages (email, SMS, WhatsApp) per workspace; null = platform default
+  maxMessagesPerHour: integer("max_messages_per_hour"),
+  maxMessagesPerDay: integer("max_messages_per_day"),
   maxWebhooks: integer("max_webhooks").notNull().default(3), // Max webhook subscriptions
   maxKnowledgeBases: integer("max_knowledge_bases").notNull().default(5), // Max knowledge base items
   maxFlows: integer("max_flows").notNull().default(3), // Max flow automations
@@ -5871,6 +5883,117 @@ export const campaignCallResults = pgTable("campaign_call_results", {
   oneEach: uniqueIndex("uq_campaign_call_results_call").on(table.callTable, table.callId),
   contactIdx: index("idx_campaign_call_results_contact").on(table.contactId, table.attempt),
   campaignIdx: index("idx_campaign_call_results_campaign").on(table.campaignId, table.createdAt),
+}));
+
+/** CMP-03: a messaging campaign (email / SMS / WhatsApp sequence) built in the campaign builder; runs as an automation. */
+export const messagingCampaigns = pgTable("messaging_campaigns", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  // draft | pending_approval | scheduled | running | paused | completed | cancelled
+  status: text("status").notNull().default("draft"),
+  objective: text("objective"),
+  offer: text("offer"),
+  audience: jsonb("audience").$type<{ include: string[]; exclude: string[] }>().notNull(),
+  steps: jsonb("steps").$type<Array<Record<string, unknown>>>().notNull(),
+  settings: jsonb("settings").$type<Record<string, unknown>>().notNull(),
+  scheduleAt: timestamp("schedule_at"),
+  automationId: varchar("automation_id").references(() => automations.id, { onDelete: "set null" }),
+  approvalRequestId: varchar("approval_request_id"),
+  approvalNote: text("approval_note"),
+  enrolled: integer("enrolled").notNull().default(0),
+  launchedAt: timestamp("launched_at"),
+  completedAt: timestamp("completed_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_messaging_campaigns_user").on(table.userId, table.createdAt),
+}));
+
+/** CMP-06: what happened to a campaign message (opened, clicked, delivered, bounced, complained, failed). */
+export const messageEvents = pgTable("message_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  automationId: varchar("automation_id"),
+  runId: varchar("run_id"),
+  nodeId: text("node_id"),
+  globalContactId: varchar("global_contact_id"),
+  channel: text("channel").notNull(), // email | sms | whatsapp
+  type: text("type").notNull(), // opened | clicked | delivered | bounced | complained | failed | read
+  url: text("url"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  runIdx: index("idx_message_events_run").on(table.runId),
+  stepIdx: index("idx_message_events_step").on(table.automationId, table.nodeId, table.type),
+}));
+
+/** CMP-07: marketing messages sent per workspace per hour / day (atomic counters for the plan's caps). */
+export const messagingQuotaUsage = pgTable("messaging_quota_usage", {
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  window: text("window").notNull(), // hour | day
+  windowStart: timestamp("window_start").notNull(),
+  count: integer("count").notNull().default(0),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.userId, table.window, table.windowStart] }),
+}));
+
+/** AGT-06: an account's own test scenario (besides the built-in ones in shared/agent-scenarios.ts). */
+export const agentTestScenarios = pgTable("agent_test_scenarios", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  persona: text("persona").notNull(), // who the simulated customer is and what they want
+  opening: text("opening"), // their first words
+  expectations: text("expectations").array().notNull(), // what the agent must do, judged by the evaluator
+  expectedTools: text("expected_tools").array().notNull().default(sql`'{}'::text[]`), // one of these must be used
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_agent_test_scenarios_user").on(table.userId),
+}));
+
+/** AGT-06: one scenario run against an agent (the conversation, the checks and the verdict). */
+export const agentTestRuns = pgTable("agent_test_runs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  agentId: varchar("agent_id").notNull().references(() => agents.id, { onDelete: "cascade" }),
+  agentVersion: integer("agent_version"), // agent_versions.version_number when it ran
+  scenarioKey: text("scenario_key").notNull(), // built-in key or custom:<id>
+  scenarioName: text("scenario_name").notNull(),
+  trigger: text("trigger").notNull().default("manual"), // manual | change
+  status: text("status").notNull().default("running"), // running | passed | failed | error
+  checks: jsonb("checks").$type<Array<{ check: string; pass: boolean; reason: string }>>(),
+  summary: text("summary"),
+  transcript: jsonb("transcript").$type<Array<{ role: string; text: string }>>(),
+  toolCalls: jsonb("tool_calls").$type<Array<{ name: string; args: unknown }>>(),
+  error: text("error"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  finishedAt: timestamp("finished_at"),
+}, (table) => ({
+  agentIdx: index("idx_agent_test_runs_agent").on(table.agentId, table.createdAt),
+}));
+
+/** AGT-06: per agent, whether every scenario runs again after each change. */
+export const agentTestSettings = pgTable("agent_test_settings", {
+  agentId: varchar("agent_id").primaryKey().references(() => agents.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  autoRun: boolean("auto_run").notNull().default(true),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+/** CAL-13: a number's answer rate over the last days against the account's average; flagged when far lower. */
+export const numberHealth = pgTable("number_health", {
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  phone: text("phone").notNull(),
+  dialed: integer("dialed").notNull().default(0),
+  answered: integer("answered").notNull().default(0),
+  averageRate: decimal("average_rate", { precision: 5, scale: 4 }),
+  flagged: boolean("flagged").notNull().default(false),
+  reason: text("reason"),
+  flaggedAt: timestamp("flagged_at"),
+  clearedAt: timestamp("cleared_at"),
+  checkedAt: timestamp("checked_at").notNull().defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.userId, table.phone] }),
 }));
 
 /** CAL-12: an A/B variant of a campaign — another agent and/or script, with its share of the contacts. */

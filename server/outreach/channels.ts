@@ -18,6 +18,7 @@ import type { DialPurpose } from "../calling/decide";
 import { precheckRecipient } from "../messaging-compliance/precheck";
 import { sendingDomainFor } from "../bulk-email/domains";
 import { sendBulkEmail, unsubscribeUrl, withUnsubscribe } from "../bulk-email/send";
+import { takeMessagingQuota } from "../messaging-limits/service";
 
 export type Category = "marketing" | "transactional";
 
@@ -32,12 +33,24 @@ export interface OutreachResult {
 /** Where a message came from, kept on the conversation message (e.g. { automationId, runId } or { source: "lead_response" }). */
 type Meta = Record<string, unknown>;
 
+/**
+ * CMP-07: one marketing message from the workspace's hourly / daily allowance (plan caps). Over the cap the
+ * message is not dropped: "deferred" until the next window, and the automation run waits for it.
+ */
+async function allowance(userId: string, category: Category): Promise<OutreachResult | null> {
+  if (category !== "marketing") return null;
+  const q = await takeMessagingQuota(userId);
+  return q.ok ? null : { status: "deferred", detail: q.detail, retryAt: q.retryAt };
+}
+
 export async function sendEmailTo(userId: string, m: {
   to: string | null; subject: string; html: string; text: string; category: Category; reference: string; providerRef: string; metadata: Meta;
 }): Promise<OutreachResult> {
   if (!m.to) return { status: "skipped", detail: "No email address" };
   const check = await precheckRecipient(userId, "email", m.to, m.category);
   if (!check.allowed) return { status: "skipped", detail: `Not sent: ${check.detail}` };
+  const capped = await allowance(userId, m.category);
+  if (capped) return capped;
   const record = (providerMessageId: string) => recordMessage({
     userId, channel: "email", threadKey: m.to!, direction: "outbound", senderType: "ai", kind: "email",
     body: `${m.subject}\n\n${m.text}`, provider: "automation", providerMessageId, deliveryStatus: "sent", metadata: m.metadata, contact: { email: m.to! },
@@ -69,6 +82,12 @@ export async function sendSmsTo(userId: string, m: {
   to: string | null; body: string; fromPhoneNumberId: string | null; category: Category; metadata: Meta;
 }): Promise<OutreachResult> {
   if (!m.fromPhoneNumberId) return { status: "failed", detail: "No sending number is set" };
+  if (m.to && m.category === "marketing") {
+    const check = await precheckRecipient(userId, "sms", m.to, m.category);
+    if (!check.allowed) return { status: "skipped", detail: `Not sent: ${check.detail}` };
+    const capped = await allowance(userId, m.category);
+    if (capped) return capped;
+  }
   const { sendSms } = await import("../sms/send");
   const r = await sendSms(userId, { to: m.to, body: m.body, category: m.category, numberId: m.fromPhoneNumberId, senderType: "ai", metadata: m.metadata });
   return r.status === "sent" ? { status: "sent", detail: r.detail, result: { to: r.result.to, sid: r.result.messageId } } : { status: r.status, detail: r.detail };
@@ -81,6 +100,8 @@ export async function sendWhatsAppTemplateTo(userId: string, m: {
   if (!m.templateName) return { status: "failed", detail: "No WhatsApp template is set" };
   const check = await precheckRecipient(userId, "whatsapp", m.to, m.category);
   if (!check.allowed) return { status: "skipped", detail: `Not sent: ${check.detail}` };
+  const capped = await allowance(userId, m.category);
+  if (capped) return capped;
   let svc: any, conv: any;
   try {
     ({ metaWhatsAppService: svc } = await importPlugin("plugins/messaging/services/meta-whatsapp.service.ts"));

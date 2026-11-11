@@ -26,7 +26,7 @@ import { STATUS_VARIANT, type AutomationSummary } from "./AutomationsPage";
 
 type Settings = {
   quietHours: { enabled: boolean; start: string; end: string; days: number[] };
-  exitOn: Array<"replied" | "unsubscribed" | "booked">;
+  exitOn: Array<"replied" | "unsubscribed" | "booked" | "customer">;
   maxSteps: number;
   reenroll: "never" | "after_finish";
 };
@@ -34,7 +34,7 @@ type Automation = AutomationSummary & { graph: FlowGraph; settings: Settings };
 type Run = { id: string; status: string; stepsTaken: number; exitReason: string | null; startedAt: string; finishedAt: string | null; nextRunAt: string; contact: { id: string; name: string }; version: number };
 type RunDetail = Run & { currentStep: string | null; steps: Array<{ id: string; label: string; type: string; status: string; message: string | null; startedAt: string; finishedAt: string | null }> };
 
-const DEFAULT_SETTINGS: Settings = { quietHours: { enabled: true, start: "09:00", end: "20:00", days: [0, 1, 2, 3, 4, 5, 6] }, exitOn: ["replied", "unsubscribed", "booked"], maxSteps: 50, reenroll: "never" };
+const DEFAULT_SETTINGS: Settings = { quietHours: { enabled: true, start: "09:00", end: "20:00", days: [0, 1, 2, 3, 4, 5, 6] }, exitOn: ["replied", "unsubscribed", "booked", "customer"], maxSteps: 50, reenroll: "never" };
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const RUN_VARIANT: Record<string, "default" | "secondary" | "outline" | "destructive"> = { active: "default", waiting: "outline", completed: "secondary", exited: "secondary", failed: "destructive", cancelled: "destructive" };
 const STEP_VARIANT: Record<string, "default" | "secondary" | "outline" | "destructive"> = { ok: "secondary", running: "default", waiting: "outline", deferred: "outline", skipped: "outline", failed: "destructive", interrupted: "destructive", exited: "destructive" };
@@ -80,7 +80,7 @@ function SettingsTab({ value, onChange }: { value: Settings; onChange: (s: Setti
         <div>
           <h3 className="font-medium">Stop for a contact when they…</h3>
           <div className="mt-2 flex flex-wrap gap-4">
-            {([["replied", "reply"], ["unsubscribed", "unsubscribe"], ["booked", "book an appointment"]] as const).map(([k, l]) => (
+            {([["replied", "reply"], ["unsubscribed", "unsubscribe"], ["booked", "book an appointment"], ["customer", "become a customer (won stage)"]] as const).map(([k, l]) => (
               <label key={k} className="flex items-center gap-2 text-sm"><Checkbox checked={value.exitOn.includes(k)} onCheckedChange={() => toggleExit(k)} data-testid={`check-exit-${k}`} />{l}</label>
             ))}
           </div>

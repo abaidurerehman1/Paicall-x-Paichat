@@ -18,6 +18,7 @@ import { campaigns, contacts, twilioOpenaiCalls, agents, phoneNumbers } from "@s
 import { eq, inArray, ne, and, sql } from "drizzle-orm";
 import { TwilioOpenAICallService } from "./twilio-openai-call.service";
 import { agentForContact } from "../../../campaign-variants/service";
+import { fromNumberFor } from "../../../campaign-dialing/service";
 import { logger } from "../../../utils/logger";
 import { OpenAIPoolService } from "../../plivo/services/openai-pool.service";
 import { TWILIO_OPENAI_CONFIG } from "../config/twilio-openai-config";
@@ -492,12 +493,14 @@ export class TwilioOpenAIBatchCallingService {
         (await db.select().from(agents).where(and(eq(agents.id, id), eq(agents.userId, this.config!.userId))).limit(1))[0] ?? null);
       const systemPrompt = this.buildSystemPrompt(contact, agent);
       const firstMessage = this.buildFirstMessage(contact, agent);
+      // CAL-13: a number from the campaign's pool (local presence, rotation), else the campaign's own number.
+      const from = await fromNumberFor(this.config.userId, this.config.campaignId, contact.phone);
 
       const result = await TwilioOpenAICallService.initiateCall({
         userId: this.config.userId,
         agentId: agent.id,
         toNumber: contact.phone,
-        fromNumberId: this.config.phoneNumberId,
+        fromNumberId: from?.id ?? this.config.phoneNumberId,
         campaignId: this.config.campaignId,
         contactId: contact.id,
         metadata: {

@@ -12,6 +12,8 @@ import {
   Home,
   Phone,
   Radio,
+  Gauge,
+  Megaphone,
   MessageSquare,
   Target,
   ContactRound,
@@ -98,6 +100,7 @@ export const NAV_GROUPS: NavGroup[] = [
     fallbackLabel: "AI Employees",
     items: [
       item("ai-employees", "nav.aiEmployeesList", "All employees", "/app/ai-employees", Briefcase),
+      item("agent-performance", "nav.agentPerformance", "Performance", "/app/agent-performance", Gauge),
       item("agents", "nav.agents", "Agents", "/app/agents", Bot),
       item("chat-chatbots", "nav.chatbots", "Chatbots", "/app/chat/chatbots", MessagesSquare),
       // AGT-04: one library for voice and chat (the old pages stay reachable by their links).
@@ -125,6 +128,7 @@ export const NAV_GROUPS: NavGroup[] = [
     fallbackLabel: "Campaigns",
     items: [
       item("campaigns", "nav.campaigns", "Campaigns", "/app/campaigns", Target),
+      item("messaging-campaigns", "nav.messagingCampaigns", "Messaging campaigns", "/app/messaging-campaigns", Megaphone),
       item("forms", "nav.forms", "Forms", "/app/flows/forms", ClipboardList),
       item("widgets", "nav.widgets", "Widgets", "/app/tools/widgets", Globe),
     ],

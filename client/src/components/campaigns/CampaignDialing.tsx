@@ -21,6 +21,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { ImportWizard } from "@/components/contacts/ImportWizard";
 import { useLists } from "@/components/contacts/ContactLists";
+import { CallerIdCard } from "@/components/campaigns/CallerIds";
 import {
   CALL_RESULT_LABEL, RETRYABLE, VOICEMAIL_ACTION_LABEL, VOICEMAIL_ACTIONS, type CallResult, type DialRules, type VoicemailRules,
 } from "@shared/campaign-dialing";
@@ -39,6 +40,7 @@ export function CampaignDialing({ campaignId, campaignName }: { campaignId: stri
     <div className="space-y-4" data-testid="campaign-dialing">
       <AudienceCard campaignId={campaignId} onImport={() => setImporting(true)} />
       <RulesCard campaignId={campaignId} />
+      <CallerIdCard campaignId={campaignId} />
       <AttemptsCard campaignId={campaignId} />
       {importing && <ImportWizard target={{ type: "campaign", id: campaignId, name: campaignName }} onClose={() => { setImporting(false); refresh(campaignId); }} />}
     </div>

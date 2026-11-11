@@ -105,6 +105,11 @@ async function processEvents(): Promise<number> {
         }
         if (e.type === "unsubscribed") await exitRunsForContact(e.user_id, e.global_contact_id, "unsubscribed", at);
         if (e.type === "booking" && e.payload?.event === "created") await exitRunsForContact(e.user_id, e.global_contact_id, "booked", at);
+        // CMP-04: became a customer (lead moved to a won stage).
+        if (e.type === "lead_stage_changed" && e.payload?.stage) {
+          const { getFunnelSettings } = await import("../inbound/funnel");
+          if ((await getFunnelSettings(e.user_id)).wonStages.includes(String(e.payload.stage))) await exitRunsForContact(e.user_id, e.global_contact_id, "customer", at);
+        }
         for (const a of live) {
           if (a.user_id !== e.user_id || !matches(a.trigger, e)) continue;
           const version = await loadVersion(a.published_version_id);

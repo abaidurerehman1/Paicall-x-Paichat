@@ -16,12 +16,31 @@ import { getRequest, guard } from "../approvals/service";
 import { TaskError, assertTasksOn, createTask as createEngineTask } from "../tasks/service";
 import { toMinutes, type NodeType } from "./definition";
 import { evaluateCondition, renderTemplate } from "./logic";
+import { engagementOf } from "../messaging-tracking/engagement";
+import { trackHtml, trackingBase } from "../messaging-tracking/tracking";
+
+/** Plain URLs typed in the body become links (outside existing tags). */
+export const autolink = (html: string) => html.replace(/(^|[\s(>])(https?:\/\/[^\s<>"')]+)/g, '$1<a href="$2">$2</a>');
+
+/**
+ * The email's HTML exactly as sent: the body with tokens filled in, URLs linked, and for marketing email the
+ * CMP-06 open pixel and tracked links (pass `ref` = null for a preview: same message, nothing tracked).
+ */
+export async function emailHtml(bodyTemplate: string, ctx: unknown, category: "marketing" | "transactional", ref: { u: string; a: string | null; r: string | null; n: string | null } | null): Promise<string> {
+  const body = autolink(renderTemplate(bodyTemplate, ctx, { html: true })).replace(/\n/g, "<br>");
+  const html = `<div style="font-family:Arial,sans-serif;line-height:1.5">${body}</div>`;
+  if (category !== "marketing" || !ref) return html;
+  const contactId = (ctx as RunContext | null)?.contact?.id ?? null;
+  return trackHtml(html, { ...ref, g: contactId, c: "email" }, await trackingBase(ref.u));
+}
 import { placeCampaignCall, sendEmailTo, sendSmsTo, sendWhatsAppTemplateTo, type OutreachResult } from "../outreach/channels";
 
 export interface RunContext {
   contact: {
     id: string; name: string; firstName: string | null; lastName: string | null; email: string | null; phone: string | null;
     company: string | null; tags: string[]; customFields: Record<string, unknown>; consent: Record<string, { status?: string }>;
+    /** IANA time zone recorded for the person (global_contacts.timezone), if any. */
+    timezone?: string | null;
   };
   lead: { id: string; stage: string | null; source: string | null } | null;
   trigger: Record<string, unknown>;
@@ -81,13 +100,14 @@ function asOutcome(input: ActionInput, r: OutreachResult): ActionOutcome {
   }
 }
 
-const automationMeta = (input: ActionInput) => ({ automationId: input.run.automationId, runId: input.run.id });
+/** On every message: which automation, run and step sent it (CMP-06 reports per step; CMP-04 conditions). */
+const automationMeta = (input: ActionInput) => ({ automationId: input.run.automationId, runId: input.run.id, nodeId: input.node.id });
 
 async function sendEmail(input: ActionInput): Promise<ActionOutcome> {
-  const body = renderTemplate(input.config.body, input.ctx, { html: true }).replace(/\n/g, "<br>");
   return asOutcome(input, await sendEmailTo(input.userId, {
     to: input.ctx.contact.email, subject: text(input.config.subject, input),
-    html: `<div style="font-family:Arial,sans-serif;line-height:1.5">${body}</div>`, text: text(input.config.body, input),
+    html: await emailHtml(input.config.body, input.ctx, categoryOf(input), { u: input.userId, a: input.run.automationId, r: input.run.id, n: input.node.id }),
+    text: text(input.config.body, input),
     category: categoryOf(input), reference: `automation:${input.run.id}`, providerRef: messageId(input), metadata: automationMeta(input),
   }));
 }
@@ -100,9 +120,10 @@ async function sendSms(input: ActionInput): Promise<ActionOutcome> {
 }
 
 async function sendWhatsApp(input: ActionInput): Promise<ActionOutcome> {
+  const bodyParams = Array.isArray(input.config.bodyParams) ? input.config.bodyParams.map((p: string) => text(p, input)) : undefined;
   return asOutcome(input, await sendWhatsAppTemplateTo(input.userId, {
     to: input.ctx.contact.phone, contactName: input.ctx.contact.name, templateName: input.config.templateName, language: input.config.language || "en_US",
-    category: categoryOf(input), metadata: { source: "automation", ...automationMeta(input) },
+    bodyParams, category: categoryOf(input), metadata: { source: "automation", ...automationMeta(input) },
   }));
 }
 
@@ -121,8 +142,11 @@ function wait(input: ActionInput): ActionOutcome {
   return { status: "ok", message: `Waiting ${input.config.amount} ${input.config.unit}`, waitUntil: until, result: { until: until.toISOString() } };
 }
 
-function condition(input: ActionInput): ActionOutcome {
-  const yes = evaluateCondition(input.ctx, input.config.match, input.config.rules);
+async function condition(input: ActionInput): Promise<ActionOutcome> {
+  // CMP-04: rules on "engagement.<stepId>.opened | clicked | replied | delivered…" read what this run's messages did.
+  const usesEngagement = (input.config.rules as Array<{ field: string }>).some((r) => r.field.startsWith("engagement."));
+  const ctx = usesEngagement ? { ...input.ctx, engagement: await engagementOf(input.userId, input.run.id) } : input.ctx;
+  const yes = evaluateCondition(ctx, input.config.match, input.config.rules);
   return { status: "ok", message: yes ? "Condition met" : "Condition not met", handle: yes ? "yes" : "no", result: { met: yes } };
 }
 

@@ -13,7 +13,7 @@ import { Slider } from "@/components/ui/slider";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { DataPagination, usePagination } from "@/components/ui/data-pagination";
-import { Plus, Search, Trash2, Edit, Bot, Upload, Sparkles, GitBranch, CheckCircle2, XCircle, Mic, Brain, Check, FileText, History, Info, Copy, ChevronLeft, ChevronRight, ClipboardList, Phone, MessageSquare, Database, Loader2, Wrench, PlayCircle } from "lucide-react";
+import { Plus, Search, Trash2, Edit, Bot, Upload, Sparkles, GitBranch, CheckCircle2, XCircle, Mic, Brain, Check, FileText, History, Info, Copy, ChevronLeft, ChevronRight, ClipboardList, Phone, MessageSquare, Database, Loader2, Wrench, PlayCircle, FlaskConical } from "lucide-react";
 import { useLocation } from "wouter";
 import { AuthStorage } from "@/lib/auth-storage";
 import PromptTemplatesLibrary from "@/components/PromptTemplatesLibrary";
@@ -1173,6 +1173,18 @@ export default function Agents() {
                           <PlayCircle className="h-4 w-4" />
                         </Button>
                       )}
+                      {/* AGT-06: chat with the agent and run test scenarios, without a call */}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        onClick={() => setLocation(`/app/agents/${agent.id}/sandbox`)}
+                        aria-label="Test sandbox"
+                        title="Test sandbox: chat and scenarios"
+                        data-testid={`button-sandbox-${agent.id}`}
+                      >
+                        <FlaskConical className="h-4 w-4" />
+                      </Button>
                       <AgentVersionHistory
                         agentId={agent.id}
                         agentName={agent.name}

@@ -182,6 +182,9 @@ export function StepConfigForm({ type, label, config, onChange }: {
               set({ templateName: v, ...(t?.language ? { language: t.language } : {}) });
             }} placeholder="Template name" options={list(templates).map((t) => ({ value: String(t.name), label: `${t.name}${t.language ? ` (${t.language})` : ""}` }))} />
           </Field>
+          <Field label="Template variables" hint="One per line, for {{1}}, {{2}}… of the template. Placeholders like {{contact.firstName|there}} work.">
+            <Textarea rows={3} value={(config.bodyParams ?? []).join("\n")} onChange={(e) => set({ bodyParams: e.target.value ? e.target.value.split("\n") : undefined })} data-testid="input-whatsapp-params" />
+          </Field>
         </>
       )}
       {(type === "send_email" || type === "send_sms" || type === "send_whatsapp") && (
@@ -318,6 +321,7 @@ function ConditionForm({ config, onChange }: { config: Record<string, any>; onCh
           </div>
         );
       })}
+      <p className="text-xs text-muted-foreground">On an earlier message of this automation: field <code>engagement.&lt;step id&gt;.opened</code> (or clicked, replied, delivered, read, bounced), "is" <code>true</code>.</p>
       {rules.length < 10 && (
         <Button variant="outline" size="sm" onClick={() => onChange({ ...config, rules: [...rules, { field: "contact.tags", op: "contains", value: "" }] })}>
           <Plus className="mr-1 h-4 w-4" />Add rule

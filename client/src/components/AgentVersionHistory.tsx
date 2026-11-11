@@ -88,6 +88,23 @@ export default function AgentVersionHistory({ agentId, agentName }: AgentVersion
   const [expandedVersions, setExpandedVersions] = useState<Set<number>>(new Set());
   const [rollbackVersion, setRollbackVersion] = useState<AgentVersion | null>(null);
 
+  // AGT-06: scenario results per version (the configuration each version holds) and for the live one.
+  const { data: testData } = useQuery<{ data: Array<{ version: number | null; total: number; passed: number }> }>({
+    queryKey: [`/api/agent-sandbox/${agentId}/versions`],
+    enabled: isOpen,
+  });
+  const tests = new Map((testData?.data ?? []).map((r) => [r.version, r]));
+  const testBadge = (v: number) => {
+    const r = tests.get(v);
+    if (!r) return null;
+    const ok = r.passed === r.total;
+    return (
+      <Badge variant={ok ? "outline" : "destructive"} className={ok ? "border-emerald-500/50 text-emerald-600 dark:text-emerald-400" : ""} data-testid={`version-tests-${v}`}>
+        Scenarios {r.passed}/{r.total}
+      </Badge>
+    );
+  };
+
   const { data: versions = [], isLoading } = useQuery<AgentVersion[]>({
     queryKey: ["/api/agents", agentId, "versions"],
     queryFn: async () => {
@@ -192,6 +209,11 @@ export default function AgentVersionHistory({ agentId, agentName }: AgentVersion
             </DialogDescription>
           </DialogHeader>
           
+          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border p-3 text-sm" data-testid="current-version-tests">
+            <span className="font-medium">Current version</span>
+            {testBadge((versions[0]?.versionNumber ?? 0) + 1) ?? <span className="text-muted-foreground">no scenario results yet</span>}
+            <a href={`/app/agents/${agentId}/sandbox`} className="ml-auto text-primary underline">Test sandbox</a>
+          </div>
           <ScrollArea className="max-h-[60vh] pr-4">
             {isLoading ? (
               <div className="space-y-4">
@@ -240,6 +262,7 @@ export default function AgentVersionHistory({ agentId, agentName }: AgentVersion
                                     {t("agentVersions.latest", "Latest")}
                                   </Badge>
                                 )}
+                                {testBadge(version.versionNumber)}
                               </div>
                               <div className="flex items-center gap-4 text-sm text-muted-foreground mt-1">
                                 <span className="flex items-center gap-1">

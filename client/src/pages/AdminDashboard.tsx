@@ -21,6 +21,7 @@ import SettingsPage from "@/components/admin/SettingsPage";
 import Analytics from "@/components/admin/Analytics";
 import PhoneNumbers from "@/components/admin/PhoneNumbers";
 import Notifications from "@/components/admin/Notifications";
+import MessagingReviews from "@/components/admin/MessagingReviews";
 import BatchJobsMonitor from "@/components/admin/BatchJobsMonitor";
 import AllContactsAdmin from "@/components/admin/AllContactsAdmin";
 import PaymentsSettings from "@/components/admin/PaymentsSettings";
@@ -725,6 +726,9 @@ function CommunicationsPanel() {
             <Bell className="h-4 w-4 mr-2" />
             In-App Notifications
           </TabsTrigger>
+          <TabsTrigger value="sending-reviews" data-testid="subtab-sending-reviews">
+            Sending reviews
+          </TabsTrigger>
         </TabsList>
         
         <TabsContent value="email-settings" className="mt-6">
@@ -733,6 +737,10 @@ function CommunicationsPanel() {
         
         <TabsContent value="notifications" className="mt-6">
           <Notifications />
+        </TabsContent>
+
+        <TabsContent value="sending-reviews" className="mt-6">
+          <MessagingReviews />
         </TabsContent>
       </Tabs>
     </div>

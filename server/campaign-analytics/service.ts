@@ -42,15 +42,20 @@ async function campaignsOf(userId: string, ids: string[]) {
   return rows;
 }
 
-/** The call facts of these campaigns (of one account), oldest first. */
-export async function callFacts(userId: string, campaignIds: string[], range: Range = { from: null, to: null }, zone = "UTC"): Promise<Array<CallFact & { campaignId: string }>> {
-  if (!campaignIds.length) return [];
+/**
+ * The call facts of one account, oldest first: of these campaigns (null = any call, inbound included) and/or of
+ * these agents (AGT-05). Campaign analytics and agent performance read the same facts, so they reconcile.
+ */
+export async function callFacts(userId: string, campaignIds: string[] | null, range: Range = { from: null, to: null }, zone = "UTC", agentIds: string[] | null = null): Promise<Array<CallFact & { campaignId: string | null }>> {
+  if ((campaignIds && !campaignIds.length) || (agentIds && !agentIds.length)) return [];
   const part = (table: string, engine: string, key: string, ownCredits: string) => `
-    SELECT '${table}' AS call_table, k.id, k.campaign_id, k.contact_id, k.status, k.duration, k.metadata, k.from_number,
+    SELECT '${table}' AS call_table, k.id, k.campaign_id, k.contact_id, k.status, k.duration, k.metadata, k.from_number, k.to_number, k.call_direction,
+           k.sentiment, coalesce(k.was_transferred, false) AS was_transferred,
            coalesce(k.started_at, k.created_at) AS started_at, coalesce(k.agent_id, k.metadata->>'agentId') AS agent_id,
            '${engine}' AS engine, k.${key} AS call_key, ${ownCredits} AS own_credits
     FROM ${table} k
-    WHERE k.campaign_id = ANY ($1::varchar[]) AND k.user_id = $2 AND NOT (k.status = ANY ($3::text[]))
+    WHERE ($1::varchar[] IS NULL OR k.campaign_id = ANY ($1::varchar[])) AND k.user_id = $2 AND NOT (k.status = ANY ($3::text[]))
+      AND ($6::varchar[] IS NULL OR coalesce(k.agent_id, k.metadata->>'agentId') = ANY ($6::varchar[]))
       AND ($4::timestamp IS NULL OR coalesce(k.started_at, k.created_at) >= $4) AND ($5::timestamp IS NULL OR coalesce(k.started_at, k.created_at) < $5)`;
   const { rows } = await utcQuery(pool,
     `WITH k AS (
@@ -59,6 +64,8 @@ export async function callFacts(userId: string, campaignIds: string[], range: Ra
        UNION ALL ${part("twilio_openai_calls", "twilio-openai", "twilio_call_sid", "NULL::int")}
      )
      SELECT k.*, o.outcome, a.name AS agent_name,
+            -- AGT-02 / CAL-07 escalations are noted in the outcome's actions; CAL-10 transfers on the call
+            (k.was_transferred OR coalesce(o.actions::text, '') ~ '(Escalated during the call|Escalation task|Team alerted)') AS escalated,
             ct.first_name, ct.last_name, ct.phone,
             v.id AS variant_id, v.name AS variant_name,
             EXISTS (SELECT 1 FROM appointments ap WHERE ap.user_id = $2 AND ap.call_id = k.id AND coalesce(ap.status, '') NOT IN ('cancelled', 'canceled')) AS booked,
@@ -70,7 +77,7 @@ export async function callFacts(userId: string, campaignIds: string[], range: Ra
      LEFT JOIN contacts ct ON ct.id = k.contact_id
      LEFT JOIN campaign_variants v ON v.id = k.metadata->>'variantId' -- the variant the call was placed with (CAL-12)
      ORDER BY k.started_at, k.id`,
-    [campaignIds, userId, NOT_PLACED, range.from, range.to]);
+    [campaignIds, userId, NOT_PLACED, range.from, range.to, agentIds]);
   return rows.map((r) => {
     const startedAt = new Date(r.started_at);
     const lp = localParts(startedAt, zone);
@@ -80,8 +87,10 @@ export async function callFacts(userId: string, campaignIds: string[], range: Ra
       table: r.call_table, id: r.id, startedAt: startedAt.toISOString(), durationSec: duration,
       result: callResultOf(r.status, r.metadata, duration), outcome: r.outcome ?? null, booked: r.booked === true, credits: Number(r.credits) || 0,
       agentId: r.agent_id ?? null, agentName: r.agent_name ?? null, variantId: r.variant_id ?? null, variantName: r.variant_name ?? null,
-      callerId: r.from_number ?? null, contactName: [r.first_name, r.last_name].filter(Boolean).join(" ") || null, phone: r.phone ?? null,
+      callerId: r.from_number ?? null, contactName: [r.first_name, r.last_name].filter(Boolean).join(" ") || null,
+      phone: r.phone ?? (r.call_direction === "inbound" ? r.from_number : r.to_number) ?? null,
       localDay: lp.day, localHour: lp.hour, localDow: lp.dow,
+      sentiment: r.sentiment ?? null, escalated: r.escalated === true, direction: r.call_direction ?? null,
     };
   });
 }
@@ -96,7 +105,11 @@ export async function campaignAnalytics(userId: string, campaignId: string, rang
   const { c, zone } = await oneCampaign(userId, campaignId);
   const facts = await callFacts(userId, [campaignId], range, zone);
   const fn = funnel(facts);
+  // FIN-07: the campaign's cost in money (calls, messages, other expenses) and per result.
+  const { costOfCampaign } = await import("../campaign-costs/service");
+  const money = await costOfCampaign(userId, campaignId, range).catch((e) => { console.error("[Campaign costs]", e?.message ?? e); return null; });
   return {
+    money,
     campaign: { id: c.id, name: c.name, status: c.status, totalContacts: c.total_contacts },
     zone, range: { from: range.from, to: range.to },
     funnel: fn,
@@ -118,12 +131,14 @@ export async function compareCampaigns(userId: string, ids: string[], range: Ran
   const unique = [...new Set(ids)].slice(0, 10);
   if (!unique.length) throw new AnalyticsError(400, "Choose the campaigns to compare");
   const cs = await campaignsOf(userId, unique);
-  const out: Array<{ id: string; name: string; status: string; funnel: ReturnType<typeof funnel>; costs: ReturnType<typeof costs>; connectRate: number | null; interestRate: number | null; appointmentRate: number | null }> = [];
+  const { costOfCampaign } = await import("../campaign-costs/service");
+  const out: Array<{ id: string; name: string; status: string; funnel: ReturnType<typeof funnel>; costs: ReturnType<typeof costs>; money: { currency: string; total: number | null; perAppointment: number | null } | null; connectRate: number | null; interestRate: number | null; appointmentRate: number | null }> = [];
   for (const c of cs) {
     const facts = await callFacts(userId, [c.id], range, await zoneOf(c));
     const fn = funnel(facts);
     out.push({
       id: c.id, name: c.name, status: c.status, funnel: fn, costs: costs(facts, fn),
+      money: await costOfCampaign(userId, c.id, range).then((m) => ({ currency: m.currency, total: m.total, perAppointment: m.perAppointment })).catch(() => null),
       connectRate: fn.dialed ? Math.round((fn.connected / fn.dialed) * 1000) / 10 : null,
       interestRate: fn.connected ? Math.round((fn.interested / fn.connected) * 1000) / 10 : null,
       appointmentRate: fn.connected ? Math.round((fn.appointments / fn.connected) * 1000) / 10 : null,

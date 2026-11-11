@@ -15,6 +15,7 @@ import { usePluginStatus } from "@/hooks/use-plugin-status";
 import { DataPagination, usePagination } from "@/components/ui/data-pagination";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation } from "wouter";
+import { NumberHealthCard } from "@/components/campaigns/CallerIds";
 import {
   Dialog,
   DialogContent,
@@ -615,6 +616,9 @@ export default function PhoneNumbers() {
         <StatCard label={t("phoneNumbers.stats.connected")} value={connectedNumbers} icon={LinkIcon} accent="blue" />
         <StatCard label={t("phoneNumbers.stats.creditsPerMonth")} value={MONTHLY_CREDITS} icon={CreditCard} accent="cyan" />
       </div>
+
+      {/* CAL-13: answer rate per caller ID; numbers that may carry a spam label */}
+      <NumberHealthCard />
 
       <Tabs defaultValue="owned" className="space-y-6">
         <TabsList>

@@ -45,6 +45,16 @@ const PLATFORM_ACTIONS: CatalogAction[] = [
     source: "platform",
   },
   {
+    key: "campaign.launch",
+    label: "Launch a messaging campaign",
+    description: "CMP-03: sending an email / SMS / WhatsApp campaign to a list. Its checks (consent, sender, content) must pass first; then someone approves the launch.",
+    category: "Marketing",
+    risk: "high",
+    defaultMode: "needs_approval",
+    hasAmount: false,
+    source: "platform",
+  },
+  {
     key: "decision.request",
     label: "Other decisions",
     description: "An agent asks a person to approve or choose between options before it continues.",

@@ -11,6 +11,7 @@ import { getOrCreateWorkspace, getWorkspaceSettings } from "../services/workspac
 import { getDomain } from "../utils/domain";
 import { costs, funnel } from "@shared/campaign-analytics";
 import { callFacts } from "./service";
+import { costOfCampaign } from "../campaign-costs/service";
 import { duePeriod } from "./period";
 
 export { duePeriod };
@@ -38,6 +39,8 @@ export async function saveCampaignReportSchedule(userId: string, raw: unknown) {
 
 const esc = (s: unknown) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]!));
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "–");
+const money = (n: number | null | undefined, currency: string | undefined) =>
+  n === null || n === undefined || !currency ? "–" : new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 2 }).format(n);
 
 /** The report for a period: one row per campaign with calls in it. */
 export async function buildReport(userId: string, from: Date, to: Date, zone: string) {
@@ -52,7 +55,9 @@ export async function buildReport(userId: string, from: Date, to: Date, zone: st
   for (const c of cs) {
     const facts = await callFacts(userId, [c.id], { from, to }, zone);
     const fn = funnel(facts);
-    rows.push({ id: c.id as string, name: c.name as string, funnel: fn, costs: costs(facts, fn) });
+    // FIN-07: total cost and cost per appointment in the account's currency.
+    const money = await costOfCampaign(userId, c.id, { from, to }).catch(() => null);
+    rows.push({ id: c.id as string, name: c.name as string, funnel: fn, costs: costs(facts, fn), money });
   }
   return rows;
 }
@@ -60,12 +65,12 @@ export async function buildReport(userId: string, from: Date, to: Date, zone: st
 export function reportHtml(rows: Awaited<ReturnType<typeof buildReport>>, label: string) {
   const link = `${getDomain()}/app/campaigns`;
   const body = rows.length
-    ? rows.map((r) => `<tr><td style="padding:6px 8px">${esc(r.name)}</td><td align="right">${r.funnel.dialed}</td><td align="right">${r.funnel.connected} (${pct(r.funnel.connected, r.funnel.dialed)})</td><td align="right">${r.funnel.interested}</td><td align="right">${r.funnel.appointments}</td><td align="right">${r.costs.credits}</td><td align="right">${r.costs.perAppointment ?? "–"}</td></tr>`).join("")
-    : `<tr><td colspan="7" style="padding:8px">No campaign calls in this period.</td></tr>`;
+    ? rows.map((r) => `<tr><td style="padding:6px 8px">${esc(r.name)}</td><td align="right">${r.funnel.dialed}</td><td align="right">${r.funnel.connected} (${pct(r.funnel.connected, r.funnel.dialed)})</td><td align="right">${r.funnel.interested}</td><td align="right">${r.funnel.appointments}</td><td align="right">${money(r.money?.total, r.money?.currency)}</td><td align="right">${money(r.money?.perAppointment, r.money?.currency)}</td><td align="right">${r.costs.credits}</td></tr>`).join("")
+    : `<tr><td colspan="8" style="padding:8px">No campaign calls in this period.</td></tr>`;
   return `<div style="font-family:Arial,sans-serif;font-size:14px;color:#111">
   <h2 style="margin:0 0 4px">Campaign report</h2><p style="margin:0 0 12px;color:#555">${esc(label)}</p>
   <table cellspacing="0" style="border-collapse:collapse;border:1px solid #ddd">
-    <tr style="background:#f4f4f5"><th align="left" style="padding:6px 8px">Campaign</th><th>Dialed</th><th>Connected</th><th>Interested</th><th>Appointments</th><th>Credits</th><th>Credits per appointment</th></tr>
+    <tr style="background:#f4f4f5"><th align="left" style="padding:6px 8px">Campaign</th><th>Dialed</th><th>Connected</th><th>Interested</th><th>Appointments</th><th>Total cost</th><th>Cost per appointment</th><th>Credits</th></tr>
     ${body}
   </table>
   <p style="margin-top:12px"><a href="${link}">Open the campaigns</a></p></div>`;

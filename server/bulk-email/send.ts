@@ -51,7 +51,7 @@ export function withUnsubscribe(email: { html: string; text?: string }, url: str
   };
 }
 
-async function businessName(userId: string): Promise<string | null> {
+export async function businessName(userId: string): Promise<string | null> {
   const { rows } = await utcQuery(pool,
     `SELECT coalesce(nullif(w.legal_name, ''), nullif(u.company, ''), u.name) AS name FROM users u LEFT JOIN workspaces w ON w.user_id = u.id WHERE u.id = $1`,
     [userId]);

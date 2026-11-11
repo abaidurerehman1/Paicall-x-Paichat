@@ -32,6 +32,10 @@ export interface CallFact {
   localDay: string; // YYYY-MM-DD
   localHour: number; // 0–23
   localDow: number; // 0 = Sunday
+  /** AGT-05: the call's sentiment (positive / neutral / negative), escalated or transferred, inbound or outbound. */
+  sentiment?: string | null;
+  escalated?: boolean;
+  direction?: string | null;
 }
 
 export const CONVERSATION_SECONDS = 30;

@@ -15,7 +15,8 @@ import { pool } from "../db";
 import { getWorkspaceSettings } from "../services/workspace";
 import { ACTIONS, type ActionOutcome, type RunContext } from "./actions";
 import { nextNodeId, OUTREACH_NODES, settingsSchema, triggerNode, type Graph, type GraphNode, type NodeType, type Settings } from "./definition";
-import { isValidTimeZone, nextAllowedTime } from "./logic";
+import { isValidTimeZone, nextAllowedTimeAll } from "./logic";
+import { locatePhone } from "@shared/phone-timezone";
 import { isAutoReply } from "@shared/replies";
 
 const utcTypes = {
@@ -69,7 +70,7 @@ export async function loadContact(userId: string, contactId: string): Promise<Pi
       id: r.id,
       name: r.display_name || [r.first_name, r.last_name].filter(Boolean).join(" ") || r.primary_phone || r.primary_email || "Contact",
       firstName: r.first_name, lastName: r.last_name, email: r.primary_email, phone: r.primary_phone, company: r.company,
-      tags: r.tags ?? [], customFields: r.custom_fields ?? {}, consent: r.consent ?? {},
+      tags: r.tags ?? [], customFields: r.custom_fields ?? {}, consent: r.consent ?? {}, timezone: r.timezone ?? null,
     },
     lead: r.lead_id ? { id: r.lead_id, stage: r.lead_stage, source: r.lead_source } : null,
   };
@@ -82,10 +83,12 @@ export async function loadContact(userId: string, contactId: string): Promise<Pi
  * that reaches the contact; replies, bookings and unsubscribes also stop runs at once through
  * their events (exitRunsForContact).
  */
-export async function exitReason(userId: string, contact: RunContext["contact"], settings: Settings, since: Date): Promise<string | null> {
+export async function exitReason(userId: string, contact: RunContext["contact"], settings: Settings, since: Date, lead: RunContext["lead"] = null): Promise<string | null> {
   // Unsubscribing from everything = the "unsubscribed" tag. A single channel's opt-out skips that
   // channel's steps (see processRun); turning it off mid-run also exits via the unsubscribed event.
   if (settings.exitOn.includes("unsubscribed") && contact.tags.some((t) => t.toLowerCase() === "unsubscribed")) return "unsubscribed";
+  // CMP-04: the person became a customer (their lead is in a won stage).
+  if (settings.exitOn.includes("customer") && lead?.stage && (await wonStages(userId)).includes(lead.stage)) return "customer";
   const replied = settings.exitOn.includes("replied");
   const booked = settings.exitOn.includes("booked");
   if (!replied && !booked) return null;
@@ -106,7 +109,7 @@ export async function exitReason(userId: string, contact: RunContext["contact"],
 }
 
 /** Stops every live run of a contact whose automation exits on `reason`. Returns how many stopped. */
-export async function exitRunsForContact(userId: string, contactId: string, reason: "replied" | "unsubscribed" | "booked", at: Date) {
+export async function exitRunsForContact(userId: string, contactId: string, reason: "replied" | "unsubscribed" | "booked" | "customer", at: Date) {
   const { rows } = await query(
     `UPDATE automation_runs r SET status = 'exited', exit_reason = $3, finished_at = now(), next_run_at = now(), updated_at = now(), locked_until = NULL
      FROM automation_versions v
@@ -207,6 +210,33 @@ async function accountTimeZone(userId: string) {
   return tz;
 }
 
+/**
+ * CMP-04: the time zones a message to this contact must respect — the zone recorded for them (or the legacy
+ * custom field), else the zones of their phone number's country / area, else the account's.
+ */
+export async function contactZones(userId: string, contact: RunContext["contact"]): Promise<string[]> {
+  if (isValidTimeZone(contact.timezone)) return [contact.timezone!];
+  const custom = contact.customFields?.timezone;
+  if (isValidTimeZone(custom)) return [custom as string];
+  const account = await accountTimeZone(userId);
+  if (contact.phone) {
+    const ws = await getWorkspaceSettings(userId).catch(() => null);
+    const zones = locatePhone(contact.phone, (ws as any)?.country ?? null)?.zones?.filter((z: string) => isValidTimeZone(z)) ?? [];
+    if (zones.length) return zones.slice(0, 6);
+  }
+  return [account];
+}
+
+const wonCache = new Map<string, { stages: string[]; at: number }>();
+async function wonStages(userId: string): Promise<string[]> {
+  const hit = wonCache.get(userId);
+  if (hit && Date.now() - hit.at < 60_000) return hit.stages;
+  const { getFunnelSettings } = await import("../inbound/funnel");
+  const stages = (await getFunnelSettings(userId)).wonStages;
+  wonCache.set(userId, { stages, at: Date.now() });
+  return stages;
+}
+
 type FinalStatus = "completed" | "exited" | "failed" | "cancelled";
 
 /**
@@ -277,7 +307,7 @@ export async function processRun(runId: string, token: string): Promise<void> {
         dirty = false;
         if (!(await stillOwner(run.id, token))) return; // exited meanwhile, or another worker took over
       }
-      const reason = await exitReason(run.user_id, loaded.contact, version.settings, run.started_at);
+      const reason = await exitReason(run.user_id, loaded.contact, version.settings, run.started_at, loaded.lead);
       if (reason) return stop(node, reason, `Stopped: contact ${reason}`);
     }
 
@@ -291,10 +321,11 @@ export async function processRun(runId: string, token: string): Promise<void> {
         dirty = true;
         continue;
       }
-      const tzField = loaded.contact.customFields?.timezone;
-      const tz = isValidTimeZone(tzField) ? tzField : await accountTimeZone(run.user_id);
-      const allowedAt = nextAllowedTime(new Date(), tz, version.settings.quietHours);
+      // CMP-04: the send window in the contact's own time zone (recorded, else from their phone number, else the account's).
+      const zones = await contactZones(run.user_id, loaded.contact);
+      const allowedAt = nextAllowedTimeAll(new Date(), zones, version.settings.quietHours);
       if (allowedAt.getTime() > Date.now()) {
+        const tz = zones.join(", ");
         await logStep(run.id, node, "deferred", `Outside allowed hours (${tz}); continues ${allowedAt.toISOString()}`, { until: allowedAt.toISOString(), timeZone: tz });
         await save(allowedAt, "waiting");
         return;

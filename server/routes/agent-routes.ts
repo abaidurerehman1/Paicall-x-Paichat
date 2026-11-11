@@ -1170,6 +1170,9 @@ export function createAgentRoutes(ctx: RouteContext): Router {
       if (res.statusCode >= 300 || !req.userId) return;
       import("../ai-employees/service").then((m) => m.syncFromChannel(req.userId!, "agent", req.params.id))
         .catch((e) => console.warn("[AI employees] agent edit not synced:", e?.message ?? e));
+      // AGT-06: the agent's test scenarios run again after a change (when switched on for it).
+      import("../agent-sandbox/service").then((m) => m.afterAgentChange(req.userId!, req.params.id))
+        .catch((e) => console.warn("[Agent sandbox] regression not scheduled:", e?.message ?? e));
     });
     try {
       const agent = await storage.getAgent(req.params.id);
@@ -1766,6 +1769,12 @@ export function createAgentRoutes(ctx: RouteContext): Router {
   });
 
   router.post("/api/agents/:agentId/versions/:versionNumber/rollback", authenticateHybrid, async (req: AuthRequest, res: Response) => {
+    // AGT-06: a rollback is a change too: the scenarios run again on the restored version.
+    res.on("finish", () => {
+      if (res.statusCode >= 300 || !req.userId) return;
+      import("../agent-sandbox/service").then((m) => m.afterAgentChange(req.userId!, req.params.agentId))
+        .catch((e) => console.warn("[Agent sandbox] regression not scheduled:", e?.message ?? e));
+    });
     try {
       const agent = await storage.getAgent(req.params.agentId);
       if (!agent) {

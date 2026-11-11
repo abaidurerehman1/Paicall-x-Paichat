@@ -11,6 +11,8 @@
  *     GET  /compare?ids=a,b&from&to      campaigns side by side
  *     GET PUT /schedule                  { enabled, recipients[], frequency: daily | weekly }
  *     POST /schedule/send-now            send the last period's report now (to check it)
+ *     GET PUT /cost-settings             FIN-07 { creditPrice, usdRate, emailCost } and the rates in use
+ *   /api/campaigns/:id/costs?from&to     FIN-07 the campaign's cost in money and per lead / appointment / deal
  */
 import { Router, type Request, type Response } from "express";
 import { ZodError } from "zod";
@@ -19,6 +21,7 @@ import { getCampaignReportSchedule, saveCampaignReportSchedule, sendReport } fro
 import { duePeriod } from "./period";
 import { applyWinner, getVariants, saveVariants, stopTest, VariantError, variantResults } from "../campaign-variants/service";
 import { getWorkspaceSettings } from "../services/workspace";
+import { CostError, costOfCampaign, costSettingsView, saveCostSettings } from "../campaign-costs/service";
 import { todayIn, zonedToUtc } from "../utils/zoned-time";
 
 const userIdOf = (req: Request) => (req as Request & { userId?: string }).userId!;
@@ -27,7 +30,7 @@ const ID = /^[0-9a-f-]{36}$/i;
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>, needsId = true) => (req: Request, res: Response) => {
   if (needsId && !ID.test(req.params.id)) return res.status(404).json({ success: false, error: "Campaign not found" });
   fn(req, res).catch((e: any) => {
-    if (e instanceof AnalyticsError || e instanceof VariantError) return res.status(e.status).json({ success: false, error: e.message });
+    if (e instanceof AnalyticsError || e instanceof VariantError || e instanceof CostError) return res.status(e.status).json({ success: false, error: e.message });
     if (e instanceof ZodError) return res.status(400).json({ success: false, error: e.errors[0]?.message ?? "Invalid input" });
     console.error("[Campaign analytics]", e);
     res.status(500).json({ success: false, error: "Something went wrong. Please try again." });
@@ -46,6 +49,7 @@ export function createCampaignInsightRoutes(): Router {
     res.setHeader("Content-Disposition", `attachment; filename="${file}"`);
     res.send(`﻿${csv}`);
   }));
+  r.get("/:id/costs", wrap(async (req, res) => ok(res, await costOfCampaign(userIdOf(req), req.params.id, parseRange(req.query)))));
   r.get("/:id/variants", wrap(async (req, res) => ok(res, await getVariants(userIdOf(req), req.params.id))));
   r.put("/:id/variants", wrap(async (req, res) => ok(res, await saveVariants(userIdOf(req), req.params.id, req.body?.variants ?? []))));
   r.get("/:id/variants/results", wrap(async (req, res) => ok(res, await variantResults(userIdOf(req), req.params.id))));
@@ -60,6 +64,8 @@ export function createCampaignAnalyticsRoutes(): Router {
     const ids = String(req.query.ids ?? "").split(",").map((s) => s.trim()).filter((s) => ID.test(s));
     ok(res, await compareCampaigns(userIdOf(req), ids, parseRange(req.query)));
   }, false));
+  r.get("/cost-settings", wrap(async (req, res) => ok(res, await costSettingsView(userIdOf(req))), false));
+  r.put("/cost-settings", wrap(async (req, res) => ok(res, await saveCostSettings(userIdOf(req), req.body ?? {})), false));
   r.get("/schedule", wrap(async (req, res) => ok(res, await getCampaignReportSchedule(userIdOf(req))), false));
   r.put("/schedule", wrap(async (req, res) => ok(res, await saveCampaignReportSchedule(userIdOf(req), req.body ?? {})), false));
   r.post("/schedule/send-now", wrap(async (req, res) => {

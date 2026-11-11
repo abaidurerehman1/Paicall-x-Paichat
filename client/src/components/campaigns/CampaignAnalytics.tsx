@@ -20,9 +20,10 @@ import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { CALL_RESULT_LABEL, type CallResult } from "@shared/campaign-dialing";
 import type { BreakdownKind, BreakdownRow, Costs, Funnel, HeatCell } from "@shared/campaign-analytics";
+import type { CampaignCost, CostSettings } from "@shared/campaign-costs";
 
 type Analytics = {
-  zone: string; funnel: Funnel; costs: Costs; live: number;
+  zone: string; funnel: Funnel; costs: Costs; live: number; money: CampaignCost | null;
   breakdowns: Record<BreakdownKind, BreakdownRow[]>; heatmap: HeatCell[]; bestHours: Array<{ hour: number; dialed: number; connected: number; rate: number }>;
 };
 
@@ -59,6 +60,7 @@ export function CampaignAnalytics({ campaignId, campaignName }: { campaignId: st
   const [kind, setKind] = useState<BreakdownKind>("outcome");
   const [comparing, setComparing] = useState(false);
   const [scheduling, setScheduling] = useState(false);
+  const [costSettings, setCostSettings] = useState(false);
   const qs = new URLSearchParams({ ...(from ? { from } : {}), ...(to ? { to } : {}) }).toString();
   const key = `/api/campaigns/${campaignId}/analytics${qs ? `?${qs}` : ""}`;
   const { data, isLoading } = useQuery<{ data: Analytics }>({ queryKey: [key], staleTime: 0, refetchInterval: 30_000 });
@@ -96,14 +98,7 @@ export function CampaignAnalytics({ campaignId, campaignName }: { campaignId: st
                 })}
               </div>
             </DataCard>
-            <DataCard title="Cost" description="Credits charged for the campaign's calls.">
-              <dl className="grid grid-cols-2 gap-3 text-sm" data-testid="costs">
-                <div><dt className="text-xs text-muted-foreground">Credits spent</dt><dd className="text-lg font-semibold">{fmt(a.costs.credits)}</dd></div>
-                <div><dt className="text-xs text-muted-foreground">Per connected call</dt><dd className="text-lg font-semibold">{fmt(a.costs.perConnected)}</dd></div>
-                <div><dt className="text-xs text-muted-foreground">Per interested lead</dt><dd className="text-lg font-semibold">{fmt(a.costs.perInterested)}</dd></div>
-                <div data-testid="cost-per-appointment"><dt className="text-xs text-muted-foreground">Per appointment</dt><dd className="text-lg font-semibold">{fmt(a.costs.perAppointment)}</dd></div>
-              </dl>
-            </DataCard>
+            <CostCard a={a} onSettings={() => setCostSettings(true)} />
           </div>
 
           <DataCard icon={Clock} title="Best hours to call" description={`Share of calls answered by a person, by weekday and hour (${a.zone}).`}>
@@ -147,6 +142,7 @@ export function CampaignAnalytics({ campaignId, campaignName }: { campaignId: st
         </>
       )}
       {comparing && <CompareDialog campaignId={campaignId} onClose={() => setComparing(false)} />}
+      {costSettings && <CostSettingsDialog onClose={() => setCostSettings(false)} />}
       {scheduling && <ScheduleDialog onClose={() => setScheduling(false)} />}
     </div>
   );
@@ -179,7 +175,10 @@ function Heatmap({ cells }: { cells: HeatCell[] }) {
 }
 
 type CampaignLite = { id: string; name: string; status: string };
-type CompareRow = { id: string; name: string; status: string; funnel: Funnel; costs: Costs; connectRate: number | null; interestRate: number | null; appointmentRate: number | null };
+type CompareRow = {
+  id: string; name: string; status: string; funnel: Funnel; costs: Costs; money: { currency: string; total: number | null; perAppointment: number | null } | null;
+  connectRate: number | null; interestRate: number | null; appointmentRate: number | null;
+};
 
 function CompareDialog({ campaignId, onClose }: { campaignId: string; onClose: () => void }) {
   const { data: list } = useQuery<CampaignLite[] | { data: CampaignLite[] }>({ queryKey: ["/api/campaigns"] });
@@ -202,7 +201,7 @@ function CompareDialog({ campaignId, onClose }: { campaignId: string; onClose: (
         <div className="overflow-x-auto">
           <table className="w-full text-sm" data-testid="compare-table">
             <thead className="text-left text-xs text-muted-foreground">
-              <tr><th className="p-2">Campaign</th><th className="p-2 text-right">Dialed</th><th className="p-2 text-right">Connected</th><th className="p-2 text-right">Interested</th><th className="p-2 text-right">Appointments</th><th className="p-2 text-right">Credits</th><th className="p-2 text-right">Credits / appointment</th></tr>
+              <tr><th className="p-2">Campaign</th><th className="p-2 text-right">Dialed</th><th className="p-2 text-right">Connected</th><th className="p-2 text-right">Interested</th><th className="p-2 text-right">Appointments</th><th className="p-2 text-right">Total cost</th><th className="p-2 text-right">Cost / appointment</th></tr>
             </thead>
             <tbody className="divide-y">
               {(data?.data ?? []).map((r) => (
@@ -212,8 +211,8 @@ function CompareDialog({ campaignId, onClose }: { campaignId: string; onClose: (
                   <td className="p-2 text-right">{r.funnel.connected} <span className="text-xs text-muted-foreground">{fmt(r.connectRate, "%")}</span></td>
                   <td className="p-2 text-right">{r.funnel.interested} <span className="text-xs text-muted-foreground">{fmt(r.interestRate, "%")}</span></td>
                   <td className="p-2 text-right">{r.funnel.appointments} <span className="text-xs text-muted-foreground">{fmt(r.appointmentRate, "%")}</span></td>
-                  <td className="p-2 text-right">{r.costs.credits}</td>
-                  <td className="p-2 text-right">{fmt(r.costs.perAppointment)}</td>
+                  <td className="p-2 text-right">{money(r.money?.total ?? null, r.money?.currency)}<div className="text-xs text-muted-foreground">{r.costs.credits} credits</div></td>
+                  <td className="p-2 text-right">{money(r.money?.perAppointment ?? null, r.money?.currency)}</td>
                 </tr>
               ))}
             </tbody>
@@ -270,3 +269,72 @@ function ScheduleDialog({ onClose }: { onClose: () => void }) {
     </Dialog>
   );
 }
+
+const money = (n: number | null, currency: string | undefined) =>
+  n === null || !currency ? "—" : new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 2 }).format(n);
+
+/** FIN-07: what the campaign cost in money, and per result. */
+function CostCard({ a, onSettings }: { a: Analytics; onSettings: () => void }) {
+  const m = a.money;
+  return (
+    <DataCard title="Cost" description="Calls, messages and other campaign expenses, in your currency." actions={<Button size="sm" variant="ghost" onClick={onSettings} data-testid="button-cost-settings">Rates</Button>}>
+      {!m ? <p className="text-sm text-muted-foreground">{a.costs.credits} credits used.</p> : (
+        <div className="space-y-3 text-sm" data-testid="costs">
+          <dl className="grid grid-cols-2 gap-3">
+            <div data-testid="cost-total"><dt className="text-xs text-muted-foreground">Total cost</dt><dd className="text-lg font-semibold">{money(m.total, m.currency)}</dd></div>
+            <div data-testid="cost-per-appointment"><dt className="text-xs text-muted-foreground">Per appointment ({m.appointments})</dt><dd className="text-lg font-semibold">{money(m.perAppointment, m.currency)}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Per lead ({m.leads})</dt><dd className="font-semibold">{money(m.perLead, m.currency)}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Per deal ({m.deals})</dt><dd className="font-semibold">{money(m.perDeal, m.currency)}</dd></div>
+          </dl>
+          <div className="divide-y rounded-md border text-xs" data-testid="cost-lines">
+            {m.lines.filter((l) => l.units || l.amount).map((l) => (
+              <div key={l.key} className="flex justify-between p-2"><span>{l.label} <span className="text-muted-foreground">({l.units.toLocaleString("en-US")} {l.unit})</span></span><span>{money(l.amount, m.currency)}</span></div>
+            ))}
+            {!m.lines.some((l) => l.units || l.amount) && <div className="p-2 text-muted-foreground">No costs yet.</div>}
+          </div>
+          {m.returnOnCost !== null && <p className="text-xs">Won deals: {money(m.dealValue, m.currency)}, {m.returnOnCost}× the cost.</p>}
+          {m.missing.length > 0 && <p className="rounded-md border border-amber-500/50 bg-amber-500/10 p-2 text-xs" data-testid="cost-missing">Set {m.missing.join(" and ")} (Rates) to see the total in {m.currency}.</p>}
+        </div>
+      )}
+    </DataCard>
+  );
+}
+
+type CostView = { settings: CostSettings; currency: string; packUsdPerCredit: number | null; effective: { usdRate: number | null; creditPrice: number | null } };
+
+function CostSettingsDialog({ onClose }: { onClose: () => void }) {
+  const { toast } = useToast();
+  const { data } = useQuery<{ data: CostView }>({ queryKey: ["/api/campaign-analytics/cost-settings"] });
+  const [s, setS] = useState<Record<string, string> | null>(null);
+  const v = data?.data;
+  const cur = s ?? (v ? { creditPrice: v.settings.creditPrice?.toString() ?? "", usdRate: v.settings.usdRate?.toString() ?? "", emailCost: String(v.settings.emailCost) } : null);
+  const save = useMutation({
+    mutationFn: async () => (await apiRequest("PUT", "/api/campaign-analytics/cost-settings", {
+      creditPrice: cur!.creditPrice.trim() === "" ? null : Number(cur!.creditPrice), usdRate: cur!.usdRate.trim() === "" ? null : Number(cur!.usdRate), emailCost: Number(cur!.emailCost || 0),
+    })).json(),
+    onSuccess: () => { queryClient.invalidateQueries({ predicate: (q) => /\/api\/(campaigns|campaign-analytics)/.test(String(q.queryKey[0])) }); toast({ title: "Cost rates saved" }); onClose(); },
+    onError: (e) => toast({ title: "Not saved", description: errText(e), variant: "destructive" }),
+  });
+  if (!v || !cur) return null;
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent data-testid="cost-settings-dialog">
+        <DialogHeader><DialogTitle>Cost rates</DialogTitle><DialogDescription>How campaign costs are turned into {v.currency}. Expenses recorded in Finance against a campaign are added as they are.</DialogDescription></DialogHeader>
+        <div className="space-y-3 text-sm">
+          <div className="space-y-1"><Label>Value of one credit ({v.currency})</Label>
+            <Input value={cur.creditPrice} onChange={(e) => setS({ ...cur, creditPrice: e.target.value })} placeholder={v.effective.creditPrice !== null ? `${v.effective.creditPrice.toFixed(4)} (from the credit packs)` : "Set it"} data-testid="input-credit-price" />
+          </div>
+          <div className="space-y-1"><Label>{v.currency} per 1 USD (SMS and WhatsApp are priced in USD)</Label>
+            <Input value={cur.usdRate} onChange={(e) => setS({ ...cur, usdRate: e.target.value })} placeholder={v.currency === "USD" ? "1" : "e.g. 3.6725"} data-testid="input-usd-rate" />
+          </div>
+          <div className="space-y-1"><Label>Cost of one email ({v.currency})</Label>
+            <Input value={cur.emailCost} onChange={(e) => setS({ ...cur, emailCost: e.target.value })} data-testid="input-email-cost" />
+          </div>
+          <p className="text-xs text-muted-foreground">Leave the credit value empty to use the credit packs' median price{v.packUsdPerCredit !== null ? ` (${v.packUsdPerCredit.toFixed(4)} USD)` : ""}. Messages count for the campaign that last called the person in the 2 days before.</p>
+        </div>
+        <DialogFooter><Button onClick={() => save.mutate()} disabled={save.isPending} data-testid="button-save-cost-settings">Save</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+

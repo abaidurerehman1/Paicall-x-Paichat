@@ -22,6 +22,8 @@ function row(r: any) {
     id: r.id, name: r.name, description: r.description, status: r.status, trigger: r.trigger, graph: r.graph, settings: r.settings,
     publishedVersionId: r.published_version_id, publishedVersion: r.published_version ?? null, nextScheduleAt: r.next_schedule_at,
     counts: r.counts ?? undefined, createdAt: r.created_at, updatedAt: r.updated_at,
+    // CMP-07: why it was paused automatically, and the admin review it waits for
+    pausedReason: r.paused_reason ?? null, reviewStatus: r.review_status ?? null,
   };
 }
 
@@ -109,6 +111,9 @@ export async function updateAutomation(userId: string, id: string, input: any) {
 /** Validates the draft and publishes it as a new version; new runs use it. */
 export async function activateAutomation(userId: string, id: string) {
   const a = await load(userId, id);
+  // CMP-07: paused for its bounce / complaint rate, it waits for an admin's review.
+  if (a.review_status === "needs_review") throw new AutomationError(409, "Paused for a high bounce or complaint rate: waiting for an admin's review before it can run again");
+  if (a.review_status === "blocked") throw new AutomationError(409, "An admin stopped this automation after reviewing its bounce / complaint rate");
   const trigger = triggerSchema.safeParse(a.trigger);
   if (!trigger.success) throw new AutomationError(400, `Trigger: ${trigger.error.issues[0].message}`, "trigger");
   let graph;
@@ -119,6 +124,10 @@ export async function activateAutomation(userId: string, id: string) {
     throw e;
   }
   const settings = settingsSchema.parse(a.settings ?? {});
+  // CMP-07: marketing messages with banned words or a high spam score don't go live.
+  const { graphContentProblems, describeBlock } = await import("../messaging-limits/service");
+  const blocked = await graphContentProblems(graph);
+  if (blocked.length) throw new AutomationError(400, `"${blocked[0].label}": ${describeBlock(blocked[0].verdict)}`, blocked[0].nodeId);
   const next = await scheduleNext(userId, trigger.data);
   const client = await pool.connect();
   try {

@@ -13,6 +13,8 @@ import { recordMessage } from "../services/conversations";
 import { precheckRecipient } from "../messaging-compliance/precheck";
 import { resolveTwilioCredentialsForPhoneNumberId } from "../services/twilio-connector";
 import { meterSms } from "./usage";
+import { getDomain } from "../utils/domain";
+import { smsStatusUrl } from "../messaging-tracking/routes";
 
 export type SmsCategory = "marketing" | "transactional";
 export type SmsResult =
@@ -78,7 +80,7 @@ async function plivoCredentials(credentialId: string | null): Promise<{ authId: 
 }
 
 /** Sends through the number's provider; returns the provider's message id. */
-async function deliver(n: SmsNumber, to: string, body: string): Promise<string> {
+async function deliver(n: SmsNumber, to: string, body: string, statusUrl: string | null = null): Promise<string> {
   const basic = (u: string, p: string) => `Basic ${Buffer.from(`${u}:${p}`).toString("base64")}`;
   if (n.provider === "twilio") {
     const creds = await resolveTwilioCredentialsForPhoneNumberId(n.id);
@@ -86,7 +88,8 @@ async function deliver(n: SmsNumber, to: string, body: string): Promise<string> 
     const res = await fetch(`${devBase("TWILIO_API_BASE", "https://api.twilio.com")}/2010-04-01/Accounts/${creds.accountSid}/Messages.json`, {
       method: "POST", signal: AbortSignal.timeout(15_000),
       headers: { Authorization: basic(creds.accountSid, creds.authToken), "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ From: n.phone, To: to, Body: body }).toString(),
+      // CMP-06: the carrier's delivery report comes back to /api/webhooks/sms-status/twilio.
+      body: new URLSearchParams({ From: n.phone, To: to, Body: body, ...(statusUrl ? { StatusCallback: statusUrl } : {}) }).toString(),
     });
     const data: any = await res.json().catch(() => ({}));
     if (!res.ok || !data.sid) throw new ProviderError(data?.message || `Twilio error ${res.status}`, res.status);
@@ -97,12 +100,17 @@ async function deliver(n: SmsNumber, to: string, body: string): Promise<string> 
   const res = await fetch(`${devBase("PLIVO_API_BASE", "https://api.plivo.com")}/v1/Account/${creds.authId}/Message/`, {
     method: "POST", signal: AbortSignal.timeout(15_000),
     headers: { Authorization: basic(creds.authId, creds.authToken), "Content-Type": "application/json" },
-    body: JSON.stringify({ src: n.phone.replace(/^\+/, ""), dst: to.replace(/^\+/, ""), text: body }),
+    body: JSON.stringify({ src: n.phone.replace(/^\+/, ""), dst: to.replace(/^\+/, ""), text: body, ...(statusUrl ? { url: statusUrl, method: "POST" } : {}) }),
   });
   const data: any = await res.json().catch(() => ({}));
   const id = Array.isArray(data?.message_uuid) ? data.message_uuid[0] : data?.message_uuid;
   if (!res.ok || !id) throw new ProviderError(data?.error || `Plivo error ${res.status}`, res.status);
   return String(id);
+}
+
+/** The text as sent: marketing texts say how to opt out (carrier and TCPA practice) unless they already do. */
+export function smsBody(body: string, category: SmsCategory): string {
+  return category === "marketing" && !/\bstop\b/i.test(body) ? `${body}\nReply STOP to opt out.` : body;
 }
 
 export interface SendSmsInput {
@@ -129,11 +137,10 @@ export async function sendSms(userId: string, m: SendSmsInput): Promise<SmsResul
   }
   const n = await pickNumber(userId, m.to, m.numberId);
   if (!n) return { status: "failed", detail: m.numberId ? "The sending number is not in this account" : "Add a phone number to send SMS" };
-  // Marketing texts say how to opt out (carrier and TCPA practice) unless the text already does.
-  const body = m.category === "marketing" && !/\bstop\b/i.test(m.body) ? `${m.body}\nReply STOP to opt out.` : m.body;
+  const body = smsBody(m.body, m.category);
   let messageId: string;
   try {
-    messageId = await deliver(n, m.to, body);
+    messageId = await deliver(n, m.to, body, smsStatusUrl(getDomain().replace(/\/+$/, ""), n.provider === "twilio" ? "twilio" : "plivo", userId));
   } catch (e: any) {
     const status = Number(e?.status);
     if (status === 429 || status >= 500 || e?.name === "TimeoutError") return { status: "retry", detail: `SMS provider busy (${status || "timeout"})` };

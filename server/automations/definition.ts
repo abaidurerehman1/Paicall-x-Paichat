@@ -68,7 +68,8 @@ const messageCategory = z.enum(["marketing", "transactional"]).optional();
 export const nodeConfigSchemas: Record<NodeType, z.ZodTypeAny> = {
   send_email: z.object({ subject: shortText(200), body: shortText(10_000), category: messageCategory }),
   send_sms: z.object({ fromPhoneNumberId: shortText(100), body: shortText(1_600), category: messageCategory }),
-  send_whatsapp: z.object({ templateName: shortText(512), language: z.string().max(20).optional(), category: messageCategory }),
+  // CMP-04: the template's {{1}}, {{2}}… body variables, each may use {{contact.firstName}}-style tokens.
+  send_whatsapp: z.object({ templateName: shortText(512), language: z.string().max(20).optional(), bodyParams: z.array(z.string().max(500)).max(10).optional(), category: messageCategory }),
   place_call: z.object({ campaignId: shortText(100) }),
   wait: z.object({ amount: z.number().int().min(1).max(525_600), unit: z.enum(["minutes", "hours", "days"]) })
     .refine((w) => toMinutes(w.amount, w.unit) <= 525_600, "Waits can be at most 365 days"),
@@ -104,7 +105,8 @@ export const settingsSchema = z.object({
     end: hhmm.default("20:00"), // allowed until
     days: z.array(z.number().int().min(0).max(6)).min(1).max(7).default([0, 1, 2, 3, 4, 5, 6]),
   }).default({}),
-  exitOn: z.array(z.enum(["replied", "unsubscribed", "booked"])).default(["replied", "unsubscribed", "booked"]),
+  // CMP-04: "customer" = the contact's lead reached a won stage (Lead intake → funnel settings).
+  exitOn: z.array(z.enum(["replied", "unsubscribed", "booked", "customer"])).default(["replied", "unsubscribed", "booked", "customer"]),
   maxSteps: z.number().int().min(1).max(500).default(50),
   reenroll: z.enum(["never", "after_finish"]).default("never"),
 }).default({});

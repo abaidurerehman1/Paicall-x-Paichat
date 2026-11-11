@@ -18,6 +18,7 @@ import { campaigns, contacts, plivoCalls, agents, plivoPhoneNumbers, users, flow
 import { eq, and, inArray, sql, ne } from "drizzle-orm";
 import { PlivoCallService } from "./plivo-call.service";
 import { agentForContact } from "../../../campaign-variants/service";
+import { fromNumberFor } from "../../../campaign-dialing/service";
 import { logger } from "../../../utils/logger";
 import { OpenAIPoolService } from "./openai-pool.service";
 import { OpenAIAgentFactory } from "./openai-agent-factory";
@@ -645,14 +646,16 @@ export class PlivoBatchCallingService {
         };
       }
 
+      // CAL-13: a number from the campaign's pool (local presence, rotation), else the campaign's own number.
+      const from = await fromNumberFor(this.config.userId, this.config.campaignId, contact.phone);
       const { callUuid, plivoCall } = await PlivoCallService.initiateCall({
-        fromNumber: this.phoneNumber.phoneNumber,
+        fromNumber: from?.phone ?? this.phoneNumber.phoneNumber,
         toNumber: contact.phone,
         userId: this.config.userId,
         campaignId: this.config.campaignId,
         contactId: contact.id,
         agentId: agent.id,
-        plivoPhoneNumberId: this.config.phoneNumberId,
+        plivoPhoneNumberId: from?.id ?? this.config.phoneNumberId,
         agentConfig,
         ...(variantId ? { metadata: { variantId } } : {}),
       });

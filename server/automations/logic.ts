@@ -116,6 +116,21 @@ export function nextAllowedTime(at: Date, tz: string, w: AllowedHours): Date {
   return new Date(at.getTime() + 24 * 3600_000); // unreachable with at least one allowed day
 }
 
+/**
+ * CMP-04: the first moment from `at` that is inside the allowed hours in every one of these time zones (a phone
+ * number can belong to several; a message must not land outside the window in any of them).
+ */
+export function nextAllowedTimeAll(at: Date, zones: string[], w: AllowedHours): Date {
+  const list = zones.length ? zones : ["UTC"];
+  let t = at;
+  for (let i = 0; i < 16; i++) {
+    for (const z of list) t = nextAllowedTime(t, z, w);
+    if (list.every((z) => isAllowedTime(t, z, w))) return t;
+    t = new Date(t.getTime() + 60_000);
+  }
+  return nextAllowedTime(at, list[0], w);
+}
+
 /** Next run of a schedule trigger after `after`. */
 export function nextScheduleTime(after: Date, tz: string, s: { frequency: "daily" | "weekly"; time: string; weekday?: number }): Date {
   const [h, m] = s.time.split(":").map(Number);
@@ -134,11 +149,15 @@ export function nextScheduleTime(after: Date, tz: string, s: { frequency: "daily
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-/** Replaces {{contact.firstName}}-style placeholders; unknown ones become empty. */
+/**
+ * Replaces {{contact.firstName}}-style placeholders; unknown or empty ones become empty, or the fallback after a
+ * bar: {{contact.firstName|there}} → "there" when the contact has no first name (CMP-03).
+ */
 export function renderTemplate(text: string, ctx: unknown, opts: { html?: boolean } = {}): string {
-  return text.replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (_m, path: string) => {
+  return text.replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*(?:\|([^{}]*))?\}\}/g, (_m, path: string, fallback?: string) => {
     const v = readPath(ctx, path);
-    const s = v == null ? "" : Array.isArray(v) ? v.join(", ") : typeof v === "object" ? "" : String(v);
+    let s = v == null ? "" : Array.isArray(v) ? v.join(", ") : typeof v === "object" ? "" : String(v);
+    if (!s.trim() && fallback !== undefined) s = fallback.trim();
     return opts.html ? escapeHtml(s) : s;
   });
 }
