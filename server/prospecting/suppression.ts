@@ -5,6 +5,10 @@
  * Adding one removes every prospect record holding that identifier (in the workspace, or in
  * every workspace for a platform-wide opt-out), and captureProspect() refuses it from then on.
  * There is deliberately no way to delete an opt-out.
+ *
+ * PRO-06: their outreach sequences stop first. An opt-out that comes from the outreach itself (unsubscribe link,
+ * STOP) keeps an empty record with status "opted_out" (`keepRecords`), so the campaign's numbers still add up; every
+ * personal value is deleted all the same.
  */
 import { pool } from "../db";
 import { hashIdentifier, maskIdentifier, normalizeIdentifier, type Identifier, type IdentifierKind } from "./identity";
@@ -21,7 +25,7 @@ export type SuppressResult = { added: number; alreadySuppressed: number; invalid
  * Suppresses the identifiers. Unreadable values are counted, not stored. Returns how many
  * prospect records were removed because of it.
  */
-export async function suppress(scope: SuppressionScope, ids: Identifier[], opts: { source: string; reason?: string | null }): Promise<SuppressResult> {
+export async function suppress(scope: SuppressionScope, ids: Identifier[], opts: { source: string; reason?: string | null; keepRecords?: boolean; prospectIds?: string[] }): Promise<SuppressResult> {
   const rows: { kind: IdentifierKind; hash: string; hint: string }[] = [];
   const seen = new Set<string>();
   let invalid = 0;
@@ -34,7 +38,7 @@ export async function suppress(scope: SuppressionScope, ids: Identifier[], opts:
     seen.add(hash);
     rows.push({ kind: id.kind, hash, hint: maskIdentifier(id.kind, n) });
   }
-  if (!rows.length) return { added: 0, alreadySuppressed: 0, invalid, prospectsRemoved: 0 };
+  if (!rows.length && !opts.prospectIds?.length) return { added: 0, alreadySuppressed: 0, invalid, prospectsRemoved: 0 };
 
   const client = await pool.connect();
   try {
@@ -50,13 +54,36 @@ export async function suppress(scope: SuppressionScope, ids: Identifier[], opts:
       );
       added += res.rowCount ?? 0;
     }
-    // Forget what we hold about them: every prospect with a matching data point goes.
-    const removed = await utcQuery(client,
-      `DELETE FROM prospects p
+    const { rows: hit } = await utcQuery(client,
+      `SELECT p.id, p.user_id, p.contact_id FROM prospects p
        WHERE ($1::varchar IS NULL OR p.user_id = $1)
-         AND EXISTS (SELECT 1 FROM prospect_data_points d WHERE d.prospect_id = p.id AND d.match_hashes && $2::text[])`,
-      [scope, rows.map((r) => r.hash)],
+         AND (EXISTS (SELECT 1 FROM prospect_data_points d WHERE d.prospect_id = p.id AND d.match_hashes && $2::text[]) OR p.id = ANY ($3::varchar[]))`,
+      [scope, rows.map((r) => r.hash), opts.prospectIds ?? []],
     );
+    // Their outreach stops at once (PRO-06).
+    const contacts = hit.filter((p: any) => p.contact_id);
+    if (contacts.length) {
+      await utcQuery(client,
+        `UPDATE automation_runs r SET status = 'exited', exit_reason = 'unsubscribed', finished_at = now(), next_run_at = now(), locked_until = NULL, updated_at = now()
+         FROM messaging_campaigns c
+         WHERE c.prospect_search_id IS NOT NULL AND r.automation_id = c.automation_id AND c.user_id = r.user_id
+           AND r.global_contact_id = ANY ($1::varchar[]) AND r.status IN ('active', 'waiting')`,
+        [contacts.map((p: any) => p.contact_id)]);
+    }
+    // Forget what we hold about them: every prospect with a matching data point goes (or is emptied).
+    const ids = hit.map((p: any) => p.id);
+    const removed = opts.keepRecords
+      ? await utcQuery(client,
+          `WITH gone AS (DELETE FROM prospect_data_points WHERE prospect_id = ANY ($1::varchar[]))
+           UPDATE prospects SET status = 'opted_out', status_changed_at = now(), display_name = 'Opted out', fields = '{}'::jsonb,
+             dedupe_keys = '{}', source_url = NULL, source_record_id = NULL, contact_id = NULL, score = NULL, updated_at = now()
+           WHERE id = ANY ($1::varchar[])`, [ids])
+      : await utcQuery(client, `DELETE FROM prospects WHERE id = ANY ($1::varchar[])`, [ids]);
+    if (opts.keepRecords && ids.length) {
+      await utcQuery(client,
+        `INSERT INTO prospect_events (prospect_id, user_id, type, detail) SELECT id, user_id, 'opted_out', $2::jsonb FROM prospects WHERE id = ANY ($1::varchar[])`,
+        [ids, JSON.stringify({ source: opts.source })]);
+    }
     await utcQuery(client, "COMMIT");
     return { added, alreadySuppressed: rows.length - added, invalid, prospectsRemoved: removed.rowCount ?? 0 };
   } catch (err) {

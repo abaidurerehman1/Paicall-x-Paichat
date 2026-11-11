@@ -23,6 +23,7 @@ import { errText } from "@/components/calling/api";
 import { AlertsTab, FollowupsTab, QualificationTab, RepAlertFields } from "@/components/inbound/LeadIntakeExtraTabs";
 import { FunnelTab } from "@/components/inbound/FunnelTab";
 import { MetaLeadAdsCard } from "@/components/inbound/MetaLeadAdsCard";
+import { AdLeadSourceSetup } from "@/components/inbound/AdLeadSourceSetup";
 import type { PersonAlertPrefs } from "@shared/lead-alerts";
 import {
   LEAD_FIELDS, RESPONSE_CHANNELS, SOURCE_KIND_LABEL, type ResponseChannel, type ResponseSettings, type RoutingSettings, type SourceKind,
@@ -117,6 +118,7 @@ function SourceDetails({ s }: { s: Source }) {
       )}
       {s.kind === "chat" && <p className="text-sm text-muted-foreground">Leads your website chatbot collects arrive here, linked to the chat transcript.</p>}
       {s.kind === "meta_lead_ads" && <p className="text-sm text-muted-foreground">Leads from a Facebook / Instagram lead form. Switch the form and edit its field mapping under Facebook & Instagram lead ads above.</p>}
+      {(s.kind === "google_ads" || s.kind === "tiktok_lead_ads" || s.kind === "linkedin_lead_gen") && <AdLeadSourceSetup sourceId={s.id} />}
       {s.kind === "website_form" && (
         <>
           <CopyBox label="Ready-made form: paste where it should appear" testId="embed-code"
@@ -174,7 +176,7 @@ function SourceDetails({ s }: { s: Source }) {
       )}
       <div className="flex flex-wrap justify-between gap-2">
         <div className="flex gap-2">
-          {s.kind !== "chat" && s.kind !== "api" && <Button variant="outline" size="sm" onClick={() => rotate.mutate(undefined)}><RefreshCw className="h-4 w-4 mr-1" />New URL</Button>}
+          {s.kind !== "chat" && s.kind !== "api" && s.kind !== "meta_lead_ads" && <Button variant="outline" size="sm" onClick={() => rotate.mutate(undefined)}><RefreshCw className="h-4 w-4 mr-1" />New URL</Button>}
           <Button variant="outline" size="sm" onClick={() => { if (confirm(`Delete "${s.name}"? Its URL stops working.`)) remove.mutate(undefined); }}><Trash2 className="h-4 w-4 mr-1" />Delete</Button>
         </div>
         <Button size="sm" data-testid="button-save-source" onClick={() => save.mutate({
@@ -208,6 +210,9 @@ function SourcesTab() {
             <SelectItem value="webhook">Webhook URL</SelectItem>
             <SelectItem value="website_form">Website form</SelectItem>
             <SelectItem value="api">API</SelectItem>
+            <SelectItem value="google_ads">Google Ads lead forms</SelectItem>
+            <SelectItem value="tiktok_lead_ads">TikTok lead ads</SelectItem>
+            <SelectItem value="linkedin_lead_gen">LinkedIn lead gen forms</SelectItem>
           </SelectContent>
         </Select>
         <Button disabled={!name.trim() || create.isPending} onClick={() => create.mutate({ name: name.trim(), kind }, { onSuccess: () => setName("") })} data-testid="button-add-source"><Plus className="h-4 w-4 mr-1" />Add</Button>

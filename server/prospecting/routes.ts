@@ -1,16 +1,34 @@
 /**
- * PRO-01 API.
+ * PRO-01 / PRO-02 / PRO-03 / PRO-04 API.
  *
  * Workspace (/api/prospecting, signed in, module "prospecting"):
- *   GET          /sources                  allowed sources only, with their conditions
- *   GET          /prospects  GET/DELETE /prospects/:id   records with every data point's source and date
- *   POST         /prospects/import         CSV of the workspace's own list (field "file")
+ *   GET          /sources                  allowed sources only, with their conditions and whether they are connected
+ *   GET          /prospects?filters        review list (status, source, area, city, country, propertyType, bedrooms,
+ *                                          listingType, price, industry, reachable, q, field+value, searchId; sort, page)
+ *   GET          /prospects/export.csv?filters
+ *   POST         /prospects/status         { ids | filters, status, note? }  bulk approve / reject / review …
+ *   POST         /prospects/merge          { keepId, ids }
+ *   GET PUT DELETE /prospects/:id          details, history and next action; PUT edits fields (source "typed in by you")
+ *   POST         /prospects/:id/enrich     find a business email (B2B provider)
+ *   GET          /prospects/:id/live       a Google place's live details (not stored)
+ *   POST         /prospects/import         CSV / Excel of the workspace's own list (field "file")
+ *   POST         /briefs/interpret         { brief } → criteria, offer, sources (nothing saved)
+ *   GET POST     /searches                 POST { name?, brief?, criteria, sourceKeys, intent?, run? }
+ *   GET PUT DELETE /searches/:id           POST /searches/:id/run | /cancel | /import (file)
+ *   POST PUT     /searches/:id/draft       generate / edit the draft campaign (agent, script, proposal, sequence)
+ *   POST         /searches/:id/campaign    { callCampaignId?, whatsappTemplate?, fromPhoneNumberId?, draft? } → prospect campaign
+ *   GET          /usage?months             the workspace's usage per source and month, and the credit balance
+ *   GET POST     /research                 PRO-05 jobs (?searchId); POST { prospectIds?, domains?, searchId?, minConfidence? }
+ *   GET          /research/:id · POST /research/:id/stop
+ *   GET          /research-findings?status&jobId&searchId · POST /research-findings/decide { ids, decision: accept | reject }
+ *   GET PUT      /reply-policy             PRO-07: what the AI does with prospects' replies
  *   GET  POST    /suppressions             opt-outs (masked); POST /suppressions/import (CSV)
  *
  * Public (/api/public/prospecting): POST /opt-out { email?, phone?, website?, linkedin? } → platform-wide.
  *
  * Admin (/api/admin/prospecting):
- *   GET /sources   PUT /sources/:key        the source matrix
+ *   GET /sources   PUT /sources/:key        the source matrix, prices and connector settings (API key write-only)
+ *   GET /usage?months                       usage per workspace, source and month
  *   GET /policy    POST /policy/approve     sign-off by business owner / legal advisor
  *   GET POST /blocked-domains   DELETE /blocked-domains/:domain
  *   GET POST /suppressions                  platform-wide opt-outs
@@ -25,7 +43,18 @@ import { strictRateLimiter } from "../middleware/rateLimiter";
 import {
   approvePolicy, invalidatePolicyCache, listSources, policyStatus, ProspectPolicyError, sourceRow, SOURCE_CATEGORIES, SOURCE_STATUSES,
 } from "./policy";
-import { deleteProspect, getProspect, importProspects, listProspects } from "./records";
+import {
+  deleteProspect, editProspect, exportProspects, filtersFrom, getProspect, importProspectFile, listProspects, mergeProspects, setStatus,
+} from "./records";
+import {
+  cancelSearch, createCampaignFromDraft, createSearch, deleteSearch, enrichProspect, generateDraft, getSearch, importIntoSearch, interpretBrief,
+  listSearches, liveDetails, runSearch, searchableSources, updateDraft, updateSearch,
+} from "./searches";
+import { creditBalance, usageReport } from "./metering";
+import { createResearchJob, decideFindings, getResearchJob, listFindings, listResearchJobs, stopResearchJob } from "./research";
+import { getReplyPolicy, saveReplyPolicy } from "./replies";
+import { encrypt } from "../integrations/crypto";
+import { clearFeedCache } from "./connectors/property-feed";
 import { identifiersFromBody, identifiersFromRows, listSuppressions, suppress, SuppressionInputError, type SuppressionScope } from "./suppression";
 import { normalizeDomain } from "./identity";
 import { utcQuery } from "../utils/utc-query";
@@ -50,9 +79,10 @@ function userIdOf(req: AuthedRequest) {
 
 const fileOf = (req: Request) => {
   const file = (req as any).file as Express.Multer.File | undefined;
-  if (!file) throw new ProspectPolicyError(400, "no_file", "Choose a CSV file");
+  if (!file) throw new ProspectPolicyError(400, "no_file", "Choose a CSV or Excel file");
   return file;
 };
+
 
 function suppressionRoutes(router: Router, scopeOf: (req: AuthedRequest) => SuppressionScope, source: "manual" | "admin") {
   router.get("/suppressions", wrap(async (req, res) => {
@@ -90,23 +120,84 @@ export function createProspectingRoutes(): Router {
   const router = Router();
 
   // Only sources the policy allows are ever offered to a workspace.
-  router.get("/sources", wrap(async (_req, res) => res.json({ success: true, data: (await listSources({ allowedOnly: true })).map(publicSource) })));
+  router.get("/sources", wrap(async (_req, res) => {
+    const connected = new Map((await searchableSources()).map((s) => [s.key, s]));
+    res.json({ success: true, data: (await listSources({ allowedOnly: true })).map((s) => ({
+      ...publicSource(s), available: connected.get(s.key)?.available ?? false, creditsPerCall: s.creditsPerCall, creditsPerResult: s.creditsPerResult,
+    })) });
+  }));
 
+  // PRO-02: the review screen
   router.get("/prospects", wrap(async (req, res) => {
-    res.json({ success: true, ...(await listProspects(userIdOf(req), { page: Number(req.query.page) || 1 })) });
+    res.json({ success: true, ...(await listProspects(userIdOf(req), {
+      page: Number(req.query.page) || 1, pageSize: Number(req.query.pageSize) || 50, filters: filtersFrom(req.query as any), sort: String(req.query.sort ?? ""),
+    })) });
+  }));
+  router.get("/prospects/export.csv", wrap(async (req, res) => {
+    const csv = await exportProspects(userIdOf(req), filtersFrom(req.query as any));
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="prospects-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send(`﻿${csv}`);
+  }));
+  router.post("/prospects/status", wrap(async (req, res) => {
+    const b = req.body ?? {};
+    const sel = Array.isArray(b.ids) ? { ids: b.ids } : b.filters && typeof b.filters === "object" ? { filters: filtersFrom(b.filters) } : {};
+    res.json({ success: true, data: await setStatus(userIdOf(req), sel, String(b.status ?? ""), b.note ? String(b.note).slice(0, 500) : null) });
+  }));
+  router.post("/prospects/merge", wrap(async (req, res) => {
+    res.json({ success: true, data: await mergeProspects(userIdOf(req), String(req.body?.keepId ?? ""), req.body?.ids) });
+  }));
+  router.post("/prospects/import", upload.single("file"), wrap(async (req, res) => {
+    const file = fileOf(req);
+    res.json({ success: true, data: await importProspectFile(userIdOf(req), file.buffer, file.originalname.slice(0, 200)) });
   }));
   router.get("/prospects/:id", wrap(async (req, res) => {
     const p = await getProspect(userIdOf(req), req.params.id);
     if (!p) throw new ProspectPolicyError(404, "not_found", "Prospect not found");
     res.json({ success: true, data: p });
   }));
+  router.put("/prospects/:id", wrap(async (req, res) => {
+    res.json({ success: true, data: await editProspect(userIdOf(req), req.params.id, req.body?.fields ?? {}) });
+  }));
   router.delete("/prospects/:id", wrap(async (req, res) => {
     if (!(await deleteProspect(userIdOf(req), req.params.id))) throw new ProspectPolicyError(404, "not_found", "Prospect not found");
     res.json({ success: true });
   }));
-  router.post("/prospects/import", upload.single("file"), wrap(async (req, res) => {
-    const file = fileOf(req);
-    res.json({ success: true, data: await importProspects(userIdOf(req), file.buffer.toString("utf-8"), file.originalname.slice(0, 200)) });
+  // PRO-04: enrichment and live details
+  router.post("/prospects/:id/enrich", wrap(async (req, res) => res.json({ success: true, data: await enrichProspect(userIdOf(req), req.params.id) })));
+  router.get("/prospects/:id/live", wrap(async (req, res) => res.json({ success: true, data: await liveDetails(userIdOf(req), req.params.id) })));
+
+  // PRO-03: the brief; PRO-02: searches
+  router.post("/briefs/interpret", wrap(async (req, res) => res.json({ success: true, data: await interpretBrief(userIdOf(req), req.body?.brief) })));
+  router.get("/searches", wrap(async (req, res) => res.json({ success: true, data: await listSearches(userIdOf(req)) })));
+  router.post("/searches", wrap(async (req, res) => res.status(201).json({ success: true, data: await createSearch(userIdOf(req), req.body ?? {}) })));
+  router.get("/searches/:id", wrap(async (req, res) => res.json({ success: true, data: await getSearch(userIdOf(req), req.params.id) })));
+  router.put("/searches/:id", wrap(async (req, res) => res.json({ success: true, data: await updateSearch(userIdOf(req), req.params.id, req.body ?? {}) })));
+  router.delete("/searches/:id", wrap(async (req, res) => res.json({ success: true, data: await deleteSearch(userIdOf(req), req.params.id) })));
+  router.post("/searches/:id/run", wrap(async (req, res) => res.json({ success: true, data: await runSearch(userIdOf(req), req.params.id) })));
+  router.post("/searches/:id/cancel", wrap(async (req, res) => res.json({ success: true, data: await cancelSearch(userIdOf(req), req.params.id) })));
+  router.post("/searches/:id/import", upload.single("file"), wrap(async (req, res) => {
+    res.json({ success: true, data: await importIntoSearch(userIdOf(req), req.params.id, fileOf(req)) });
+  }));
+  router.post("/searches/:id/draft", wrap(async (req, res) => res.json({ success: true, data: await generateDraft(userIdOf(req), req.params.id) })));
+  router.put("/searches/:id/draft", wrap(async (req, res) => res.json({ success: true, data: await updateDraft(userIdOf(req), req.params.id, req.body ?? {}) })));
+  router.post("/searches/:id/campaign", wrap(async (req, res) => res.status(201).json({ success: true, data: await createCampaignFromDraft(userIdOf(req), req.params.id, req.body ?? {}) })));
+
+  // PRO-05: web research
+  router.get("/research", wrap(async (req, res) => res.json({ success: true, data: await listResearchJobs(userIdOf(req), typeof req.query.searchId === "string" ? req.query.searchId : null) })));
+  router.post("/research", wrap(async (req, res) => res.status(201).json({ success: true, data: await createResearchJob(userIdOf(req), req.body ?? {}) })));
+  router.get("/research/:id", wrap(async (req, res) => res.json({ success: true, data: await getResearchJob(userIdOf(req), req.params.id) })));
+  router.post("/research/:id/stop", wrap(async (req, res) => res.json({ success: true, data: await stopResearchJob(userIdOf(req), req.params.id) })));
+  router.get("/research-findings", wrap(async (req, res) => res.json({ success: true, data: await listFindings(userIdOf(req), req.query) })));
+  router.post("/research-findings/decide", wrap(async (req, res) => res.json({ success: true, data: await decideFindings(userIdOf(req), req.body?.ids, req.body?.decision) })));
+  // PRO-07: reply handling policy
+  router.get("/reply-policy", wrap(async (req, res) => res.json({ success: true, data: await getReplyPolicy(userIdOf(req)) })));
+  router.put("/reply-policy", wrap(async (req, res) => res.json({ success: true, data: await saveReplyPolicy(userIdOf(req), req.body ?? {}) })));
+
+  // PRO-04: usage and cost
+  router.get("/usage", wrap(async (req, res) => {
+    const userId = userIdOf(req);
+    res.json({ success: true, data: { balance: await creditBalance(userId), rows: await usageReport({ userId, months: Number(req.query.months) || 3 }) } });
   }));
 
   suppressionRoutes(router, (req) => userIdOf(req), "manual");
@@ -147,6 +238,18 @@ const sourceSchema = z.object({
   ratePerDay: z.number().int().min(1).max(10000000).nullable().optional(),
   personalData: z.boolean().default(false),
   notes: z.string().max(2000).nullable().optional(),
+  // PRO-04: prices and the connector. apiKey: a new key; "" or absent keeps the stored one; null removes it.
+  creditsPerCall: z.number().min(0).max(1000).optional(),
+  creditsPerResult: z.number().min(0).max(1000).optional(),
+  costPerCallUsd: z.number().min(0).max(1000).nullable().optional(),
+  apiKey: z.string().max(500).nullable().optional(),
+  connectorConfig: z.object({
+    url: z.string().url().max(1000).optional().or(z.literal("")),
+    format: z.enum(["json", "csv", ""]).optional(),
+    itemsPath: z.string().max(200).optional(),
+    authHeader: z.string().regex(/^[A-Za-z0-9-]{0,60}$/).optional(),
+    mapping: z.record(z.string().min(1).max(40), z.string().min(1).max(200)).optional(),
+  }).optional(),
 });
 
 export function createAdminProspectingRoutes(): Router {
@@ -177,11 +280,26 @@ export function createAdminProspectingRoutes(): Router {
        b.termsUrl ?? null, b.termsCheckedAt ?? null, b.robotsNote ?? null, b.conditions ?? null, JSON.stringify(b.fieldRetention),
        b.ratePerMinute ?? null, b.ratePerDay ?? null, b.personalData, b.notes ?? null],
     );
+    // PRO-04: prices and connector settings (only the fields sent change; the API key is stored encrypted).
+    const sets: string[] = [];
+    const params: unknown[] = [key];
+    const set = (col: string, v: unknown) => { params.push(v); sets.push(`${col} = $${params.length}`); };
+    if (b.creditsPerCall !== undefined) set("credits_per_call", b.creditsPerCall);
+    if (b.creditsPerResult !== undefined) set("credits_per_result", b.creditsPerResult);
+    if (b.costPerCallUsd !== undefined) set("cost_per_call_usd", b.costPerCallUsd);
+    if (b.apiKey === null) set("api_key_enc", null);
+    else if (b.apiKey && b.apiKey.trim()) set("api_key_enc", encrypt(b.apiKey.trim()));
+    if (b.connectorConfig !== undefined) set("connector_config", JSON.stringify(Object.fromEntries(Object.entries(b.connectorConfig).filter(([, v]) => v !== "" && v !== undefined))));
+    const final = sets.length
+      ? (await utcQuery(pool, `UPDATE prospect_sources SET ${sets.join(", ")}, updated_at = now() WHERE key = $1 RETURNING *`, params)).rows[0]
+      : rows[0];
     invalidatePolicyCache();
-    res.json({ success: true, data: sourceRow(rows[0]) });
+    clearFeedCache();
+    res.json({ success: true, data: sourceRow(final) });
   }));
 
   router.get("/policy", read, wrap(async (_req, res) => res.json({ success: true, data: await policyStatus() })));
+  router.get("/usage", read, wrap(async (req, res) => res.json({ success: true, data: await usageReport({ userId: null, months: Number(req.query.months) || 3 }) })));
   router.post("/policy/approve", write, wrap(async (req, res) => {
     res.json({ success: true, data: await approvePolicy(String(req.body?.role ?? ""), String(req.body?.name ?? ""), req.body?.note ?? null, req.userId ?? null) });
   }));

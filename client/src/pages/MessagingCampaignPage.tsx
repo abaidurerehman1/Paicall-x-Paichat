@@ -36,6 +36,7 @@ type Campaign = {
   settings: { sendWindow: { start: string; end: string; businessDaysOnly: boolean }; stopOn: string[]; fromPhoneNumberId: string | null };
   scheduleAt: string | null; approvalRequestId: string | null; approvalNote: string | null; enrolled: number; launchedAt: string | null;
   pausedReason: string | null; reviewStatus: string | null;
+  prospectSearchId: string | null; dailyCap: number | null;
 };
 const list = (raw: any): any[] => (Array.isArray(raw) ? raw : Array.isArray(raw?.data) ? raw.data : []);
 const STEP_LABEL: Record<StepType, string> = { email: "Email", sms: "SMS", whatsapp: "WhatsApp", call: "AI call", wait: "Wait", condition: "Condition", task: "Task" };
@@ -108,7 +109,54 @@ function StatusActions({ c }: { c: Campaign }) {
 
 // ── 1. Audience ──────────────────────────────────────────────────────────────────────
 
+/** PRO-06: a prospect campaign reaches the approved prospects of a search, a daily share at a time. */
+function ProspectAudience({ c, editable }: { c: Campaign; editable: boolean }) {
+  const { data: summary } = useQuery<{ data: { prospects: { searchName: string | null; approved: number; reachable: number; toReview: number; withEmail: number; withPhone: number; enrolled: number; skipped: number; dailyCap: number | null } } }>({
+    queryKey: [`/api/messaging-campaigns/${c.id}/audience`], refetchInterval: c.status === "running" ? 10_000 : false,
+  });
+  const save = useSave(c);
+  const [cap, setCap] = useState(String(c.dailyCap ?? 50));
+  const p = summary?.data.prospects;
+  return (
+    <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+      <DataCard title="Prospects" description="Only prospects you approved in the search's review are contacted; opted-out people and anyone blocked by consent or suppression rules are skipped."
+        actions={<Link href={`/app/prospecting/searches/${c.prospectSearchId}`}><Button size="sm" variant="outline" data-testid="link-prospect-search">Review prospects</Button></Link>}>
+        {!p ? <Loader2 className="h-4 w-4 animate-spin" /> : (
+          <div className="space-y-3 text-sm" data-testid="prospect-audience">
+            <p>Search: <span className="font-medium">{p.searchName ?? "—"}</span></p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {[["Approved", p.approved], ["Reachable", p.reachable], ["Waiting for review", p.toReview], ["Started", p.enrolled]].map(([l, n]) => (
+                <div key={l as string} className="rounded-md border p-2"><div className="text-xs text-muted-foreground">{l}</div><div className="text-lg font-semibold">{(n as number).toLocaleString()}</div></div>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">{p.withEmail} approved with an email · {p.withPhone} with a phone number{p.skipped ? ` · ${p.skipped} skipped (opted out or no consent)` : ""}</p>
+            <div className="flex items-end gap-2">
+              <div className="space-y-1"><Label>New prospects a day</Label>
+                <Input type="number" min={1} max={1000} className="w-32" value={cap} disabled={!editable} onChange={(e) => setCap(e.target.value)} data-testid="input-daily-cap" /></div>
+              {editable && <Button size="sm" onClick={() => save.mutate({ dailyCap: Number(cap) } as any)} disabled={save.isPending} data-testid="button-save-cap">Save</Button>}
+            </div>
+            <p className="text-xs text-muted-foreground">Each day (your time zone) up to this many new prospects start the sequence; everyone keeps to the send window. Pause stops every pending step at once.</p>
+          </div>
+        )}
+      </DataCard>
+      <DataCard title="Audience">
+        {!p ? <Loader2 className="h-4 w-4 animate-spin" /> : (
+          <div className="space-y-2 text-sm" data-testid="audience-summary">
+            <p className="text-2xl font-semibold">{p.reachable.toLocaleString()} <span className="text-sm font-normal text-muted-foreground">prospects to contact</span></p>
+            <p>{p.dailyCap ?? "—"} a day → about {p.dailyCap ? Math.ceil(p.reachable / p.dailyCap) : "—"} days</p>
+          </div>
+        )}
+      </DataCard>
+    </div>
+  );
+}
+
 function AudienceTab({ c, editable }: { c: Campaign; editable: boolean }) {
+  if (c.prospectSearchId) return <ProspectAudience c={c} editable={editable} />;
+  return <ListAudience c={c} editable={editable} />;
+}
+
+function ListAudience({ c, editable }: { c: Campaign; editable: boolean }) {
   const { toast } = useToast();
   const { data: lists } = useLists();
   const { data: summary } = useQuery<{ data: { total: number; reachable: Record<string, number | null>; sample: Array<{ id: string; name: string }> } }>({ queryKey: [`/api/messaging-campaigns/${c.id}/audience`] });
@@ -175,6 +223,8 @@ function MessagesTab({ c, editable }: { c: Campaign; editable: boolean }) {
   const { data: numbers } = useQuery<any>({ queryKey: ["/api/phone-numbers"], enabled: draft.steps.some((s) => s.type === "sms") });
   const { data: templates } = useQuery<any>({ queryKey: ["/api/messaging/meta-whatsapp/templates"], enabled: draft.steps.some((s) => s.type === "whatsapp"), retry: false });
   const { data: callCampaigns } = useQuery<any>({ queryKey: ["/api/campaigns"], enabled: draft.steps.some((s) => s.type === "call") });
+  // CMP-08: saved email designs
+  const { data: designs } = useQuery<{ data: { designs: Array<{ id: string; name: string }> } }>({ queryKey: ["/api/email-designs"], enabled: draft.steps.some((s) => s.type === "email") });
   const setStep = (i: number, patch: Partial<CampaignStep>) => setDraft({ ...draft, steps: draft.steps.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
   const move = (i: number, d: number) => { const s = [...draft.steps]; const [x] = s.splice(i, 1); s.splice(i + d, 0, x); setDraft({ ...draft, steps: s }); };
   const add = (type: StepType) => {
@@ -227,7 +277,18 @@ function MessagesTab({ c, editable }: { c: Campaign; editable: boolean }) {
               {s.type === "email" && <>
                 <Input disabled={!editable} value={s.subject ?? ""} onChange={(e) => setStep(i, { subject: e.target.value })} placeholder="Subject" data-testid={`input-subject-${i}`} />
                 {subjects[s.key]?.length > 1 && <div className="flex flex-wrap gap-1 text-xs">Other subjects: {subjects[s.key].map((x) => <button key={x} type="button" className="rounded border px-2 py-0.5 hover:bg-muted" onClick={() => setStep(i, { subject: x })}>{x}</button>)}</div>}
-                <Textarea disabled={!editable} rows={7} value={s.body ?? ""} onChange={(e) => setStep(i, { body: e.target.value })} placeholder="Hi {{contact.firstName|there}}, …" data-testid={`input-body-${i}`} />
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="text-muted-foreground">Design:</span>
+                  <Select disabled={!editable} value={s.designId ?? "none"} onValueChange={(v) => setStep(i, { designId: v === "none" ? undefined : v })}>
+                    <SelectTrigger className="h-8 w-64" data-testid={`select-design-${i}`}><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Plain email (text below)</SelectItem>
+                      {(designs?.data.designs ?? []).map((d) => <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  {s.designId ? <Link href={`/app/email-designs/${s.designId}`} className="text-primary underline">Edit the design</Link> : <Link href="/app/email-designs" className="text-xs text-muted-foreground underline">Email designs</Link>}
+                </div>
+                {!s.designId && <Textarea disabled={!editable} rows={7} value={s.body ?? ""} onChange={(e) => setStep(i, { body: e.target.value })} placeholder="Hi {{contact.firstName|there}}, …" data-testid={`input-body-${i}`} />}
               </>}
               {s.type === "sms" && <Textarea disabled={!editable} rows={3} value={s.body ?? ""} onChange={(e) => setStep(i, { body: e.target.value })} placeholder="Hi {{contact.firstName|there}}, …" data-testid={`input-body-${i}`} />}
               {s.type === "whatsapp" && <>

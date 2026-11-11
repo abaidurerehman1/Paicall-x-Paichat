@@ -66,7 +66,11 @@ export type ConditionRule = z.infer<typeof conditionRule>;
 const messageCategory = z.enum(["marketing", "transactional"]).optional();
 
 export const nodeConfigSchemas: Record<NodeType, z.ZodTypeAny> = {
-  send_email: z.object({ subject: shortText(200), body: shortText(10_000), category: messageCategory }),
+  // CMP-08: with a design, the design is the email (body = its plain-text version, optional).
+  send_email: z.object({
+    subject: shortText(200), body: z.string().max(10_000).default(""), category: messageCategory,
+    designId: z.string().regex(/^[0-9a-f-]{36}$/i).optional().or(z.literal("")),
+  }).refine((c) => c.body.trim() || c.designId, "Write the email or choose a design"),
   send_sms: z.object({ fromPhoneNumberId: shortText(100), body: shortText(1_600), category: messageCategory }),
   // CMP-04: the template's {{1}}, {{2}}… body variables, each may use {{contact.firstName}}-style tokens.
   send_whatsapp: z.object({ templateName: shortText(512), language: z.string().max(20).optional(), bodyParams: z.array(z.string().max(500)).max(10).optional(), category: messageCategory }),

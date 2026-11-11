@@ -56,7 +56,7 @@ function embeddedIPv4(ip: string): string | null {
   return null;
 }
 
-function isPrivateIP(ip: string): boolean {
+export function isPrivateIP(ip: string): boolean {
   if (net.isIPv4(ip)) return isPrivateIPv4(ip);
 
   if (net.isIPv6(ip)) {

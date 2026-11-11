@@ -11,6 +11,9 @@
  *   running          the automation is live and its audience enrolled; each message keeps to the send window in
  *                    the contact's time zone, the stop rules, consent / suppressions (CMP-02) and caps (CMP-07)
  *   paused / completed / cancelled
+ *
+ * PRO-06: a prospect campaign (prospect_search_id set) reaches the approved prospects of a prospecting search instead
+ * of lists, at most daily_cap new people a day (server/prospecting/outreach.ts starts them; the rest is the same).
  */
 import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
@@ -47,11 +50,14 @@ const view = (r: any) => ({
   approvalRequestId: r.approval_request_id, approvalNote: r.approval_note, enrolled: r.enrolled, launchedAt: r.launched_at,
   completedAt: r.completed_at, createdAt: r.created_at, updatedAt: r.updated_at,
   pausedReason: r.paused_reason ?? null, reviewStatus: r.review_status ?? null,
+  prospectSearchId: r.prospect_search_id ?? null, dailyCap: r.daily_cap ?? null,
 });
+
+const prospects = () => import("../prospecting/outreach");
 
 async function row(userId: string, id: string) {
   if (!ID.test(id)) throw new CampaignError(404, "Campaign not found");
-  const { rows } = await utcQuery(pool, 
+  const { rows } = await utcQuery(pool,
     `SELECT c.*, a.paused_reason, a.review_status FROM messaging_campaigns c LEFT JOIN automations a ON a.id = c.automation_id WHERE c.id = $1 AND c.user_id = $2`, [id, userId]);
   if (!rows[0]) throw new CampaignError(404, "Campaign not found");
   return rows[0];
@@ -69,7 +75,7 @@ function parse(raw: unknown, base?: CampaignInput) {
 }
 
 export async function listCampaigns(userId: string) {
-  const { rows } = await utcQuery(pool, 
+  const { rows } = await utcQuery(pool,
     `SELECT c.*, a.paused_reason, a.review_status FROM messaging_campaigns c LEFT JOIN automations a ON a.id = c.automation_id WHERE c.user_id = $1 ORDER BY c.created_at DESC LIMIT 200`, [userId]);
   return rows.map(view);
 }
@@ -80,7 +86,7 @@ export async function getCampaign(userId: string, id: string) {
 
 export async function createCampaign(userId: string, raw: unknown) {
   const c = parse({ steps: [{ key: "s1", type: "email", subject: "", body: "" }], ...(raw as object) });
-  const { rows } = await utcQuery(pool, 
+  const { rows } = await utcQuery(pool,
     `INSERT INTO messaging_campaigns (user_id, name, objective, offer, audience, steps, settings) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
     [userId, c.name, c.objective, c.offer, JSON.stringify(c.audience), JSON.stringify(c.steps), JSON.stringify(c.settings)]);
   return getCampaign(userId, rows[0].id);
@@ -90,9 +96,16 @@ export async function updateCampaign(userId: string, id: string, raw: unknown) {
   const r = await row(userId, id);
   if (!EDITABLE.includes(r.status)) throw new CampaignError(409, "Only a draft can be edited (withdraw it from approval first)");
   const c = parse(raw, asInput(r));
-  await utcQuery(pool, 
-    `UPDATE messaging_campaigns SET name = $3, objective = $4, offer = $5, audience = $6, steps = $7, settings = $8, updated_at = now() WHERE id = $1 AND user_id = $2`,
-    [id, userId, c.name, c.objective, c.offer, JSON.stringify(c.audience), JSON.stringify(c.steps), JSON.stringify(c.settings)]);
+  // PRO-06: new prospects started per day.
+  let cap = r.daily_cap;
+  const rawCap = (raw as any)?.dailyCap;
+  if (r.prospect_search_id && rawCap !== undefined) {
+    cap = Math.round(Number(rawCap));
+    if (!Number.isFinite(cap) || cap < 1 || cap > 1000) throw new CampaignError(400, "Daily limit: 1 to 1,000 new prospects a day");
+  }
+  await utcQuery(pool,
+    `UPDATE messaging_campaigns SET name = $3, objective = $4, offer = $5, audience = $6, steps = $7, settings = $8, daily_cap = $9, updated_at = now() WHERE id = $1 AND user_id = $2`,
+    [id, userId, c.name, c.objective, c.offer, JSON.stringify(c.audience), JSON.stringify(c.steps), JSON.stringify(c.settings), cap]);
   return getCampaign(userId, id);
 }
 
@@ -116,8 +129,15 @@ export async function audienceIds(userId: string, audience: { include: string[];
 
 export async function audienceSummary(userId: string, id: string) {
   const r = await row(userId, id);
+  if (r.prospect_search_id) {
+    const a = await (await prospects()).prospectAudience(userId, r.prospect_search_id, r.steps, r.id);
+    const { rows: sample } = await utcQuery(pool,
+      `SELECT p.id, p.display_name AS name FROM prospect_search_members m JOIN prospects p ON p.id = m.prospect_id
+       WHERE m.search_id = $1 AND p.user_id = $2 AND p.status = 'approved' ORDER BY p.score DESC NULLS LAST LIMIT 50`, [r.prospect_search_id, userId]);
+    return { total: a.approved, reachable: { email: null, sms: null, whatsapp: null }, sample, prospects: { ...a, dailyCap: r.daily_cap } };
+  }
   const ids = await audienceIds(userId, r.audience);
-  const { rows } = await utcQuery(pool, 
+  const { rows } = await utcQuery(pool,
     `SELECT id, coalesce(nullif(display_name, ''), nullif(concat_ws(' ', first_name, last_name), ''), primary_email, primary_phone) AS name, primary_email, primary_phone
      FROM global_contacts WHERE user_id = $1 AND id = ANY ($2::varchar[]) AND merged_into_id IS NULL ORDER BY name LIMIT 5000`, [userId, ids]);
   const reach = async (channel: "email" | "sms" | "whatsapp", list: string[]) =>
@@ -224,10 +244,17 @@ export async function writeCopy(userId: string, id: string, opts: { stepKey?: un
 /** Each message exactly as this contact would get it (tokens, links, the unsubscribe footer, STOP line). */
 export async function preview(userId: string, id: string, contactId: unknown) {
   const r = await row(userId, id);
-  let cid = typeof contactId === "string" && ID.test(contactId) ? contactId : null;
-  if (!cid) cid = (await audienceIds(userId, r.audience))[0] ?? null;
-  if (!cid) throw new CampaignError(400, "The audience is empty: add a list first");
-  const loaded = await loadContact(userId, cid);
+  let loaded: Awaited<ReturnType<typeof loadContact>>;
+  if (r.prospect_search_id) {
+    // PRO-06: as the prospect will get it (their fields and an opening line; the AI writes each person's own at the start).
+    loaded = await (await prospects()).prospectPreviewContext(userId, r.prospect_search_id, contactId) as any;
+    if (!loaded) throw new CampaignError(400, "The search has no prospects yet");
+  } else {
+    let cid = typeof contactId === "string" && ID.test(contactId) ? contactId : null;
+    if (!cid) cid = (await audienceIds(userId, r.audience))[0] ?? null;
+    if (!cid) throw new CampaignError(400, "The audience is empty: add a list first");
+    loaded = await loadContact(userId, cid);
+  }
   if (!loaded) throw new CampaignError(404, "Contact not found");
   const ctx = { ...loaded, trigger: {}, steps: {} };
   const domain = await sendingDomainFor(userId);
@@ -235,9 +262,10 @@ export async function preview(userId: string, id: string, contactId: unknown) {
   const messages = [];
   for (const s of r.steps as CampaignStep[]) {
     if (s.type === "email") {
-      const html = await emailHtml(s.body ?? "", ctx, "marketing", null);
+      const designed = s.designId ? await (await import("../email-designs/service")).designEmail(userId, s.designId, ctx, "marketing", null) : null;
+      const html = designed?.html ?? await emailHtml(s.body ?? "", ctx, "marketing", null);
       const to = loaded.contact.email;
-      const final = withUnsubscribe({ html, text: renderTemplate(s.body ?? "", ctx) }, unsubscribeUrl(userId, to ?? "preview@example.com"), business);
+      const final = withUnsubscribe({ html, text: designed?.text ?? renderTemplate(s.body ?? "", ctx) }, unsubscribeUrl(userId, to ?? "preview@example.com"), business);
       messages.push({ key: s.key, type: s.type, to, subject: renderTemplate(s.subject ?? "", ctx), html: final.html, text: final.text });
     } else if (s.type === "sms") {
       messages.push({ key: s.key, type: s.type, to: loaded.contact.phone, text: smsBody(renderTemplate(s.body ?? "", ctx), "marketing") });
@@ -284,8 +312,19 @@ export async function checks(userId: string, id: string): Promise<{ ok: boolean;
   const out: Check[] = [];
   const add = (key: string, label: string, ok: boolean, detail: string, blocking = true) => out.push({ key, label, ok, blocking, detail });
 
-  const ids = await audienceIds(userId, r.audience);
-  add("audience", "Audience", ids.length > 0, ids.length ? `${ids.length.toLocaleString("en-US")} people (after leaving out the excluded lists)` : "Choose at least one list or segment with people in it");
+  let ids: string[];
+  if (r.prospect_search_id) {
+    // PRO-02 / PRO-06: only approved prospects are ever contacted.
+    const a = await (await prospects()).prospectAudience(userId, r.prospect_search_id, steps, r.id);
+    ids = Array.from({ length: a.reachable });
+    add("audience", "Approved prospects", a.reachable > 0,
+      a.reachable ? `${a.reachable.toLocaleString("en-US")} approved and reachable on this sequence's channels (of ${a.approved.toLocaleString("en-US")} approved)` : a.approved ? "No approved prospect has an email or phone number for these channels" : "Approve prospects in the search's review first");
+    if (a.toReview) add("review", "Review", true, `${a.toReview.toLocaleString("en-US")} prospects still waiting for review are not contacted unless you approve them`, false);
+    add("daily_cap", "Daily limit", !!r.daily_cap, r.daily_cap ? `Up to ${r.daily_cap} new prospects a day (${Math.ceil(a.reachable / r.daily_cap)} days for everyone approved now)` : "Set how many new prospects a day", true);
+  } else {
+    ids = await audienceIds(userId, r.audience);
+    add("audience", "Audience", ids.length > 0, ids.length ? `${ids.length.toLocaleString("en-US")} people (after leaving out the excluded lists)` : "Choose at least one list or segment with people in it");
+  }
   const reaching = steps.filter((s) => MESSAGE_STEPS.includes(s.type) || s.type === "call").length;
   add("steps", "Messages", reaching > 0, reaching ? `${steps.length} steps, ${reaching} reaching people` : "The sequence needs at least one message or call");
 
@@ -297,7 +336,16 @@ export async function checks(userId: string, id: string): Promise<{ ok: boolean;
   if (types.has("sms")) add("sms_number", "SMS number", !!r.settings.fromPhoneNumberId, r.settings.fromPhoneNumberId ? "Sending number chosen" : "Choose the number SMS are sent from");
   for (const s of steps) {
     const n = steps.indexOf(s) + 1;
-    if (s.type === "email") add(`content_${s.key}`, `Step ${n}: email`, !!(s.subject && s.body), s.subject && s.body ? "Subject and text written" : "Write the subject and the text");
+    if (s.type === "email" && s.designId) {
+      // CMP-08: the design must exist and pass the email-client checks.
+      const { getDesign, preview: designPreview } = await import("../email-designs/service");
+      const d = await getDesign(userId, s.designId).catch(() => null);
+      const p = d ? await designPreview(userId, d.design) : null;
+      const errors = p?.issues.filter((i) => i.level === "error") ?? [];
+      add(`content_${s.key}`, `Step ${n}: email`, !!(s.subject && d && !errors.length),
+        !d ? "The chosen design was deleted" : !s.subject ? "Write the subject" : errors.length ? `Design: ${errors.map((e) => e.message).join("; ")}` : `Subject and design "${d.name}"`);
+      if (p) s.body = p.text; // the content checks below read the design's text
+    } else if (s.type === "email") add(`content_${s.key}`, `Step ${n}: email`, !!(s.subject && s.body), s.subject && s.body ? "Subject and text written" : "Write the subject and the text");
     if (s.type === "sms") add(`content_${s.key}`, `Step ${n}: SMS`, !!s.body, s.body ? `${s.body.length} characters` : "Write the text");
     if (s.type === "whatsapp") {
       const tpl = await whatsappTemplate(userId, s.templateName, s.language);
@@ -351,10 +399,12 @@ export async function launch(userId: string, id: string, raw: { scheduleAt?: unk
   }
   // Timestamps are stored in UTC (the column has no time zone).
   await utcQuery(pool, `UPDATE messaging_campaigns SET automation_id = $3, schedule_at = $4::timestamptz AT TIME ZONE 'UTC', approval_note = NULL, updated_at = now() WHERE id = $1 AND user_id = $2`, [id, userId, automationId, when.toISOString()]);
-  const audience = (await audienceIds(userId, r.audience)).length;
+  const audience = r.prospect_search_id
+    ? (await (await prospects()).prospectAudience(userId, r.prospect_search_id, r.steps, r.id)).reachable
+    : (await audienceIds(userId, r.audience)).length;
   const g = await guard({
     userId, actionKey: LAUNCH_ACTION, actor: { type: "user", id: userId },
-    title: `Launch campaign "${r.name}"`, reason: `${audience.toLocaleString("en-US")} people, ${(r.steps as CampaignStep[]).length} steps, from ${when.toISOString()}${r.objective ? `. Goal: ${String(r.objective).slice(0, 200)}` : ""}`,
+    title: `Launch ${r.prospect_search_id ? "prospect " : ""}campaign "${r.name}"`, reason: `${audience.toLocaleString("en-US")} ${r.prospect_search_id ? `approved prospects (up to ${r.daily_cap} a day)` : "people"}, ${(r.steps as CampaignStep[]).length} steps, from ${when.toISOString()}${r.objective ? `. Goal: ${String(r.objective).slice(0, 200)}` : ""}`,
     payload: { kind: "messaging_campaign", campaignId: id }, entity: { type: "messaging_campaign", id },
   });
   if (g.decision === "denied") throw new CampaignError(403, `Launching campaigns is not allowed: ${g.reason}`);
@@ -412,6 +462,11 @@ export async function cancel(userId: string, id: string) {
 async function goLive(c: any) {
   try {
     await activateAutomation(c.user_id, c.automation_id);
+    if (c.prospect_search_id) {
+      // PRO-06: prospects are started a day's share at a time by the enrolment job.
+      await utcQuery(pool, `UPDATE messaging_campaigns SET status = 'running', launched_at = now(), updated_at = now() WHERE id = $1`, [c.id]);
+      return;
+    }
     const ids = await audienceIds(c.user_id, c.audience);
     const { rows } = await utcQuery(pool, `SELECT published_version_id FROM automations WHERE id = $1`, [c.automation_id]);
     const version = await loadVersion(rows[0].published_version_id);
@@ -429,15 +484,17 @@ async function goLive(c: any) {
 export async function runCampaignScheduler() {
   // A start interrupted by a restart is tried again.
   await utcQuery(pool, `UPDATE messaging_campaigns SET status = 'scheduled' WHERE status = 'starting' AND updated_at < now() - interval '10 minutes'`);
-  const { rows: due } = await utcQuery(pool, 
+  const { rows: due } = await utcQuery(pool,
     `UPDATE messaging_campaigns SET status = 'starting', updated_at = now()
      WHERE id IN (SELECT id FROM messaging_campaigns WHERE status = 'scheduled' AND schedule_at <= now() AND automation_id IS NOT NULL ORDER BY schedule_at LIMIT 10 FOR UPDATE SKIP LOCKED)
      RETURNING *`);
   for (const c of due) await goLive(c);
+  // PRO-06: today's prospects (and finishing prospect campaigns).
+  await (await prospects()).enrollDueProspects().catch((e) => console.error("[Messaging campaigns] prospect enrolment:", e?.message ?? e));
   // Finished: everyone has left the sequence.
-  await utcQuery(pool, 
+  await utcQuery(pool,
     `UPDATE messaging_campaigns c SET status = 'completed', completed_at = now(), updated_at = now()
-     WHERE c.status = 'running' AND c.launched_at < now() - interval '1 minute'
+     WHERE c.status = 'running' AND c.launched_at < now() - interval '1 minute' AND c.prospect_search_id IS NULL
        AND NOT EXISTS (SELECT 1 FROM automation_runs r WHERE r.automation_id = c.automation_id AND r.status IN ('active', 'waiting'))`);
   return due.length;
 }
@@ -447,7 +504,7 @@ export async function runCampaignScheduler() {
 async function onApproved(r: ExecutableRequest) {
   const p = r.payload as { kind?: string; campaignId?: string };
   if (p.kind !== "messaging_campaign" || !p.campaignId) return { ok: false, error: "Not a campaign" };
-  const { rowCount } = await utcQuery(pool, 
+  const { rowCount } = await utcQuery(pool,
     `UPDATE messaging_campaigns SET status = 'scheduled', approval_note = $3, updated_at = now() WHERE id = $1 AND user_id = $2 AND status = 'pending_approval'`,
     [p.campaignId, r.userId, r.decisionNote ? `Approved: ${r.decisionNote}` : null]);
   return rowCount ? { ok: true, result: { scheduled: true } } : { ok: false, error: "The campaign is no longer waiting for approval" };
@@ -456,7 +513,7 @@ async function onApproved(r: ExecutableRequest) {
 async function onClosed(r: ExecutableRequest, outcome: "rejected" | "expired") {
   const p = r.payload as { kind?: string; campaignId?: string };
   if (p.kind !== "messaging_campaign" || !p.campaignId) return;
-  await utcQuery(pool, 
+  await utcQuery(pool,
     `UPDATE messaging_campaigns SET status = 'draft', approval_request_id = NULL, approval_note = $3, updated_at = now() WHERE id = $1 AND user_id = $2 AND status = 'pending_approval'`,
     [p.campaignId, r.userId, outcome === "rejected" ? `Not approved${r.decisionNote ? `: ${r.decisionNote}` : ""}` : "Nobody approved the launch in time"]);
 }

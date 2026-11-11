@@ -56,6 +56,8 @@ export const NOTIFICATION_TYPES: readonly NotificationType[] = [
   { key: "campaign_failed", label: "Campaign failed", group: "Sales", description: "A calling campaign stopped with an error." },
   { key: "campaign_paused", label: "Campaign paused", group: "Sales", description: "A calling campaign was paused." },
   { key: "number_health", label: "Caller ID answer rate dropped", group: "Sales", description: "A number's answer rate fell far below your average: it may be labelled as spam." },
+  { key: "prospect_reply", label: "Prospect replied", group: "Sales", description: "A prospect answered a prospecting sequence (their sequence stops) or booked a meeting.", defaults: { push: true } },
+  { key: "prospect_search", label: "Prospect search finished", group: "Sales", description: "A prospecting search finished or stopped with an error." },
   // Holiday homes
   { key: "maintenance_emergency", label: "Guest emergency", group: "Holiday homes", description: "A guest reported something urgent or unsafe.", critical: true, defaults: { push: true } },
   { key: "maintenance_ticket", label: "Maintenance ticket", group: "Holiday homes", description: "Quotes, supplier replies, SLA warnings and fixes to confirm." },

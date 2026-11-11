@@ -55,6 +55,16 @@ const PLATFORM_ACTIONS: CatalogAction[] = [
     source: "platform",
   },
   {
+    key: "prospect.reply",
+    label: "Answer a prospect's reply",
+    description: "PRO-07: the AI answers a prospect's question from the knowledge base (with meeting times). Used when Prospecting → Reply handling is set to \"after approval\".",
+    category: "Marketing",
+    risk: "medium",
+    defaultMode: "needs_approval",
+    hasAmount: false,
+    source: "platform",
+  },
+  {
     key: "decision.request",
     label: "Other decisions",
     description: "An agent asks a person to approve or choose between options before it continues.",

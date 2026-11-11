@@ -1,10 +1,14 @@
 /**
- * PRO-01: Prospecting. The sources this workspace may use (only those the policy allows),
- * prospect records with the source and capture date of every value, and the opt-out list.
- * Search briefs and the review screen come with PRO-02.
+ * PRO-01 / PRO-02 / PRO-03 / PRO-04: Prospecting.
+ *   Searches   briefs in plain words → criteria → prospects found (each search has its own page with the review,
+ *              the draft campaign and its usage)
+ *   Prospects  every prospect (the review screen), and import of the workspace's own list (CSV / Excel)
+ *   Sources    the sources this workspace may use (only those the policy allows), with their conditions
+ *   Opt-outs   people and companies never to be prospected
+ *   Usage      calls and credits per source and month
  */
 import { useRef, useState } from "react";
-import { useSearch, useLocation } from "wouter";
+import { Link, useSearch, useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Binoculars, ExternalLink, Loader2, Plus, Search, ShieldCheck, Trash2, Upload, UserX } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -20,14 +24,15 @@ import { EmptyState } from "@/components/layout/EmptyState";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText, uploadCsv } from "@/components/calling/api";
+import { ProspectReview, refreshProspects } from "@/components/prospecting/ProspectReview";
+import { EXAMPLE_BRIEF, NewSearchDialog } from "@/components/prospecting/NewSearch";
+import { SEARCH_STATUS } from "./ProspectSearchPage";
+import { ReplyPolicyCard, ResearchPanel } from "@/components/prospecting/ResearchPanel";
 
 type Source = {
   key: string; name: string; category: string; accessMethod: string | null; conditions: string | null; industries: string[]; regions: string[];
   fieldRetention: Record<string, number | null>; ratePerMinute: number | null; ratePerDay: number | null; personalData: boolean; termsUrl: string | null;
 };
-type ProspectRow = { id: string; kind: string; displayName: string; sourceName: string; sourceUrl: string | null; capturedAt: string; dataPoints: number };
-type DataPoint = { id: string; field: string; value: string; sourceName: string; sourceUrl: string | null; capturedAt: string; expiresAt: string | null };
-type ProspectDetail = ProspectRow & { sourceRecordId: string | null; dataPoints: DataPoint[] };
 type Suppression = { id: string; kind: string; hint: string; source: string; reason: string | null; createdAt: string };
 
 export const CATEGORY_LABEL: Record<string, string> = {
@@ -75,107 +80,101 @@ function SourcesTab() {
 function ProspectsTab() {
   const { toast } = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [page, setPage] = useState(1);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const url = `/api/prospecting/prospects?page=${page}`;
-  const { data, isLoading } = useQuery<{ data: ProspectRow[]; total: number; pageSize: number }>({ queryKey: [url], staleTime: 0 });
-  const { data: detail } = useQuery<{ data: ProspectDetail }>({ queryKey: [`/api/prospecting/prospects/${openId}`], enabled: !!openId, staleTime: 0 });
-  const refresh = () => queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("/api/prospecting/prospects") });
-
   const importFile = useMutation({
-    mutationFn: (file: File) => uploadCsv<{ data: { added: number; suppressed: number; skipped: number; errors: string[] } }>("/api/prospecting/prospects/import", file),
+    mutationFn: (file: File) => uploadCsv<{ data: { added: number; merged: number; suppressed: number; skipped: number; errors: string[] } }>("/api/prospecting/prospects/import", file),
     onSuccess: ({ data: r }) => {
-      refresh();
+      refreshProspects();
       toast({
         title: `${r.added} prospect${r.added === 1 ? "" : "s"} added`,
-        description: [r.suppressed && `${r.suppressed} opted out and not added`, r.skipped && `${r.skipped} skipped`, ...r.errors.slice(0, 2)].filter(Boolean).join(". ") || undefined,
+        description: [r.merged && `${r.merged} matched existing prospects (merged)`, r.suppressed && `${r.suppressed} opted out and not added`, r.skipped && `${r.skipped} skipped`, ...r.errors.slice(0, 2)].filter(Boolean).join(". ") || undefined,
       });
     },
     onError: (e) => toast({ title: "Import failed", description: errText(e), variant: "destructive" }),
   });
-  const remove = useMutation({
-    mutationFn: async (id: string) => (await apiRequest("DELETE", `/api/prospecting/prospects/${id}`)).json(),
-    onSuccess: () => { refresh(); setOpenId(null); toast({ title: "Prospect deleted" }); },
-    onError: (e) => toast({ title: "Not deleted", description: errText(e), variant: "destructive" }),
-  });
-
-  const rows = data?.data ?? [];
-  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   return (
     <Card className="p-4 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-semibold">Prospects</h2>
-          <p className="text-sm text-muted-foreground">Every value records where it came from and when. Opted-out people and companies can't be added.</p>
+          <h2 className="font-semibold">All prospects</h2>
+          <p className="text-sm text-muted-foreground">Kept apart from your customers until they are contacted. Every value records where it came from and when; duplicates are merged; nobody is contacted before you approve them.</p>
         </div>
-        <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" data-testid="input-prospect-file"
+        <input ref={fileRef} type="file" accept=".csv,.xlsx,text/csv" className="hidden" data-testid="input-prospect-file"
           onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile.mutate(f); e.target.value = ""; }} />
         <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={importFile.isPending} data-testid="button-prospect-import">
           {importFile.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}Import your own list
         </Button>
       </div>
+      <ProspectReview />
+    </Card>
+  );
+}
+
+type SearchRow = { id: string; name: string; description: string; status: string; total: number; counts: Record<string, number>; createdAt: string; error: string | null };
+
+function SearchesTab() {
+  const [open, setOpen] = useState(false);
+  const { data, isLoading } = useQuery<{ data: SearchRow[] }>({
+    queryKey: ["/api/prospecting/searches"], staleTime: 0,
+    refetchInterval: (q) => ((q.state.data as any)?.data?.some((s: SearchRow) => ["queued", "running"].includes(s.status)) ? 3000 : false),
+  });
+  const rows = data?.data ?? [];
+  return (
+    <Card className="p-4 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">Searches</h2>
+          <p className="text-sm text-muted-foreground">Describe who you want to find in your own words; the AI turns it into criteria and a draft campaign you check before anything happens.</p>
+        </div>
+        <Button onClick={() => setOpen(true)} data-testid="button-new-search"><Plus className="h-4 w-4 mr-2" />New search</Button>
+      </div>
       {isLoading ? (
         <div className="py-10 flex justify-center"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
       ) : rows.length === 0 ? (
-        <EmptyState icon={Binoculars} title="No prospects yet" description="Import a list you already hold (CSV with name, company, email, phone, website…). Connectors to approved sources follow." />
+        <EmptyState icon={Search} title="No searches yet" description={`Try: "${EXAMPLE_BRIEF}"`} />
       ) : (
         <div className="overflow-x-auto">
           <Table>
-            <TableHeader>
-              <TableRow><TableHead>Name</TableHead><TableHead>Source</TableHead><TableHead>Captured</TableHead><TableHead>Values</TableHead></TableRow>
-            </TableHeader>
+            <TableHeader><TableRow><TableHead>Search</TableHead><TableHead>Status</TableHead><TableHead>Prospects</TableHead><TableHead>Approved</TableHead><TableHead>Contacted</TableHead><TableHead>Created</TableHead></TableRow></TableHeader>
             <TableBody>
-              {rows.map((p) => (
-                <TableRow key={p.id} className="cursor-pointer" onClick={() => setOpenId(p.id)} data-testid={`row-prospect-${p.id}`}>
-                  <TableCell className="font-medium">{p.displayName}</TableCell>
-                  <TableCell className="text-sm">{p.sourceName}{p.sourceUrl && <div className="text-xs text-muted-foreground truncate max-w-[260px]">{p.sourceUrl}</div>}</TableCell>
-                  <TableCell className="text-sm whitespace-nowrap">{when(p.capturedAt)}</TableCell>
-                  <TableCell className="text-sm">{p.dataPoints}</TableCell>
+              {rows.map((s) => (
+                <TableRow key={s.id} data-testid={`row-search-${s.id}`}>
+                  <TableCell><Link href={`/app/prospecting/searches/${s.id}`} className="font-medium underline">{s.name}</Link><div className="text-xs text-muted-foreground">{s.description}</div></TableCell>
+                  <TableCell><Badge variant={SEARCH_STATUS[s.status]?.variant ?? "outline"}>{SEARCH_STATUS[s.status]?.label ?? s.status}</Badge>{s.error && <div className="text-xs text-destructive max-w-[240px]">{s.error}</div>}</TableCell>
+                  <TableCell>{s.total}</TableCell>
+                  <TableCell>{s.counts.approved ?? 0}</TableCell>
+                  <TableCell>{["contacted", "replied", "interested", "meeting_booked", "won", "lost"].reduce((a, k) => a + (s.counts[k] ?? 0), 0)}</TableCell>
+                  <TableCell className="text-sm whitespace-nowrap">{when(s.createdAt)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
           </Table>
         </div>
       )}
-      {pages > 1 && (
-        <div className="flex justify-end items-center gap-2 text-sm">
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
-          <span>{page} / {pages}</span>
-          <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</Button>
-        </div>
-      )}
+      <NewSearchDialog open={open} onClose={() => setOpen(false)} />
+    </Card>
+  );
+}
 
-      <Dialog open={!!openId} onOpenChange={(o) => !o && setOpenId(null)}>
-        <DialogContent className="max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>{detail?.data.displayName ?? "Prospect"}</DialogTitle>
-            <DialogDescription>{detail ? `From ${detail.data.sourceName} · captured ${when(detail.data.capturedAt)}` : ""}</DialogDescription>
-          </DialogHeader>
-          <div className="overflow-x-auto max-h-[55vh]">
-            <Table>
-              <TableHeader>
-                <TableRow><TableHead>Field</TableHead><TableHead>Value</TableHead><TableHead>Source</TableHead><TableHead>Captured</TableHead><TableHead>Kept until</TableHead></TableRow>
-              </TableHeader>
-              <TableBody>
-                {(detail?.data.dataPoints ?? []).map((d) => (
-                  <TableRow key={d.id} data-testid={`row-datapoint-${d.field}`}>
-                    <TableCell className="text-sm">{d.field}</TableCell>
-                    <TableCell className="text-sm break-all">{d.value}</TableCell>
-                    <TableCell className="text-sm">{d.sourceName}{d.sourceUrl && <div className="text-xs text-muted-foreground break-all">{d.sourceUrl}</div>}</TableCell>
-                    <TableCell className="text-sm whitespace-nowrap">{when(d.capturedAt)}</TableCell>
-                    <TableCell className="text-sm whitespace-nowrap">{d.expiresAt ? when(d.expiresAt) : "Kept"}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => openId && confirm("Delete this prospect and all its data?") && remove.mutate(openId)} data-testid="button-prospect-delete">
-              <Trash2 className="h-4 w-4 mr-2" />Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+type UsageRow = { month: string; sourceName: string; action: string; calls: number; results: number; credits: number; costUsd: number | null };
+
+function UsageTab() {
+  const { data, isLoading } = useQuery<{ data: { balance: number; rows: UsageRow[] } }>({ queryKey: ["/api/prospecting/usage?months=6"], staleTime: 0 });
+  return (
+    <Card className="p-4 space-y-4">
+      <div>
+        <h2 className="font-semibold">Usage</h2>
+        <p className="text-sm text-muted-foreground">API calls and new prospects per source and month, and the credits they used (from your balance: <span data-testid="text-credit-balance">{data?.data.balance ?? "…"}</span> credits).</p>
+      </div>
+      {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : !data?.data.rows.length ? <p className="text-sm text-muted-foreground">Nothing used yet.</p> : (
+        <Table data-testid="usage-table">
+          <TableHeader><TableRow><TableHead>Month</TableHead><TableHead>Source</TableHead><TableHead>For</TableHead><TableHead className="text-right">Calls</TableHead><TableHead className="text-right">New prospects</TableHead><TableHead className="text-right">Credits</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {data.data.rows.map((u, i) => (
+              <TableRow key={i}><TableCell>{u.month}</TableCell><TableCell>{u.sourceName}</TableCell><TableCell>{u.action}</TableCell><TableCell className="text-right">{u.calls}</TableCell><TableCell className="text-right">{u.results}</TableCell><TableCell className="text-right">{u.credits}</TableCell></TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
     </Card>
   );
 }
@@ -278,25 +277,33 @@ export function OptOutsPanel({ baseUrl = "/api/prospecting", title = "Opt-outs",
   );
 }
 
-const TABS = ["sources", "prospects", "opt-outs"] as const;
+const TABS = ["searches", "prospects", "research", "replies", "sources", "opt-outs", "usage"] as const;
 
 export default function ProspectingPage() {
   const search = useSearch();
   const [, setLocation] = useLocation();
   const requested = new URLSearchParams(search).get("tab");
-  const tab = TABS.includes(requested as any) ? requested! : "sources";
+  const tab = TABS.includes(requested as any) ? requested! : "searches";
   return (
     <div className="space-y-6">
       <PageHeader title="Prospecting" description="Find new leads only from approved sources, with a record of where every detail came from." icon={Binoculars} />
       <Tabs value={tab} onValueChange={(v) => setLocation(`/app/prospecting?tab=${v}`)}>
         <TabsList>
-          <TabsTrigger value="sources" data-testid="tab-sources"><ShieldCheck className="h-4 w-4 mr-2" />Approved sources</TabsTrigger>
+          <TabsTrigger value="searches" data-testid="tab-searches"><Search className="h-4 w-4 mr-2" />Searches</TabsTrigger>
           <TabsTrigger value="prospects" data-testid="tab-prospects">Prospects</TabsTrigger>
+          <TabsTrigger value="research" data-testid="tab-research">Web research</TabsTrigger>
+          <TabsTrigger value="replies" data-testid="tab-replies">Reply handling</TabsTrigger>
+          <TabsTrigger value="sources" data-testid="tab-sources"><ShieldCheck className="h-4 w-4 mr-2" />Approved sources</TabsTrigger>
           <TabsTrigger value="opt-outs" data-testid="tab-opt-outs">Opt-outs</TabsTrigger>
+          <TabsTrigger value="usage" data-testid="tab-usage">Usage</TabsTrigger>
         </TabsList>
-        <TabsContent value="sources" className="mt-4"><SourcesTab /></TabsContent>
+        <TabsContent value="searches" className="mt-4"><SearchesTab /></TabsContent>
         <TabsContent value="prospects" className="mt-4"><ProspectsTab /></TabsContent>
+        <TabsContent value="research" className="mt-4"><ResearchPanel /></TabsContent>
+        <TabsContent value="replies" className="mt-4"><ReplyPolicyCard /></TabsContent>
+        <TabsContent value="sources" className="mt-4"><SourcesTab /></TabsContent>
         <TabsContent value="opt-outs" className="mt-4"><OptOutsPanel /></TabsContent>
+        <TabsContent value="usage" className="mt-4"><UsageTab /></TabsContent>
       </Tabs>
     </div>
   );

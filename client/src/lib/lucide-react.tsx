@@ -274,4 +274,7 @@ export {
   Flask as FlaskConical,
   Ear as Ear,
   Broadcast as Broadcast,
+  GitMerge as GitMerge,
+  At as MailSearch,
+  GlobeHemisphereWest as WebResearch,
 } from "@phosphor-icons/react";

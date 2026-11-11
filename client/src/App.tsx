@@ -49,6 +49,9 @@ const AppIntegrationsPage = lazy(() => import("@/pages/IntegrationsPage"));
 const ApprovalsPage = lazy(() => import("@/pages/ApprovalsPage"));
 const CallingCompliancePage = lazy(() => import("@/pages/CallingCompliancePage"));
 const ProspectingPage = lazy(() => import("@/pages/ProspectingPage"));
+const ProspectSearchPage = lazy(() => import("@/pages/ProspectSearchPage"));
+const EmailDesignsPage = lazy(() => import("@/pages/EmailDesignsPage"));
+const EmailDesignerPage = lazy(() => import("@/pages/EmailDesignerPage"));
 const PropertiesPage = lazy(() => import("@/pages/PropertiesPage"));
 const PropertyDetailPage = lazy(() => import("@/pages/PropertyDetailPage"));
 const ReservationsPage = lazy(() => import("@/pages/ReservationsPage"));
@@ -426,6 +429,7 @@ function UserRouter() {
                   <Route path="/app/integrations" component={AppIntegrationsPage} />
                   <Route path="/app/approvals" component={ApprovalsPage} />
                   <Route path="/app/calling-compliance" component={CallingCompliancePage} />
+                  <Route path="/app/prospecting/searches/:id" component={ProspectSearchPage} />
                   <Route path="/app/prospecting" component={ProspectingPage} />
                   <Route path="/app/properties/:id" component={PropertyDetailPage} />
                   <Route path="/app/properties" component={PropertiesPage} />
@@ -475,6 +479,8 @@ function UserRouter() {
                   <Route path="/app/agents/:id/sandbox" component={AgentSandboxPage} />
                   <Route path="/app/messaging-campaigns" component={MessagingCampaignsPage} />
                   <Route path="/app/messaging-campaigns/:id" component={MessagingCampaignPage} />
+                  <Route path="/app/email-designs" component={EmailDesignsPage} />
+                  <Route path="/app/email-designs/:id" component={EmailDesignerPage} />
                   <Route path="/app/conversations" component={PluginConversationsPage} />
                   <Route path="/app/prompt-templates" component={PromptTemplates} />
                   <Route path="/app/incoming-connections" component={IncomingConnections} />
@@ -545,6 +551,7 @@ function TeamMemberRouter() {
                   <Route path="/app/integrations" component={AppIntegrationsPage} />
                   <Route path="/app/approvals" component={ApprovalsPage} />
                   <Route path="/app/calling-compliance" component={CallingCompliancePage} />
+                  <Route path="/app/prospecting/searches/:id" component={ProspectSearchPage} />
                   <Route path="/app/prospecting" component={ProspectingPage} />
                   <Route path="/app/properties/:id" component={PropertyDetailPage} />
                   <Route path="/app/properties" component={PropertiesPage} />
@@ -595,6 +602,8 @@ function TeamMemberRouter() {
                   <Route path="/app/agents/:id/sandbox" component={AgentSandboxPage} />
                   <Route path="/app/messaging-campaigns" component={MessagingCampaignsPage} />
                   <Route path="/app/messaging-campaigns/:id" component={MessagingCampaignPage} />
+                  <Route path="/app/email-designs" component={EmailDesignsPage} />
+                  <Route path="/app/email-designs/:id" component={EmailDesignerPage} />
                   <Route path="/app/conversations" component={PluginConversationsPage} />
                   <Route path="/app/prompt-templates" component={PromptTemplates} />
                   <Route path="/app/incoming-connections" component={IncomingConnections} />

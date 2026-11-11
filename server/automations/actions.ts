@@ -104,6 +104,17 @@ function asOutcome(input: ActionInput, r: OutreachResult): ActionOutcome {
 const automationMeta = (input: ActionInput) => ({ automationId: input.run.automationId, runId: input.run.id, nodeId: input.node.id });
 
 async function sendEmail(input: ActionInput): Promise<ActionOutcome> {
+  if (input.config.designId) {
+    // CMP-08: the saved design, with the person's details, absolute links and tracking.
+    const { designEmail } = await import("../email-designs/service");
+    const ref = { u: input.userId, a: input.run.automationId, r: input.run.id, n: input.node.id };
+    const d = await designEmail(input.userId, input.config.designId, input.ctx, categoryOf(input), ref);
+    if (!d) return { status: "failed", message: "The email design was deleted: choose another one in the step" };
+    return asOutcome(input, await sendEmailTo(input.userId, {
+      to: input.ctx.contact.email, subject: text(input.config.subject, input), html: d.html, text: d.text,
+      category: categoryOf(input), reference: `automation:${input.run.id}`, providerRef: messageId(input), metadata: automationMeta(input),
+    }));
+  }
   return asOutcome(input, await sendEmailTo(input.userId, {
     to: input.ctx.contact.email, subject: text(input.config.subject, input),
     html: await emailHtml(input.config.body, input.ctx, categoryOf(input), { u: input.userId, a: input.run.automationId, r: input.run.id, n: input.node.id }),

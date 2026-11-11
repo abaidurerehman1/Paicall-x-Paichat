@@ -193,6 +193,17 @@ async function processReply(r: any) {
     }
   }
 
+  // PRO-07: a contacted prospect's reply (status, meeting times, answers, booking).
+  if (r.global_contact_id && !r.auto_reply && verdict.intent !== "out_of_office") {
+    try {
+      const { onProspectReply } = await import("../prospecting/replies");
+      done.push(...(await onProspectReply(r, verdict.intent, text)));
+    } catch (e: any) {
+      console.error("[Campaign replies] prospect handling failed:", e?.message ?? e);
+      done.push("Prospect handling failed (see logs)");
+    }
+  }
+
   await utcQuery(pool,
     `UPDATE conversation_messages SET metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('campaignReply',
        jsonb_build_object('id', $2::text, 'automationId', $3::text, 'campaign', $4::text, 'intent', $5::text))

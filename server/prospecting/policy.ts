@@ -13,6 +13,7 @@ import crypto from "crypto";
 import { pool } from "../db";
 import { hostOf, matchingDomain, parseRobots, robotsAllows, type RobotsGroup } from "./identity";
 import { utcQuery } from "../utils/utc-query";
+import { decrypt } from "../integrations/crypto";
 
 export const SOURCE_STATUSES = ["allowed", "under_review", "not_allowed"] as const;
 export const SOURCE_CATEGORIES = ["official_api", "data_partner", "licensed_feed", "public_registry", "user_export", "web_research", "marketplace"] as const;
@@ -32,6 +33,8 @@ export type Source = {
   industries: string[]; regions: string[]; domains: string[]; termsUrl: string | null; termsCheckedAt: string | null;
   robotsNote: string | null; conditions: string | null; fieldRetention: Record<string, number | null>;
   ratePerMinute: number | null; ratePerDay: number | null; personalData: boolean; notes: string | null; updatedAt: string;
+  // PRO-04: pricing and the connector's settings (the API key itself is never returned).
+  creditsPerCall: number; creditsPerResult: number; costPerCallUsd: number | null; hasApiKey: boolean; connectorConfig: Record<string, unknown>;
 };
 
 export function sourceRow(r: any): Source {
@@ -41,7 +44,22 @@ export function sourceRow(r: any): Source {
     termsCheckedAt: r.terms_checked_at ? new Date(r.terms_checked_at).toISOString().slice(0, 10) : null,
     robotsNote: r.robots_note, conditions: r.conditions, fieldRetention: r.field_retention ?? { "*": null },
     ratePerMinute: r.rate_per_minute, ratePerDay: r.rate_per_day, personalData: r.personal_data, notes: r.notes, updatedAt: r.updated_at,
+    creditsPerCall: Number(r.credits_per_call ?? 0), creditsPerResult: Number(r.credits_per_result ?? 0),
+    costPerCallUsd: r.cost_per_call_usd === null || r.cost_per_call_usd === undefined ? null : Number(r.cost_per_call_usd),
+    hasApiKey: !!r.api_key_enc, connectorConfig: r.connector_config ?? {},
   };
+}
+
+/** Env fallbacks for the platform's provider keys (Admin → Prospecting wins). */
+export const SOURCE_KEY_ENV: Record<string, string> = {
+  google_places: "GOOGLE_PLACES_API_KEY", companies_house: "COMPANIES_HOUSE_API_KEY", hunter: "HUNTER_API_KEY",
+};
+
+/** The source's API key: the admin's (stored encrypted) or the env variable. */
+export async function sourceApiKey(key: string): Promise<string | null> {
+  const { rows } = await utcQuery(pool, `SELECT api_key_enc FROM prospect_sources WHERE key = $1`, [key]);
+  const stored = decrypt(rows[0]?.api_key_enc);
+  return stored || (SOURCE_KEY_ENV[key] ? process.env[SOURCE_KEY_ENV[key]]?.trim() || null : null);
 }
 
 export async function listSources(opts: { allowedOnly: boolean }): Promise<Source[]> {

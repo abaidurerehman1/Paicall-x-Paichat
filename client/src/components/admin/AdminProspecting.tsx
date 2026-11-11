@@ -2,6 +2,8 @@
  * PRO-01 admin: the prospecting source matrix (status, access method, conditions, field
  * retention, rate limits), its sign-off by the business owner and the legal advisor, the
  * blocked-domain list and the platform-wide opt-out list.
+ * PRO-04: each source's connector (API key, stored encrypted and never shown; a partner feed's URL and field
+ * mapping), its price in credits per call and per new prospect, and usage per workspace.
  */
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -27,6 +29,8 @@ type Source = {
   key: string; name: string; category: string; status: string; accessMethod: string | null; industries: string[]; regions: string[];
   domains: string[]; termsUrl: string | null; termsCheckedAt: string | null; robotsNote: string | null; conditions: string | null;
   fieldRetention: Record<string, number | null>; ratePerMinute: number | null; ratePerDay: number | null; personalData: boolean; notes: string | null;
+  creditsPerCall: number; creditsPerResult: number; costPerCallUsd: number | null; hasApiKey: boolean;
+  connectorConfig: { url?: string; format?: string; itemsPath?: string; authHeader?: string; mapping?: Record<string, string> };
 };
 type Approval = { name: string; note: string | null; approvedAt: string; current: boolean } | null;
 type Policy = { version: string; approved: boolean; approvals: { business_owner: Approval; legal_advisor: Approval } };
@@ -39,18 +43,24 @@ const STATUS: Record<string, { label: string; variant: "secondary" | "outline" |
 };
 const ROLE_LABEL = { business_owner: "Business owner", legal_advisor: "Legal advisor" } as const;
 
-type Form = Omit<Source, "industries" | "regions" | "domains" | "fieldRetention"> & {
+type Form = Omit<Source, "industries" | "regions" | "domains" | "fieldRetention" | "connectorConfig"> & {
   industries: string; regions: string; domains: string; fieldRetention: string; isNew: boolean;
+  apiKey: string; removeKey: boolean; feedUrl: string; feedFormat: string; itemsPath: string; authHeader: string; mapping: string;
 };
+const CONNECTED = ["google_places", "companies_house", "hunter"];
 const list = (s: string) => s.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
 const toForm = (s: Source): Form => ({
   ...s, industries: s.industries.join(", "), regions: s.regions.join(", "), domains: s.domains.join(", "),
-  fieldRetention: JSON.stringify(s.fieldRetention), isNew: false,
+  fieldRetention: JSON.stringify(s.fieldRetention), isNew: false, apiKey: "", removeKey: false,
+  feedUrl: s.connectorConfig?.url ?? "", feedFormat: s.connectorConfig?.format ?? "", itemsPath: s.connectorConfig?.itemsPath ?? "",
+  authHeader: s.connectorConfig?.authHeader ?? "", mapping: s.connectorConfig?.mapping ? JSON.stringify(s.connectorConfig.mapping) : "",
 });
 const blank = (): Form => ({
   key: "", name: "", category: "official_api", status: "under_review", accessMethod: "", industries: "", regions: "", domains: "",
   termsUrl: "", termsCheckedAt: new Date().toISOString().slice(0, 10), robotsNote: "", conditions: "", fieldRetention: '{"*": null}',
   ratePerMinute: null, ratePerDay: null, personalData: false, notes: "", isNew: true,
+  creditsPerCall: 0, creditsPerResult: 0, costPerCallUsd: null, hasApiKey: false, apiKey: "", removeKey: false,
+  feedUrl: "", feedFormat: "", itemsPath: "", authHeader: "", mapping: "",
 });
 
 function PolicyApproval() {
@@ -120,11 +130,18 @@ function SourceMatrix() {
     mutationFn: async (f: Form) => {
       let fieldRetention: Record<string, number | null>;
       try { fieldRetention = JSON.parse(f.fieldRetention || "{}"); } catch { throw new Error('Field retention must be JSON, e.g. {"*": null, "place_id": null}'); }
+      let mapping: Record<string, string> | undefined;
+      try { mapping = f.mapping.trim() ? JSON.parse(f.mapping) : undefined; } catch { throw new Error('Field mapping must be JSON, e.g. {"listing_id": "ref", "area": "community.name"}'); }
+      const feed = f.category === "licensed_feed";
       return (await apiRequest("PUT", `${BASE}/sources/${f.key.trim().toLowerCase()}`, {
         name: f.name, category: f.category, status: f.status, accessMethod: f.accessMethod || null, industries: list(f.industries),
         regions: list(f.regions), domains: list(f.domains), termsUrl: f.termsUrl || null, termsCheckedAt: f.termsCheckedAt || null,
         robotsNote: f.robotsNote || null, conditions: f.conditions || null, fieldRetention,
         ratePerMinute: f.ratePerMinute || null, ratePerDay: f.ratePerDay || null, personalData: f.personalData, notes: f.notes || null,
+        creditsPerCall: Number(f.creditsPerCall) || 0, creditsPerResult: Number(f.creditsPerResult) || 0,
+        costPerCallUsd: f.costPerCallUsd === null || (f.costPerCallUsd as any) === "" ? null : Number(f.costPerCallUsd),
+        apiKey: f.removeKey ? null : f.apiKey.trim() || undefined,
+        connectorConfig: feed ? { url: f.feedUrl.trim(), format: (f.feedFormat || "") as any, itemsPath: f.itemsPath.trim(), authHeader: f.authHeader.trim(), mapping } : undefined,
       })).json();
     },
     onSuccess: () => {
@@ -149,7 +166,7 @@ function SourceMatrix() {
       {isLoading ? <div className="py-8 flex justify-center"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div> : (
         <div className="overflow-x-auto">
           <Table>
-            <TableHeader><TableRow><TableHead>Source</TableHead><TableHead>Type</TableHead><TableHead>Status</TableHead><TableHead>Storage</TableHead><TableHead>Limits</TableHead><TableHead className="w-12" /></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Source</TableHead><TableHead>Type</TableHead><TableHead>Status</TableHead><TableHead>Storage</TableHead><TableHead>Limits</TableHead><TableHead>Connector · price</TableHead><TableHead className="w-12" /></TableRow></TableHeader>
             <TableBody>
               {(data?.data ?? []).map((s) => (
                 <TableRow key={s.key} data-testid={`row-source-${s.key}`}>
@@ -162,6 +179,10 @@ function SourceMatrix() {
                   <TableCell><Badge variant={STATUS[s.status]?.variant ?? "outline"}>{STATUS[s.status]?.label ?? s.status}</Badge></TableCell>
                   <TableCell className="text-xs max-w-[220px]">{retentionSummary(s.fieldRetention)}</TableCell>
                   <TableCell className="text-xs whitespace-nowrap">{[s.ratePerMinute && `${s.ratePerMinute}/min`, s.ratePerDay && `${s.ratePerDay.toLocaleString()}/day`].filter(Boolean).join(", ") || "—"}</TableCell>
+                  <TableCell className="text-xs" data-testid={`connector-${s.key}`}>
+                    {CONNECTED.includes(s.key) ? (s.hasApiKey ? "API key set" : "No key (env?)") : s.category === "licensed_feed" ? (s.connectorConfig?.url ? "Feed set" : "No feed URL") : s.key === "user_import" || s.key === "manual_entry" ? "Built in" : "No connector"}
+                    {(s.creditsPerCall > 0 || s.creditsPerResult > 0) && <div>{s.creditsPerCall ? `${s.creditsPerCall} cr/call` : ""}{s.creditsPerCall && s.creditsPerResult ? " · " : ""}{s.creditsPerResult ? `${s.creditsPerResult} cr/prospect` : ""}</div>}
+                  </TableCell>
                   <TableCell><Button variant="ghost" size="icon" aria-label={`Edit ${s.name}`} onClick={() => setForm(toForm(s))} data-testid={`button-edit-source-${s.key}`}><Pencil className="h-4 w-4" /></Button></TableCell>
                 </TableRow>
               ))}
@@ -205,6 +226,28 @@ function SourceMatrix() {
                 <div className="space-y-1"><Label>Calls per day</Label><Input type="number" value={form.ratePerDay ?? ""} onChange={(e) => set({ ratePerDay: num(e.target.value) })} /></div>
                 <label className="flex items-center gap-2 text-sm sm:col-span-2"><Switch checked={form.personalData} onCheckedChange={(v) => set({ personalData: v })} />May return personal data</label>
                 <div className="space-y-1 sm:col-span-2"><Label>Notes</Label><Textarea rows={2} value={form.notes ?? ""} onChange={(e) => set({ notes: e.target.value })} /></div>
+                <div className="sm:col-span-2 border-t pt-2 text-sm font-semibold">Connector and price (PRO-04)</div>
+                <div className="space-y-1"><Label>Credits per API call</Label><Input type="number" min={0} step="0.1" value={form.creditsPerCall} onChange={(e) => set({ creditsPerCall: Number(e.target.value) })} data-testid="input-source-credits-call" /></div>
+                <div className="space-y-1"><Label>Credits per new prospect</Label><Input type="number" min={0} step="0.1" value={form.creditsPerResult} onChange={(e) => set({ creditsPerResult: Number(e.target.value) })} data-testid="input-source-credits-result" /></div>
+                <div className="space-y-1"><Label>Provider cost per call (USD)</Label><Input type="number" min={0} step="0.001" value={form.costPerCallUsd ?? ""} onChange={(e) => set({ costPerCallUsd: e.target.value === "" ? null : Number(e.target.value) })} /></div>
+                <div className="space-y-1"><Label>API key {form.hasApiKey ? "(set; leave empty to keep)" : ""}</Label>
+                  <Input type="password" autoComplete="off" value={form.apiKey} onChange={(e) => set({ apiKey: e.target.value })} placeholder={form.hasApiKey ? "••••••••" : "paste the key"} data-testid="input-source-api-key" />
+                  {form.hasApiKey && <label className="flex items-center gap-2 text-xs"><Switch checked={form.removeKey} onCheckedChange={(v) => set({ removeKey: v })} />Remove the stored key</label>}
+                </div>
+                {form.category === "licensed_feed" && (
+                  <>
+                    <div className="space-y-1 sm:col-span-2"><Label>Feed URL (https)</Label><Input value={form.feedUrl} onChange={(e) => set({ feedUrl: e.target.value })} placeholder="https://partner.example/api/listings" data-testid="input-feed-url" /></div>
+                    <div className="space-y-1"><Label>Format</Label>
+                      <Select value={form.feedFormat || "auto"} onValueChange={(v) => set({ feedFormat: v === "auto" ? "" : v })}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent><SelectItem value="auto">Detect</SelectItem><SelectItem value="json">JSON</SelectItem><SelectItem value="csv">CSV</SelectItem></SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1"><Label>List in the JSON at</Label><Input value={form.itemsPath} onChange={(e) => set({ itemsPath: e.target.value })} placeholder="data.listings" /></div>
+                    <div className="space-y-1"><Label>Key header</Label><Input value={form.authHeader} onChange={(e) => set({ authHeader: e.target.value })} placeholder="Authorization (Bearer)" /></div>
+                    <div className="space-y-1 sm:col-span-2"><Label>Field mapping (JSON: our field → the feed's)</Label><Input className="font-mono text-xs" value={form.mapping} onChange={(e) => set({ mapping: e.target.value })} placeholder='{"listing_id": "ref", "area": "community.name", "phone": "owner.phone"}' data-testid="input-feed-mapping" /></div>
+                  </>
+                )}
               </div>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setForm(null)}>Cancel</Button>
@@ -214,6 +257,34 @@ function SourceMatrix() {
           )}
         </DialogContent>
       </Dialog>
+    </Card>
+  );
+}
+
+type UsageRow = { month: string; sourceName: string; action: string; email: string; calls: number; results: number; credits: number; costUsd: number | null };
+
+function UsagePanel() {
+  const { data } = useQuery<{ data: UsageRow[] }>({ queryKey: [`${BASE}/usage?months=3`], staleTime: 0 });
+  const rows = data?.data ?? [];
+  return (
+    <Card className="p-4 space-y-3" data-testid="panel-prospecting-usage">
+      <div>
+        <h2 className="font-semibold">Usage by workspace</h2>
+        <p className="text-sm text-muted-foreground">Calls to each provider, new prospects and the credits charged, this month and the two before; the provider cost uses each source's price per call.</p>
+      </div>
+      {!rows.length ? <p className="text-sm text-muted-foreground">No usage yet.</p> : (
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader><TableRow><TableHead>Month</TableHead><TableHead>Workspace</TableHead><TableHead>Source</TableHead><TableHead>For</TableHead><TableHead className="text-right">Calls</TableHead><TableHead className="text-right">Prospects</TableHead><TableHead className="text-right">Credits</TableHead><TableHead className="text-right">Cost (USD)</TableHead></TableRow></TableHeader>
+            <TableBody>
+              {rows.map((u, i) => (
+                <TableRow key={i}><TableCell>{u.month}</TableCell><TableCell className="text-xs">{u.email}</TableCell><TableCell>{u.sourceName}</TableCell><TableCell>{u.action}</TableCell>
+                  <TableCell className="text-right">{u.calls}</TableCell><TableCell className="text-right">{u.results}</TableCell><TableCell className="text-right">{u.credits}</TableCell><TableCell className="text-right">{u.costUsd === null ? "—" : u.costUsd.toFixed(2)}</TableCell></TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
     </Card>
   );
 }
@@ -266,6 +337,7 @@ export function AdminProspecting() {
       </Alert>
       <PolicyApproval />
       <SourceMatrix />
+      <UsagePanel />
       <BlockedDomains />
       <OptOutsPanel baseUrl={BASE} title="Platform-wide opt-outs" description="Apply to every workspace. Requests from the public opt-out page (/prospecting/opt-out) land here. Permanent." />
     </div>

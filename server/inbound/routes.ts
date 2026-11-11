@@ -35,6 +35,7 @@ import { getAlertSettings, saveAlertSettings } from "./alerts";
 import { createFollowups, DEFAULT_STEPS, listFollowups } from "./followups";
 import { funnelReport, getFunnelSettings, saveFunnelSettings, setLostReason, stageOptions } from "./funnel";
 import { FunnelInputError, normalizeLostReason } from "@shared/funnel";
+import { adSetup, saveAdSettings } from "./ad-leads";
 import {
   assignManually, assignmentsFor, deleteRep, deleteRule, getRoutingSettings, listReps, listRules, markContacted, reorderRules,
   saveRep, saveRoutingSettings, saveRule,
@@ -65,6 +66,7 @@ function userIdOf(req: AuthedRequest) {
 
 const ID = /^[0-9a-f-]{36}$/i;
 
+
 export function createInboundRoutes(): Router {
   const router = Router();
 
@@ -73,6 +75,9 @@ export function createInboundRoutes(): Router {
   router.patch("/sources/:id", wrap(async (req, res) => res.json({ success: true, data: await updateSource(userIdOf(req), req.params.id, req.body) })));
   router.delete("/sources/:id", wrap(async (req, res) => { await deleteSource(userIdOf(req), req.params.id); res.json({ success: true }); }));
   router.post("/sources/:id/rotate", wrap(async (req, res) => res.json({ success: true, data: await rotateToken(userIdOf(req), req.params.id) })));
+  // INB-04: ad platform sources (webhook URL, key / secret, LinkedIn credentials)
+  router.get("/sources/:id/ad-setup", wrap(async (req, res) => res.json({ success: true, data: await adSetup(userIdOf(req), req.params.id) })));
+  router.put("/sources/:id/ad-settings", wrap(async (req, res) => res.json({ success: true, data: await saveAdSettings(userIdOf(req), req.params.id, req.body ?? {}) })));
 
   router.get("/response", wrap(async (req, res) => res.json({ success: true, data: await getResponseSettings(userIdOf(req)) })));
   router.put("/response", wrap(async (req, res) => res.json({ success: true, data: await saveResponseSettings(userIdOf(req), req.body) })));

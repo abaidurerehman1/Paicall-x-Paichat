@@ -7,13 +7,16 @@ import { localParts } from "./maintenance-quotes";
 
 // ── Sources ──────────────────────────────────────────────────────────────────────────
 
-export const SOURCE_KINDS = ["api", "webhook", "website_form", "chat", "meta_lead_ads", "email_inbox", "campaign_reply", "crm_sync"] as const;
+export const SOURCE_KINDS = [
+  "api", "webhook", "website_form", "chat", "meta_lead_ads", "email_inbox", "campaign_reply", "crm_sync", "google_ads", "tiktok_lead_ads", "linkedin_lead_gen",
+] as const;
 export type SourceKind = (typeof SOURCE_KINDS)[number];
-/** Kinds created in Lead intake → Sources (Meta lead ads sources come from enabling a form, INB-03). */
-export const CREATABLE_SOURCE_KINDS = ["api", "webhook", "website_form", "chat"] as const;
+/** Kinds created in Lead intake → Sources (Meta lead ads sources come from enabling a form, INB-03). INB-04: ad platforms. */
+export const CREATABLE_SOURCE_KINDS = ["api", "webhook", "website_form", "chat", "google_ads", "tiktok_lead_ads", "linkedin_lead_gen"] as const;
 export const SOURCE_KIND_LABEL: Record<SourceKind, string> = {
   api: "API", webhook: "Webhook", website_form: "Website form", chat: "Website chat", meta_lead_ads: "Facebook / Instagram lead ads", email_inbox: "Email inbox",
-  campaign_reply: "Campaign replies", crm_sync: "External CRM",
+  campaign_reply: "Campaign replies", crm_sync: "External CRM", google_ads: "Google Ads lead forms", tiktok_lead_ads: "TikTok lead ads",
+  linkedin_lead_gen: "LinkedIn lead gen forms",
 };
 
 /** Lead fields a source can map from its payload. */
@@ -54,13 +57,20 @@ export const fieldAliases = (field: LeadField): readonly string[] => ALIASES[fie
 /** Internal form fields (spam checks) never kept as custom fields. */
 export const HONEYPOT_FIELD = "_hp_website";
 export const STARTED_FIELD = "_started";
-const INTERNAL = new Set([HONEYPOT_FIELD, STARTED_FIELD, "_captcha", "cf-turnstile-response", "g-recaptcha-response", "_source"]);
+const INTERNAL = new Set([HONEYPOT_FIELD, STARTED_FIELD, "_captcha", "cf-turnstile-response", "g-recaptcha-response", "_source", "_ad"]);
+
+/** INB-04: which ad brought the lead (from the ad platform, not editable by the sender of a generic webhook). */
+export interface AdAttributionInfo {
+  platform: string; campaignId?: string; campaignName?: string; adGroupId?: string; adGroupName?: string; adId?: string; adName?: string;
+  formId?: string; formName?: string; clickId?: string; test?: boolean;
+}
 
 export interface Attribution {
   utm?: { source?: string; medium?: string; campaign?: string; term?: string; content?: string };
   formName?: string;
   pageUrl?: string;
   referrer?: string;
+  ad?: AdAttributionInfo;
 }
 
 export interface NormalizedLead {
@@ -207,11 +217,20 @@ export function normalizeLead(raw: unknown, mapping: Record<string, string> = {}
     term: str(get("utmTerm"), 200) ?? str(nested.term, 200) ?? fromUrl?.term,
     content: str(get("utmContent"), 200) ?? str(nested.content, 200) ?? fromUrl?.content,
   });
+  const adRaw = (raw as Record<string, any>)._ad;
+  const ad = adRaw && typeof adRaw === "object" && typeof adRaw.platform === "string"
+    ? compact({
+        ...Object.fromEntries(["platform", "campaignId", "campaignName", "adGroupId", "adGroupName", "adId", "adName", "formId", "formName", "clickId"]
+          .map((k) => [k, str(adRaw[k], 200) ?? undefined])),
+        test: adRaw.test === true ? true : undefined,
+      }) as AdAttributionInfo
+    : undefined;
   const attribution = compact({
     utm: Object.keys(utm).length ? utm : undefined,
     formName: str(get("formName"), 200) ?? undefined,
     pageUrl: pageUrl ?? undefined,
     referrer: str(get("referrer"), 1000) ?? undefined,
+    ad,
   }) as Attribution;
 
   // Everything else the sender included is kept as custom fields (simple values only).

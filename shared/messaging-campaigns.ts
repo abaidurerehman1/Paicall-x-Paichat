@@ -21,6 +21,8 @@ export interface CampaignStep {
   // email
   subject?: string;
   body?: string;
+  /** CMP-08: a saved email design (the body is then optional). */
+  designId?: string;
   // whatsapp
   templateName?: string;
   language?: string;
@@ -120,7 +122,10 @@ export function normalizeSteps(raw: unknown): CampaignStep[] {
     const key = /^[a-z0-9_-]{1,20}$/i.test(String(x?.key ?? "")) && !seen.has(x.key) ? String(x.key) : `s${i + 1}`;
     seen.add(key);
     const s: CampaignStep = { key, type };
-    if (type === "email") { s.subject = str(x.subject, 200); s.body = str(x.body, 10_000); }
+    if (type === "email") {
+      s.subject = str(x.subject, 200); s.body = str(x.body, 10_000);
+      if (typeof x.designId === "string" && ID.test(x.designId)) s.designId = x.designId;
+    }
     if (type === "sms") s.body = str(x.body, 1_600);
     if (type === "whatsapp") {
       s.templateName = str(x.templateName, 512);
@@ -162,7 +167,7 @@ interface Edge { id: string; source: string; target: string; sourceHandle?: stri
 function nodeFor(s: CampaignStep, steps: CampaignStep[], settings: CampaignSettings): { type: string; label: string; config: Record<string, unknown> } {
   const n = steps.indexOf(s) + 1;
   switch (s.type) {
-    case "email": return { type: "send_email", label: `${n}. Email`, config: { subject: s.subject, body: s.body, category: "marketing" } };
+    case "email": return { type: "send_email", label: `${n}. Email`, config: { subject: s.subject, body: s.body, category: "marketing", ...(s.designId ? { designId: s.designId } : {}) } };
     case "sms": return { type: "send_sms", label: `${n}. SMS`, config: { fromPhoneNumberId: settings.fromPhoneNumberId ?? "", body: s.body, category: "marketing" } };
     case "whatsapp": return { type: "send_whatsapp", label: `${n}. WhatsApp`, config: { templateName: s.templateName, language: s.language, bodyParams: s.bodyParams ?? [], category: "marketing" } };
     case "call": return { type: "place_call", label: `${n}. AI call`, config: { campaignId: s.campaignId } };

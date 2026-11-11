@@ -493,6 +493,10 @@ export const workspaces = pgTable("workspaces", {
   campaignCostSettings: jsonb("campaign_cost_settings").$type<Record<string, unknown>>(),
   // CMP-03: { tone, audience, dos[], donts[], signature, example } — how AI writes campaign messages
   brandVoice: jsonb("brand_voice").$type<Record<string, unknown>>(),
+  // CMP-08: logo, colours, font, footer and social links for email designs.
+  brandKit: jsonb("brand_kit").$type<Record<string, unknown>>(),
+  // PRO-07: what the AI may do with prospects' replies (answer questions, offer and book meetings).
+  prospectReplyPolicy: jsonb("prospect_reply_policy").$type<Record<string, unknown>>(),
   // FIN-05: { missingInvoiceDays, duplicateWindowDays, digest } (server/finance/checks.ts)
   financeCheckSettings: jsonb("finance_check_settings").$type<Record<string, unknown>>(),
   // DSH-05: channels per notification type, quiet hours, digest time (shared/notifications.ts)
@@ -937,6 +941,13 @@ export const prospectSources = pgTable("prospect_sources", {
   ratePerDay: integer("rate_per_day"),
   personalData: boolean("personal_data").notNull().default(false), // may return data about individuals
   notes: text("notes"),
+  // PRO-04: the connector behind the source. Credits charged to the workspace per API call and per new prospect,
+  // the provider's price per call (for reporting), the platform's API key (encrypted) and connector settings.
+  creditsPerCall: decimal("credits_per_call", { precision: 10, scale: 3 }).notNull().default("0"),
+  creditsPerResult: decimal("credits_per_result", { precision: 10, scale: 3 }).notNull().default("0"),
+  costPerCallUsd: decimal("cost_per_call_usd", { precision: 10, scale: 4 }),
+  apiKeyEnc: text("api_key_enc"),
+  connectorConfig: jsonb("connector_config").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
@@ -978,10 +989,22 @@ export const prospects = pgTable("prospects", {
   sourceUrl: text("source_url"),
   sourceRecordId: text("source_record_id"),
   capturedAt: timestamp("captured_at").notNull(),
+  // PRO-02: new → reviewed → approved → contacted → replied → interested → meeting_booked → won | lost; rejected; opted_out
   status: text("status").notNull().default("new"),
+  // PRO-02: the current value of each field (latest unexpired data point), for filters; rebuilt from the data points.
+  fields: jsonb("fields").$type<Record<string, string>>().notNull().default(sql`'{}'::jsonb`),
+  // PRO-02: keys that identify the same prospect (email, phone, listing ID, company) for de-duplication.
+  dedupeKeys: text("dedupe_keys").array().notNull().default(sql`'{}'::text[]`),
+  score: integer("score"),
+  contactId: varchar("contact_id").references(() => globalContacts.id, { onDelete: "set null" }), // once contacted
+  statusChangedAt: timestamp("status_changed_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
   userCreatedIdx: index("idx_prospects_user_created").on(table.userId, table.createdAt.desc()),
+  userStatusIdx: index("idx_prospects_user_status").on(table.userId, table.status),
+  dedupeIdx: index("idx_prospects_dedupe").using("gin", table.dedupeKeys),
+  contactIdx: index("idx_prospects_contact").on(table.contactId).where(sql`contact_id IS NOT NULL`),
   sourceRecordUnique: uniqueIndex("uq_prospects_source_record").on(table.userId, table.sourceKey, table.sourceRecordId).where(sql`source_record_id IS NOT NULL`),
 }));
 
@@ -1019,6 +1042,143 @@ export const prospectSuppressions = pgTable("prospect_suppressions", {
 }, (table) => ({
   scopeUnique: uniqueIndex("uq_prospect_suppressions_scope").on(sql`coalesce(${table.userId}, '')`, table.kind, table.valueHash),
   hashIdx: index("idx_prospect_suppressions_hash").on(table.kind, table.valueHash),
+}));
+
+/**
+ * PRO-02 / PRO-03: a prospecting search. The brief in the user's words, the criteria it was turned into (and the user
+ * confirmed), the sources searched, progress per source, and the AI's draft campaign (agent, script, sequence).
+ */
+export const prospectSearches = pgTable("prospect_searches", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  brief: text("brief"),
+  criteria: jsonb("criteria").$type<Record<string, unknown>>().notNull(),
+  sourceKeys: text("source_keys").array().notNull().default(sql`'{}'::text[]`),
+  // draft | queued | running | completed | failed | cancelled
+  status: text("status").notNull().default("draft"),
+  progress: jsonb("progress").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  draft: jsonb("draft").$type<Record<string, unknown>>(),
+  error: text("error"),
+  startedAt: timestamp("started_at"),
+  finishedAt: timestamp("finished_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_prospect_searches_user").on(table.userId, table.createdAt.desc()),
+  statusIdx: index("idx_prospect_searches_status").on(table.status),
+}));
+
+/** PRO-02: the prospects a search found (one prospect can be found by several searches). */
+export const prospectSearchMembers = pgTable("prospect_search_members", {
+  searchId: varchar("search_id").notNull().references(() => prospectSearches.id, { onDelete: "cascade" }),
+  prospectId: varchar("prospect_id").notNull().references(() => prospects.id, { onDelete: "cascade" }),
+  sourceKey: text("source_key").notNull(),
+  addedAt: timestamp("added_at").notNull().defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.searchId, table.prospectId] }),
+  prospectIdx: index("idx_prospect_search_members_prospect").on(table.prospectId),
+}));
+
+/** PRO-02: a prospect's history (status changes, edits, merges, enrolment, replies, bookings). */
+export const prospectEvents = pgTable("prospect_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  prospectId: varchar("prospect_id").notNull().references(() => prospects.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  type: text("type").notNull(),
+  detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  prospectIdx: index("idx_prospect_events_prospect").on(table.prospectId, table.createdAt),
+}));
+
+/** PRO-04: what each workspace used of each source (API calls, prospects added, credits charged). */
+export const prospectUsage = pgTable("prospect_usage", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  searchId: varchar("search_id").references(() => prospectSearches.id, { onDelete: "set null" }),
+  sourceKey: text("source_key").notNull(),
+  action: text("action").notNull(), // search | enrich | details | import
+  calls: integer("calls").notNull().default(0),
+  results: integer("results").notNull().default(0),
+  credits: integer("credits").notNull().default(0),
+  costUsd: decimal("cost_usd", { precision: 12, scale: 4 }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_prospect_usage_user").on(table.userId, table.createdAt),
+}));
+
+/** PRO-05: a web research job: allow-listed company websites read (robots.txt, throttled) and facts extracted. */
+export const prospectResearchJobs = pgTable("prospect_research_jobs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  searchId: varchar("search_id").references(() => prospectSearches.id, { onDelete: "set null" }),
+  // [{ domain, prospectId | null }]: the only sites the job may read (the allow-list)
+  targets: jsonb("targets").$type<Array<{ domain: string; prospectId: string | null }>>().notNull(),
+  minConfidence: integer("min_confidence").notNull().default(80),
+  // queued | running | completed | cancelled | failed
+  status: text("status").notNull().default("queued"),
+  progress: jsonb("progress").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  error: text("error"),
+  startedAt: timestamp("started_at"),
+  finishedAt: timestamp("finished_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_prospect_research_jobs_user").on(table.userId, table.createdAt.desc()),
+  statusIdx: index("idx_prospect_research_jobs_status").on(table.status),
+}));
+
+/** PRO-05: one fact found on a page, with the page and the words it came from; low confidence waits for review. */
+export const prospectResearchFindings = pgTable("prospect_research_findings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  jobId: varchar("job_id").notNull().references(() => prospectResearchJobs.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  prospectId: varchar("prospect_id").references(() => prospects.id, { onDelete: "cascade" }),
+  domain: text("domain").notNull(),
+  field: text("field").notNull(),
+  value: text("value").notNull(),
+  confidence: integer("confidence").notNull(),
+  sourceUrl: text("source_url").notNull(),
+  quote: text("quote"),
+  // added (high confidence, stored at once) | pending (review queue) | accepted | rejected | refused (opted out / policy)
+  status: text("status").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  decidedAt: timestamp("decided_at"),
+}, (table) => ({
+  jobIdx: index("idx_prospect_research_findings_job").on(table.jobId),
+  reviewIdx: index("idx_prospect_research_findings_review").on(table.userId, table.status),
+}));
+
+/** PRO-07: meeting times offered to a prospect in an answer to their reply; their next reply can pick one. */
+export const prospectMeetingOffers = pgTable("prospect_meeting_offers", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  prospectId: varchar("prospect_id").references(() => prospects.id, { onDelete: "cascade" }),
+  contactId: varchar("contact_id").notNull(),
+  conversationId: varchar("conversation_id"),
+  channel: text("channel").notNull(),
+  slots: jsonb("slots").$type<Array<{ date: string; time: string; label: string }>>().notNull(),
+  durationMin: integer("duration_min").notNull(),
+  // open | booked | expired | cancelled
+  status: text("status").notNull().default("open"),
+  appointmentId: varchar("appointment_id"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  expiresAt: timestamp("expires_at").notNull(),
+}, (table) => ({
+  contactIdx: index("idx_prospect_meeting_offers_contact").on(table.userId, table.contactId, table.status),
+}));
+
+/** CMP-08: saved email designs (blocks; the brand kit is the workspace's). */
+export const emailDesigns = pgTable("email_designs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  design: jsonb("design").$type<Record<string, unknown>>().notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_email_designs_user").on(table.userId, table.updatedAt.desc()),
 }));
 
 export type ProspectSource = typeof prospectSources.$inferSelect;
@@ -5446,6 +5606,8 @@ export const leadSources = pgTable("lead_sources", {
   formConfig: jsonb("form_config").$type<Record<string, unknown>>(), // website_form: fields, texts, redirect
   allowedOrigins: text("allowed_origins").array().notNull().default(sql`'{}'::text[]`), // website_form: sites that may post
   captcha: jsonb("captcha").$type<Record<string, unknown>>(), // { provider: "turnstile", siteKey, secretEnc }
+  // INB-04: ad platforms' secrets, encrypted JSON (Google Ads key, TikTok secret, LinkedIn client secret / access token).
+  secretsEnc: text("secrets_enc"),
   enabled: boolean("enabled").notNull().default(true),
   receivedCount: integer("received_count").notNull().default(0),
   lastReceivedAt: timestamp("last_received_at"),
@@ -5902,12 +6064,31 @@ export const messagingCampaigns = pgTable("messaging_campaigns", {
   approvalRequestId: varchar("approval_request_id"),
   approvalNote: text("approval_note"),
   enrolled: integer("enrolled").notNull().default(0),
+  // PRO-06: a prospect campaign reaches the approved prospects of this search, at most daily_cap new people a day.
+  prospectSearchId: varchar("prospect_search_id").references(() => prospectSearches.id, { onDelete: "set null" }),
+  dailyCap: integer("daily_cap"),
   launchedAt: timestamp("launched_at"),
   completedAt: timestamp("completed_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => ({
   userIdx: index("idx_messaging_campaigns_user").on(table.userId, table.createdAt),
+}));
+
+/** PRO-06: the prospects a prospect campaign has started (one row each; the daily cap counts these). */
+export const prospectEnrollments = pgTable("prospect_enrollments", {
+  campaignId: varchar("campaign_id").notNull().references(() => messagingCampaigns.id, { onDelete: "cascade" }),
+  prospectId: varchar("prospect_id").notNull().references(() => prospects.id, { onDelete: "cascade" }),
+  contactId: varchar("contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
+  runId: varchar("run_id"),
+  // enrolled | skipped (blocked by consent / suppression, or not reachable on the campaign's channels)
+  status: text("status").notNull().default("enrolled"),
+  detail: text("detail"),
+  enrolledAt: timestamp("enrolled_at").notNull().defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.campaignId, table.prospectId] }),
+  dayIdx: index("idx_prospect_enrollments_day").on(table.campaignId, table.enrolledAt),
+  contactIdx: index("idx_prospect_enrollments_contact").on(table.contactId),
 }));
 
 /** CMP-06: what happened to a campaign message (opened, clicked, delivered, bounced, complained, failed). */

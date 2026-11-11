@@ -15,7 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 
 type Details = {
-  sourceType: string; sourceLabel: string | null; attribution: { utm?: Record<string, string>; formName?: string; pageUrl?: string; referrer?: string };
+  sourceType: string; sourceLabel: string | null; attribution: { utm?: Record<string, string>; formName?: string; pageUrl?: string; referrer?: string; ad?: Record<string, string | boolean> };
   conversationId: string | null; language: string | null; country: string | null; product: string | null; dealValue: number | null;
   firstResponseAt: string | null; firstResponseChannel: string | null; responseSeconds: number | null;
   assignedRepId: string | null; assignedAt: string | null; contactedAt: string | null;
@@ -56,6 +56,13 @@ export function LeadInboundPanel({ leadId }: { leadId: string }) {
       {Object.keys(utm).length > 0 && (
         <div className="flex flex-wrap gap-1" data-testid="lead-utm">
           {Object.entries(utm).map(([k, v]) => <Badge key={k} variant="outline">utm_{k}: {v}</Badge>)}
+        </div>
+      )}
+      {d.attribution.ad && (
+        <div className="flex flex-wrap gap-1" data-testid="lead-ad">
+          {d.attribution.ad.test && <Badge variant="destructive">Test lead</Badge>}
+          {([["campaignName", "Campaign"], ["campaignId", "Campaign ID"], ["adGroupName", "Ad group"], ["adGroupId", "Ad group ID"], ["adName", "Ad"], ["adId", "Ad ID"], ["formName", "Form"], ["formId", "Form ID"], ["clickId", "Click ID"]] as const)
+            .filter(([k]) => d.attribution.ad?.[k]).map(([k, label]) => <Badge key={k} variant="outline">{label}: {String(d.attribution.ad![k])}</Badge>)}
         </div>
       )}
       {d.attribution.pageUrl && <p className="truncate text-xs text-muted-foreground" title={d.attribution.pageUrl}>Page: {d.attribution.pageUrl}</p>}

@@ -118,6 +118,8 @@ import { createApprovalRoutes, createPublicApprovalRoutes } from "./approvals/ro
 import { createCallingRoutes, createAdminCallingRoutes } from "./calling/routes";
 import { createProspectingRoutes, createPublicProspectingRoutes, createAdminProspectingRoutes } from "./prospecting/routes";
 import { startProspectMaintenance } from "./prospecting/records";
+import { startProspectSearchJobs } from "./prospecting/searches";
+import { startResearchJobs } from "./prospecting/research";
 import { createHolidayHomesRoutes } from "./holiday-homes/routes";
 import { createMaintenanceRoutes } from "./holiday-homes/maintenance/routes";
 import { createFinanceRoutes } from "./finance/routes";
@@ -126,6 +128,7 @@ import { createAttentionRoutes, createBriefingRoutes, createNotificationSettings
 import { startDashboardJobs } from "./dashboard/jobs";
 import { createSearchRoutes } from "./search/routes";
 import { createInboundRoutes, createPublicLeadRoutes } from "./inbound/routes";
+import { createPublicAdLeadRoutes } from "./inbound/ad-leads";
 import { startInboundJobs } from "./inbound/jobs";
 import { createPublicAppointmentRoutes, createSchedulingRoutes } from "./scheduling/routes";
 import { startSchedulingJobs } from "./scheduling/jobs";
@@ -170,6 +173,7 @@ import { createCallerIdRoutes } from "./caller-id/routes";
 import { createAgentPerformanceRoutes } from "./agent-performance/routes";
 import { createAgentSandboxRoutes } from "./agent-sandbox/routes";
 import { createMessagingCampaignRoutes, createMessagingReviewRoutes } from "./messaging-campaigns/routes";
+import { createEmailDesignRoutes } from "./email-designs/routes";
 import { startCampaignJobs } from "./messaging-campaigns/service";
 import { createSmsStatusWebhooks, createTrackingRoutes } from "./messaging-tracking/routes";
 import { startReputationJob } from "./messaging-limits/service";
@@ -1907,6 +1911,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/prospecting", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createProspectingRoutes());
   app.use("/api/admin/prospecting", createAdminProspectingRoutes());
   startProspectMaintenance();
+  startProspectSearchJobs(); // PRO-04: runs queued prospect searches
+  startResearchJobs(); // PRO-05: web research jobs
 
   // CMP-01: bulk email (workspace sending domains, separate from system email) + provider events
   app.use("/api/webhooks/bulk-email", createBulkEmailWebhookRoutes());
@@ -1929,6 +1935,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // CMP-05: replies to campaigns (classification, leads, alerts)
   app.use("/api/replies", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createReplyRoutes());
   startReplyJob();
+  void import("./prospecting/replies").then((m) => m.startProspectReplyHandling()); // PRO-07: approved answers
   // INB-11: two-way sync with an external CRM (HubSpot)
   app.use("/api/crm-sync", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCrmSyncRoutes());
   startCrmSyncJob();
@@ -1962,6 +1969,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/agent-sandbox", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createAgentSandboxRoutes());
   // CMP-03 / CMP-06 messaging campaigns · CMP-07 auto-pause and the admins' review queue
   app.use("/api/messaging-campaigns", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createMessagingCampaignRoutes());
+  // CMP-08: email designs and the brand kit
+  app.use("/api/email-designs", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createEmailDesignRoutes());
   app.use("/api/admin/messaging-reviews", authenticateToken, requireRole("admin"), createMessagingReviewRoutes());
   startCampaignJobs();
   startReputationJob();
@@ -2050,6 +2059,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/v1/leads", publicLeads.v1);
   app.use("/api/public/leads", publicLimits.leadWebhooks, publicLeads.webhook);
   app.use("/api/public/lead-forms", publicLeads.forms);
+  // INB-04: Google Ads / TikTok / LinkedIn lead form webhooks
+  app.use("/api/public/ad-leads", publicLimits.leadWebhooks, createPublicAdLeadRoutes());
   // INB-10: the guest's private reschedule / cancel link
   app.use("/api/public/appointments", publicLimits.appointments, createPublicAppointmentRoutes());
 

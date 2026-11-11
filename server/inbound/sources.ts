@@ -123,7 +123,11 @@ export async function createSource(userId: string, raw: unknown) {
       JSON.stringify(input.fieldMapping ?? {}), form ? JSON.stringify({ ...form, redirectUrl: form.redirectUrl ?? null }) : null,
       input.allowedOrigins ?? [], input.captcha ? JSON.stringify({ provider: "turnstile", siteKey: input.captcha.siteKey, secretEnc: encrypt(input.captcha.secret!) }) : null,
       input.enabled ?? true]);
-  return sourceRow(rows[0]);
+  const source = sourceRow(rows[0]);
+  // INB-04: Google Ads / TikTok sources get their key at once.
+  const { initAdSource } = await import("./ad-leads");
+  await initAdSource(source);
+  return source;
 }
 
 export async function updateSource(userId: string, id: string, raw: unknown) {

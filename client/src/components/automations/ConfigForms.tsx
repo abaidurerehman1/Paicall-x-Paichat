@@ -151,6 +151,7 @@ export function StepConfigForm({ type, label, config, onChange }: {
   const { data: campaigns } = useQuery<any>({ queryKey: ["/api/campaigns"], enabled: type === "place_call" });
   const { data: numbers } = useQuery<any>({ queryKey: ["/api/phone-numbers"], enabled: type === "send_sms" });
   const { data: templates } = useQuery<any>({ queryKey: ["/api/messaging/meta-whatsapp/templates"], enabled: type === "send_whatsapp", retry: false });
+  const { data: designs } = useQuery<{ data: { designs: Array<{ id: string; name: string }> } }>({ queryKey: ["/api/email-designs"], enabled: type === "send_email", retry: false });
   const { data: assignees } = useQuery<{ data: Array<{ type: string; id: string; name: string }> }>({ queryKey: ["/api/tasks/assignees"], enabled: type === "create_task", retry: false });
 
   return (
@@ -160,7 +161,11 @@ export function StepConfigForm({ type, label, config, onChange }: {
       {type === "send_email" && (
         <>
           <Field label="Subject"><Input value={config.subject ?? ""} onChange={(e) => set({ subject: e.target.value })} data-testid="input-email-subject" /></Field>
-          <Field label="Message"><Textarea rows={6} value={config.body ?? ""} onChange={(e) => set({ body: e.target.value })} data-testid="input-email-body" /></Field>
+          <Field label="Design (CMP-08)">
+            <Picker value={config.designId || "none"} onChange={(v) => set({ designId: v === "none" ? "" : v })} placeholder="Plain email"
+              options={[{ value: "none", label: "Plain email (message below)" }, ...(designs?.data.designs ?? []).map((d) => ({ value: d.id, label: d.name }))]} />
+          </Field>
+          {!config.designId && <Field label="Message"><Textarea rows={6} value={config.body ?? ""} onChange={(e) => set({ body: e.target.value })} data-testid="input-email-body" /></Field>}
           <Placeholders />
         </>
       )}

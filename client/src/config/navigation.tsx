@@ -14,6 +14,7 @@ import {
   Radio,
   Gauge,
   Megaphone,
+  Palette,
   MessageSquare,
   Target,
   ContactRound,
@@ -129,6 +130,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       item("campaigns", "nav.campaigns", "Campaigns", "/app/campaigns", Target),
       item("messaging-campaigns", "nav.messagingCampaigns", "Messaging campaigns", "/app/messaging-campaigns", Megaphone),
+      item("email-designs", "nav.emailDesigns", "Email designs", "/app/email-designs", Palette),
       item("forms", "nav.forms", "Forms", "/app/flows/forms", ClipboardList),
       item("widgets", "nav.widgets", "Widgets", "/app/tools/widgets", Globe),
     ],

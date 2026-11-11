@@ -71,6 +71,16 @@ function matches(trigger: any, event: { type: string; payload: Record<string, an
   }
 }
 
+/** PRO-06: a contacted prospect replied, booked, unsubscribed or became a customer (its own errors never stop the batch). */
+async function prospectEvent(userId: string, contactId: string, type: "replied" | "booked" | "unsubscribed" | "customer", detail: { messageId?: string | null } = {}) {
+  try {
+    const { onContactEvent } = await import("../prospecting/outreach");
+    await onContactEvent(userId, contactId, type, detail);
+  } catch (err: any) {
+    console.error(`[Automations] prospect ${type} not recorded:`, err?.message ?? err);
+  }
+}
+
 async function processEvents(): Promise<number> {
   const client = await pool.connect();
   try {
@@ -101,14 +111,26 @@ async function processEvents(): Promise<number> {
                 return { autoReply: false };
               })
             : { autoReply: false };
-          if (!reply.autoReply) await exitRunsForContact(e.user_id, e.global_contact_id, "replied", at);
+          if (!reply.autoReply) {
+            await exitRunsForContact(e.user_id, e.global_contact_id, "replied", at);
+            await prospectEvent(e.user_id, e.global_contact_id, "replied", { messageId: e.payload?.messageId ?? null });
+          }
         }
-        if (e.type === "unsubscribed") await exitRunsForContact(e.user_id, e.global_contact_id, "unsubscribed", at);
-        if (e.type === "booking" && e.payload?.event === "created") await exitRunsForContact(e.user_id, e.global_contact_id, "booked", at);
+        if (e.type === "unsubscribed") {
+          await exitRunsForContact(e.user_id, e.global_contact_id, "unsubscribed", at);
+          await prospectEvent(e.user_id, e.global_contact_id, "unsubscribed");
+        }
+        if (e.type === "booking" && e.payload?.event === "created") {
+          await exitRunsForContact(e.user_id, e.global_contact_id, "booked", at);
+          await prospectEvent(e.user_id, e.global_contact_id, "booked");
+        }
         // CMP-04: became a customer (lead moved to a won stage).
         if (e.type === "lead_stage_changed" && e.payload?.stage) {
           const { getFunnelSettings } = await import("../inbound/funnel");
-          if ((await getFunnelSettings(e.user_id)).wonStages.includes(String(e.payload.stage))) await exitRunsForContact(e.user_id, e.global_contact_id, "customer", at);
+          if ((await getFunnelSettings(e.user_id)).wonStages.includes(String(e.payload.stage))) {
+            await exitRunsForContact(e.user_id, e.global_contact_id, "customer", at);
+            await prospectEvent(e.user_id, e.global_contact_id, "customer");
+          }
         }
         for (const a of live) {
           if (a.user_id !== e.user_id || !matches(a.trigger, e)) continue;

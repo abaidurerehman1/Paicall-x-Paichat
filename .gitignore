@@ -24,3 +24,5 @@ data/
 
 # Uploaded / generated audio (voicemail recordings, CAL-09): user content, never committed
 public/audio/
+# CMP-08: images users upload for email designs (served publicly; never committed)
+client/public/uploads/email-images/
