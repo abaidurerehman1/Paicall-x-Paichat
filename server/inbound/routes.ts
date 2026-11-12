@@ -216,6 +216,30 @@ export function createPublicLeadRoutes(): { v1: Router; webhook: Router; forms: 
     }
   });
 
+  // IND-02: GET /api/v1/leads (?filters=budget_aed:gte:1000000&limit) and /api/v1/leads/:id, with custom fields and their labels.
+  v1.get("/", requireApiKeyScope("contacts:read"), async (req: Request, res: Response) => {
+    try {
+      const userId = (req as AuthedRequest).userId!;
+      const { records, labelled } = await import("../custom-fields/service");
+      const out = await records(userId, "lead", req.query);
+      res.json({ success: true, data: await Promise.all(out.records.map(async (r) => ({ id: r.id, name: r.name, customFields: await labelled(userId, "lead", r.customFields) }))), filters: out.filters });
+    } catch (e) {
+      publicError(res, e);
+    }
+  });
+  v1.get("/:id", requireApiKeyScope("contacts:read"), async (req: Request, res: Response) => {
+    try {
+      const userId = (req as AuthedRequest).userId!;
+      const { CRMStorage } = await import("../storage/crm-storage");
+      const lead = /^[0-9a-f-]{36}$/i.test(req.params.id) ? await CRMStorage.getLeadById(req.params.id, userId) : null;
+      if (!lead) return res.status(404).json({ success: false, error: "Lead not found" });
+      const { labelled } = await import("../custom-fields/service");
+      res.json({ success: true, data: { ...lead, customFields: await labelled(userId, "lead", lead.customFields as Record<string, unknown> | null) } });
+    } catch (e) {
+      publicError(res, e);
+    }
+  });
+
   // POST /api/public/leads/:token — a webhook source (JSON or form-encoded).
   const webhook = Router();
   webhook.post("/:token", async (req: Request, res: Response) => {

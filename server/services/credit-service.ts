@@ -208,6 +208,11 @@ export async function deductCallCredits(params: CreditDeductionParams): Promise<
       } as CreditDeductionResult;
     });
 
+    // IND-06: the call's minutes are recorded as usage (once per call).
+    if (result.success && !result.alreadyDeducted && durationSeconds > 0) {
+      const { recordUsage } = await import("../usage/service");
+      await recordUsage(userId, "call_minutes", Math.ceil(durationSeconds / 60), { ref: reference, meta: { engine } });
+    }
     return result;
 
   } catch (error: any) {

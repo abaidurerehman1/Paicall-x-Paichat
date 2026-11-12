@@ -27,11 +27,14 @@ export class CRMStorage {
   // Lead Stages
   // ============================================================
 
+  /** The stages of the account's default pipeline (IND-02: other pipelines have their own board). */
   static async getStagesByUser(userId: string): Promise<LeadStage[]> {
+    const { ensureDefaultPipeline } = await import("../pipelines/service");
+    const pipelineId = await ensureDefaultPipeline(userId);
     return db
       .select()
       .from(leadStages)
-      .where(eq(leadStages.userId, userId))
+      .where(and(eq(leadStages.userId, userId), eq(leadStages.pipelineId, pipelineId)))
       .orderBy(asc(leadStages.order));
   }
 
@@ -41,8 +44,11 @@ export class CRMStorage {
       return existing;
     }
 
+    const { ensureDefaultPipeline } = await import("../pipelines/service");
+    const pipelineId = await ensureDefaultPipeline(userId);
     const stagesToInsert = DEFAULT_STAGES.map((s) => ({
       userId,
+      pipelineId,
       name: s.name,
       color: s.color,
       order: s.order,
@@ -59,15 +65,19 @@ export class CRMStorage {
   }
 
   static async createStage(data: InsertLeadStage): Promise<LeadStage> {
+    // IND-02: a stage added on the classic board belongs to the default pipeline.
+    const { ensureDefaultPipeline } = await import("../pipelines/service");
+    const pipelineId = data.pipelineId ?? (await ensureDefaultPipeline(data.userId));
     const maxOrder = await db
       .select({ maxOrder: sql<number>`COALESCE(MAX("order"), 0)` })
       .from(leadStages)
-      .where(eq(leadStages.userId, data.userId));
+      .where(and(eq(leadStages.userId, data.userId), eq(leadStages.pipelineId, pipelineId)));
 
     const [stage] = await db
       .insert(leadStages)
       .values({
         ...data,
+        pipelineId,
         order: (maxOrder[0]?.maxOrder || 0) + 1,
         isDefault: false,
         isCustom: true,

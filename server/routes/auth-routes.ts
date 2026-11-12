@@ -429,10 +429,12 @@ export function createAuthRoutes(ctx: RouteContext): Router {
 
       const [freePlan] = await db.select().from(plans).where(eq(plans.name, "free")).limit(1);
       const initialCredits = freePlan?.includedCredits ?? 0;
-      
+
       if (initialCredits > 0) {
         await storage.updateUserCredits(user.id, initialCredits);
       }
+      // IND-01: a new business starts with the onboarding wizard.
+      await import("../industry/onboarding").then((m) => m.startOnboarding(user.id)).catch((e) => console.error("[Onboarding] not started:", e?.message ?? e));
       
       if (freePlan) {
         const now = new Date();

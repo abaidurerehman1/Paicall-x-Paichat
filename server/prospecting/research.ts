@@ -271,6 +271,11 @@ async function apply(userId: string, prospectId: string, f: Finding, source: Sou
 }
 
 export async function executeResearchJob(job: any) {
+  const { withUsageUser } = await import("../usage/context");
+  return withUsageUser(job.user_id, () => executeResearchJobFor(job));
+}
+
+async function executeResearchJobFor(job: any) {
   const controller = new AbortController();
   controllers.set(job.id, controller);
   const progress = { sites: job.targets.length, done: 0, pages: 0, found: 0, added: 0, toReview: 0, skipped: [] as Array<{ url: string; reason: string }>, ...(job.progress ?? {}) };

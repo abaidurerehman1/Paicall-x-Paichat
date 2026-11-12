@@ -1,3 +1,4 @@
+import { UsageTab } from "@/components/billing/UsagePanels";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -155,6 +156,8 @@ export default function Billing() {
       setActiveTab("packs");
     } else if (tab === "history" || tab === "credits") {
       setActiveTab("history");
+    } else if (tab === "usage") {
+      setActiveTab("usage");
     }
   }, [searchString]);
 
@@ -610,7 +613,15 @@ export default function Billing() {
             <FileText className="h-4 w-4" />
             {t("billing.transactionHistory") || "Transaction History"}
           </TabsTrigger>
+          <TabsTrigger value="usage" className="gap-2" data-testid="tab-usage">
+            <Coins className="h-4 w-4" />
+            Usage
+          </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="usage" className="space-y-8">
+          <UsageTab />
+        </TabsContent>
 
         <TabsContent value="plans" className="space-y-8">
           {subscription && hasActiveSubscription && !subscription.cancelAtPeriodEnd && subscription.plan.name !== "free" && (subscription.stripeSubscriptionId || subscription.razorpaySubscriptionId || subscription.paypalSubscriptionId || subscription.paystackSubscriptionCode || subscription.mercadopagoSubscriptionId) && (

@@ -10,6 +10,7 @@
  * ============================================================
  */
 
+import { openAiCallExtras } from "../../../voices/extras";
 import type { Express } from "express";
 import type { Server as HttpServer } from "http";
 import { WebSocketServer, WebSocket } from "ws";
@@ -716,11 +717,14 @@ async function initializeSession(
     const plivoCredentialId = metadata?.plivoCredentialId as string | undefined;
 
     // Create audio bridge session with phone numbers for transfer support
+    // AGT-07: pronunciations, and the voice set for the call's language
+    const extras = await openAiCallExtras(call.userId, call.agentId, ((call.metadata as any)?.language as string | undefined) ?? null, agentConfig.voice as string);
     const session = await AudioBridgeService.createSession({
       callUuid,
       openaiApiKey,
       agentConfig: {
-        voice: agentConfig.voice as OpenAIVoice,
+        pronunciations: extras.pronunciations,
+        voice: extras.voice as OpenAIVoice,
         model: agentConfig.model as OpenAIRealtimeModel,
         systemPrompt: agentConfig.systemPrompt,
         firstMessage: agentConfig.firstMessage,

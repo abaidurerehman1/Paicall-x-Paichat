@@ -197,6 +197,28 @@ async function playbookText(userId: string, agentId: string): Promise<string | n
   }
 }
 
+/**
+ * A scenario played against an agent (a simulated customer, then the judge), without recording it. Used by runScenario
+ * and by the industry packs' tests (AGT-08), whose employees may not have a phone agent.
+ */
+export async function simulate(a: SandboxAgent, s: Scenario, playbook: string | null, transcript: Array<{ role: "user" | "assistant"; text: string }> = [], used: ToolUse[] = []) {
+  if (a.firstMessage) transcript.push({ role: "assistant", text: a.firstMessage });
+  let customer: string | null = s.opening ?? (await customerTurn(s, transcript));
+  for (let turn = 0; turn < MAX_TURNS && customer; turn++) {
+    transcript.push({ role: "user", text: customer });
+    const r = await agentTurn(a, transcript);
+    used.push(...r.tools);
+    if (r.reply) transcript.push({ role: "assistant", text: r.reply });
+    if (r.ended || r.tools.some((t) => t.name === "transfer_call" || t.name.startsWith("transfer_"))) break;
+    customer = await customerTurn(s, transcript);
+  }
+  const tc = toolCheck(s, a.tools.map((t) => t.name), used.map((u) => u.name));
+  const criteria = [...s.expectations, ...(tc.toJudge ? [tc.toJudge] : [])];
+  const ev = await evaluate(s, criteria, transcript, used, playbook);
+  const checks = [...(tc.result ? [tc.result] : []), ...ev.checks];
+  return { status: verdictOf(checks), checks, summary: ev.summary, transcript, toolCalls: used.map((u) => ({ name: u.name, args: u.args })) };
+}
+
 /** Runs one scenario to the end and records it. */
 export async function runScenario(userId: string, agentId: string, s: Scenario, trigger: "manual" | "change", agent?: SandboxAgent): Promise<string> {
   const version = await currentVersion(agentId);
@@ -208,23 +230,10 @@ export async function runScenario(userId: string, agentId: string, s: Scenario, 
   const used: ToolUse[] = [];
   try {
     const a = agent ?? (await buildSandboxAgent(userId, agentId));
-    if (a.firstMessage) transcript.push({ role: "assistant", text: a.firstMessage });
-    let customer: string | null = s.opening ?? (await customerTurn(s, transcript));
-    for (let turn = 0; turn < MAX_TURNS && customer; turn++) {
-      transcript.push({ role: "user", text: customer });
-      const r = await agentTurn(a, transcript);
-      used.push(...r.tools);
-      if (r.reply) transcript.push({ role: "assistant", text: r.reply });
-      if (r.ended || r.tools.some((t) => t.name === "transfer_call" || t.name.startsWith("transfer_"))) break;
-      customer = await customerTurn(s, transcript);
-    }
-    const tc = toolCheck(s, a.tools.map((t) => t.name), used.map((u) => u.name));
-    const criteria = [...s.expectations, ...(tc.toJudge ? [tc.toJudge] : [])];
-    const ev = await evaluate(s, criteria, transcript, used, await playbookText(userId, agentId));
-    const checks = [...(tc.result ? [tc.result] : []), ...ev.checks];
+    const r = await simulate(a, s, await playbookText(userId, agentId), transcript, used);
     await utcQuery(pool,
       `UPDATE agent_test_runs SET status = $2, checks = $3::jsonb, summary = $4, transcript = $5::jsonb, tool_calls = $6::jsonb, finished_at = now() WHERE id = $1`,
-      [runId, verdictOf(checks), JSON.stringify(checks), ev.summary, JSON.stringify(transcript), JSON.stringify(used.map((u) => ({ name: u.name, args: u.args })))]);
+      [runId, r.status, JSON.stringify(r.checks), r.summary, JSON.stringify(r.transcript), JSON.stringify(r.toolCalls)]);
   } catch (e: any) {
     await utcQuery(pool,
       `UPDATE agent_test_runs SET status = 'error', error = $2, transcript = $3::jsonb, tool_calls = $4::jsonb, finished_at = now() WHERE id = $1`,

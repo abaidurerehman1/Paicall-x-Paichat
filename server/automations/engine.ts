@@ -57,9 +57,9 @@ export async function loadVersion(versionId: string): Promise<Version | null> {
 
 export async function loadContact(userId: string, contactId: string): Promise<Pick<RunContext, "contact" | "lead"> | null> {
   const { rows } = await pool.query(
-    `SELECT gc.*, l.id AS lead_id, l.stage AS lead_stage, l.source_type AS lead_source
+    `SELECT gc.*, l.id AS lead_id, l.stage AS lead_stage, l.source_type AS lead_source, l.custom_fields AS lead_custom_fields
      FROM global_contacts gc
-     LEFT JOIN LATERAL (SELECT id, stage, source_type FROM leads WHERE global_contact_id = gc.id AND user_id = gc.user_id ORDER BY created_at DESC LIMIT 1) l ON true
+     LEFT JOIN LATERAL (SELECT id, stage, source_type, custom_fields FROM leads WHERE global_contact_id = gc.id AND user_id = gc.user_id ORDER BY created_at DESC LIMIT 1) l ON true
      WHERE gc.id = $1 AND gc.user_id = $2`,
     [contactId, userId],
   );
@@ -72,7 +72,7 @@ export async function loadContact(userId: string, contactId: string): Promise<Pi
       firstName: r.first_name, lastName: r.last_name, email: r.primary_email, phone: r.primary_phone, company: r.company,
       tags: r.tags ?? [], customFields: r.custom_fields ?? {}, consent: r.consent ?? {}, timezone: r.timezone ?? null,
     },
-    lead: r.lead_id ? { id: r.lead_id, stage: r.lead_stage, source: r.lead_source } : null,
+    lead: r.lead_id ? { id: r.lead_id, stage: r.lead_stage, source: r.lead_source, customFields: r.lead_custom_fields ?? {} } : null,
   };
 }
 
@@ -88,7 +88,8 @@ export async function exitReason(userId: string, contact: RunContext["contact"],
   // channel's steps (see processRun); turning it off mid-run also exits via the unsubscribed event.
   if (settings.exitOn.includes("unsubscribed") && contact.tags.some((t) => t.toLowerCase() === "unsubscribed")) return "unsubscribed";
   // CMP-04: the person became a customer (their lead is in a won stage).
-  if (settings.exitOn.includes("customer") && lead?.stage && (await wonStages(userId)).includes(lead.stage)) return "customer";
+  if (settings.exitOn.includes("customer") && lead?.stage && (await funnelStages(userId)).won.includes(lead.stage)) return "customer";
+  if (settings.exitOn.includes("lost") && lead?.stage && (await funnelStages(userId)).lost.includes(lead.stage)) return "lost";
   const replied = settings.exitOn.includes("replied");
   const booked = settings.exitOn.includes("booked");
   if (!replied && !booked) return null;
@@ -109,7 +110,7 @@ export async function exitReason(userId: string, contact: RunContext["contact"],
 }
 
 /** Stops every live run of a contact whose automation exits on `reason`. Returns how many stopped. */
-export async function exitRunsForContact(userId: string, contactId: string, reason: "replied" | "unsubscribed" | "booked" | "customer", at: Date) {
+export async function exitRunsForContact(userId: string, contactId: string, reason: "replied" | "unsubscribed" | "booked" | "customer" | "lost", at: Date) {
   const { rows } = await query(
     `UPDATE automation_runs r SET status = 'exited', exit_reason = $3, finished_at = now(), next_run_at = now(), updated_at = now(), locked_until = NULL
      FROM automation_versions v
@@ -227,14 +228,15 @@ export async function contactZones(userId: string, contact: RunContext["contact"
   return [account];
 }
 
-const wonCache = new Map<string, { stages: string[]; at: number }>();
-async function wonStages(userId: string): Promise<string[]> {
-  const hit = wonCache.get(userId);
-  if (hit && Date.now() - hit.at < 60_000) return hit.stages;
+const funnelCache = new Map<string, { won: string[]; lost: string[]; at: number }>();
+async function funnelStages(userId: string): Promise<{ won: string[]; lost: string[] }> {
+  const hit = funnelCache.get(userId);
+  if (hit && Date.now() - hit.at < 60_000) return hit;
   const { getFunnelSettings } = await import("../inbound/funnel");
-  const stages = (await getFunnelSettings(userId)).wonStages;
-  wonCache.set(userId, { stages, at: Date.now() });
-  return stages;
+  const f = await getFunnelSettings(userId);
+  const v = { won: f.wonStages, lost: f.lostStages, at: Date.now() };
+  funnelCache.set(userId, v);
+  return v;
 }
 
 type FinalStatus = "completed" | "exited" | "failed" | "cancelled";

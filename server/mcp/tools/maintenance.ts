@@ -20,7 +20,7 @@ import { createStaffTicket, listTickets, setTicketStatus, ticketTimeline, TICKET
 import { listSuppliers } from "../../holiday-homes/maintenance/suppliers";
 import { requestBooking } from "../../holiday-homes/maintenance/booking";
 import { ISSUE_CATEGORIES, URGENCIES } from "../../holiday-homes/issues/classify";
-import { SUPPLIER_CATEGORIES } from "@shared/suppliers";
+import { compareSuppliers, SUPPLIER_CATEGORIES, SUPPLIER_CATEGORY_LABEL, supplierCategoryFor, type SupplierCategory } from "@shared/suppliers";
 
 export function registerMaintenanceTools(server: McpServer, ctx: McpAuthContext): void {
   const run = async (scope: string, fn: () => Promise<unknown>) => {
@@ -40,11 +40,13 @@ export function registerMaintenanceTools(server: McpServer, ctx: McpAuthContext)
     {
       title: "Suggest Suppliers",
       description: "Suppliers to send a repair to: only those that do the job's category and serve the property's area, best first, each with why it fits "
-        + "(preferred, rating, completion rate, typical arrival time) and warnings (expired documents, closed now). Give a ticketId, or a category and propertyId. "
-        + "Suppliers that do not fit are listed separately with the reason — never send them the job.",
+        + "(preferred, rating, completion rate, typical arrival time) and warnings (expired documents, closed now). Give a ticketId, or a category (or a trade "
+        + "in plain words, e.g. \"locksmith\") and a propertyId. Without a property, the trade's suppliers are listed best first (ask which property before "
+        + "requesting quotes). Suppliers that do not fit are listed separately with the reason — never send them the job.",
       inputSchema: {
         ticketId: z.string().optional().describe("A maintenance ticket: its category and property are used."),
         category: z.enum(SUPPLIER_CATEGORIES).optional(),
+        trade: z.string().max(100).optional().describe('The trade in plain words, e.g. "locksmith", "plumber", "AC repair".'),
         propertyId: z.string().optional(),
         limit: z.number().int().min(1).max(10).optional().describe("How many matches (default 3)."),
       },
@@ -52,9 +54,19 @@ export function registerMaintenanceTools(server: McpServer, ctx: McpAuthContext)
     },
     async (a) => run("maintenance:read", async () => {
       const t = a.ticketId ? await getTicket(ctx.userId, a.ticketId) : null;
-      const category = t?.category ?? a.category;
+      const category = t?.category ?? a.category ?? (a.trade ? tradeCategory(a.trade) : undefined);
       const propertyId = t?.propertyId ?? a.propertyId;
-      if (!category || !propertyId) throw new HolidayHomesError(400, "Give a ticketId, or a category and a propertyId");
+      if (!category) throw new HolidayHomesError(400, "Give a ticketId, a category or a trade");
+      if (!propertyId) {
+        // No property yet: the trade's suppliers, best first (who serves the property is checked once it is known).
+        const all = await listSuppliers(ctx.userId, { category });
+        all.sort(compareSuppliers);
+        return {
+          category, categoryLabel: SUPPLIER_CATEGORY_LABEL[category as SupplierCategory], property: null,
+          suppliers: all.slice(0, a.limit ?? 3).map((x) => ({ supplierId: x.id, name: x.name, preferred: x.preferred, areas: x.serviceAreas, rating: x.stats.rating, jobs: x.stats.jobs })),
+          total: all.length, note: "Ask which property the job is for: that decides who serves the area, and quotes need it.",
+        };
+      }
       const r = await matchSuppliers(ctx.userId, { category, propertyId });
       return {
         category: r.category, property: r.property,
@@ -83,6 +95,11 @@ export function registerMaintenanceTools(server: McpServer, ctx: McpAuthContext)
   };
 
   const ai = { type: "ai" as const, label: "AI (API key)" };
+  const tradeCategory = (trade: string) => {
+    const c = supplierCategoryFor(trade);
+    if (!c) throw new HolidayHomesError(400, `Unknown trade "${trade.slice(0, 60)}": use one of ${SUPPLIER_CATEGORIES.map((k) => SUPPLIER_CATEGORY_LABEL[k]).join(", ")}`);
+    return c;
+  };
 
   server.registerTool("list_tickets", {
     title: "List Maintenance Tickets",
@@ -171,6 +188,35 @@ export function registerMaintenanceTools(server: McpServer, ctx: McpAuthContext)
     async (a) => run("maintenance:write", async () => {
       await startQuoteRound(ctx.userId, a.ticketId, { supplierIds: a.supplierIds, count: a.count, replyMinutes: a.replyMinutes, timeWindow: a.timeWindow }, { type: "ai", label: "AI (API key)" });
       return quotesView(a.ticketId);
+    }),
+  );
+
+  // DSH-06: "find a locksmith and get me quotes" in one confirmed step: the job's ticket, then the quote requests.
+  server.registerTool(
+    "request_quotes_for_job",
+    {
+      title: "Request Quotes For A Job",
+      description: "Opens a maintenance ticket for a property and asks suitable suppliers for quotes in one step (messages go to the suppliers). "
+        + "Use after suggest_suppliers, with the property and the suppliers the person agreed to (or let the best 1–3 matches be asked). "
+        + "Quotes come back over the next minutes or hours; then get_ticket_quotes ranks them (show the best three with the recommendation).",
+      inputSchema: {
+        propertyId: z.string().describe("The property the job is for."),
+        trade: z.string().max(100).optional().describe('The trade in plain words, e.g. "locksmith".'),
+        category: z.enum(SUPPLIER_CATEGORIES).optional(),
+        problem: z.string().min(3).max(200).describe('What is wrong, e.g. "Front door lock is jammed".'),
+        urgency: z.enum(URGENCIES),
+        details: z.string().max(2000).optional(),
+        supplierIds: z.array(z.string()).min(1).max(3).optional().describe("Who to ask; default: the best matches."),
+        replyMinutes: z.number().int().min(10).max(10080).optional(),
+        timeWindow: z.string().max(200).optional(),
+      },
+    },
+    async (a) => run("maintenance:write", async () => {
+      const category = a.category ?? (a.trade ? tradeCategory(a.trade) : null);
+      if (!category) throw new HolidayHomesError(400, "Give the trade (e.g. locksmith) or a category");
+      const ticket: any = await createStaffTicket(ctx.userId, { propertyId: a.propertyId, category, urgency: a.urgency, title: a.problem, description: a.details }, ai);
+      await startQuoteRound(ctx.userId, ticket.id, { supplierIds: a.supplierIds, replyMinutes: a.replyMinutes, timeWindow: a.timeWindow }, ai);
+      return { ticketId: ticket.id, number: ticket.number, link: `/app/maintenance/${ticket.id}`, ...(await quotesView(ticket.id)) };
     }),
   );
 }

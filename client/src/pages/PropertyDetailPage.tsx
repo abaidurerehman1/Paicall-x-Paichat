@@ -4,6 +4,7 @@
  * house rules, appliances, photos, emergency contacts and owner. Existing properties also show
  * their iCal links (HHO-04), upcoming bookings and what the AI is told.
  */
+import { CustomFieldsEditor } from "@/components/custom-fields/CustomFields";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -234,6 +235,7 @@ export default function PropertyDetailPage() {
           </div>
         </Card>
 
+        {!isNew && p && <CustomFieldsEditor entity="property" recordId={p.id} />}
         <Card className="p-4 space-y-4">
           <h2 className="font-semibold">Appliances</h2>
           <Rows rows={appliances} setRows={setAppliances} empty={{ name: "" }} addLabel="Add appliance" testId="rows-appliances"

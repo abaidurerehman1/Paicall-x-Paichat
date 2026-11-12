@@ -224,6 +224,11 @@ async function saveProgress(id: string, progress: Record<string, SourceProgress>
 
 /** Runs one search: each source in turn, page by page, until its limit, an error or a stop. */
 export async function executeSearch(s: any) {
+  const { withUsageUser } = await import("../usage/context");
+  return withUsageUser(s.user_id, () => executeSearchFor(s));
+}
+
+async function executeSearchFor(s: any) {
   const criteria = normalizeCriteria(s.criteria);
   const progress: Record<string, SourceProgress> = { ...(s.progress ?? {}) };
   let anyOk = false;

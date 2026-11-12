@@ -39,7 +39,18 @@ const REFERENCES: Record<string, { label: string; sql: string }> = {
   parentId: { label: "Linked to", sql: `SELECT initcap(type) || ' #' || number AS name FROM finance_records WHERE id = $1 AND user_id = $2` },
   flagId: { label: "Finance check", sql: `SELECT title AS name FROM finance_flags WHERE id = $1 AND user_id = $2` },
   approvalId: { label: "Approval", sql: `SELECT title AS name FROM approval_requests WHERE id = $1 AND user_id = $2` },
+  // DSH-06: a messaging campaign with what launching it does (its audience and messages).
+  messagingCampaignId: {
+    label: "Campaign",
+    sql: `SELECT c.name || ' (' || c.status || ', ' || jsonb_array_length(c.steps) || CASE WHEN jsonb_array_length(c.steps) = 1 THEN ' step, ' ELSE ' steps, ' END ||
+            coalesce((SELECT count(DISTINCT m.global_contact_id) FROM contact_list_members m
+                      WHERE m.list_id IN (SELECT jsonb_array_elements_text(c.audience -> 'include'))), 0) || ' people in its lists)' AS name
+          FROM messaging_campaigns c WHERE c.id = $1 AND c.user_id = $2`,
+  },
 };
+
+/** "supplierIds": ["…", "…"] is shown like several "supplierId" lines. */
+const singular = (key: string) => (key.endsWith("Ids") ? key.slice(0, -1) : null);
 
 const MAX_VALUE = 300;
 const MAX_DETAILS = 25;
@@ -72,6 +83,19 @@ export async function describeAction(userId: string, args: Record<string, unknow
   const unknownRefs: string[] = [];
   for (const leaf of leaves(args).filter((l) => l.key !== CONFIRMATION_FIELD).slice(0, MAX_DETAILS)) {
     const prefix = leaf.path.slice(0, -1).map(humanKey).join(" › ");
+    const many = singular(leaf.key);
+    if (many && REFERENCES[many] && Array.isArray(leaf.value)) {
+      const ref = REFERENCES[many];
+      const names: string[] = [];
+      for (const id of leaf.value.slice(0, 20).map(String)) {
+        let name: string | null = null;
+        try { name = (await utcQuery(pool, ref.sql, [id, userId])).rows[0]?.name ?? null; } catch { name = null; }
+        if (name == null) unknownRefs.push(`${ref.label} "${id.slice(0, 60)}"`);
+        names.push(name ?? `${id.slice(0, 60)} — not in your account`);
+      }
+      details.push({ label: [prefix, `${ref.label}s`].filter(Boolean).join(" › "), value: names.join(", ").slice(0, MAX_VALUE), ok: names.length === leaf.value.length && !names.some((x) => x.endsWith("not in your account")) });
+      continue;
+    }
     const ref = REFERENCES[leaf.key];
     if (ref && typeof leaf.value === "string" && leaf.value) {
       let name: string | null = null;

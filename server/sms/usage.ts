@@ -15,6 +15,11 @@ export async function meterSms(userId: string, m: {
     `INSERT INTO sms_usage (user_id, direction, provider, provider_message_id, our_number, other_number, segments, encoding, unit_cost, cost, category)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (provider, provider_message_id) DO NOTHING`,
     [userId, m.direction, m.provider, m.providerMessageId, m.ourNumber, m.otherNumber, segments, encoding, rate, Math.round(rate * segments * 100000) / 100000, m.category ?? null]);
+  // IND-06: sent segments count against the plan (received ones don't).
+  if (m.direction === "outbound") {
+    const { recordUsage } = await import("../usage/service");
+    await recordUsage(userId, "sms_segment", segments, { ref: `sms:${m.provider}:${m.providerMessageId}`, meta: { category: m.category ?? null } });
+  }
   return { segments, encoding, cost: rate * segments };
 }
 

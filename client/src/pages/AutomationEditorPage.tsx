@@ -26,7 +26,7 @@ import { STATUS_VARIANT, type AutomationSummary } from "./AutomationsPage";
 
 type Settings = {
   quietHours: { enabled: boolean; start: string; end: string; days: number[] };
-  exitOn: Array<"replied" | "unsubscribed" | "booked" | "customer">;
+  exitOn: Array<"replied" | "unsubscribed" | "booked" | "customer" | "lost">;
   maxSteps: number;
   reenroll: "never" | "after_finish";
 };
@@ -80,7 +80,7 @@ function SettingsTab({ value, onChange }: { value: Settings; onChange: (s: Setti
         <div>
           <h3 className="font-medium">Stop for a contact when they…</h3>
           <div className="mt-2 flex flex-wrap gap-4">
-            {([["replied", "reply"], ["unsubscribed", "unsubscribe"], ["booked", "book an appointment"], ["customer", "become a customer (won stage)"]] as const).map(([k, l]) => (
+            {([["replied", "reply"], ["unsubscribed", "unsubscribe"], ["booked", "book an appointment"], ["customer", "become a customer (won stage)"], ["lost", "are lost (lost stage)"]] as const).map(([k, l]) => (
               <label key={k} className="flex items-center gap-2 text-sm"><Checkbox checked={value.exitOn.includes(k)} onCheckedChange={() => toggleExit(k)} data-testid={`check-exit-${k}`} />{l}</label>
             ))}
           </div>

@@ -57,6 +57,10 @@ export function registerCrmTools(server: McpServer, ctx: McpAuthContext): void {
       const pageSize = Math.min(limit || DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE);
       const start = offset || 0;
       const page = leads.slice(start, start + pageSize);
+      // IND-02: custom fields with their labels (the raw values if the labels can't be read).
+      const fields: unknown[] = await import("../../custom-fields/service")
+        .then(({ labelled }) => Promise.all(page.map((l) => labelled(ctx.userId, "lead", l.customFields as Record<string, unknown> | null))))
+        .catch(() => page.map((l) => l.customFields ?? {}));
 
       return jsonResult({
         total,
@@ -64,7 +68,7 @@ export function registerCrmTools(server: McpServer, ctx: McpAuthContext): void {
         offset: start,
         ...(window ? { createdBetween: { from: window.from, to: window.to, timezone: window.zone } } : {}),
         link: "/app/crm",
-        leads: page.map((l) => ({
+        leads: page.map((l, i) => ({
           id: l.id,
           globalContactId: l.globalContactId,
           name: [l.firstName, l.lastName].filter(Boolean).join(" ") || null,
@@ -73,6 +77,7 @@ export function registerCrmTools(server: McpServer, ctx: McpAuthContext): void {
           stage: l.stage,
           leadScore: l.leadScore,
           aiCategory: l.aiCategory,
+          customFields: fields[i],
           createdAt: l.createdAt,
         })),
       });
@@ -94,7 +99,9 @@ export function registerCrmTools(server: McpServer, ctx: McpAuthContext): void {
       if (!lead) {
         return notFoundResult(`No lead found with id "${leadId}"`);
       }
-      return jsonResult(lead);
+      const customFields = await import("../../custom-fields/service")
+        .then(({ labelled }) => labelled(ctx.userId, "lead", lead.customFields as Record<string, unknown> | null)).catch(() => lead.customFields ?? {});
+      return jsonResult({ ...lead, customFields });
     }
   );
 

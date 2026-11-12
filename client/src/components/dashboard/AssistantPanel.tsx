@@ -5,7 +5,7 @@
  */
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Check, History, Loader2, MessageSquarePlus, Send, Sparkles, Trash2, X } from "lucide-react";
+import { AlertCircle, Check, Clock, History, Loader2, MessageSquarePlus, Send, Sparkles, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -18,7 +18,8 @@ import { AssistantMarkdown } from "./AssistantMarkdown";
 
 const API = "/api/assistant";
 
-type Message = { id: string; role: "user" | "assistant"; content: string; createdAt: string };
+type Step = { title: string; status: "done" | "failed" | "confirm" };
+type Message = { id: string; role: "user" | "assistant"; content: string; createdAt: string; steps?: Step[] };
 type Detail = { label: string; value: string; ok: boolean };
 type Action = {
   id: string; tool: string; title: string; summary: string | null; details: Detail[]; risk: string; status: string;
@@ -66,7 +67,23 @@ async function readAnswer(res: Response, on: { status: (text: string) => void; d
   return result;
 }
 
-const SUGGESTIONS = ["What's happening today?", "How many leads came in this week?", "How did yesterday's calling campaign perform?", "What needs my attention?"];
+const SUGGESTIONS = ["What's happening today?", "How many leads came in this week?", "Follow up with everyone who hasn't responded", "What needs my attention?"];
+
+/** DSH-06: what the assistant did for an answer (or is doing now), one line per step. */
+function Steps({ steps, live }: { steps: Array<{ title: string; status: Step["status"] | "running" }>; live?: boolean }) {
+  if (!steps.length) return null;
+  return (
+    <ol className="mb-1 space-y-0.5 text-xs text-muted-foreground" data-testid={live ? "assistant-progress" : "assistant-steps"}>
+      {steps.map((s, i) => (
+        <li key={i} className="flex items-center gap-1.5">
+          {s.status === "running" ? <Loader2 className="h-3 w-3 animate-spin" /> : s.status === "failed" ? <AlertCircle className="h-3 w-3 text-red-600" />
+            : s.status === "confirm" ? <Clock className="h-3 w-3 text-amber-600" /> : <Check className="h-3 w-3 text-emerald-600" />}
+          <span>{s.title.replace(/…$/, "")}{s.status === "confirm" ? " — waiting for your Confirm" : s.status === "failed" ? " — didn't work" : ""}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 /**
  * A proposed change. The title and the details come from the platform (ids resolved by name in your account);
@@ -118,6 +135,8 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
   // While an answer streams in: the text so far, and what the assistant is doing.
   const [streamText, setStreamText] = useState("");
   const [status, setStatus] = useState<string | null>(null);
+  // DSH-06: the steps taken so far for the answer being written.
+  const [progress, setProgress] = useState<string[]>([]);
   const bottom = useRef<HTMLDivElement>(null);
 
   // Fresh on every open: an approver may have decided a team member's action meanwhile.
@@ -135,18 +154,18 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
     mutationFn: async ({ message, conversation }: { message: string; conversation: string | null }) => {
       const res = await apiRequest("POST", `${API}/messages/stream`, { conversationId: conversation, text: message });
       return readAnswer(res, {
-        status: (s) => { setStatus(s); setStreamText((t) => (t ? `${t}\n\n` : t)); },
+        status: (s) => { setStatus(s); setProgress((p) => [...p, s]); setStreamText((t) => (t ? `${t}\n\n` : t)); },
         delta: (d) => { setStatus(null); setStreamText((t) => t + d); },
       });
     },
-    onMutate: ({ message }) => { setPendingText(message); setText(""); setStreamText(""); setStatus(null); },
+    onMutate: ({ message }) => { setPendingText(message); setText(""); setStreamText(""); setStatus(null); setProgress([]); },
     onSuccess: (c) => setConversation(c),
     onError: (e, { message }) => {
       setText(message);
       toast({ title: "Not sent", description: errText(e), variant: "destructive" });
       if (conversationId) queryClient.invalidateQueries({ queryKey: [`${API}/conversations/${conversationId}`] });
     },
-    onSettled: () => { setPendingText(null); setStreamText(""); setStatus(null); },
+    onSettled: () => { setPendingText(null); setStreamText(""); setStatus(null); setProgress([]); },
   });
   const decide = useMutation({
     mutationFn: async ({ id, decision }: { id: string; decision: "confirm" | "cancel" }) => (await apiRequest("POST", `${API}/actions/${id}/${decision}`)).json(),
@@ -233,7 +252,9 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
             </div>
           )}
           {timeline.map((item) => item.kind === "message" ? (
-            <div key={item.m.id} className={item.m.role === "user" ? "flex justify-end" : "flex"}>
+            <div key={item.m.id} className={item.m.role === "user" ? "flex justify-end" : "flex flex-col"}>
+              {/* DSH-06: the steps taken for this answer, just above it */}
+              {item.m.role === "assistant" && <Steps steps={item.m.steps ?? []} />}
               <div className={item.m.role === "user" ? "max-w-[85%] rounded-2xl bg-primary px-3 py-2 text-primary-foreground whitespace-pre-wrap" : "max-w-[95%]"} data-testid={`assistant-message-${item.m.role}`}>
                 {item.m.role === "user" ? item.m.content : <AssistantMarkdown text={item.m.content} onNavigate={close} />}
               </div>
@@ -246,12 +267,13 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
           {pendingText && (
             <>
               <div className="flex justify-end"><div className="max-w-[85%] rounded-2xl bg-primary px-3 py-2 text-primary-foreground whitespace-pre-wrap opacity-80">{pendingText}</div></div>
+              <Steps live steps={progress.map((p, i) => ({ title: p.replace(/^Preparing: /, ""), status: i === progress.length - 1 && status ? "running" : "done" }))} />
               {streamText.trim() && (
                 <div className="max-w-[95%]" data-testid="assistant-streaming"><AssistantMarkdown text={streamText} onNavigate={close} /></div>
               )}
-              {(status || !streamText.trim()) && (
+              {!status && !streamText.trim() && (
                 <div className="flex items-center gap-2 text-muted-foreground" data-testid="assistant-thinking">
-                  <Loader2 className="h-4 w-4 animate-spin" />{status ?? "Thinking…"}
+                  <Loader2 className="h-4 w-4 animate-spin" />Thinking…
                 </div>
               )}
             </>

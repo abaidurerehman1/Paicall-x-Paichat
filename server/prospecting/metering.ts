@@ -68,6 +68,10 @@ export class Meter {
         throw new ProspectPolicyError(402, "no_credits", `Not enough credits for "${this.source.name}" (${perCall} per call${this.source.creditsPerResult ? `, ${this.source.creditsPerResult} per prospect` : ""}). Buy credits and run the search again.`);
       }
     }
+    // IND-06: the plan's prospect-data allowance.
+    const { checkUsage } = await import("../usage/service");
+    const allowed = await checkUsage(this.userId, "prospect_lookup", 1);
+    if (!allowed.allowed) throw new ProspectPolicyError(402, "usage_limit", allowed.message ?? "Prospect data allowance used up");
     const maxWait = this.opts.maxWaitMs ?? 65_000;
     const started = Date.now();
     for (;;) {
@@ -86,9 +90,17 @@ export class Meter {
   /** The provider refused the last call ("too many requests"): it isn't charged (it still counted for the rate limit). */
   notBilled() { this.calls = Math.max(0, this.calls - 1); }
 
+  private metered = 0;
+
   /** Writes the usage and charges what is owed so far (whole credits; `final` rounds the rest up). */
   async flush(final = false) {
     if (!this.calls && !this.results && !this.usageId) return;
+    // IND-06: provider calls since the last flush count as prospect lookups for the plan.
+    if (this.calls > this.metered) {
+      const { recordUsage } = await import("../usage/service");
+      await recordUsage(this.userId, "prospect_lookup", this.calls - this.metered, { meta: { source: this.source.key, action: this.action } });
+      this.metered = this.calls;
+    }
     const due = (final ? Math.ceil(this.owed - 1e-9) : Math.floor(this.owed + 1e-9)) - this.charged;
     if (due > 0) {
       this.flushes++;

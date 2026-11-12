@@ -132,6 +132,11 @@ async function aiAnswers(s: QualificationSettings, transcript: string): Promise<
 
 /** Re-scores one lead (answers merged: staff > form > AI) and acts on a newly qualified one. */
 export async function qualifyLead(userId: string, leadId: string, opts: { useAi?: boolean } = {}) {
+  const { withUsageUser } = await import("../usage/context");
+  return withUsageUser(userId, () => qualifyLeadFor(userId, leadId, opts));
+}
+
+async function qualifyLeadFor(userId: string, leadId: string, opts: { useAi?: boolean } = {}) {
   const s = await getQualificationSettings(userId);
   const { rows } = await utcQuery(pool, `SELECT * FROM leads WHERE id = $1 AND user_id = $2`, [leadId, userId]);
   const lead = rows[0];

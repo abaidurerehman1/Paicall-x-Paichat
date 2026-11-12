@@ -196,7 +196,7 @@ async function tokenRequest(p: IntegrationProvider, params: Record<string, strin
 }
 
 /** OAuth redirect target. Returns where to send the browser back to. */
-export async function handleCallback(query: { state?: unknown; code?: unknown; error?: unknown }): Promise<{ ok: boolean; provider?: string; message?: string }> {
+export async function handleCallback(query: { state?: unknown; code?: unknown; error?: unknown; [key: string]: unknown }): Promise<{ ok: boolean; provider?: string; message?: string }> {
   const state = typeof query.state === "string" ? query.state : "";
   if (!state) return { ok: false, message: "Missing state" };
   // single use: delete and read in one statement
@@ -224,7 +224,9 @@ export async function handleCallback(query: { state?: unknown; code?: unknown; e
       authorizedFetch: (url, init = {}) => timedFetch(url, { ...init, headers: { ...(init.headers as any), Authorization: `Bearer ${tok.access_token}` } }),
       log: async () => {},
     };
-    const account = await p.getAccountInfo(tempCtx);
+    // The redirect's other parameters (not the code or state), e.g. QuickBooks' realmId.
+    const extra = Object.fromEntries(Object.entries(query).filter(([k, v]) => !["state", "code", "error", "scope"].includes(k) && typeof v === "string")) as Record<string, string>;
+    const account = await p.getAccountInfo(tempCtx, extra);
     const scopes = (tok.scope ? tok.scope.split(/[ ,]+/) : p.oauth!.scopes).filter(Boolean);
     const { rows: conn } = await utcQuery(pool, 
       `INSERT INTO integration_connections (user_id, provider, external_account_id, account_label, scopes, access_token_enc, refresh_token_enc,

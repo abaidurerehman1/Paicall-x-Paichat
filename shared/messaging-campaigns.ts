@@ -73,6 +73,7 @@ export const TOKENS = [
   { token: "contact.email", label: "Email" },
   { token: "contact.phone", label: "Phone" },
   { token: "contact.customFields.<field>", label: "Any custom field" },
+  { token: "lead.customFields.<field>", label: "A lead custom field (IND-02)" },
   { token: "lead.stage", label: "Lead stage" },
 ];
 
@@ -218,7 +219,7 @@ export function unknownTokens(text: string): string[] {
   const out = new Set<string>();
   for (const m of String(text ?? "").matchAll(/\{\{\s*([a-zA-Z0-9_.]+)\s*(?:\|[^{}]*)?\}\}/g)) {
     const t = m[1];
-    if (!known.has(t) && !/^contact\.customFields\.[\w-]+$/.test(t) && !/^lead\.\w+$/.test(t)) out.add(t);
+    if (!known.has(t) && !/^(contact|lead)\.customFields\.[\w-]+$/.test(t) && !/^lead\.\w+$/.test(t)) out.add(t);
   }
   return [...out];
 }

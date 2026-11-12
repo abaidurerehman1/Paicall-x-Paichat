@@ -15,6 +15,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { AudioPlayer } from "@/components/ui/audio-player";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { LeadInboundPanel } from "@/components/inbound/LeadInboundPanel";
+import { CustomFieldsEditor } from "@/components/custom-fields/CustomFields";
 import { SOURCE_KIND_LABEL, type SourceKind } from "@shared/inbound";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { LoadingState } from "@/components/layout/LoadingState";
@@ -920,6 +921,7 @@ function LeadDetailDrawer({ lead, open, onClose, stageColor }: { lead: Lead | nu
 
             {/* INB-01/05/07: source, UTM, first response, assignment */}
             <LeadInboundPanel leadId={lead.id} />
+            <CustomFieldsEditor entity="lead" recordId={lead.id} />
 
             {lead.recordingUrl && (
               <div>

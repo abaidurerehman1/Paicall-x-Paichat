@@ -42,7 +42,7 @@ export interface RunContext {
     /** IANA time zone recorded for the person (global_contacts.timezone), if any. */
     timezone?: string | null;
   };
-  lead: { id: string; stage: string | null; source: string | null } | null;
+  lead: { id: string; stage: string | null; source: string | null; customFields?: Record<string, unknown> } | null;
   trigger: Record<string, unknown>;
   steps: Record<string, Record<string, unknown>>;
 }
@@ -241,6 +241,30 @@ async function createTask(input: ActionInput): Promise<ActionOutcome> {
   return { status: "ok", message: `Task #${task.number} created${task.assignee ? ` for ${task.assignee.name}` : ""}`, result: { taskId: task.id, number: task.number, dueAt } };
 }
 
+/** IND-05: a job's tasks for the field team from a task template (e.g. an accepted quote → site prep, job, inspection). */
+async function createTasksFromTemplate(input: ActionInput): Promise<ActionOutcome> {
+  try {
+    await assertTasksOn(input.userId);
+  } catch (e) {
+    if (e instanceof TaskError) return { status: "skipped", message: e.message };
+    throw e;
+  }
+  const [{ createFromTemplate }, { getWorkspaceSettings }, { addDays, todayIn }] = await Promise.all([
+    import("../tasks/templates"), import("../services/workspace"), import("../utils/zoned-time"),
+  ]);
+  const zone = (await getWorkspaceSettings(input.userId)).timezone || "UTC";
+  const date = addDays(todayIn(zone), Number(input.config.inDays) || 0);
+  const actor = { type: "automation" as const, id: input.run.automationId, label: `Automation "${input.run.automationName}"` };
+  try {
+    const r = await createFromTemplate(input.userId, String(input.config.templateId), { scope: "contacts", contactIds: [input.ctx.contact.id], date }, actor);
+    return { status: "ok", message: `${r.created} task(s) created for ${date}`, result: { date, tasks: r.tasks } };
+  } catch (e) {
+    // A deleted or archived template: the step is skipped with the reason, the run goes on.
+    if (e instanceof TaskError && (e.status === 404 || e.status === 409)) return { status: "skipped", message: e.message };
+    throw e;
+  }
+}
+
 async function notifyStaff(input: ActionInput): Promise<ActionOutcome> {
   await NotificationService.create({
     userId: input.userId, type: "automation_alert", title: text(input.config.title, input).slice(0, 200),
@@ -308,6 +332,7 @@ export const ACTIONS: Record<NodeType, (input: ActionInput) => Promise<ActionOut
   update_contact: updateContact,
   update_lead: updateLead,
   create_task: createTask,
+  create_tasks_from_template: createTasksFromTemplate,
   notify_staff: notifyStaff,
   request_approval: requestApproval,
   webhook,

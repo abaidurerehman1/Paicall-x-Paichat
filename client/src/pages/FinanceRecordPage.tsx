@@ -113,6 +113,7 @@ export default function FinanceRecordPage() {
               <div><div className="text-xs text-muted-foreground">Tax{r.taxRate ? ` (${r.taxRate}%)` : ""}</div><div className="text-lg font-semibold">{money(r.taxAmount, r.currency)}</div></div>
               <div><div className="text-xs text-muted-foreground">Total</div><div className="text-lg font-semibold" data-testid="record-total">{money(r.total, r.currency)}</div></div>
             </div>
+            {r.type === "invoice" && r.direction === "cost" && <AccountingLinks recordId={r.id} />}
             {balance != null && r.type !== "payment" && (
               <p className="mt-3 text-sm" data-testid="record-balance">{balance > 0 ? <>Left to pay: <strong>{money(balance, r.currency)}</strong></> : "Fully paid."}</p>
             )}
@@ -200,5 +201,26 @@ export default function FinanceRecordPage() {
         />
       )}
     </div>
+  );
+}
+
+const TOOL_NAME: Record<string, string> = { xero: "Xero", quickbooks: "QuickBooks" };
+
+/** FIN-06: where this supplier invoice went (the bill in Xero / QuickBooks), or why it wasn't sent. */
+function AccountingLinks({ recordId }: { recordId: string }) {
+  const { data } = useQuery<{ data: Array<{ provider: string; account: string; url: string | null; files: number; error: string | null }> }>({ queryKey: [`/api/finance-sync/records/${recordId}`], retry: false });
+  if (!data?.data.length) return null;
+  return (
+    <ul className="mt-3 space-y-1 text-sm" data-testid="record-accounting">
+      {data.data.map((l) => (
+        <li key={l.provider + l.account}>
+          {TOOL_NAME[l.provider] ?? l.provider} ({l.account}):{" "}
+          {l.error ? <span className="text-destructive">not sent: {l.error}</span>
+            : l.url ? <a href={l.url} target="_blank" rel="noreferrer" className="text-primary underline">open the bill</a>
+            : "sent"}
+          {!l.error && l.files ? ` · ${l.files} file(s) attached` : ""}
+        </li>
+      ))}
+    </ul>
   );
 }

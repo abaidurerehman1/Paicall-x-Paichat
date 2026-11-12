@@ -98,7 +98,8 @@ let cache: Map<string, CatalogAction> | null = null;
 function build(): Map<string, CatalogAction> {
   const map = new Map<string, CatalogAction>();
   for (const t of collectMcpTools()) {
-    const readOnly = t.annotations?.readOnlyHint === true || /^(list|get|find|search)_/.test(t.name);
+    // DSH-06: draft_* tools only create a draft (nothing is sent), so they run like reads.
+    const readOnly = t.annotations?.readOnlyHint === true || /^(list|get|find|search|draft)_/.test(t.name);
     const risk: Risk = t.annotations?.destructiveHint === true ? "high" : readOnly ? "low" : "medium";
     map.set(`mcp.${t.name}`, {
       key: `mcp.${t.name}`,

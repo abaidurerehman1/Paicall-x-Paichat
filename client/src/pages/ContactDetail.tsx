@@ -3,6 +3,7 @@
  * campaigns, a timeline across calls / chat / WhatsApp / email / CRM / appointments / forms,
  * manual merge (audited), and the person's data export / erasure (PLT-14).
  */
+import { CustomFieldsEditor } from "@/components/custom-fields/CustomFields";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useRoute } from "wouter";
@@ -195,6 +196,7 @@ export default function ContactDetail() {
             </div>
           </Card>
 
+          {contact && <CustomFieldsEditor entity="contact" recordId={contact.id} />}
           <Card className="space-y-3 p-4">
             <h3 className="font-medium">Tags</h3>
             <div className="flex flex-wrap gap-1">

@@ -102,6 +102,10 @@ export async function sendWhatsAppTemplateTo(userId: string, m: {
   if (!check.allowed) return { status: "skipped", detail: `Not sent: ${check.detail}` };
   const capped = await allowance(userId, m.category);
   if (capped) return capped;
+  // IND-06: the plan's WhatsApp allowance (templates are billable).
+  const { checkUsage } = await import("../usage/service");
+  const allowed = await checkUsage(userId, "whatsapp_message", 1);
+  if (!allowed.allowed) return { status: "skipped", detail: `Not sent: ${allowed.message}` };
   let svc: any, conv: any;
   try {
     ({ metaWhatsAppService: svc } = await importPlugin("plugins/messaging/services/meta-whatsapp.service.ts"));

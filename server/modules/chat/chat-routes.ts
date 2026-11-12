@@ -16,6 +16,8 @@
  *   them and they let anyone send arbitrary email from the platform
  * - uploaded files are not served publicly (PaiChat exposed them at /uploads)
  */
+import { normalizeWidget, widgetOf, type WidgetSettings } from "@shared/chat-widget";
+import { filesFromTokens, uploadRoute } from "./visitor-files";
 import { normalizeChatTools } from "@shared/chat-tools";
 import { Router, type Request, type Response, type NextFunction, type RequestHandler } from "express";
 import { chatState } from "../../handover/service";
@@ -245,6 +247,8 @@ const getChatbot = handle(async (req, res) => {
         lead_capture_enabled: settings.lead_capture_enabled,
         embed_enabled: settings.embed_enabled,
         is_public: settings.is_public,
+        // CHT-08: proactive message, uploads, consent notice, language
+        widget: widgetOf(settings.widget),
       },
     });
   }
@@ -300,7 +304,7 @@ const getChatbotMessages = handle(async (req, res) => {
 });
 
 const postChat = handle(async (req, res) => {
-  const { chatbot_id, messages, session_id, include_sources, stream = true, visitor_id } = req.body || {};
+  const { chatbot_id, messages, session_id, include_sources, stream = true, visitor_id, attachments, locale } = req.body || {};
   if (!chatbot_id || !messages?.length) {
     return res.status(400).json({ error: "chatbot_id and messages required" });
   }
@@ -315,6 +319,9 @@ const postChat = handle(async (req, res) => {
     stream: stream !== false,
     res: stream !== false ? res : null,
     visitorId: typeof visitor_id === "string" ? visitor_id : null,
+    // CHT-08: files uploaded in this session (signed tokens) and the browser's language
+    visitorAttachments: filesFromTokens(String(chatbot_id), typeof session_id === "string" ? session_id : null, attachments),
+    locale: typeof locale === "string" ? locale.slice(0, 20) : null,
   });
   if (!("streamed" in result)) res.json(result);
 });
@@ -593,6 +600,11 @@ export function createChatPlatformRouter(): Router {
     if (body.tools != null) {
       try { tools = normalizeChatTools(body.tools); } catch (e: any) { return res.status(400).json({ error: e.message }); }
     }
+    // CHT-08: the widget's behaviour (kept apart from the appearance, which this route replaces as a whole).
+    let widget: WidgetSettings | null = null;
+    if (body.widget != null) {
+      try { widget = normalizeWidget(body.widget); } catch (e: any) { return res.status(400).json({ error: e.message }); }
+    }
     const { rows } = await pool.query(
       `UPDATE chat_chatbots SET
         name = COALESCE($1, name),
@@ -668,6 +680,11 @@ export function createChatPlatformRouter(): Router {
       await pool.query(
         `INSERT INTO chat_chatbot_settings (chatbot_id, tools) VALUES ($1, $2::jsonb)
          ON CONFLICT (chatbot_id) DO UPDATE SET tools = EXCLUDED.tools`, [req.params.id, JSON.stringify(tools)]);
+    }
+    if (widget) {
+      await pool.query(
+        `INSERT INTO chat_chatbot_settings (chatbot_id, widget) VALUES ($1, $2::jsonb)
+         ON CONFLICT (chatbot_id) DO UPDATE SET widget = EXCLUDED.widget`, [req.params.id, JSON.stringify(widget)]);
     }
     const { rows: settings } = await pool.query(`SELECT * FROM chat_chatbot_settings WHERE chatbot_id = $1`, [req.params.id]);
     res.json({ data: rows[0], settings: settings[0] || null });
@@ -1111,7 +1128,7 @@ export function createChatPlatformRouter(): Router {
  */
 export function createChatPublicCompatRouter(): Router {
   const router = Router();
-  const paths = ["/chat", "/chatbots/:id", "/chatbots/:id/messages", "/leads", "/feedback", "/v1/chat"];
+  const paths = ["/chat", "/chat/uploads", "/chatbots/:id", "/chatbots/:id/messages", "/leads", "/feedback", "/v1/chat"];
   // PaiChat answered these from any origin. Scoped to these paths: this router sits
   // on /api, so a bare router.use() would add CORS to every PaiCall endpoint.
   router.all(paths, (req: Request, res: Response, next: NextFunction) => {
@@ -1122,6 +1139,7 @@ export function createChatPublicCompatRouter(): Router {
     next();
   });
   router.post("/chat", ...optionalUser, postChat);
+  router.post("/chat/uploads", ...uploadRoute()); // CHT-08: a visitor's photo / PDF
   router.get("/chatbots/:id", ...optionalUser, getChatbot);
   router.get("/chatbots/:id/messages", ...optionalUser, getChatbotMessages);
   router.post("/leads", ...optionalUser, postLead);

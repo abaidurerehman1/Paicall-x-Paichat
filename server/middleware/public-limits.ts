@@ -31,4 +31,6 @@ export const publicLimits = {
   chat: postHere(limiter("chat", 40)),
   chatLeads: postHere(limiter("chatlead", 10)),
   chatFeedback: postHere(limiter("chatfb", 30)),
+  /** CHT-08: a visitor's photos / PDFs in the chat widget. */
+  chatUploads: postHere(limiter("chatupload", 10)),
 };

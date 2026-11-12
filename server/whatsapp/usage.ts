@@ -18,6 +18,11 @@ export async function recordStatus(userId: string, status: any) {
      VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (meta_message_id) DO NOTHING`,
     [userId, String(status.id), category, p.pricing_model ?? null, billable, cost],
   );
+  // IND-06: billable WhatsApp messages count against the plan.
+  if (billable) {
+    const { recordUsage } = await import("../usage/service");
+    await recordUsage(userId, "whatsapp_message", 1, { ref: `wa:${status.id}`, meta: { category } });
+  }
 }
 
 /** Messages and cost by category for a calendar month (UTC), e.g. "2026-11". */

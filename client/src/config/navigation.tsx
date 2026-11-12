@@ -142,6 +142,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       item("contacts", "nav.allContacts", "Contacts", "/app/contacts", ContactRound),
       item("leads", "nav.leads", "Leads", "/app/crm", Target),
+      item("pipelines", "nav.pipelines", "Pipelines", "/app/crm/pipelines", Workflow),
       item("lead-intake", "nav.leadIntake", "Lead intake", "/app/crm/inbound", Inbox),
       item("chat-leads", "nav.chatLeads", "Chat Leads", "/app/chat/leads", Users),
       item("appointments", "nav.appointments", "Appointments", "/app/flows/appointments", Calendar),

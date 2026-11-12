@@ -12,6 +12,8 @@ import { useTranslation } from "react-i18next";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PronunciationEditor } from "@/components/voices/PronunciationEditor";
+import { facetLabel, filterVoices, voiceFacets, VOICE_FILTER_KEYS, VOICE_FILTER_LABEL, type VoiceFilterKey } from "@shared/voice";
 import OpenAIVoicePreviewButton from "@/components/OpenAIVoicePreviewButton";
 import { registerPlayingAudio, clearPlayingAudio } from "@/lib/audio-preview-coordinator";
 import { ApiError, apiRequest, queryClient } from "@/lib/queryClient";
@@ -50,11 +52,11 @@ interface SharedVoicesResponse {
 const LIBRARY_PAGE_SIZE = 24;
 
 /** Facet keys we build filter dropdowns from — options come only from live API responses. */
-const LIBRARY_FACET_KEYS = ["gender", "accent", "age", "language"] as const;
+const LIBRARY_FACET_KEYS = ["gender", "accent", "age", "language", "use_case"] as const;
 type LibraryFacetKey = (typeof LIBRARY_FACET_KEYS)[number];
 type LibraryFacets = Record<LibraryFacetKey, string[]>;
 
-const EMPTY_FACETS: LibraryFacets = { gender: [], accent: [], age: [], language: [] };
+const EMPTY_FACETS: LibraryFacets = { gender: [], accent: [], age: [], language: [], use_case: [] };
 
 interface OpenAIVoiceInfo {
   id: string;
@@ -91,6 +93,9 @@ export default function Voices() {
   const [libAccent, setLibAccent] = useState("all");
   const [libAge, setLibAge] = useState("all");
   const [libLanguage, setLibLanguage] = useState("all");
+  const [libUseCase, setLibUseCase] = useState("all");
+  // AGT-07: the same filters over the account's own voices.
+  const [accountFilters, setAccountFilters] = useState<Partial<Record<VoiceFilterKey, string>>>({});
   const [libraryFacets, setLibraryFacets] = useState<LibraryFacets>(EMPTY_FACETS);
   const [addingVoiceIds, setAddingVoiceIds] = useState<string[]>([]);
   const [locallyAddedIds, setLocallyAddedIds] = useState<string[]>([]);
@@ -107,18 +112,8 @@ export default function Voices() {
     staleTime: 60000,
   });
 
-  const filteredVoices = useMemo(() => {
-    if (!accountVoices) return [];
-    if (!debouncedSearch) return accountVoices;
-    const searchLower = debouncedSearch.toLowerCase();
-    return accountVoices.filter(v => 
-      v.name.toLowerCase().includes(searchLower) ||
-      v.labels?.language?.toLowerCase().includes(searchLower) ||
-      v.labels?.gender?.toLowerCase().includes(searchLower) ||
-      v.labels?.accent?.toLowerCase().includes(searchLower) ||
-      v.category?.toLowerCase().includes(searchLower)
-    );
-  }, [accountVoices, debouncedSearch]);
+  const accountFacets = useMemo(() => voiceFacets(accountVoices ?? []), [accountVoices]);
+  const filteredVoices = useMemo(() => filterVoices(accountVoices ?? [], accountFilters, debouncedSearch), [accountVoices, accountFilters, debouncedSearch]);
 
   const {
     data: libraryData,
@@ -136,6 +131,7 @@ export default function Voices() {
       libAccent,
       libAge,
       libLanguage,
+      libUseCase,
     ],
     initialPageParam: 0,
     queryFn: async ({ pageParam, signal }) => {
@@ -148,6 +144,7 @@ export default function Voices() {
       if (libAccent !== "all") params.set("accent", libAccent);
       if (libAge !== "all") params.set("age", libAge);
       if (libLanguage !== "all") params.set("language", libLanguage);
+      if (libUseCase !== "all") params.set("useCases", libUseCase);
 
       // Pass the query's signal so a superseded search/filter request is aborted instead of
       // racing the current one.
@@ -283,7 +280,7 @@ export default function Voices() {
   // must read as loading rather than as an empty result.
   const libraryPending = libraryLoading || (!libraryData && !libraryIsError);
 
-  const activeLibraryFilterCount = [libGender, libAccent, libAge, libLanguage].filter(
+  const activeLibraryFilterCount = [libGender, libAccent, libAge, libLanguage, libUseCase].filter(
     (v) => v !== "all"
   ).length;
 
@@ -292,6 +289,7 @@ export default function Voices() {
     setLibAccent("all");
     setLibAge("all");
     setLibLanguage("all");
+    setLibUseCase("all");
   };
 
   const filteredOpenAIVoices = useMemo(() => {
@@ -471,12 +469,13 @@ export default function Voices() {
           <TabsTrigger value="openai" data-testid="tab-openai">
             OpenAI ({OPENAI_VOICES.length})
           </TabsTrigger>
+          <TabsTrigger value="pronunciation" data-testid="tab-pronunciation">Pronunciation</TabsTrigger>
           <TabsTrigger value="library" data-testid="tab-voice-library">
             {t("voices.libraryTab", "Voice Library")}
           </TabsTrigger>
         </TabsList>
 
-        <Card className="p-4 space-y-4">
+        <Card className={`p-4 space-y-4 ${activeTab === "pronunciation" ? "hidden" : ""}`}>
           <div className="flex flex-col sm:flex-row sm:items-center gap-4">
             <div className="relative flex-1 max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -492,6 +491,23 @@ export default function Voices() {
             {renderVoiceCount()}
           </div>
 
+          {activeTab === "elevenlabs" && VOICE_FILTER_KEYS.some((k) => accountFacets[k].length > 0) && (
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-wrap border-t border-border pt-4" data-testid="account-voice-filters">
+              {VOICE_FILTER_KEYS.filter((k) => accountFacets[k].length > 0).map((k) => (
+                <Select key={k} value={accountFilters[k] ?? "all"} onValueChange={(v) => setAccountFilters({ ...accountFilters, [k]: v === "all" ? undefined : v })}>
+                  <SelectTrigger className="w-full sm:w-[170px]" aria-label={VOICE_FILTER_LABEL[k]} data-testid={`select-account-${k}`}><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{`All ${VOICE_FILTER_LABEL[k].toLowerCase()}s`}</SelectItem>
+                    {accountFacets[k].map((v) => <SelectItem key={v} value={v}>{facetLabel(v)}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              ))}
+              {Object.values(accountFilters).some(Boolean) && (
+                <Button variant="ghost" size="sm" onClick={() => setAccountFilters({})} data-testid="button-clear-account-filters">{t("voices.clearFilters", "Clear Filters")}</Button>
+              )}
+            </div>
+          )}
+
           {activeTab === "library" && (
             <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-wrap border-t border-border pt-4">
               {LIBRARY_FACET_KEYS.map((key) => {
@@ -500,16 +516,19 @@ export default function Voices() {
                   key === "gender" ? libGender
                   : key === "accent" ? libAccent
                   : key === "age" ? libAge
+                  : key === "use_case" ? libUseCase
                   : libLanguage;
                 const setValue =
                   key === "gender" ? setLibGender
                   : key === "accent" ? setLibAccent
                   : key === "age" ? setLibAge
+                  : key === "use_case" ? setLibUseCase
                   : setLibLanguage;
                 const allLabel =
                   key === "gender" ? t("voices.allGenders", "All Genders")
                   : key === "accent" ? t("voices.allAccents", "All Accents")
                   : key === "age" ? t("voices.allAges", "All Ages")
+                  : key === "use_case" ? t("voices.allUseCases", "All Use Cases")
                   : t("voices.allLanguages", "All Languages");
 
                 return (
@@ -902,6 +921,10 @@ export default function Voices() {
               )}
             </>
           )}
+        </TabsContent>
+
+        <TabsContent value="pronunciation" className="space-y-4">
+          <PronunciationEditor />
         </TabsContent>
       </Tabs>
     </div>

@@ -4,91 +4,120 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Chat</title>
+<!--
+  Embeddable chat page (iframe of widget.js).
+  API: ?api= → widget-embed-config.js apiBaseUrl → smart default.
+  CHT-08: language (?lang= or the browser's; English / Arabic UI, right-to-left for Arabic), the proactive message the
+  visitor clicked (?greet=), a consent notice with the privacy link, photo / PDF uploads, and accessibility: a labelled
+  live message log, labelled controls, visible focus, AA contrast (text colour chosen for the brand colour), Escape to
+  close, reduced motion.
+-->
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{background:#0f0f14;color:#fff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+:focus-visible{outline:3px solid #60a5fa;outline-offset:2px}
 .header{padding:12px 16px;display:flex;align-items:center;gap:10px;flex-shrink:0}
-.header-avatar{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;color:#fff}
-.header-info{flex:1}
-.header-info h3{font-size:14px;font-weight:600;margin:0}
-.header-info p{font-size:11px;opacity:.6;margin:0}
+.header-avatar{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px}
+.header-info{flex:1;min-width:0}
+.header-info h1{font-size:14px;font-weight:600;margin:0}
+.header-info p{font-size:12px;opacity:.9;margin:0}
 .header-actions{display:flex;gap:4px}
-.header-btn{width:32px;height:32px;border-radius:50%;border:none;background:rgba(255,255,255,.15);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .2s}
-.header-btn:hover{background:rgba(255,255,255,.25)}
-.header-btn.active{background:rgba(255,255,255,.35)}
+.header-btn{width:36px;height:36px;border-radius:50%;border:none;background:rgba(255,255,255,.18);color:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .2s}
+.header-btn:hover{background:rgba(255,255,255,.28)}
+.header-btn.active{background:rgba(255,255,255,.38)}
 .header-btn svg{width:16px;height:16px;fill:currentColor}
 .messages{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
 .messages::-webkit-scrollbar{width:4px}
-.messages::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:4px}
-.msg{max-width:85%;padding:10px 14px;border-radius:14px;font-size:13px;line-height:1.5;word-wrap:break-word;white-space:normal;animation:fadeIn .2s}
+.messages::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:4px}
+.msg{max-width:85%;padding:10px 14px;border-radius:14px;font-size:14px;line-height:1.5;word-wrap:break-word;white-space:normal;animation:fadeIn .2s}
 .msg img{max-width:100%;border-radius:8px;margin:8px 0 4px;display:block}
 .msg strong{font-weight:600}
-.msg ul,.msg ol{margin:6px 0;padding-left:18px}
+.msg ul,.msg ol{margin:6px 0;padding-inline-start:18px}
 .msg li{margin:2px 0}
 .msg p{margin:4px 0}
 .msg p:first-child{margin-top:0}
 .msg p:last-child{margin-bottom:0}
-.msg-user{align-self:flex-end;color:#fff;border-bottom-right-radius:4px}
-.msg-bot{align-self:flex-start;background:rgba(255,255,255,.08);color:rgba(255,255,255,.9);border-bottom-left-radius:4px}
-.typing{align-self:flex-start;display:flex;gap:4px;padding:10px 14px;background:rgba(255,255,255,.08);border-radius:14px}
-.typing span{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.4);animation:bounce 1.4s infinite}
+.msg a{color:inherit;text-decoration:underline}
+.msg-user{align-self:flex-end;border-end-end-radius:4px}
+.msg-bot{align-self:flex-start;background:#23232c;color:#f4f4f5;border-end-start-radius:4px}
+.msg .files{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.msg .files img{width:96px;height:96px;object-fit:cover;margin:0}
+.msg .file-name{font-size:12px;text-decoration:underline}
+.typing{align-self:flex-start;display:flex;gap:4px;padding:10px 14px;background:#23232c;border-radius:14px}
+.typing span{width:6px;height:6px;border-radius:50%;background:#a1a1aa;animation:bounce 1.4s infinite}
 .typing span:nth-child(2){animation-delay:.2s}
 .typing span:nth-child(3){animation-delay:.4s}
 @keyframes bounce{0%,80%,100%{transform:translateY(0)}40%{transform:translateY(-6px)}}
 @keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}
-.input-area{padding:10px 12px;border-top:1px solid rgba(255,255,255,.1);display:flex;gap:8px;flex-shrink:0;align-items:center}
-.input-field{flex:1;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#fff;border-radius:10px;padding:10px 14px;font-size:13px;outline:none;font-family:inherit}
-.input-field::placeholder{color:rgba(255,255,255,.35)}
+.consent{padding:8px 14px;font-size:12px;line-height:1.4;color:#d4d4d8;border-top:1px solid #3f3f46;flex-shrink:0}
+.consent a{color:#93c5fd;text-decoration:underline}
+.pending{display:flex;flex-wrap:wrap;gap:6px;padding:6px 12px 0;flex-shrink:0}
+.pending:empty{display:none}
+.chip{display:flex;align-items:center;gap:6px;background:#27272a;border:1px solid #52525b;border-radius:8px;padding:4px 6px;font-size:12px;color:#f4f4f5;max-width:100%}
+.chip img{width:28px;height:28px;object-fit:cover;border-radius:4px}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px}
+.chip button{border:none;background:transparent;color:#e4e4e7;cursor:pointer;font-size:16px;width:24px;height:24px;border-radius:4px}
+.input-area{padding:10px 12px;border-top:1px solid #3f3f46;display:flex;gap:8px;flex-shrink:0;align-items:center}
+.input-field{flex:1;min-width:0;border:1px solid #71717a;background:#18181b;color:#fff;border-radius:10px;padding:10px 14px;font-size:14px;font-family:inherit}
+.input-field::placeholder{color:#a1a1aa}
 .input-field.listening{border-color:#ef4444;box-shadow:0 0 0 2px rgba(239,68,68,.3)}
-.action-btn{width:38px;height:38px;border-radius:10px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s;flex-shrink:0}
-.action-btn:disabled{opacity:.4;cursor:default}
-.action-btn svg{width:18px;height:18px;fill:#fff}
-.mic-btn{background:rgba(255,255,255,.1)}
+.action-btn{width:40px;height:40px;border-radius:10px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s;flex-shrink:0;color:#fff}
+.action-btn:disabled{opacity:.5;cursor:default}
+.action-btn svg{width:18px;height:18px;fill:currentColor}
+.mic-btn,.attach-btn{background:#3f3f46}
 .mic-btn.listening{background:#ef4444;animation:pulse 1.5s infinite}
-.send-btn svg{width:18px;height:18px;fill:#fff}
-.speaking-bar{display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 12px;font-size:11px;color:rgba(255,255,255,.5)}
+.speaking-bar{display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 12px;font-size:12px;color:#d4d4d8}
 .speaking-bar .bars{display:flex;gap:2px;align-items:center}
 .speaking-bar .bar{width:3px;border-radius:2px;animation:speakBounce 1s infinite}
 .speaking-bar .bar:nth-child(1){height:8px;animation-delay:0s}
 .speaking-bar .bar:nth-child(2){height:14px;animation-delay:.15s}
 .speaking-bar .bar:nth-child(3){height:10px;animation-delay:.3s}
 .speaking-bar .bar:nth-child(4){height:16px;animation-delay:.1s}
-.speaking-bar button{background:none;border:none;color:rgba(255,255,255,.5);cursor:pointer;text-decoration:underline;font-size:11px}
+.speaking-bar button{background:none;border:none;color:#e4e4e7;cursor:pointer;text-decoration:underline;font-size:12px}
 @keyframes speakBounce{0%,100%{transform:scaleY(.5)}50%{transform:scaleY(1.2)}}
-.powered{text-align:center;padding:6px;font-size:10px;opacity:.3}
+.powered{text-align:center;padding:6px;font-size:11px;color:#a1a1aa}
+[dir=rtl] .send-btn svg{transform:scaleX(-1)}
 .powered a{color:inherit;text-decoration:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<div class="header" id="header">
-  <div class="header-avatar" id="avatar">💬</div>
-  <div class="header-info"><h3 id="bot-name">Chat</h3><p id="bot-status">Online</p></div>
+<header class="header" id="header">
+  <div class="header-avatar" id="avatar" aria-hidden="true">💬</div>
+  <div class="header-info"><h1 id="bot-name">Chat</h1><p id="bot-status">Online</p></div>
   <div class="header-actions">
-    <button class="header-btn" id="voice-toggle" title="Toggle voice responses" style="display:none">
-      <svg viewBox="0 0 24 24" id="voice-icon"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+    <button type="button" class="header-btn" id="voice-toggle" aria-pressed="false" style="display:none">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+    </button>
+    <button type="button" class="header-btn" id="close-btn">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
     </button>
   </div>
-</div>
-<div class="messages" id="messages"></div>
+</header>
+<main class="messages" id="messages" role="log" aria-live="polite" aria-relevant="additions"></main>
 <div id="speaking-bar" class="speaking-bar" style="display:none">
-  <div class="bars"><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div></div>
-  <span>Speaking...</span>
-  <button id="stop-speak">Stop</button>
+  <div class="bars" aria-hidden="true"><div class="bar"></div><div class="bar"></div><div class="bar"></div><div class="bar"></div></div>
+  <span id="speaking-label">Speaking…</span>
+  <button type="button" id="stop-speak">Stop</button>
 </div>
-<div class="input-area">
-  <button class="action-btn mic-btn" id="mic-btn" style="display:none" title="Speak your message">
-    <svg viewBox="0 0 24 24"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
+<p class="consent" id="consent" style="display:none"></p>
+<div class="pending" id="pending" aria-live="polite"></div>
+<form class="input-area" id="form">
+  <input type="file" id="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="sr-only" tabindex="-1">
+  <button type="button" class="action-btn attach-btn" id="attach" style="display:none">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16.5 6v11.5a4 4 0 0 1-8 0V5a2.5 2.5 0 0 1 5 0v10.5a1 1 0 0 1-2 0V6H10v9.5a2.5 2.5 0 0 0 5 0V5a4 4 0 0 0-8 0v12.5a5.5 5.5 0 0 0 11 0V6h-1.5z"/></svg>
   </button>
-  <input class="input-field" id="input" placeholder="Type a message..." autocomplete="off" />
-  <button class="action-btn send-btn" id="send"><svg viewBox="0 0 24 24"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
-</div>
+  <button type="button" class="action-btn mic-btn" id="mic-btn" style="display:none">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
+  </button>
+  <label for="input" class="sr-only" id="input-label">Your message</label>
+  <input class="input-field" id="input" autocomplete="off" />
+  <button type="submit" class="action-btn send-btn" id="send"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
+</form>
 <div class="powered">Powered by PaiChat</div>
 
-<!--
-  Embeddable chat page.
-  API: ?api= → widget-embed-config.js apiBaseUrl → smart default.
--->
 <script src="/widget-embed-config.js"></script>
 <script>
 (function(){
@@ -106,6 +135,8 @@ body{background:#0f0f14;color:#fff;font-family:-apple-system,BlinkMacSystemFont,
 
   var chatbotId=params.get("id");
   var color=params.get("color")||"#0f766e";
+  var browserLang=(params.get("lang")||navigator.language||"en").slice(0,20);
+  var greet=(params.get("greet")||"").slice(0,300);
   var sessionId="w_"+chatbotId+"_"+Math.random().toString(36).slice(2);
   // CHT-07: a visitor id kept in this browser, so a returning visitor's earlier chats give the AI context.
   var visitorId=(function(){var k="pc_visitor_"+chatbotId;try{var v=localStorage.getItem(k);if(v&&/^[A-Za-z0-9_-]{12,80}$/.test(v))return v;
@@ -113,21 +144,54 @@ body{background:#0f0f14;color:#fff;font-family:-apple-system,BlinkMacSystemFont,
 
   if(!chatbotId){document.body.innerHTML="<p style='padding:20px;font-family:system-ui'>Missing chatbot ID</p>";return}
 
+  // ── Language (CHT-08) ──
+  var TEXT={
+    en:{online:"Online",typing:"Typing…",placeholder:"Type a message…",send:"Send message",message:"Your message",attach:"Attach a photo or PDF",remove:"Remove",
+        mic:"Speak your message",micStop:"Stop listening",listening:"Listening…",voiceOn:"Voice responses on",voiceOff:"Voice responses off",close:"Close chat",
+        speaking:"Speaking…",stop:"Stop",welcome:"Hello! How can I help you today?",error:"Sorry, something went wrong.",uploadFailed:"The file could not be sent: ",
+        privacy:"Privacy policy",photo:"Photo",chatLog:"Conversation",tooBig:"Files can be up to 10 MB",badType:"Send a photo (JPEG, PNG, WebP) or a PDF"},
+    ar:{online:"متصل",typing:"يكتب…",placeholder:"اكتب رسالة…",send:"أرسل الرسالة",message:"رسالتك",attach:"أرفق صورة أو ملف PDF",remove:"إزالة",
+        mic:"تحدث برسالتك",micStop:"أوقف الاستماع",listening:"جارٍ الاستماع…",voiceOn:"الردود الصوتية مفعلة",voiceOff:"الردود الصوتية متوقفة",close:"أغلق المحادثة",
+        speaking:"يتحدث…",stop:"إيقاف",welcome:"مرحباً! كيف يمكنني مساعدتك اليوم؟",error:"عذراً، حدث خطأ ما.",uploadFailed:"تعذر إرسال الملف: ",
+        privacy:"سياسة الخصوصية",photo:"صورة",chatLog:"المحادثة",tooBig:"الحد الأقصى لحجم الملف 10 ميغابايت",badType:"أرسل صورة (JPEG أو PNG أو WebP) أو ملف PDF"}
+  };
+  var lang=/^ar\b/i.test(browserLang)?"ar":"en";
+  var T=TEXT[lang];
+  function applyLanguage(){
+    T=TEXT[lang];
+    document.documentElement.lang=lang;
+    document.documentElement.dir=lang==="ar"?"rtl":"ltr";
+    document.getElementById("messages").setAttribute("aria-label",T.chatLog);
+    document.getElementById("input").placeholder=T.placeholder;
+    document.getElementById("input-label").textContent=T.message;
+    document.getElementById("send").setAttribute("aria-label",T.send);
+    document.getElementById("attach").setAttribute("aria-label",T.attach);
+    document.getElementById("mic-btn").setAttribute("aria-label",T.mic);
+    document.getElementById("close-btn").setAttribute("aria-label",T.close);
+    document.getElementById("voice-toggle").setAttribute("aria-label",autoSpeak?T.voiceOn:T.voiceOff);
+    document.getElementById("speaking-label").textContent=T.speaking;
+    document.getElementById("stop-speak").textContent=T.stop;
+    statusEl.textContent=streaming?T.typing:T.online;
+    if(recognition)recognition.lang=lang==="ar"?"ar-SA":(browserLang.indexOf("en")===0?browserLang:"en-US");
+  }
+
   var messagesEl=document.getElementById("messages");
   var inputEl=document.getElementById("input");
   var sendBtn=document.getElementById("send");
+  var formEl=document.getElementById("form");
   var nameEl=document.getElementById("bot-name");
   var statusEl=document.getElementById("bot-status");
   var avatarEl=document.getElementById("avatar");
   var headerEl=document.getElementById("header");
   var micBtn=document.getElementById("mic-btn");
+  var attachBtn=document.getElementById("attach");
+  var fileEl=document.getElementById("file");
+  var pendingEl=document.getElementById("pending");
+  var consentEl=document.getElementById("consent");
   var voiceToggle=document.getElementById("voice-toggle");
+  var closeBtn=document.getElementById("close-btn");
   var speakingBar=document.getElementById("speaking-bar");
   var stopSpeakBtn=document.getElementById("stop-speak");
-
-  headerEl.style.background=color;
-  avatarEl.style.background="rgba(255,255,255,0.2)";
-  sendBtn.style.background=color;
 
   var msgs=[];
   var streaming=false;
@@ -135,12 +199,28 @@ body{background:#0f0f14;color:#fff;font-family:-apple-system,BlinkMacSystemFont,
   var autoSpeak=false;
   var isListening=false;
   var recognition=null;
+  var pending=[]; // files uploaded, waiting for the next message: {name, mime, token, preview}
   var synthesis=window.speechSynthesis;
   if(synthesis){try{synthesis.getVoices()}catch(e){}}
 
+  /** Black or white text, whichever is readable on the brand colour (WCAG contrast). */
+  function readableOn(hex){
+    var m=/^#?([0-9a-f]{6})$/i.exec(String(hex||"").trim());
+    if(!m)return "#ffffff";
+    var c=[0,2,4].map(function(i){var v=parseInt(m[1].slice(i,i+2),16)/255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)});
+    var L=0.2126*c[0]+0.7152*c[1]+0.0722*c[2];
+    return (L+0.05)/0.05>1.05/(L+0.05)?"#000000":"#ffffff";
+  }
   var s=document.createElement("style");
-  s.textContent=".msg-user{background:"+color+"}.input-field:focus{border-color:"+color+"}.speaking-bar .bar{background:"+color+"}";
   document.head.appendChild(s);
+  function applyColor(){
+    var fg=readableOn(color);
+    headerEl.style.background=color;headerEl.style.color=fg;
+    avatarEl.style.background=fg==="#ffffff"?"rgba(255,255,255,0.2)":"rgba(0,0,0,0.12)";
+    sendBtn.style.background=color;sendBtn.style.color=fg;
+    s.textContent=".msg-user{background:"+color+";color:"+fg+"}.input-field:focus{border-color:"+color+"}.speaking-bar .bar{background:"+color+"}";
+  }
+  applyColor();
 
   var SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
   var voiceAvailable=false;
@@ -149,149 +229,181 @@ body{background:#0f0f14;color:#fff;font-family:-apple-system,BlinkMacSystemFont,
       recognition=new SpeechRecognition();
       recognition.continuous=false;
       recognition.interimResults=true;
-      recognition.lang="en-US";
-
       recognition.onresult=function(e){
         var transcript="";
-        for(var i=e.resultIndex;i<e.results.length;i++){
-          transcript+=e.results[i][0].transcript;
-        }
+        for(var i=e.resultIndex;i<e.results.length;i++){transcript+=e.results[i][0].transcript}
         inputEl.value=transcript;
-        if(e.results[e.results.length-1].isFinal){
-          stopListening();
-          setTimeout(send,80);
-        }
+        if(e.results[e.results.length-1].isFinal){stopListening();setTimeout(send,80)}
       };
       recognition.onerror=function(e){
-        console.warn("Speech recognition error:",e.error);
         stopListening();
-        if(e.error==="not-allowed"||e.error==="service-not-allowed"){
-          micBtn.style.display="none";
-          voiceToggle.style.display="none";
-          voiceAvailable=false;
-        }
+        if(e.error==="not-allowed"||e.error==="service-not-allowed"){micBtn.style.display="none";voiceToggle.style.display="none";voiceAvailable=false}
       };
       recognition.onend=function(){if(isListening)stopListening()};
       voiceAvailable=true;
       micBtn.style.display="flex";
       voiceToggle.style.display="flex";
-    }catch(e){
-      recognition=null;
-    }
+    }catch(e){recognition=null}
   }
+  applyLanguage();
 
   function startListening(){
     if(!recognition||!voiceAvailable||streaming)return;
     stopSpeaking();
     isListening=true;
-    micBtn.classList.add("listening");
+    micBtn.classList.add("listening");micBtn.setAttribute("aria-label",T.micStop);
     inputEl.classList.add("listening");
-    inputEl.placeholder="Listening...";
+    inputEl.placeholder=T.listening;
     inputEl.value="";
     try{recognition.start()}catch(e){stopListening()}
   }
   function stopListening(){
     isListening=false;
-    micBtn.classList.remove("listening");
+    micBtn.classList.remove("listening");micBtn.setAttribute("aria-label",T.mic);
     inputEl.classList.remove("listening");
-    inputEl.placeholder="Type a message...";
+    inputEl.placeholder=T.placeholder;
     try{recognition&&recognition.stop()}catch(e){}
   }
-  micBtn.addEventListener("click",function(){
-    if(isListening)stopListening();else startListening();
-  });
+  micBtn.addEventListener("click",function(){if(isListening)stopListening();else startListening()});
 
   function speakText(text){
     if(!synthesis||!autoSpeak)return;
     synthesis.cancel();
-    var clean=text.replace(/!\[[^\]]*\]\([^)]+\)/g,"")
-      .replace(/\*\*([^*]+)\*\*/g,"$1")
-      .replace(/\*([^*]+)\*/g,"$1")
-      .replace(/#{1,6}\s/g,"")
-      .replace(/\[([^\]]+)\]\([^)]+\)/g,"$1")
-      .replace(/[*_~`]/g,"").trim();
+    var clean=text.replace(/!\[[^\]]*\]\([^)]+\)/g,"").replace(/\*\*([^*]+)\*\*/g,"$1").replace(/\*([^*]+)\*/g,"$1")
+      .replace(/#{1,6}\s/g,"").replace(/\[([^\]]+)\]\([^)]+\)/g,"$1").replace(/[*_~`]/g,"").trim();
     if(!clean)return;
-    var chunks=[], current="", sentences=clean.split(/(?<=[.!?])\s+/);
-    sentences.forEach(function(s){
-      if((current+s).length>180&&current){chunks.push(current.trim());current=""}
-      current+=s+" ";
-    });
+    var chunks=[],current="",sentences=clean.split(/(?<=[.!?؟])\s+/);
+    sentences.forEach(function(x){if((current+x).length>180&&current){chunks.push(current.trim());current=""}current+=x+" "});
     if(current.trim())chunks.push(current.trim());
     speakingBar.style.display="flex";
     var i=0;
     function speakNext(){
       if(i>=chunks.length){speakingBar.style.display="none";return}
       var u=new SpeechSynthesisUtterance(chunks[i]);
-      u.rate=1.05;u.pitch=1;
-      try{
-        var voices=synthesis.getVoices()||[];
-        var preferred=voices.find(function(v){return (v.lang||"").indexOf("en")===0})||voices[0];
-        if(preferred)u.voice=preferred;
-      }catch(e){}
+      u.rate=1.05;u.pitch=1;u.lang=lang==="ar"?"ar":"en";
+      try{var voices=synthesis.getVoices()||[];var preferred=voices.find(function(v){return (v.lang||"").indexOf(lang)===0})||voices[0];if(preferred)u.voice=preferred}catch(e){}
       u.onend=function(){i++;speakNext()};
       u.onerror=function(){speakingBar.style.display="none"};
       synthesis.speak(u);
     }
     setTimeout(speakNext,40);
   }
-  function stopSpeaking(){
-    if(synthesis)synthesis.cancel();
-    speakingBar.style.display="none";
-  }
+  function stopSpeaking(){if(synthesis)synthesis.cancel();speakingBar.style.display="none"}
   stopSpeakBtn.addEventListener("click",stopSpeaking);
   voiceToggle.addEventListener("click",function(){
     autoSpeak=!autoSpeak;
     voiceToggle.classList.toggle("active",autoSpeak);
-    voiceToggle.title=autoSpeak?"Voice responses ON":"Voice responses OFF";
+    voiceToggle.setAttribute("aria-pressed",String(autoSpeak));
+    voiceToggle.setAttribute("aria-label",autoSpeak?T.voiceOn:T.voiceOff);
     if(!autoSpeak)stopSpeaking();
   });
 
+  // Escape (or the close button) closes the chat in the page around it.
+  function requestClose(){try{window.parent.postMessage({type:"cw:close"},"*")}catch(e){}}
+  closeBtn.addEventListener("click",requestClose);
+  document.addEventListener("keydown",function(e){if(e.key==="Escape"){e.preventDefault();requestClose()}});
+  window.addEventListener("message",function(e){if(e.data&&e.data.type==="cw:focus")inputEl.focus()});
+
   function esc(t){var d=document.createElement("div");d.textContent=t;return d.innerHTML}
   function mdToHtml(text){
-    var s=esc(text);
-    s=s.replace(/!\[([^\]]*)\]\(([^)]+)\)/g,'<img src="$2" alt="$1" loading="lazy"/>');
-    s=s.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>');
-    s=s.replace(/(?<!\*)\*([^*]+)\*(?!\*)/g,'<em>$1</em>');
-    s=s.replace(/^[\*\-]\s+(.+)$/gm,'<li>$1</li>');
-    s=s.replace(/((?:<li>.*<\/li>\n?)+)/g,'<ul>$1</ul>');
-    s=s.replace(/\n\n+/g,'</p><p>');
-    s=s.replace(/\n/g,'<br>');
-    return ('<p>'+s+'</p>').replace(/<p>\s*<\/p>/g,'');
+    var x=esc(text);
+    x=x.replace(/!\[([^\]]*)\]\(([^)]+)\)/g,'<img src="$2" alt="$1" loading="lazy"/>');
+    x=x.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>');
+    x=x.replace(/(?<!\*)\*([^*]+)\*(?!\*)/g,'<em>$1</em>');
+    x=x.replace(/^[\*\-]\s+(.+)$/gm,'<li>$1</li>');
+    x=x.replace(/((?:<li>.*<\/li>\n?)+)/g,'<ul>$1</ul>');
+    x=x.replace(/\n\n+/g,'</p><p>');
+    x=x.replace(/\n/g,'<br>');
+    return ('<p>'+x+'</p>').replace(/<p>\s*<\/p>/g,'');
   }
+  /** Adds new messages to the log (and updates the one being streamed), so screen readers announce only what's new. */
   function render(){
-    messagesEl.innerHTML="";
-    msgs.forEach(function(m){
-      var d=document.createElement("div");
-      d.className="msg "+(m.role==="user"?"msg-user":"msg-bot");
-      if(m.role==="user") d.textContent=m.content; else d.innerHTML=mdToHtml(m.content);
-      messagesEl.appendChild(d);
+    msgs.forEach(function(m,i){
+      var d=messagesEl.querySelector('[data-i="'+i+'"]');
+      // dir=auto: each message takes the direction of its own text (an English answer in the Arabic widget, and back).
+      if(!d){d=document.createElement("div");d.setAttribute("data-i",String(i));d.setAttribute("dir","auto");d.className="msg "+(m.role==="user"?"msg-user":"msg-bot");d.setAttribute("data-testid",m.role==="user"?"cw-msg-user":"cw-msg-bot");messagesEl.appendChild(d)}
+      if(m.role==="user"){
+        if(d.getAttribute("data-done"))return;
+        d.textContent=m.content;
+        if(m.files&&m.files.length){
+          var f=document.createElement("div");f.className="files";
+          m.files.forEach(function(file){
+            if(file.preview){var img=document.createElement("img");img.src=file.preview;img.alt=T.photo+": "+file.name;f.appendChild(img)}
+            else{var n=document.createElement("span");n.className="file-name";n.textContent=file.name;f.appendChild(n)}
+          });
+          d.appendChild(f);
+        }
+        d.setAttribute("data-done","1");
+      } else if(d.getAttribute("data-text")!==m.content){
+        d.innerHTML=mdToHtml(m.content);d.setAttribute("data-text",m.content);
+      }
     });
     messagesEl.scrollTop=messagesEl.scrollHeight;
   }
   function showTyping(){
     var el=document.createElement("div");
-    el.className="typing";el.id="typing";
+    el.className="typing";el.id="typing";el.setAttribute("aria-hidden","true");
     el.innerHTML="<span></span><span></span><span></span>";
     messagesEl.appendChild(el);
     messagesEl.scrollTop=messagesEl.scrollHeight;
   }
   function hideTyping(){var el=document.getElementById("typing");if(el)el.remove()}
 
+  // ── Uploads (CHT-08) ──
+  function renderPending(){
+    pendingEl.innerHTML="";
+    pending.forEach(function(p,i){
+      var chip=document.createElement("div");chip.className="chip";chip.setAttribute("data-testid","cw-pending-file");
+      if(p.preview){var img=document.createElement("img");img.src=p.preview;img.alt="";chip.appendChild(img)}
+      var name=document.createElement("span");name.textContent=p.name;chip.appendChild(name);
+      var x=document.createElement("button");x.type="button";x.textContent="×";x.setAttribute("aria-label",T.remove+" "+p.name);
+      x.addEventListener("click",function(){pending.splice(i,1);renderPending();attachBtn.focus()});
+      chip.appendChild(x);pendingEl.appendChild(chip);
+    });
+  }
+  attachBtn.addEventListener("click",function(){fileEl.click()});
+  fileEl.addEventListener("change",function(){
+    var file=fileEl.files&&fileEl.files[0];
+    fileEl.value="";
+    if(!file)return;
+    if(file.size>10*1024*1024){addBot(T.uploadFailed+T.tooBig);return}
+    if(!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(file.type)){addBot(T.uploadFailed+T.badType);return}
+    var form=new FormData();form.append("file",file,file.name);
+    attachBtn.disabled=true;
+    fetch(API+"/api/chat/uploads?chatbot_id="+encodeURIComponent(chatbotId)+"&session_id="+encodeURIComponent(sessionId),{method:"POST",body:form})
+      .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||("Error "+r.status));return j})})
+      .then(function(j){
+        pending.push({name:j.file.name,mime:j.file.mime,token:j.file.token,preview:/^image\//.test(j.file.mime)?URL.createObjectURL(file):null});
+        renderPending();inputEl.focus();
+      })
+      .catch(function(e){addBot(T.uploadFailed+(e.message||""))})
+      .then(function(){attachBtn.disabled=false});
+  });
+
+  function addBot(text){msgs.push({role:"bot",content:text});render()}
+
+  function setBusy(busy){
+    streaming=busy;sendBtn.disabled=busy;micBtn.disabled=busy;attachBtn.disabled=busy;
+    statusEl.textContent=busy?T.typing:T.online;
+    messagesEl.setAttribute("aria-busy",String(busy));
+  }
+
   function send(){
     if(streaming)return;
     var text=inputEl.value.trim();
-    if(!text)return;
+    var files=pending.slice();
+    if(!text&&!files.length)return;
+    if(!text)text=files.map(function(f){return "📎 "+f.name}).join(", ");
     stopListening();
     stopSpeaking();
     inputEl.value="";
-    msgs.push({role:"user",content:text});
+    pending=[];renderPending();
+    msgs.push({role:"user",content:text,files:files});
     render();
-    streaming=true;sendBtn.disabled=true;micBtn.disabled=true;
-    statusEl.textContent="Typing...";
+    setBusy(true);
     showTyping();
 
     var apiMsgs=msgs.map(function(m){return{role:m.role==="user"?"user":"assistant",content:m.content}});
-
     fetch(API+"/api/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json"},
@@ -301,6 +413,8 @@ body{background:#0f0f14;color:#fff;font-family:-apple-system,BlinkMacSystemFont,
         public_access:true,
         session_id:sessionId,
         visitor_id:visitorId,
+        attachments:files.map(function(f){return f.token}),
+        locale:browserLang,
         stream:true
       })
     }).then(function(r){
@@ -313,7 +427,7 @@ body{background:#0f0f14;color:#fff;font-family:-apple-system,BlinkMacSystemFont,
           var lines=buf.split("\n");buf=lines.pop()||"";
           lines.forEach(function(line){
             line=line.replace(/\r$/,"");
-            if(!line.startsWith("data: "))return;
+            if(line.indexOf("data: ")!==0)return;
             var j=line.slice(6).trim();
             if(j==="[DONE]")return;
             try{
@@ -334,18 +448,19 @@ body{background:#0f0f14;color:#fff;font-family:-apple-system,BlinkMacSystemFont,
         render();
       }
       function finish(finalContent){
-        hideTyping();streaming=false;sendBtn.disabled=false;micBtn.disabled=false;statusEl.textContent="Online";
+        hideTyping();setBusy(false);
         if(finalContent)speakText(finalContent);
       }
       read();
     }).catch(function(){
-      hideTyping();streaming=false;sendBtn.disabled=false;micBtn.disabled=false;statusEl.textContent="Online";
-      msgs.push({role:"bot",content:"Sorry, something went wrong."});render();
+      hideTyping();setBusy(false);
+      addBot(T.error);
     });
   }
 
-  sendBtn.addEventListener("click",send);
-  inputEl.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}});
+  formEl.addEventListener("submit",function(e){e.preventDefault();send()});
+  // Enter sends from the message box (Shift+Enter and an input method still composing don't).
+  inputEl.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
 
   fetch(API+"/api/chatbots/"+chatbotId).then(function(r){
     if(!r.ok)throw new Error("not found");
@@ -353,24 +468,36 @@ body{background:#0f0f14;color:#fff;font-family:-apple-system,BlinkMacSystemFont,
   }).then(function(payload){
     chatbot=payload.data||{};
     var settings=payload.settings||{};
+    var w=settings.widget||{};
+    if(w.language==="en"||w.language==="ar"){lang=w.language;applyLanguage()}
     nameEl.textContent=chatbot.name||"Chat";
-    if(settings.primary_color){
-      color=settings.primary_color;
-      headerEl.style.background=color;
-      sendBtn.style.background=color;
-      s.textContent=".msg-user{background:"+color+"}.input-field:focus{border-color:"+color+"}.speaking-bar .bar{background:"+color+"}";
+    document.title=chatbot.name||"Chat";
+    if(settings.primary_color){color=settings.primary_color;applyColor()}
+    // Consent notice and privacy link (only http(s) links).
+    if(w.consent&&w.consent.enabled&&w.consent.text){
+      consentEl.textContent="";
+      var consentText=document.createElement("span");consentText.setAttribute("dir","auto");consentText.textContent=w.consent.text;
+      consentEl.appendChild(consentText);
+      consentEl.appendChild(document.createTextNode(" "));
+      if(w.consent.privacyUrl&&/^https?:\/\//i.test(w.consent.privacyUrl)){
+        var a=document.createElement("a");a.href=w.consent.privacyUrl;a.target="_blank";a.rel="noopener noreferrer";a.textContent=T.privacy;
+        a.setAttribute("data-testid","cw-privacy-link");consentEl.appendChild(a);
+      }
+      consentEl.style.display="block";
     }
-    var welcome=settings.welcome_message||"Hello! How can I help you today?";
-    if(msgs.length===0){msgs.push({role:"bot",content:welcome});render()}
+    if(!w.uploads||w.uploads.enabled!==false)attachBtn.style.display="flex";
+    var welcome=settings.welcome_message||T.welcome;
+    if(msgs.length===0){addBot(welcome);if(greet&&greet!==welcome)addBot(greet)}
     var appearance=settings.appearance||{};
     var preferVoice=chatbot.chatbot_type==="voice"||appearance.voice_enabled===true||settings.voice_enabled===true;
     if(preferVoice&&SpeechRecognition){
       autoSpeak=true;
       voiceToggle.classList.add("active");
-      voiceToggle.title="Voice responses ON";
+      voiceToggle.setAttribute("aria-pressed","true");
+      voiceToggle.setAttribute("aria-label",T.voiceOn);
     }
   }).catch(function(){
-    if(msgs.length===0){msgs.push({role:"bot",content:"Hello! How can I help you today?"});render()}
+    if(msgs.length===0)addBot(T.welcome);
   });
 
   inputEl.focus();

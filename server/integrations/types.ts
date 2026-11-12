@@ -102,8 +102,11 @@ export interface IntegrationProvider {
   oauth?: OAuth2Config;
   credentials?: CredentialsAuth;
 
-  /** Called right after connecting: who is this account? */
-  getAccountInfo(ctx: ProviderContext): Promise<{ externalAccountId: string; label: string }>;
+  /**
+   * Called right after connecting: who is this account? `callback` holds the OAuth redirect's other query parameters
+   * (e.g. QuickBooks sends the company as `realmId`).
+   */
+  getAccountInfo(ctx: ProviderContext, callback?: Record<string, string>): Promise<{ externalAccountId: string; label: string }>;
 
   /** Optional periodic sync. "full" when there is no cursor or the user asks; else "incremental". */
   sync?(ctx: ProviderContext, mode: "full" | "incremental", cursor: Record<string, unknown> | null): Promise<SyncResult>;

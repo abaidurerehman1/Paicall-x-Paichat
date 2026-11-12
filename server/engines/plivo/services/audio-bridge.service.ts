@@ -11,6 +11,7 @@
  * ============================================================
  */
 
+import { pronunciationInstruction } from "@shared/voice";
 import { firstWords } from "../../../calling/greeting";
 import WebSocket from "ws";
 import * as plivo from "plivo";
@@ -348,7 +349,8 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
 4. When the user says goodbye or confirms they are done, THEN call the end_call function to disconnect.
 5. These function calls are MANDATORY. Data will NOT be saved unless you call the functions.`;
 
-    const enhancedInstructions = agentConfig.systemPrompt + functionCallingRequirements;
+    // AGT-07: the workspace's pronunciations (this engine speaks the model's own text).
+    const enhancedInstructions = agentConfig.systemPrompt + functionCallingRequirements + pronunciationInstruction(agentConfig.pronunciations ?? []);
 
     const sessionConfig = {
       type: "session.update",

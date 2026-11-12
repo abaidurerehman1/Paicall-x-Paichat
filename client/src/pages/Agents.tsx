@@ -56,6 +56,7 @@ import { Wand2 } from "lucide-react";
 import { SUPPORTED_LANGUAGES, getLanguageLabel, isProviderSupported } from "@/lib/languages";
 import { LanguageOptionLabel } from "@/components/LanguageProviderBadges";
 import { usePluginStatus } from "@/hooks/use-plugin-status";
+import { LanguageVoicesCard } from "@/components/agents/LanguageVoicesCard";
 
 interface SipPhoneNumber {
   id: string;
@@ -90,6 +91,7 @@ interface Agent {
   transferEnabled: boolean | null;
   transferPhoneNumber: string | null;
   detectLanguageEnabled: boolean | null;
+  languageVoices?: Array<{ language: string; voiceId: string }>;
   endConversationEnabled: boolean | null;
   appointmentBookingEnabled: boolean | null;
   expressiveMode: boolean | null;
@@ -1763,6 +1765,11 @@ export default function Agents() {
                   </div>
                 )}
               </div>
+
+              {/* AGT-07: a multilingual agent's voice per language (saved on its own, for an existing agent) */}
+              {editingAgent && (formData.type === "incoming" || formData.type === "flow") && (
+                <LanguageVoicesCard agentId={editingAgent.id} initial={editingAgent.languageVoices ?? []} openai={isOpenAIEngine} openaiVoices={openaiVoices} />
+              )}
 
               {/* Voice Tone & Personality - Incoming agents only */}
               {formData.type === "incoming" && (

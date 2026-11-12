@@ -74,6 +74,7 @@ export const NOTIFICATION_TYPES: readonly NotificationType[] = [
   { key: "integration_error", label: "Integration failed", group: "Account", description: "A connected app (e.g. Hostaway) stopped syncing." },
   { key: "automation_alert", label: "Automation alert", group: "Account", description: "An automation sent an alert." },
   { key: "low_credits", label: "Low credits", group: "Account", description: "Your credit balance is low." },
+  { key: "usage_limit", label: "Plan allowance used up", group: "Account", description: "This month's allowance of SMS, WhatsApp, email, prospect data, AI or properties is used up (IND-06)." },
   { key: "payment_failed", label: "Payment failed", group: "Account", description: "A payment did not go through." },
   { key: "subscription_past_due", label: "Subscription past due", group: "Account", description: "Your subscription payment is overdue." },
   { key: "phone_billing_failed", label: "Phone number billing failed", group: "Account", description: "A phone number's monthly charge failed." },

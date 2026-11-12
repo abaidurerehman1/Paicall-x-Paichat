@@ -4,6 +4,7 @@
  *   GET   /api/workspace                    profile + every module's state
  *   PATCH /api/workspace                    { legalName, industry, country, currency, defaultLanguage, timezone }
  *   PATCH /api/workspace/modules            { module, enabled }
+ *   GET PUT /api/workspace/pronunciations   AGT-07: { entries: [{ term, sayAs }] } — applied to every agent's calls
  *   GET   /api/admin/workspaces/:userId     (admin) the account's workspace
  *   PATCH /api/admin/workspaces/:userId     (admin) { overrides: { module: "on" | "off" | null } }
  *   GET   /api/module-access                read-only module states for navigation (any signed-in
@@ -35,6 +36,20 @@ export function createWorkspaceRoutes(): Router {
   router.patch("/", wrap(async (req, res) => res.json({ success: true, data: await updateProfile(userIdOf(req), req.body || {}) })));
   router.patch("/modules", wrap(async (req, res) => {
     res.json({ success: true, data: await setModule(userIdOf(req), req.body?.module, req.body?.enabled) });
+  }));
+  // AGT-07: how brand names and places are said on calls
+  router.get("/pronunciations", wrap(async (req, res) => {
+    const { getPronunciations } = await import("../voices/extras");
+    res.json({ success: true, data: await getPronunciations(userIdOf(req)) });
+  }));
+  router.put("/pronunciations", wrap(async (req, res) => {
+    const [{ savePronunciations }, { VoiceInputError }] = await Promise.all([import("../voices/extras"), import("@shared/voice")]);
+    try {
+      res.json({ success: true, data: await savePronunciations(userIdOf(req), req.body) });
+    } catch (e) {
+      if (e instanceof VoiceInputError) throw new WorkspaceError(400, e.message);
+      throw e;
+    }
   }));
   return router;
 }

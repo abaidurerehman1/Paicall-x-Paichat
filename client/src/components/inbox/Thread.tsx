@@ -152,7 +152,7 @@ function MessageBubble({ m, conversationId }: { m: Message; conversationId: stri
           </div>
         )}
         {recording && <audio controls preload="none" src={recording} className="mt-2 w-full max-w-xs" />}
-        {m.attachments?.filter((x) => x.url?.startsWith("/api/whatsapp/media/")).map((x) => <AuthedMedia key={x.url} a={x as any} />)}
+        {m.attachments?.filter((x) => x.url?.startsWith("/api/whatsapp/media/") || x.url?.startsWith("/api/conversations/chat-files/")).map((x) => <AuthedMedia key={x.url} a={x as any} />)}
         {m.attachments?.filter((x) => x.url?.startsWith("/api/conversations/files/")).map((x) => <AuthedDownload key={x.url} a={x} />)}
         {transcript && (
           <details className="mt-1"><summary className="inline-flex cursor-pointer items-center gap-1 text-xs opacity-80"><FileText className="h-3 w-3" />Transcript</summary>

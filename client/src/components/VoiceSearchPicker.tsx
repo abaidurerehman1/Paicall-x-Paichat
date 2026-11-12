@@ -9,7 +9,8 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Search, ChevronDown, Play, Pause, Volume2, Loader2, Check } from "lucide-react";
+import { Search, ChevronDown, Play, Pause, Volume2, Loader2, Check, X } from "lucide-react";
+import { facetLabel, filterVoices, voiceFacets, VOICE_FILTER_KEYS, VOICE_FILTER_LABEL, type VoiceFilterKey } from "@shared/voice";
 
 interface AccountVoice {
   voice_id: string;
@@ -70,12 +71,8 @@ function VoiceItem({
 }) {
   const tags: string[] = [];
   
-  if (voice.labels?.language) {
-    const langDisplay = voice.labels.accent 
-      ? `${voice.labels.language} (${voice.labels.accent})`
-      : voice.labels.language;
-    tags.push(langDisplay);
-  }
+  if (voice.labels?.language) tags.push(voice.labels.language);
+  if (voice.labels?.accent) tags.push(voice.labels.accent);
   
   if (voice.labels?.gender) tags.push(voice.labels.gender);
   if (voice.labels?.age) tags.push(voice.labels.age);
@@ -149,6 +146,8 @@ export default function VoiceSearchPicker({
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
+  // AGT-07: language, accent, gender, age and use-case filters (choices from the voices' own labels).
+  const [filters, setFilters] = useState<Partial<Record<VoiceFilterKey, string>>>({});
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -170,18 +169,9 @@ export default function VoiceSearchPicker({
     staleTime: 60000,
   });
 
-  const filteredVoices = useMemo(() => {
-    if (!accountVoices) return [];
-    if (!debouncedSearch) return accountVoices;
-    const searchLower = debouncedSearch.toLowerCase();
-    return accountVoices.filter(v => 
-      v.name.toLowerCase().includes(searchLower) ||
-      v.labels?.language?.toLowerCase().includes(searchLower) ||
-      v.labels?.gender?.toLowerCase().includes(searchLower) ||
-      v.labels?.accent?.toLowerCase().includes(searchLower) ||
-      v.category?.toLowerCase().includes(searchLower)
-    );
-  }, [accountVoices, debouncedSearch]);
+  const facets = useMemo(() => voiceFacets(accountVoices ?? []), [accountVoices]);
+  const filteredVoices = useMemo(() => filterVoices(accountVoices ?? [], filters, debouncedSearch), [accountVoices, filters, debouncedSearch]);
+  const filtering = Object.values(filters).some(Boolean);
 
   const selectedVoice = accountVoices?.find(v => v.voice_id === value);
 
@@ -274,8 +264,28 @@ export default function VoiceSearchPicker({
               data-testid="voice-search-input"
             />
           </div>
+          <div className="mt-2 grid grid-cols-3 gap-1.5" data-testid="voice-filters">
+            {VOICE_FILTER_KEYS.filter((k) => facets[k].length > 0).map((k) => (
+              <select
+                key={k}
+                aria-label={VOICE_FILTER_LABEL[k]}
+                value={filters[k] ?? ""}
+                onChange={(e) => setFilters({ ...filters, [k]: e.target.value || undefined })}
+                className="h-8 rounded-md border bg-background px-2 text-xs"
+                data-testid={`voice-filter-${k}`}
+              >
+                <option value="">{`Any ${VOICE_FILTER_LABEL[k].toLowerCase()}`}</option>
+                {facets[k].map((v) => <option key={v} value={v}>{facetLabel(v)}</option>)}
+              </select>
+            ))}
+            {filtering && (
+              <Button type="button" variant="ghost" size="sm" className="h-8 text-xs" onClick={() => setFilters({})} data-testid="voice-filters-clear">
+                <X className="mr-1 h-3 w-3" />Clear
+              </Button>
+            )}
+          </div>
           <div className="flex items-center justify-between mt-2 text-xs text-muted-foreground">
-            <span>{accountVoices?.length || 0} {t("voicePicker.voicesAvailable", "voices available")}</span>
+            <span>{filtering || debouncedSearch ? `${filteredVoices.length} of ` : ""}{accountVoices?.length || 0} {t("voicePicker.voicesAvailable", "voices available")}</span>
             {isLoading && <Loader2 className="h-3 w-3 animate-spin" />}
           </div>
         </div>
@@ -287,7 +297,7 @@ export default function VoiceSearchPicker({
             </div>
           ) : filteredVoices.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground text-sm">
-              {debouncedSearch 
+              {debouncedSearch || filtering
                 ? t("voicePicker.noResults", "No voices found")
                 : t("voicePicker.noVoices", "No voices available")
               }

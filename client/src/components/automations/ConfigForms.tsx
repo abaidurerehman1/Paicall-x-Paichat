@@ -69,6 +69,7 @@ const Placeholders = () => <p className="text-xs text-muted-foreground">You can 
 
 export function TriggerConfigForm({ value, onChange }: { value: { type: TriggerType; config: any }; onChange: (v: { type: TriggerType; config: any }) => void }) {
   const { data: forms } = useQuery<any>({ queryKey: ["/api/flow-automation/forms"], enabled: value.type === "form_submitted" });
+  const { data: pipelines } = useQuery<{ data: Array<{ id: string; name: string; stages: Array<{ id: string; name: string; key: string }> }> }>({ queryKey: ["/api/crm/pipelines"], enabled: value.type === "lead_stage_changed" });
   const set = (patch: Record<string, unknown>) => onChange({ ...value, config: { ...value.config, ...patch } });
   const c = value.config ?? {};
   return (
@@ -114,6 +115,16 @@ export function TriggerConfigForm({ value, onChange }: { value: { type: TriggerT
           </Select>
         </Field>
       )}
+      {value.type === "lead_stage_changed" && (
+        <Field label="Stage" hint="Starts when a lead moves into this stage. Its stage key is shown in brackets.">
+          <Select value={c.stage ? `${c.pipelineId ?? ""}|${c.stage}` : ""} onValueChange={(v) => { const [pipelineId, stage] = v.split("|"); set({ stage, pipelineId: pipelineId || undefined }); }}>
+            <SelectTrigger data-testid="select-trigger-stage"><SelectValue placeholder="Choose a stage" /></SelectTrigger>
+            <SelectContent>
+              {(pipelines?.data ?? []).flatMap((p) => p.stages.map((s) => <SelectItem key={s.id} value={`${p.id}|${s.key}`}>{p.name}: {s.name} ({s.key})</SelectItem>))}
+            </SelectContent>
+          </Select>
+        </Field>
+      )}
       {value.type === "schedule" && (
         <>
           <div className="grid grid-cols-2 gap-2">
@@ -153,6 +164,7 @@ export function StepConfigForm({ type, label, config, onChange }: {
   const { data: templates } = useQuery<any>({ queryKey: ["/api/messaging/meta-whatsapp/templates"], enabled: type === "send_whatsapp", retry: false });
   const { data: designs } = useQuery<{ data: { designs: Array<{ id: string; name: string }> } }>({ queryKey: ["/api/email-designs"], enabled: type === "send_email", retry: false });
   const { data: assignees } = useQuery<{ data: Array<{ type: string; id: string; name: string }> }>({ queryKey: ["/api/tasks/assignees"], enabled: type === "create_task", retry: false });
+  const { data: taskTemplates } = useQuery<{ data: Array<{ id: string; name: string }> }>({ queryKey: ["/api/tasks/templates"], enabled: type === "create_tasks_from_template", retry: false });
 
   return (
     <div className="space-y-4" data-testid={`step-form-${type}`}>
@@ -269,6 +281,19 @@ export function StepConfigForm({ type, label, config, onChange }: {
           </Field>
           <Field label="Details (optional)"><Textarea rows={2} value={config.description ?? ""} onChange={(e) => set({ description: e.target.value || undefined })} /></Field>
           <Placeholders />
+        </>
+      )}
+      {type === "create_tasks_from_template" && (
+        <>
+          <Field label="Task template" hint="Its tasks are created for the contact and assigned by the template's rule (e.g. the best field staff), who get them on WhatsApp / SMS.">
+            <Select value={config.templateId ?? ""} onValueChange={(v) => set({ templateId: v })}>
+              <SelectTrigger data-testid="select-step-template"><SelectValue placeholder="Choose a template" /></SelectTrigger>
+              <SelectContent>{(taskTemplates?.data ?? []).map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}</SelectContent>
+            </Select>
+          </Field>
+          <Field label="Due in (days from today)" hint="At the template's time of day.">
+            <Input type="number" min={0} max={365} value={config.inDays ?? 0} onChange={(e) => set({ inDays: Number(e.target.value) })} />
+          </Field>
         </>
       )}
       {type === "notify_staff" && (

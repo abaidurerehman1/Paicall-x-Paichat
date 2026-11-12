@@ -12,6 +12,7 @@
  * ============================================================
  */
 
+import { pronunciationInstruction } from "@shared/voice";
 import { firstWords } from "../../../calling/greeting";
 import WebSocket from "ws";
 import axios from "axios";
@@ -350,7 +351,8 @@ BACKGROUND NOISE HANDLING:
 - Only respond to the primary caller's direct speech addressed to you.
 - Do NOT change topics, repeat yourself, or restart based on background conversations or sounds.`;
 
-    const enhancedInstructions = agentConfig.systemPrompt + functionCallingRequirements;
+    // AGT-07: the workspace's pronunciations (this engine speaks the model's own text).
+    const enhancedInstructions = agentConfig.systemPrompt + functionCallingRequirements + pronunciationInstruction(agentConfig.pronunciations ?? []);
 
     const sessionConfig = {
       type: "session.update",

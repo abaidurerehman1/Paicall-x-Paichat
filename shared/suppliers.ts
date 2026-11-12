@@ -93,6 +93,17 @@ const HEADER: Record<string, string> = {
 };
 const LIST = /\s*[;|]\s*|\s*,\s*/;
 
+const SYNONYMS: Record<string, SupplierCategory> = {
+  ac: "ac", "air conditioning": "ac", "air con": "ac", aircon: "ac", hvac: "ac", heating: "ac", "ac technician": "ac",
+  plumber: "plumbing", leak: "plumbing", "water leak": "plumbing", drain: "plumbing",
+  electrician: "electrical", "power cut": "electrical",
+  locksmith: "lock_access", locks: "lock_access", lock: "lock_access", "door lock": "lock_access", keys: "lock_access", "smart lock": "lock_access",
+  "pest control": "pest", exterminator: "pest",
+  internet: "wifi", "wi-fi": "wifi", router: "wifi",
+  appliances: "appliance", "washing machine": "appliance", fridge: "appliance", oven: "appliance",
+  cleaner: "cleaning", "deep clean": "cleaning", housekeeping: "cleaning",
+};
+
 function categoryOf(v: string): SupplierCategory | null {
   const t = v.trim().toLowerCase();
   if (!t) return null;
@@ -100,8 +111,23 @@ function categoryOf(v: string): SupplierCategory | null {
   if (key) return key as SupplierCategory;
   const byLabel = (Object.entries(SUPPLIER_CATEGORY_LABEL) as Array<[SupplierCategory, string]>).find(([, l]) => l.toLowerCase() === t || l.toLowerCase().split(" / ").includes(t));
   if (byLabel) return byLabel[0];
-  const synonyms: Record<string, SupplierCategory> = { "air conditioning": "ac", hvac: "ac", heating: "ac", plumber: "plumbing", electrician: "electrical", locksmith: "lock_access", locks: "lock_access", "pest control": "pest", internet: "wifi", appliances: "appliance" };
-  return synonyms[t] ?? null;
+  return SYNONYMS[t] ?? null;
+}
+
+/**
+ * DSH-06: the supplier category for a trade in plain words ("a locksmith", "plumber", "AC repair"), or null.
+ * Exact names and labels first, then the longest known phrase found in the text.
+ */
+export function supplierCategoryFor(text: string): SupplierCategory | null {
+  const t = text.trim().toLowerCase().replace(/^(a|an|the)\s+/, "").replace(/s$/, "");
+  const direct = categoryOf(t) ?? categoryOf(text);
+  if (direct) return direct;
+  // Whole words only ("lock" in "a lock is broken", not in "blocked drain"), plural or not.
+  const words = ` ${text.toLowerCase().replace(/[^a-z0-9-]+/g, " ").trim()} `;
+  const found = Object.keys(SYNONYMS)
+    .filter((k) => words.includes(` ${k} `) || words.includes(` ${k}s `))
+    .sort((a, b) => b.length - a.length)[0];
+  return found ? SYNONYMS[found] : null;
 }
 
 /** One CSV row (any header case / common names) → supplier input, or why it can't be imported. */

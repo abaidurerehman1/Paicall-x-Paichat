@@ -135,7 +135,13 @@ export async function runReplyJob(): Promise<number> {
   return rows.length;
 }
 
+/** IND-06: the AI used for a reply is metered for its workspace. */
 async function processReply(r: any) {
+  const { withUsageUser } = await import("../usage/context");
+  return withUsageUser(r.user_id, () => processReplyFor(r));
+}
+
+async function processReplyFor(r: any) {
   const { rows } = await utcQuery(pool,
     `SELECT m.body, m.metadata, g.display_name, g.first_name, g.last_name, g.primary_phone, g.primary_email, c.contact_address, a.name AS automation_name,
        (SELECT o.body FROM conversation_messages o JOIN conversations oc ON oc.id = o.conversation_id

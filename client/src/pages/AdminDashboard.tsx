@@ -1,3 +1,4 @@
+import { PlanUsageLimits } from "@/components/billing/UsagePanels";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -653,6 +654,7 @@ function BillingPanel() {
         
         <TabsContent value="plans" className="mt-6 space-y-4">
           <PlanManagement />
+          <PlanUsageLimits />
           <LLMModelsManagement />
         </TabsContent>
         

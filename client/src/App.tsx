@@ -23,6 +23,7 @@ import { useQuery } from "@tanstack/react-query";
 const SignInPage = lazy(() => import("@/pages/SignInPage"));
 const SignUpPage = lazy(() => import("@/pages/SignUpPage"));
 const Dashboard = lazy(() => import("@/pages/Dashboard"));
+const CommandDashboard = lazy(() => import("@/pages/CommandDashboard"));
 const Campaigns = lazy(() => import("@/pages/Campaigns"));
 const CampaignDetail = lazy(() => import("@/pages/CampaignDetail"));
 const Calls = lazy(() => import("@/pages/Calls"));
@@ -52,6 +53,8 @@ const ProspectingPage = lazy(() => import("@/pages/ProspectingPage"));
 const ProspectSearchPage = lazy(() => import("@/pages/ProspectSearchPage"));
 const EmailDesignsPage = lazy(() => import("@/pages/EmailDesignsPage"));
 const EmailDesignerPage = lazy(() => import("@/pages/EmailDesignerPage"));
+const PipelinesPage = lazy(() => import("@/pages/PipelinesPage"));
+const OnboardingPage = lazy(() => import("@/pages/OnboardingPage"));
 const PropertiesPage = lazy(() => import("@/pages/PropertiesPage"));
 const PropertyDetailPage = lazy(() => import("@/pages/PropertyDetailPage"));
 const ReservationsPage = lazy(() => import("@/pages/ReservationsPage"));
@@ -418,8 +421,9 @@ function UserRouter() {
                   <Route path="/">
                     <Redirect to="/app" />
                   </Route>
-                  <Route path="/app" component={Dashboard} />
-                  <Route path="/app/dashboard" component={Dashboard} />
+                  <Route path="/app" component={CommandDashboard} />
+                  <Route path="/app/dashboard" component={CommandDashboard} />
+                  <Route path="/app/call-dashboard" component={Dashboard} />
                   <Route path="/app/attention" component={AttentionPage} />
                   <Route path="/app/briefing" component={BriefingPage} />
                   <Route path="/app/campaigns/:id" component={CampaignDetail} />
@@ -458,6 +462,8 @@ function UserRouter() {
                   <Route path="/app/contacts" component={AllContacts} />
                   <Route path="/app/analytics" component={Analytics} />
                   <Route path="/app/crm/inbound" component={LeadIntakePage} />
+                  <Route path="/app/crm/pipelines" component={PipelinesPage} />
+                  <Route path="/app/onboarding" component={OnboardingPage} />
                   <Route path="/app/crm" component={CRMPage} />
                   <Route path="/app/tools/widgets" component={WidgetsPage} />
                   <Route path="/app/billing" component={Billing} />
@@ -540,8 +546,9 @@ function TeamMemberRouter() {
                   <Route path="/">
                     <Redirect to="/app" />
                   </Route>
-                  <Route path="/app" component={Dashboard} />
-                  <Route path="/app/dashboard" component={Dashboard} />
+                  <Route path="/app" component={CommandDashboard} />
+                  <Route path="/app/dashboard" component={CommandDashboard} />
+                  <Route path="/app/call-dashboard" component={Dashboard} />
                   <Route path="/app/attention" component={AttentionPage} />
                   <Route path="/app/briefing" component={BriefingPage} />
                   <Route path="/app/campaigns/:id" component={CampaignDetail} />
@@ -580,6 +587,8 @@ function TeamMemberRouter() {
                   <Route path="/app/contacts" component={AllContacts} />
                   <Route path="/app/analytics" component={Analytics} />
                   <Route path="/app/crm/inbound" component={LeadIntakePage} />
+                  <Route path="/app/crm/pipelines" component={PipelinesPage} />
+                  <Route path="/app/onboarding" component={OnboardingPage} />
                   <Route path="/app/crm" component={CRMPage} />
                   <Route path="/app/tools/widgets" component={WidgetsPage} />
                   <Route path="/app/tools" component={ToolsPage} />

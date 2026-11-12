@@ -12,12 +12,13 @@ import { ASSIGNEE_TYPES, TASK_PRIORITIES, TASK_TYPES } from "@shared/tasks";
 
 export const TRIGGER_TYPES = [
   "lead_created", "form_submitted", "message_received", "call_completed", "booking", "task_overdue", "schedule", "manual",
+  "lead_stage_changed",
 ] as const;
 export type TriggerType = (typeof TRIGGER_TYPES)[number];
 
 export const NODE_TYPES = [
   "send_email", "send_sms", "send_whatsapp", "place_call", "wait", "condition", "update_contact", "update_lead",
-  "create_task", "notify_staff", "request_approval", "webhook",
+  "create_task", "notify_staff", "request_approval", "webhook", "create_tasks_from_template",
 ] as const;
 export type NodeType = (typeof NODE_TYPES)[number];
 
@@ -52,6 +53,11 @@ export const triggerSchema = z.discriminatedUnion("type", [
     }),
   }),
   z.object({ type: z.literal("manual"), config: z.object({}).default({}) }),
+  // IND-05: a CRM lead moves into a stage (its key, e.g. "quote_sent"), optionally only in one pipeline.
+  z.object({
+    type: z.literal("lead_stage_changed"),
+    config: z.object({ stage: shortText(100), pipelineId: z.string().regex(/^[0-9a-f-]{36}$/i).optional().or(z.literal("")) }),
+  }),
 ]);
 export type Trigger = z.infer<typeof triggerSchema>;
 
@@ -100,6 +106,9 @@ export const nodeConfigSchemas: Record<NodeType, z.ZodTypeAny> = {
     waitHours: z.number().min(1).max(720).default(48),
   }),
   webhook: z.object({ url: z.string().url().max(2_000), secret: z.string().max(200).optional() }),
+  // IND-05: the tasks of an OPS-06 template for the run's contact (field staff assigned by the template's rule), due
+  // `inDays` days from today at the template's time.
+  create_tasks_from_template: z.object({ templateId: z.string().regex(/^[0-9a-f-]{36}$/i, "Choose a task template"), inDays: z.number().int().min(0).max(365).default(0) }),
 };
 
 export const settingsSchema = z.object({
@@ -109,8 +118,8 @@ export const settingsSchema = z.object({
     end: hhmm.default("20:00"), // allowed until
     days: z.array(z.number().int().min(0).max(6)).min(1).max(7).default([0, 1, 2, 3, 4, 5, 6]),
   }).default({}),
-  // CMP-04: "customer" = the contact's lead reached a won stage (Lead intake → funnel settings).
-  exitOn: z.array(z.enum(["replied", "unsubscribed", "booked", "customer"])).default(["replied", "unsubscribed", "booked", "customer"]),
+  // CMP-04: "customer" = the contact's lead reached a won stage (Lead intake → funnel settings); IND-05: "lost" = a lost stage.
+  exitOn: z.array(z.enum(["replied", "unsubscribed", "booked", "customer", "lost"])).default(["replied", "unsubscribed", "booked", "customer"]),
   maxSteps: z.number().int().min(1).max(500).default(50),
   reenroll: z.enum(["never", "after_finish"]).default("never"),
 }).default({});

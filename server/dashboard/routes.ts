@@ -2,6 +2,9 @@
  * DSH-03 / DSH-05 API (signed in).
  *
  *   /api/attention                  GET   everything waiting for a person, for this viewer (team role aware)
+ *   /api/command-center/layout      GET   this person's dashboard layout (saved, else the industry default) and the widgets they can add
+ *                                   PUT   { widgets: [...] } · DELETE — back to the default
+ *   /api/command-center/widgets     GET   ?ids=pipeline,tasks,… → each widget's data (or its error), loaded in parallel
  *   /api/briefing                   GET   ?date=YYYY-MM-DD → the briefing (text included)
  *   /api/briefing/performance       GET   ?from&to&campaignId → calling results per campaign
  *   /api/briefing/schedule          GET PUT { enabled, time, days[], channels: { email, whatsapp } };  POST /send — send it now
@@ -12,6 +15,8 @@
  */
 import { Router, type Request, type Response } from "express";
 import { attentionList } from "./attention";
+import { getLayout, resetLayout, saveLayout, widgetData } from "./widgets";
+import { LayoutInputError } from "@shared/dashboard-widgets";
 import { briefing, campaignPerformance, DATE } from "./briefing";
 import { getBriefingSchedule, saveBriefingSchedule, sendBriefing } from "./jobs";
 import { briefingText, localDay } from "@shared/briefing";
@@ -46,6 +51,28 @@ function userIdOf(req: AuthedRequest) {
   return req.userId;
 }
 const memberOf = (req: AuthedRequest) => (req.isTeamMember && req.teamMember?.memberId ? req.teamMember : null);
+
+/** DSH-01: the command dashboard. */
+export function createCommandCenterRoutes(): Router {
+  const router = Router();
+  const viewerOf = (req: AuthedRequest) => {
+    const member = memberOf(req);
+    return { userId: userIdOf(req), memberId: member?.memberId ?? null, permissions: member ? member.permissions ?? {} : null };
+  };
+  const layoutError = (e: unknown) => (e instanceof LayoutInputError ? new HttpError(400, e.message) : e);
+  router.get("/layout", wrap(async (req, res) => res.json({ success: true, data: await getLayout(viewerOf(req)) })));
+  router.put("/layout", wrap(async (req, res) => {
+    try {
+      res.json({ success: true, data: await saveLayout(viewerOf(req), req.body) });
+    } catch (e) { throw layoutError(e); }
+  }));
+  router.delete("/layout", wrap(async (req, res) => res.json({ success: true, data: await resetLayout(viewerOf(req)) })));
+  router.get("/widgets", wrap(async (req, res) => {
+    const ids = String(req.query.ids ?? "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 30);
+    res.json({ success: true, data: await widgetData(viewerOf(req), ids) });
+  }));
+  return router;
+}
 
 export function createAttentionRoutes(): Router {
   const router = Router();

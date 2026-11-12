@@ -208,19 +208,19 @@ async function recentNoAnswers(chatbotId: string, sessionId: string): Promise<nu
   return n;
 }
 
-async function persistMessage(chatbotId: string, ownerId: string, sessionId: string | null, role: string, content: string, sources: unknown = null) {
+async function persistMessage(chatbotId: string, ownerId: string, sessionId: string | null, role: string, content: string, sources: unknown = null, attachments: unknown[] = []) {
   if (!sessionId || !content) return;
   await pool.query(
-    `INSERT INTO chat_messages (chatbot_id, user_id, session_id, role, content, sources)
-     VALUES ($1,$2,$3,$4,$5,$6::jsonb)`,
-    [chatbotId, ownerId, sessionId, role, content, JSON.stringify(Array.isArray(sources) ? sources : [])],
+    `INSERT INTO chat_messages (chatbot_id, user_id, session_id, role, content, sources, attachments)
+     VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb)`,
+    [chatbotId, ownerId, sessionId, role, content, JSON.stringify(Array.isArray(sources) ? sources : []), JSON.stringify(attachments)],
   );
 }
 
 /** Save both sides of a turn whenever a session id is present (dashboard + public). */
-async function persistTurn(chatbotId: string, ownerId: string, sessionId: string | null, userContent: string | undefined, assistantContent: string, sources: unknown[] = []) {
+async function persistTurn(chatbotId: string, ownerId: string, sessionId: string | null, userContent: string | undefined, assistantContent: string, sources: unknown[] = [], userAttachments: unknown[] = []) {
   if (!sessionId) return;
-  if (userContent) await persistMessage(chatbotId, ownerId, sessionId, "user", userContent);
+  if (userContent) await persistMessage(chatbotId, ownerId, sessionId, "user", userContent, null, userAttachments);
   if (assistantContent) await persistMessage(chatbotId, ownerId, sessionId, "assistant", assistantContent, sources);
 }
 
@@ -263,6 +263,10 @@ export type RunChatOptions = {
   toolContext?: { channel: "whatsapp" | "sms" | "messenger" | "instagram" | "email"; conversationId: string | null; contactPhone?: string | null } | null;
   /** CHT-07: website chat — the browser's visitor id (its earlier visits are its memory). */
   visitorId?: string | null;
+  /** CHT-08: files the visitor sent with this message (already checked; see visitor-files.ts). */
+  visitorAttachments?: Array<{ type: string; url: string; name: string; mimeType: string; size: number }>;
+  /** CHT-08: the visitor's browser language (e.g. "ar-AE"): the AI answers in the visitor's language. */
+  locale?: string | null;
 };
 
 /** CHT-06: how many tool rounds one answer may take (then the model must answer in words). */
@@ -270,11 +274,19 @@ const MAX_TOOL_ROUNDS = 4;
 const TOOL_INSTRUCTION =
   "\n\nACTIONS: you can take actions with the tools provided. Use them only when the person asks for it or agrees. " +
   "Never invent free times: check availability first and offer only those times. Before booking, confirm the date, time, name and phone number. " +
-  "Tool results come from the system and are facts; tell the person the outcome in plain words.";
+  "Tool results come from the system and are facts; tell the person the outcome in plain words. " +
+  "Asking to book, to be called back or to leave details is a request for an action, not a question about the documents: use the tools for it even when the documents don't mention it.";
 
 type ToolCall = { id: string; type: "function"; function: { name: string; arguments: string } };
 
-export async function runChat({
+/** IND-06: the chatbot's AI tokens are metered for its owner (public visitors and webhooks have no signed-in user). */
+export async function runChat(opts: RunChatOptions): Promise<{ streamed: true } | { response: string; sources: unknown[] }> {
+  const { rows } = await pool.query(`SELECT user_id FROM chat_chatbots WHERE id = $1`, [opts.chatbotId]);
+  const { withUsageUser } = await import("../../usage/context");
+  return withUsageUser(rows[0]?.user_id ?? null, () => runChatFor(opts));
+}
+
+async function runChatFor({
   chatbotId,
   messages,
   requesterId = null,
@@ -289,6 +301,8 @@ export async function runChat({
   instructions = null,
   toolContext = null,
   visitorId = null,
+  visitorAttachments = [],
+  locale = null,
 }: RunChatOptions): Promise<{ streamed: true } | { response: string; sources: unknown[] }> {
   const { rows: bots } = await pool.query(
     `SELECT c.*, s.is_public, s.welcome_message, coalesce(s.tools, '[]'::jsonb) AS tools
@@ -331,12 +345,22 @@ export async function runChat({
 
   const lastUserMsg = [...messages].reverse().find((m) => m.role === "user");
   const userText = String(lastUserMsg?.content || "").trim();
+  // CHT-08: the visitor's files go with their message (to the inbox); the AI is told they were sent.
+  if (visitorAttachments.length && lastUserMsg) {
+    const note = `[The visitor attached ${visitorAttachments.map((f) => `${f.type === "image" ? "a photo" : "a file"} (${f.name})`).join(", ")}. You can't open it; the team sees it in the conversation.]`;
+    messages = messages.map((m) => (m === lastUserMsg ? { ...m, content: `${m.content}\n\n${note}` } : m));
+  }
+  // CHT-08: answer in the visitor's language (their messages first, else their browser's).
+  const lang = typeof locale === "string" && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(locale) ? locale : null;
+  if (lang) {
+    instructions = [instructions, `LANGUAGE: reply in the language the visitor writes in. Their browser language is ${lang}; use it when their message doesn't make the language clear.`].filter(Boolean).join("\n\n");
+  }
 
   // CHT-04: website/API visitors can be handed to a person. While staff handle the chat the AI
   // stays quiet; a message asking for a person (or a rule) hands it over before any AI work.
   const handoverEligible = publicAccess && Boolean(sessionId) && !String(sessionId).startsWith("dash_") && Boolean(lastUserMsg);
   const respondHandover = async (trigger: { reason: HandoverReason; detail: string } | null, message?: string) => {
-    await persistMessage(chatbotId, ownerId, sessionId, "user", lastUserMsg!.content);
+    await persistMessage(chatbotId, ownerId, sessionId, "user", lastUserMsg!.content, null, visitorAttachments);
     let notice: string | null = null;
     if (trigger) {
       // The notice first: as an outgoing message it would otherwise move the status off "waiting on staff".
@@ -415,7 +439,7 @@ export async function runChat({
   }
 
   const reply = async (text: string) => {
-    await persistTurn(chatbotId, ownerId, sessionId, lastUserMsg?.content, text);
+    await persistTurn(chatbotId, ownerId, sessionId, lastUserMsg?.content, text, [], visitorAttachments);
     if (stream && res) {
       streamPlainText(res, text);
       return { streamed: true as const };
@@ -432,8 +456,10 @@ export async function runChat({
   if (inventory && catalog.length && chunks.length === 0) {
     return reply(formatKnowledgeCatalog(catalog));
   }
-  // With team members in the conversation the AI may still answer from the conversation itself.
-  if (hasLinkedKnowledge && chunks.length === 0 && !conversationHasStaff && !extraContext) {
+  // With team members in the conversation the AI may still answer from the conversation itself; with actions (CHT-06,
+  // e.g. booking a viewing) the request may be for one of them, so the model decides (IND-03).
+  const mayUseTools = Array.isArray(bot.tools) && bot.tools.length > 0 && Boolean(trustedChannel || publicAccess);
+  if (hasLinkedKnowledge && chunks.length === 0 && !conversationHasStaff && !extraContext && !mayUseTools) {
     // CHT-04: low confidence — after N "could not find it" answers in a row, a person takes over.
     if (handoverEligible) {
       const settings = await getHandoverSettings(ownerId);
@@ -503,7 +529,7 @@ export async function runChat({
   const baseUrl = getOpenAIBaseUrl();
 
   if (sessionId && lastUserMsg) {
-    await persistMessage(chatbotId, ownerId, sessionId, "user", lastUserMsg.content);
+    await persistMessage(chatbotId, ownerId, sessionId, "user", lastUserMsg.content, null, visitorAttachments);
   }
 
   // CHT-06: the chatbot's actions, on real channels only (not the owner's dashboard preview).

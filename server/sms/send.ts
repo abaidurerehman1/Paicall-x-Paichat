@@ -138,6 +138,11 @@ export async function sendSms(userId: string, m: SendSmsInput): Promise<SmsResul
   const n = await pickNumber(userId, m.to, m.numberId);
   if (!n) return { status: "failed", detail: m.numberId ? "The sending number is not in this account" : "Add a phone number to send SMS" };
   const body = smsBody(m.body, m.category);
+  // IND-06: the plan's SMS allowance (a "block" rule stops sending once it is used up).
+  const { smsSegments } = await import("@shared/sms");
+  const { checkUsage } = await import("../usage/service");
+  const allowed = await checkUsage(userId, "sms_segment", smsSegments(body).segments);
+  if (!allowed.allowed) return { status: "skipped", detail: `Not sent: ${allowed.message}` };
   let messageId: string;
   try {
     messageId = await deliver(n, m.to, body, smsStatusUrl(getDomain().replace(/\/+$/, ""), n.provider === "twilio" ? "twilio" : "plivo", userId));

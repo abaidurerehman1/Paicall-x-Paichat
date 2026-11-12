@@ -155,6 +155,8 @@ export const agents = pgTable("agents", {
   
   // ElevenLabs System Tools Configuration (for incoming agents)
   detectLanguageEnabled: boolean("detect_language_enabled").default(false),
+  // AGT-07: the voice per detected language [{ language: "ar", voiceId }] (ElevenLabs language presets / OpenAI voice per call language).
+  languageVoices: jsonb("language_voices").$type<Array<{ language: string; voiceId: string }>>().notNull().default(sql`'[]'::jsonb`),
   endConversationEnabled: boolean("end_conversation_enabled").default(false),
   appointmentBookingEnabled: boolean("appointment_booking_enabled").default(false),
   messagingEmailEnabled: boolean("messaging_email_enabled").default(false),
@@ -497,6 +499,12 @@ export const workspaces = pgTable("workspaces", {
   brandKit: jsonb("brand_kit").$type<Record<string, unknown>>(),
   // PRO-07: what the AI may do with prospects' replies (answer questions, offer and book meetings).
   prospectReplyPolicy: jsonb("prospect_reply_policy").$type<Record<string, unknown>>(),
+  // IND-01: the onboarding wizard's progress { step, goals, industry, completedAt, skippedAt }; null = finished / not needed.
+  onboarding: jsonb("onboarding").$type<Record<string, unknown>>(),
+  // AGT-07: how names and places are said on calls [{ term, sayAs }] (shared/pronunciation.ts), and the ElevenLabs
+  // dictionary made from it per ElevenLabs account { [credentialId]: { id, versionId, hash } }.
+  pronunciations: jsonb("pronunciations").$type<Array<{ term: string; sayAs: string }>>().notNull().default(sql`'[]'::jsonb`),
+  pronunciationDictionaries: jsonb("pronunciation_dictionaries").$type<Record<string, { id: string; versionId: string; hash: string }>>().notNull().default(sql`'{}'::jsonb`),
   // FIN-05: { missingInvoiceDays, duplicateWindowDays, digest } (server/finance/checks.ts)
   financeCheckSettings: jsonb("finance_check_settings").$type<Record<string, unknown>>(),
   // DSH-05: channels per notification type, quiet hours, digest time (shared/notifications.ts)
@@ -1181,6 +1189,56 @@ export const emailDesigns = pgTable("email_designs", {
   userIdx: index("idx_email_designs_user").on(table.userId, table.updatedAt.desc()),
 }));
 
+/** IND-02: custom field definitions per workspace and record type; the values live in each record's custom_fields. */
+export const customFieldDefs = pgTable("custom_field_defs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  entity: text("entity").notNull(), // contact | lead | property | task | ticket
+  key: text("key").notNull(), // the key in custom_fields, e.g. budget_aed
+  label: text("label").notNull(),
+  labelAr: text("label_ar"),
+  type: text("type").notNull(), // text | long_text | number | money | date | select | multi_select | checkbox | email | phone | url
+  options: text("options").array().notNull().default(sql`'{}'::text[]`),
+  currency: text("currency"),
+  required: boolean("required").notNull().default(false),
+  aiVisible: boolean("ai_visible").notNull().default(true), // given to the AI as context
+  position: integer("position").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  uniqueKey: uniqueIndex("uq_custom_field_defs_key").on(table.userId, table.entity, table.key),
+}));
+
+/** AGT-08: industry packs installed in a workspace, with what was created and the test results. */
+export const industryPackInstalls = pgTable("industry_pack_installs", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  packKey: text("pack_key").notNull(),
+  language: text("language").notNull(),
+  created: jsonb("created").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  tests: jsonb("tests").$type<Record<string, unknown>>(),
+  installedAt: timestamp("installed_at").notNull().defaultNow(),
+  testedAt: timestamp("tested_at"),
+}, (table) => ({
+  userIdx: index("idx_industry_pack_installs_user").on(table.userId, table.installedAt),
+}));
+
+/** IND-06: one row per billable action (SMS segments, WhatsApp, emails, prospect lookups, AI tokens, call minutes, properties). */
+export const usageEvents = pgTable("usage_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+  quantity: decimal("quantity", { precision: 14, scale: 3 }).notNull(),
+  credits: integer("credits").notNull().default(0), // overage charged for this record
+  overage: boolean("overage").notNull().default(false),
+  ref: text("ref"), // the action (message id, call id …): one record per action
+  meta: jsonb("meta").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  userKindIdx: index("idx_usage_events_user_kind").on(table.userId, table.kind, table.createdAt),
+  refUnique: uniqueIndex("uq_usage_events_ref").on(table.userId, table.kind, table.ref).where(sql`ref IS NOT NULL`),
+}));
+
 export type ProspectSource = typeof prospectSources.$inferSelect;
 export type Prospect = typeof prospects.$inferSelect;
 export type ProspectDataPoint = typeof prospectDataPoints.$inferSelect;
@@ -1324,6 +1382,7 @@ export const properties = pgTable("properties", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   ownerId: varchar("owner_id").references(() => propertyOwners.id, { onDelete: "set null" }),
+  customFields: jsonb("custom_fields").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`), // IND-02
   name: text("name").notNull(),
   addressLine: text("address_line"),
   city: text("city"),
@@ -1480,6 +1539,7 @@ export const maintenanceTickets = pgTable("maintenance_tickets", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   number: integer("number").notNull(), // per account: #1, #2 …
+  customFields: jsonb("custom_fields").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`), // IND-02
   propertyId: varchar("property_id").notNull().references(() => properties.id, { onDelete: "cascade" }),
   reservationId: varchar("reservation_id").references(() => reservations.id, { onDelete: "set null" }),
   conversationId: varchar("conversation_id").references(() => conversations.id, { onDelete: "set null" }),
@@ -1903,6 +1963,7 @@ export const tasks = pgTable("tasks", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   number: integer("number").notNull(), // per account, shown as #12
+  customFields: jsonb("custom_fields").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`), // IND-02
   type: text("type").notNull(),
   title: text("title").notNull(),
   description: text("description"),
@@ -2397,6 +2458,8 @@ export const voices = pgTable("voices", {
 export const plans = pgTable("plans", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull().unique(), // 'free' or 'pro'
+  // IND-06: monthly allowance per usage kind { kind: { included, rule: block | overage | prompt, overageCredits } }
+  usageLimits: jsonb("usage_limits").$type<Record<string, unknown>>(),
   displayName: text("display_name").notNull(),
   description: text("description").notNull(),
   monthlyPrice: decimal("monthly_price", { precision: 10, scale: 2 }).notNull(), // USD price
@@ -4312,9 +4375,36 @@ export type DemoSession = typeof demoSessions.$inferSelect;
 // ============================================================
 
 // Lead Stages - User-customizable pipeline stages
+/** IND-02: a lead pipeline (e.g. buyers vs owners), each with its own stages. Every account has a default one. */
+export const pipelines = pgTable("pipelines", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  isDefault: boolean("is_default").notNull().default(false),
+  position: integer("position").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  userIdx: index("idx_pipelines_user").on(table.userId, table.position),
+  oneDefault: uniqueIndex("uq_pipelines_default").on(table.userId).where(sql`is_default`),
+}));
+
+// DSH-01: each person's command-dashboard layout (owner = "owner", a team member = their id): widget names in order.
+export const dashboardLayouts = pgTable("dashboard_layouts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  memberKey: text("member_key").notNull().default("owner"),
+  widgets: jsonb("widgets").notNull().default(sql`'[]'::jsonb`),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  person: uniqueIndex("uq_dashboard_layouts_person").on(table.userId, table.memberKey),
+}));
+
 export const leadStages = pgTable("lead_stages", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  pipelineId: varchar("pipeline_id").references(() => pipelines.id, { onDelete: "cascade" }), // IND-02
   name: text("name").notNull(),
   color: text("color").notNull().default("#6B7280"), // Hex color for stage header
   order: integer("order").notNull().default(0), // Display order in Kanban
@@ -4351,6 +4441,7 @@ export const leads = pgTable("leads", {
   customFields: jsonb("custom_fields").$type<Record<string, unknown>>(),
   
   // Pipeline Status
+  pipelineId: varchar("pipeline_id").references(() => pipelines.id, { onDelete: "set null" }), // IND-02
   stageId: varchar("stage_id").references(() => leadStages.id, { onDelete: "set null" }),
   stage: text("stage").notNull().default("new"), // Fallback stage name: new, hot, appointment, form_submitted, follow_up, not_interested, no_answer
   
@@ -5352,6 +5443,8 @@ export const chatChatbotSettings = pgTable("chat_chatbot_settings", {
   tools: jsonb("tools").$type<string[]>().notNull().default(sql`'[]'::jsonb`),
   avatarUrl: text("avatar_url"),
   appearance: jsonb("appearance").notNull().default(sql`'{}'::jsonb`),
+  /** CHT-08: proactive message, uploads, consent notice, language (shared/chat-widget.ts). */
+  widget: jsonb("widget").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -5419,6 +5512,8 @@ export const chatMessages = pgTable("chat_messages", {
   role: text("role").notNull(), // 'user' | 'assistant'
   content: text("content").notNull(),
   sources: jsonb("sources").default(sql`'[]'::jsonb`),
+  /** CHT-08: files the visitor sent with this message [{ type, url, name, mimeType, size }]. */
+  attachments: jsonb("attachments").$type<Array<Record<string, unknown>>>().notNull().default(sql`'[]'::jsonb`),
   feedback: text("feedback"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
@@ -5954,6 +6049,37 @@ export const crmLinks = pgTable("crm_links", {
 }, (table) => ({
   local: uniqueIndex("uq_crm_links_local").on(table.connectionId, table.localType, table.localId, table.remoteType),
   remote: index("idx_crm_links_remote").on(table.connectionId, table.remoteType, table.remoteId),
+}));
+
+/** FIN-06: a finance sync per Xero / QuickBooks / Google Sheets connection (settings: shared/finance-sync.ts). */
+export const financeSyncStates = pgTable("finance_sync_states", {
+  connectionId: varchar("connection_id").primaryKey().references(() => integrationConnections.id, { onDelete: "cascade" }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(),
+  settings: jsonb("settings").$type<Record<string, unknown>>().notNull().default(sql`'{}'::jsonb`),
+  lastPushAt: timestamp("last_push_at"), // Sheets: the records were written as of this time
+  lastRunAt: timestamp("last_run_at"),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+/** FIN-06: which finance record (bill) or supplier (contact / vendor) is which in the accounting tool, and what was sent. */
+export const financeSyncLinks = pgTable("finance_sync_links", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  connectionId: varchar("connection_id").notNull().references(() => integrationConnections.id, { onDelete: "cascade" }),
+  localType: text("local_type").notNull(), // bill (a finance record) | supplier
+  localId: varchar("local_id").notNull(),
+  remoteId: text("remote_id"), // null: not sent yet (last_error says why)
+  remoteUrl: text("remote_url"),
+  pushedHash: text("pushed_hash"),
+  attachments: text("attachments").array().notNull().default(sql`'{}'::text[]`), // finance file ids already attached
+  lastError: text("last_error"),
+  syncedAt: timestamp("synced_at").notNull().defaultNow(),
+}, (table) => ({
+  local: uniqueIndex("uq_finance_sync_links_local").on(table.connectionId, table.localType, table.localId),
+  user: index("idx_finance_sync_links_user").on(table.userId, table.localType, table.localId),
 }));
 
 /** CAL-07: the one outcome of each completed call (every engine), and what it set off. */

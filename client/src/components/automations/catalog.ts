@@ -4,14 +4,14 @@
  */
 import {
   Bell, CalendarCheck, CheckSquare, ClipboardList, Clock, FileText, GitBranch, Globe, Mail, MessageCircle, MessageSquare,
-  Pencil, Phone, PhoneCall, ShieldCheck, Sparkles, UserCheck, UserPlus, type LucideIcon,
+  ListChecks, Pencil, Phone, PhoneCall, ShieldCheck, Sparkles, UserCheck, UserPlus, Workflow, type LucideIcon,
 } from "lucide-react";
 
 export type StepType =
   | "send_email" | "send_sms" | "send_whatsapp" | "place_call" | "wait" | "condition" | "update_contact" | "update_lead"
-  | "create_task" | "notify_staff" | "request_approval" | "webhook";
+  | "create_task" | "notify_staff" | "request_approval" | "webhook" | "create_tasks_from_template";
 
-export type TriggerType = "lead_created" | "form_submitted" | "message_received" | "call_completed" | "booking" | "task_overdue" | "schedule" | "manual";
+export type TriggerType = "lead_created" | "form_submitted" | "message_received" | "call_completed" | "booking" | "task_overdue" | "schedule" | "manual" | "lead_stage_changed";
 
 export const STEPS: Record<StepType, { label: string; group: "Send" | "Flow" | "Update" | "Team"; icon: LucideIcon; defaults: Record<string, unknown>; handles?: string[] }> = {
   send_email: { label: "Send email", group: "Send", icon: Mail, defaults: { subject: "Hi {{contact.firstName}}", body: "" } },
@@ -24,6 +24,7 @@ export const STEPS: Record<StepType, { label: string; group: "Send" | "Flow" | "
   update_contact: { label: "Update contact", group: "Update", icon: Pencil, defaults: { addTags: [], removeTags: [] } },
   update_lead: { label: "Move CRM lead", group: "Update", icon: UserPlus, defaults: { stage: "" } },
   create_task: { label: "Create task", group: "Team", icon: CheckSquare, defaults: { title: "", dueInHours: 24, type: "follow_up", priority: "normal" } },
+  create_tasks_from_template: { label: "Tasks from template", group: "Team", icon: ListChecks, defaults: { templateId: "", inDays: 0 } },
   notify_staff: { label: "Notify staff", group: "Team", icon: Bell, defaults: { title: "", message: "" } },
   webhook: { label: "Call webhook", group: "Team", icon: Globe, defaults: { url: "https://" } },
 };
@@ -37,6 +38,7 @@ export const TRIGGERS: Record<TriggerType, { label: string; icon: LucideIcon; hi
   task_overdue: { label: "Task overdue", icon: ClipboardList, hint: "A task about a contact (from Tasks, an automation or the AI) passes its due time." },
   schedule: { label: "Schedule", icon: Sparkles, hint: "Every day or week at a set time, for contacts with a tag." },
   manual: { label: "Manual", icon: UserCheck, hint: "You choose who to enroll (contacts, a tag, or everyone)." },
+  lead_stage_changed: { label: "Lead moved to stage", icon: Workflow, hint: "A CRM lead moves into a stage (e.g. Quote sent), optionally in one pipeline." },
 };
 
 export const PLACEHOLDERS = ["{{contact.firstName}}", "{{contact.name}}", "{{contact.email}}", "{{contact.phone}}", "{{contact.company}}"];
@@ -76,6 +78,7 @@ export function summarize(type: StepType, c: any): string {
     case "update_contact": return [c.addTags?.length ? `+${c.addTags.join(", +")}` : "", c.removeTags?.length ? `−${c.removeTags.join(", −")}` : ""].filter(Boolean).join(" ") || "Tags / fields";
     case "update_lead": return c.stage ? `Stage → ${c.stage}` : "Choose a stage";
     case "create_task": return c.title || "Task title";
+    case "create_tasks_from_template": return c.templateId ? `Template's tasks, due in ${c.inDays ?? 0} day(s)` : "Choose a task template";
     case "notify_staff": return c.title || "Notification title";
     case "webhook": return c.url || "URL";
   }

@@ -197,8 +197,10 @@ const DEFAULT_EXPRESSIVE_AUDIO_TAGS = [
 // ElevenLabs requires mixed API versions:
 // - v1 for /convai/agents endpoints (agent management)
 // - v2 for /voices endpoint (voice fetching)
-const ELEVENLABS_V1_BASE_URL = "https://api.elevenlabs.io/v1";
-const ELEVENLABS_V2_BASE_URL = "https://api.elevenlabs.io/v2";
+// AGT-07: ELEVENLABS_API_BASE points the agent / voice / dictionary API elsewhere outside production (tests).
+const ELEVENLABS_API_ROOT = ((process.env.NODE_ENV !== "production" && process.env.ELEVENLABS_API_BASE) || "https://api.elevenlabs.io").replace(/\/+$/, "");
+const ELEVENLABS_V1_BASE_URL = `${ELEVENLABS_API_ROOT}/v1`;
+const ELEVENLABS_V2_BASE_URL = `${ELEVENLABS_API_ROOT}/v2`;
 
 // In-memory cache for workspace tool IDs 
 // Keyed by "{apiKeyPrefix}:{toolName}" to prevent cross-workspace confusion
@@ -2062,6 +2064,22 @@ You are a script reader, not a conversational AI. Execute the workflow mechanica
    * @param payload - Raw payload to send to ElevenLabs
    * @returns Updated agent
    */
+  /** AGT-07: a pronunciation dictionary from alias rules; returns its id and version. */
+  async createPronunciationDictionary(name: string, rules: Array<{ type: "alias"; string_to_replace: string; alias: string }>): Promise<{ id: string; versionId: string }> {
+    const r = await this.request<{ id: string; version_id: string }>("/pronunciation-dictionaries/add-from-rules", {
+      method: "POST", body: JSON.stringify({ name: name.slice(0, 100), rules }),
+    });
+    return { id: r.id, versionId: r.version_id };
+  }
+
+  /** AGT-07: replaces a dictionary's rules (a new version). */
+  async setPronunciationRules(dictionaryId: string, rules: Array<{ type: "alias"; string_to_replace: string; alias: string }>): Promise<{ id: string; versionId: string }> {
+    const r = await this.request<{ id: string; version_id: string }>(`/pronunciation-dictionaries/${encodeURIComponent(dictionaryId)}/set-rules`, {
+      method: "POST", body: JSON.stringify({ rules }),
+    });
+    return { id: r.id ?? dictionaryId, versionId: r.version_id };
+  }
+
   async patchAgentRaw(agentId: string, payload: Record<string, any>): Promise<ElevenLabsAgent> {
     console.log(`📤 Raw PATCH to agent ${agentId}:`, JSON.stringify(payload, null, 2));
     

@@ -67,6 +67,7 @@ function matches(trigger: any, event: { type: string; payload: Record<string, an
       return p.phase === "ended" && (!c.status || same(c.status, p.status));
     case "booking": return same(c.event || "created", p.event);
     case "task_overdue": return true;
+    case "lead_stage_changed": return same(c.stage, p.stage) && (!c.pipelineId || same(c.pipelineId, p.pipelineId));
     default: return false;
   }
 }
@@ -124,12 +125,16 @@ async function processEvents(): Promise<number> {
           await exitRunsForContact(e.user_id, e.global_contact_id, "booked", at);
           await prospectEvent(e.user_id, e.global_contact_id, "booked");
         }
-        // CMP-04: became a customer (lead moved to a won stage).
+        // CMP-04: became a customer (lead moved to a won stage); IND-05: or lost (e.g. a quote declined).
         if (e.type === "lead_stage_changed" && e.payload?.stage) {
           const { getFunnelSettings } = await import("../inbound/funnel");
-          if ((await getFunnelSettings(e.user_id)).wonStages.includes(String(e.payload.stage))) {
+          const funnel = await getFunnelSettings(e.user_id);
+          const stage = String(e.payload.stage);
+          if (funnel.wonStages.includes(stage)) {
             await exitRunsForContact(e.user_id, e.global_contact_id, "customer", at);
             await prospectEvent(e.user_id, e.global_contact_id, "customer");
+          } else if (funnel.lostStages.includes(stage)) {
+            await exitRunsForContact(e.user_id, e.global_contact_id, "lost", at);
           }
         }
         for (const a of live) {

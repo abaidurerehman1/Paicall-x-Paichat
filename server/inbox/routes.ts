@@ -84,6 +84,11 @@ export function createInboxRoutes(): Router {
     res.json({ success: true });
   }));
 
+  // CHT-08: a photo / PDF a website visitor sent in the chat
+  router.get("/chat-files/:fileId", wrap(async (req, res) => {
+    const { sendChatFile } = await import("../modules/chat/visitor-files");
+    await sendChatFile(req as any, res);
+  }));
   // INB-12: email attachments (downloads only) and the AI's drafts (one-click send / discard)
   router.get("/files/:fileId", wrap(async (req, res) => {
     const { fileFor, MailError } = await import("../mail/service");

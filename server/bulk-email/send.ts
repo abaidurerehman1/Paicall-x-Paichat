@@ -87,6 +87,14 @@ export async function sendBulkEmail(userId: string, input: BulkEmailInput, prelo
     return { status: "blocked", reason: check.reason, detail: check.detail };
   }
 
+  // IND-06: the plan's email allowance (a "block" rule stops sending once it is used up).
+  const { checkUsage, recordUsage } = await import("../usage/service");
+  const allowed = await checkUsage(userId, "email", 1);
+  if (!allowed.allowed) {
+    await log(userId, domain, check.address, input.subject, category, "blocked", { error: allowed.message, reference: input.reference });
+    return { status: "blocked", reason: "usage_limit", detail: allowed.message ?? "Email allowance used up" };
+  }
+
   const quota = await takeDomainQuota(domain);
   if (!quota.ok) return { status: "throttled", retryAfterSeconds: quota.retryAfterSeconds, window: quota.window };
 
@@ -100,6 +108,7 @@ export async function sendBulkEmail(userId: string, input: BulkEmailInput, prelo
       replyTo: input.replyTo ?? undefined, headers: body.headers, tags: { category, workspace: userId },
     });
     const messageId = await log(userId, domain, check.address, input.subject, category, "sent", { providerMessageId: sent.id, reference: input.reference });
+    await recordUsage(userId, "email", 1, { ref: `email:${messageId}`, meta: { category } });
     return { status: "sent", messageId, providerMessageId: sent.id };
   } catch (err) {
     const error = err instanceof ProviderError ? err.message : (err as Error).message;

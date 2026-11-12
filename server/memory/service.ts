@@ -144,10 +144,16 @@ export function startMemoryJob() {
  * Verified channels: the contact's summary. Website chat: only this browser's earlier visits (visitorId).
  */
 export async function contextForConversation(userId: string, conversationId: string | null, visitorId?: string | null): Promise<string | null> {
-  if (!conversationId || !(await getMemorySettings(userId)).enabled) return null;
+  if (!conversationId) return null;
   const { rows } = await utcQuery(pool, `SELECT channel, global_contact_id FROM conversations WHERE id = $1 AND user_id = $2`, [conversationId, userId]);
   const conv = rows[0];
   if (!conv) return null;
+  // IND-02: the CRM's custom fields marked "AI may see", on verified channels only (never for an anonymous visitor).
+  const known = isVerifiedChannel(conv.channel) && conv.global_contact_id
+    ? await import("../custom-fields/service").then((m) => m.aiContextFor(userId, conv.global_contact_id)).catch(() => "")
+    : "";
+  const withKnown = (s: string | null) => (known ? `${s ?? ""}\n\n${known}` : s);
+  if (!(await getMemorySettings(userId)).enabled) return withKnown(null);
   const mem = isVerifiedChannel(conv.channel) && conv.global_contact_id ? await memoryOf(userId, conv.global_contact_id) : null;
   let visitor: string | null = null;
   if (conv.channel === "web_chat" && visitorId && VISITOR_ID.test(visitorId)) {
@@ -162,5 +168,5 @@ export async function contextForConversation(userId: string, conversationId: str
       visitor = prev.map((m) => `[${new Date(m.created_at).toISOString().slice(0, 10)}] ${m.direction === "inbound" ? "Visitor" : "You"}: ${String(m.body).slice(0, 300)}`).join("\n");
     }
   }
-  return memoryContext(mem, visitor);
+  return withKnown(memoryContext(mem, visitor));
 }

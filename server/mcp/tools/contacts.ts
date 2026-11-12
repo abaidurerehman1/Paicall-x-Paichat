@@ -86,7 +86,9 @@ export function registerContactTools(server: McpServer, ctx: McpAuthContext): vo
         const contact = await getContact(ctx.userId, globalContactId);
         const n = timelineLimit ?? 30;
         const timeline = n > 0 ? await getTimeline(ctx.userId, contact.id, { limit: n }) : [];
-        return jsonResult({ ...contact, globalContactId: contact.id, timeline });
+        const customFields = await import("../../custom-fields/service")
+          .then(({ labelled }) => labelled(ctx.userId, "contact", (contact as any).customFields)).catch(() => (contact as any).customFields ?? {});
+        return jsonResult({ ...contact, globalContactId: contact.id, customFields, timeline });
       } catch (e) {
         if (e instanceof GlobalContactError && e.status === 404) return notFoundResult(`No contact found with id "${globalContactId}"`);
         throw e;

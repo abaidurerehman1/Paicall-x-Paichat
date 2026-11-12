@@ -56,6 +56,7 @@ const CATEGORY_PATH: Record<string, string> = {
   Conversations: "/api/conversations",
   Dashboard: "/api/dashboard",
   Approvals: "/api/approvals",
+  Messaging: "/api/messaging-campaigns",
 };
 
 export function toolPath(name: string, category: string): string {
@@ -64,9 +65,10 @@ export function toolPath(name: string, category: string): string {
 }
 
 export function toolMethod(name: string, risk: Risk): string {
+  if (/^draft_/.test(name)) return "POST"; // creates a draft: a team member needs the right to create
   if (risk === "low") return "GET";
   if (/^delete_/.test(name)) return "DELETE";
-  if (/^(create|execute|request|book|send|report|record|buy|generate|add|test)_/.test(name)) return "POST";
+  if (/^(create|execute|request|book|send|report|record|buy|generate|add|test|launch)_/.test(name)) return "POST";
   return "PATCH";
 }
 

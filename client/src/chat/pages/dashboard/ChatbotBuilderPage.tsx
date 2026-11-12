@@ -13,6 +13,8 @@ import { Slider } from "@/chat/components/ui/slider";
 import { ArrowLeft, Save, Send, Loader2 } from "lucide-react";
 import { DOCS_ONLY_HINT } from "@/chat/lib/docsPrompt";
 import { CHAT_TOOL_INFO, CHAT_TOOL_NAMES } from "@shared/chat-tools";
+import { DEFAULT_WIDGET, widgetOf, type WidgetSettings } from "@shared/chat-widget";
+import { WidgetSettingsPanel } from "@/chat/components/dashboard/WidgetSettingsPanel";
 
 type Msg = { role: "user" | "assistant"; content: string };
 
@@ -34,6 +36,7 @@ const ChatbotBuilderPage = () => {
   const [primaryColor, setPrimaryColor] = useState("#0f766e");
   const [leadCapture, setLeadCapture] = useState(false);
   const [tools, setTools] = useState<string[]>([]);
+  const [widget, setWidget] = useState<WidgetSettings>(DEFAULT_WIDGET);
   const [isPublic, setIsPublic] = useState(true);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [chatbotType, setChatbotType] = useState("knowledge");
@@ -58,6 +61,7 @@ const ChatbotBuilderPage = () => {
         setPrimaryColor(r.settings?.primary_color || "#0f766e");
         setLeadCapture(Boolean(r.settings?.lead_capture_enabled));
         setTools(Array.isArray(r.settings?.tools) ? r.settings.tools : []);
+        setWidget(widgetOf(r.settings?.widget));
         setIsPublic(r.settings?.is_public !== false);
         const appearance = r.settings?.appearance || {};
         setVoiceEnabled(
@@ -110,6 +114,7 @@ const ChatbotBuilderPage = () => {
           primary_color: primaryColor,
           lead_capture_enabled: leadCapture,
           tools,
+          widget,
           is_public: isPublic,
           appearance: { builder: true, voice_enabled: voiceEnabled },
         }),
@@ -218,7 +223,11 @@ const ChatbotBuilderPage = () => {
                 <TabsTrigger value="appearance">Appearance</TabsTrigger>
                 <TabsTrigger value="knowledge">Knowledge</TabsTrigger>
                 <TabsTrigger value="actions" data-testid="tab-chatbot-actions">Actions</TabsTrigger>
+                <TabsTrigger value="widget" data-testid="tab-chatbot-widget">Widget</TabsTrigger>
               </TabsList>
+              <TabsContent value="widget" className="mt-4">
+                <WidgetSettingsPanel value={widget} onChange={setWidget} />
+              </TabsContent>
               <TabsContent value="config" className="space-y-3 mt-4">
                 <div className="space-y-2">
                   <Label>Name</Label>

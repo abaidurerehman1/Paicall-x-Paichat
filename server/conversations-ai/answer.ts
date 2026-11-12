@@ -55,6 +55,11 @@ async function conversation(id: string) {
 }
 
 export async function answerNow(i: AnswerInput) {
+  const { withUsageUser } = await import("../usage/context");
+  return withUsageUser(i.userId, () => answerFor(i));
+}
+
+async function answerFor(i: AnswerInput) {
   const conv = await conversation(i.conversationId);
   if (!conv || conv.user_id !== i.userId || isAiPaused(conv)) return;
   const { rows } = await pool.query(

@@ -13,6 +13,7 @@
  * ============================================================
  */
 
+import { openAiCallExtras } from "../../../voices/extras";
 import type { Server as HttpServer } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { TwilioOpenAIAudioBridge } from "../services/audio-bridge.service";
@@ -399,11 +400,19 @@ async function initializeSession(
 
     logger.info(`Creating session with ${agentConfig.tools?.length || 0} tools for ${callSid}`, undefined, "TwilioOpenAI Stream");
 
+    // AGT-07: pronunciations, and the voice set for the call's language
+    const extras = await openAiCallExtras(callRecord.userId, callRecord.agentId, ((callRecord.metadata as Record<string, unknown> | null)?.language as string | undefined) ?? null, agentConfig.voice);
+
     // Create the session with the Twilio WebSocket already connected
     await TwilioOpenAIAudioBridge.createSession({
       callSid,
       openaiApiKey: credential.apiKey,
-      agentConfig: { ...agentConfig, complianceGreeting: await callGreeting(callRecord.userId) },
+      agentConfig: {
+        ...agentConfig,
+        complianceGreeting: await callGreeting(callRecord.userId),
+        pronunciations: extras.pronunciations,
+        voice: extras.voice as typeof agentConfig.voice,
+      },
       twilioWs,
       streamSid: streamSid || undefined,
       fromNumber: callRecord.fromNumber || undefined,

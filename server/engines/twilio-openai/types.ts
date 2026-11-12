@@ -102,6 +102,8 @@ export interface AgentConfig {
   voice: OpenAIVoice;
   model: OpenAIRealtimeModel;
   systemPrompt: string;
+  /** AGT-07: how the workspace's names and places are said (added to the instructions). */
+  pronunciations?: Array<{ term: string; sayAs: string }>;
   firstMessage?: string;
   temperature?: number;
   tools?: AgentTool[];

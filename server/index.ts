@@ -5,6 +5,8 @@ import cookieParser from "cookie-parser";
 import compression from "compression";
 import helmet from "helmet";
 import { registerRoutes } from "./routes";
+import { usageContextMiddleware } from "./usage/context";
+import { installAiMeter } from "./usage/ai-meter";
 import { registerApiDocsPage } from "./routes/api-docs-page";
 function log(message: string, source = "express") {
   const formattedTime = new Date().toLocaleTimeString("en-US", {
@@ -337,6 +339,9 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 
 // Correlation ID middleware for distributed request tracing
 app.use(correlationIdMiddleware);
+// IND-06: each request runs in a usage context (whose workspace an AI call is for); AI tokens are metered.
+app.use(usageContextMiddleware);
+installAiMeter();
 
 // Simple health check endpoint for deployment
 app.get("/health", (_req, res) => {

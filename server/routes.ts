@@ -124,7 +124,7 @@ import { createHolidayHomesRoutes } from "./holiday-homes/routes";
 import { createMaintenanceRoutes } from "./holiday-homes/maintenance/routes";
 import { createFinanceRoutes } from "./finance/routes";
 import { createAssistantRoutes } from "./assistant/routes";
-import { createAttentionRoutes, createBriefingRoutes, createNotificationSettingsRoutes } from "./dashboard/routes";
+import { createAttentionRoutes, createBriefingRoutes, createCommandCenterRoutes, createNotificationSettingsRoutes } from "./dashboard/routes";
 import { startDashboardJobs } from "./dashboard/jobs";
 import { createSearchRoutes } from "./search/routes";
 import { createInboundRoutes, createPublicLeadRoutes } from "./inbound/routes";
@@ -152,6 +152,8 @@ import { createReplyRoutes } from "./replies/routes";
 import { startReplyJob } from "./replies/service";
 import { createCrmSyncRoutes } from "./crm-sync/routes";
 import { startCrmSyncJob } from "./crm-sync/service";
+import { createFinanceSyncRoutes } from "./finance-sync/routes";
+import { startFinanceSyncJob } from "./finance-sync/service";
 import { createPrivacyRoutes } from "./privacy/routes";
 import { startRetentionJob } from "./privacy/service";
 import { createAiEmployeeRoutes } from "./ai-employees/routes";
@@ -174,6 +176,10 @@ import { createAgentPerformanceRoutes } from "./agent-performance/routes";
 import { createAgentSandboxRoutes } from "./agent-sandbox/routes";
 import { createMessagingCampaignRoutes, createMessagingReviewRoutes } from "./messaging-campaigns/routes";
 import { createEmailDesignRoutes } from "./email-designs/routes";
+import { createCustomFieldRoutes, createPipelineRoutes } from "./custom-fields/routes";
+import { createAdminUsageRoutes, createUsageRoutes } from "./usage/routes";
+import { startUsageJobs } from "./usage/service";
+import { createIndustryPackRoutes, createOnboardingRoutes } from "./industry/routes";
 import { startCampaignJobs } from "./messaging-campaigns/service";
 import { createSmsStatusWebhooks, createTrackingRoutes } from "./messaging-tracking/routes";
 import { startReputationJob } from "./messaging-limits/service";
@@ -1939,6 +1945,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // INB-11: two-way sync with an external CRM (HubSpot)
   app.use("/api/crm-sync", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCrmSyncRoutes());
   startCrmSyncJob();
+  // FIN-06: supplier invoices → Xero / QuickBooks bills, finance records → a live Google Sheet
+  app.use("/api/finance-sync", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createFinanceSyncRoutes());
+  startFinanceSyncJob();
   // PLT-14: a person's data export / erasure, retention of recordings, transcripts and messages
   app.use("/api/privacy", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createPrivacyRoutes());
   startRetentionJob();
@@ -1971,6 +1980,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use("/api/messaging-campaigns", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createMessagingCampaignRoutes());
   // CMP-08: email designs and the brand kit
   app.use("/api/email-designs", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createEmailDesignRoutes());
+  // IND-02: custom fields and lead pipelines
+  app.use("/api/custom-fields", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCustomFieldRoutes());
+  app.use("/api/crm/pipelines", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createPipelineRoutes());
+  // IND-06: usage against the plan; admins set each plan's allowances
+  app.use("/api/usage", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createUsageRoutes());
+  app.use("/api/admin/usage-limits", createAdminUsageRoutes());
+  startUsageJobs();
+  // IND-01 / AGT-08: onboarding wizard and industry packs
+  app.use("/api/onboarding", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createOnboardingRoutes());
+  app.use("/api/industry-packs", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createIndustryPackRoutes());
   app.use("/api/admin/messaging-reviews", authenticateToken, requireRole("admin"), createMessagingReviewRoutes());
   startCampaignJobs();
   startReputationJob();
@@ -2005,6 +2024,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // DSH-02: the AI assistant · DSH-03: briefings · DSH-05: needs attention and notification channels · DSH-07: global search
   app.use("/api/assistant", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createAssistantRoutes());
   app.use("/api/attention", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createAttentionRoutes());
+  // DSH-01: the command dashboard (layout per person, widgets' data)
+  app.use("/api/command-center", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCommandCenterRoutes());
   app.use("/api/briefing", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createBriefingRoutes());
   app.use("/api/notification-settings", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createNotificationSettingsRoutes());
   app.use("/api/search", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createSearchRoutes());
@@ -2076,6 +2097,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     app.use(`${prefix}/v1/chat`, publicLimits.chat);
     app.use(`${prefix}/leads`, publicLimits.chatLeads);
     app.use(`${prefix}/feedback`, publicLimits.chatFeedback);
+    app.use(`${prefix}/chat/uploads`, publicLimits.chatUploads);
   }
   app.use("/api/chat-platform", createChatPlatformRouter());
   app.use("/api", createChatPublicCompatRouter());

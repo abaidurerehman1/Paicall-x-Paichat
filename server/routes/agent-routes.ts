@@ -13,6 +13,8 @@ import { IncomingAgentService } from "../services/incoming-agent";
 import { FlowAgentService } from "../services/flow-agent";
 import { setupRAGToolForAgent, isRAGEnabled } from "../services/rag-elevenlabs-tool";
 import { strictRateLimiter } from "../middleware/rateLimiter";
+import { applyAgentVoiceExtras, applyAgentVoiceExtrasLater } from "../voices/extras";
+import { normalizeLanguageVoices, VoiceInputError } from "@shared/voice";
 import { randomUUID } from "crypto";
 import { checkSufficientCredits, calculateCreditsForDuration, deductCallCredits } from "../services/credit-service";
 
@@ -795,7 +797,8 @@ export function createAgentRoutes(ctx: RouteContext): Router {
           }
         });
       }
-      
+
+      applyAgentVoiceExtrasLater(updatedAgent?.id); // AGT-07: pronunciations / voices per language
       res.json(updatedAgent);
     } catch (error: any) {
       console.error("Create agent error:", error);
@@ -1164,6 +1167,29 @@ export function createAgentRoutes(ctx: RouteContext): Router {
     }
   });
 
+  // AGT-07: the voice per detected language { languageVoices: [{ language, voiceId }] } (ElevenLabs agents switch to it
+  // when language detection is on; OpenAI realtime calls start with the voice for their language).
+  router.put("/api/agents/:id/language-voices", authenticateHybrid, async (req: AuthRequest, res: Response) => {
+    try {
+      const agent = await storage.getAgent(req.params.id);
+      if (!agent || agent.userId !== req.userId) return res.status(404).json({ error: "Agent not found" });
+      let languageVoices;
+      try { languageVoices = normalizeLanguageVoices(req.body?.languageVoices); } catch (e: any) {
+        if (e instanceof VoiceInputError) return res.status(400).json({ error: e.message });
+        throw e;
+      }
+      await storage.updateAgent(req.params.id, { languageVoices } as any);
+      let applied = false;
+      let warning: string | null = null;
+      try { applied = (await applyAgentVoiceExtras(req.params.id)).applied; } catch (e: any) { warning = `Saved, but ElevenLabs didn't take it: ${String(e?.message ?? e).slice(0, 200)}`; }
+      if (languageVoices.length && !agent.detectLanguageEnabled) warning = warning ?? "Turn on language detection so the agent switches voice when the caller's language changes.";
+      res.json({ languageVoices, applied, warning });
+    } catch (error: any) {
+      console.error("Language voices error:", error);
+      res.status(500).json({ error: "Failed to save the voices per language" });
+    }
+  });
+
   router.patch("/api/agents/:id", authenticateHybrid, async (req: AuthRequest, res: Response) => {
     // AGT-01: a saved agent's instructions go to its AI employee and the employee's other channels.
     res.on("finish", () => {
@@ -1396,6 +1422,7 @@ export function createAgentRoutes(ctx: RouteContext): Router {
         };
         await storage.updateAgent(req.params.id, flowAgentUpdateBody);
         const updatedAgent = await storage.getAgent(req.params.id);
+        applyAgentVoiceExtrasLater(req.params.id); // AGT-07
         return res.json(updatedAgent);
       }
 
@@ -1453,7 +1480,8 @@ export function createAgentRoutes(ctx: RouteContext): Router {
             console.error("Failed to sync Incoming agent to ElevenLabs:", error);
           }
         }
-        
+
+        applyAgentVoiceExtrasLater(req.params.id); // AGT-07
         return res.json(updatedAgent);
       }
 
