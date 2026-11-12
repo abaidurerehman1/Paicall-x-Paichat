@@ -449,6 +449,13 @@
       "when": 1794401656518,
       "tag": "0063_agt07_cht08_fin06",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1794464730455,
+      "tag": "0064_assistant_continue",
+      "breakpoints": true
     }
   ]
 }

@@ -5,10 +5,13 @@
  */
 
 const APP_PATH = /^\/app(\/|\?|#|$)/;
+/** "..", a backslash or an encoded dot / slash could climb out of /app once the browser resolves the path. */
+const ESCAPES = /(^|[/\\])\.\.([/\\?#]|$)|\\|%2e|%2f|%5c/i;
 
 /** The in-app path for `href`, or null when it is not a link into this app. `origins`: this site's own origins. */
 export function toAppPath(href: string, origins: string[] = []): string | null {
   const h = href.trim();
+  if (ESCAPES.test(h)) return null;
   if (APP_PATH.test(h) && !h.includes("//")) return h;
   // "app/crm", "https://app/crm", "http://app/crm" — the model dropped the leading slash or added a fake host.
   const fake = /^(?:https?:\/\/)?app(\/[^\s]*|\?[^\s]*)?$/i.exec(h);

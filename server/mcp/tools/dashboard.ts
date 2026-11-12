@@ -67,9 +67,9 @@ export function registerDashboardTools(server: McpServer, ctx: McpAuthContext): 
 
   server.registerTool("get_platform_help", {
     title: "How the platform works",
-    description: "Explains the platform's own features — what each does, where it is in the app and how to use it (lead intake, website forms, instant response, lead routing, the assistant, briefing, needs attention, notifications, search, approvals, automations). Use for questions like \"how does intake work?\" or \"how do I add a website form?\". Without a question it lists the features.",
+    description: "Explains the platform's own features — what each does, where it is in the app and how to use it — for every module: dashboard, setup wizard, industry packs, business settings, team, integrations, billing, AI employees, voice agents, sandbox, voices, knowledge, chatbots, inbox and channels (WhatsApp, SMS, email, Messenger), calls, call campaigns, messaging campaigns, compliance, contacts, leads, pipelines, lead intake (sources, forms, instant response, routing, qualification, follow-ups, alerts, funnel, ad lead forms), appointments, prospecting, tasks, staff, properties, reservations, concierge, cleaning, smart locks, maintenance, finance, approvals, automations, notifications, search. Use for questions like \"how do I run a call campaign?\" or \"where do I connect WhatsApp?\". Without a question it lists the features.",
     inputSchema: {
-      question: z.string().max(200).optional().describe("The feature or question, in the person's words."),
+      question: z.string().max(200).optional().describe("The feature or question, in English words (translate it if the person wrote in another language), e.g. 'run a call campaign'."),
     },
     annotations: READ,
   }, async ({ question }) => run(async () => {

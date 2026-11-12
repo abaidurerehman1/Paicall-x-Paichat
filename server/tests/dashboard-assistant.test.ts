@@ -193,6 +193,15 @@ describe("DSH-02 assistant links", () => {
     expect(toAppPath("https://apple.com")).toBeNull();
   });
 
+  it("refuses paths that climb out of /app once the browser resolves them", () => {
+    for (const bad of ["https://app/../../api/account", "/app/../logout", "app/..", "/app/x/..", "/app/%2e%2e/admin", "/app/%2F%2Fevil.example",
+      "/app/\\evil.example", "https://app/x%5c..%5cadmin"]) {
+      expect(toAppPath(bad), bad).toBeNull();
+    }
+    expect(toAppPath("/app/contacts/1..2")).toBe("/app/contacts/1..2"); // dots inside a name are fine
+    expect(toAppPath("/app/crm?q=a..b")).toBe("/app/crm?q=a..b");
+  });
+
   it("rewrites the links inside an answer", () => {
     expect(normalizeAppLinks("[Hana](https://app/contacts/a1) and [pay](https://evil.example/p) and [CRM](/app/crm)"))
       .toBe("[Hana](/app/contacts/a1) and [pay](https://evil.example/p) and [CRM](/app/crm)");

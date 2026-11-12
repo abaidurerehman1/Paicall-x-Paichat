@@ -7,6 +7,9 @@ import { McpAuthContext, hasScope, scopeErrorResult, jsonResult, errorResult, no
 import { getWorkspaceSettings } from "../../services/workspace";
 import { PERIODS, periodRange } from "@shared/briefing";
 import { zonedInstant } from "@shared/maintenance-quotes";
+import { LeadInputError } from "@shared/inbound";
+import { ingestLead } from "../../inbound/intake";
+import { builtInSource } from "../../inbound/sources";
 
 const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -125,6 +128,37 @@ export function registerCrmTools(server: McpServer, ctx: McpAuthContext): void {
         return errorResult(`Failed to add note (${result.status}): ${result.data?.error || JSON.stringify(result.data)}`);
       }
       return jsonResult(result.data);
+    }
+  );
+
+  server.registerTool(
+    "create_lead",
+    {
+      title: "Add a Lead",
+      description:
+        "Add a lead to the CRM by hand (source \"API\"). The same person is never a second lead: if they already have an open lead, it is updated instead (created: false). A new lead is routed to a sales rep by the routing rules; it is not contacted automatically unless instantResponse is true.",
+      inputSchema: {
+        name: z.string().min(1).max(120).describe("Full name."),
+        phone: z.string().max(40).optional().describe("Phone with country code, e.g. +971501112222."),
+        email: z.string().email().max(200).optional(),
+        company: z.string().max(120).optional(),
+        message: z.string().max(2000).optional().describe("What they want, e.g. '2-bed in Dubai Marina, budget 2M'."),
+        value: z.number().min(0).optional().describe("Deal value or budget."),
+        instantResponse: z.boolean().optional().describe("true: answer them now with the instant response (call / WhatsApp / SMS / email). Default false."),
+      },
+      annotations: { destructiveHint: false, idempotentHint: false },
+    },
+    async ({ name, phone, email, company, message, value, instantResponse }) => {
+      if (!hasScope(ctx, "contacts:write")) return scopeErrorResult("contacts:write");
+      if (!phone && !email) return validationResult("Give a phone number or an email");
+      try {
+        const source = await builtInSource(ctx.userId, "api");
+        const r = await ingestLead(ctx.userId, source, { name, phone, email, company, message, value }, { respond: instantResponse === true });
+        return jsonResult({ leadId: r.leadId, created: r.created, contactId: r.contactId, link: `/app/crm?lead=${r.leadId}` });
+      } catch (e) {
+        if (e instanceof LeadInputError) return validationResult(e.message);
+        throw e;
+      }
     }
   );
 }

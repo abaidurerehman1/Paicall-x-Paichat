@@ -4,6 +4,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { storage } from "../../storage";
 import { callInternalApi } from "../internal-api-client";
 import { McpAuthContext, hasScope, scopeErrorResult, jsonResult, errorResult, notFoundResult, validationResult } from "../context";
+import { filterVoices, VOICE_FILTER_KEYS, voiceFacets, voiceLabel, type LabelledVoice } from "@shared/voice";
+import { OPENAI_VOICES } from "@shared/ai-employees";
 
 export function registerAgentTools(server: McpServer, ctx: McpAuthContext): void {
   server.registerTool(
@@ -163,6 +165,51 @@ export function registerAgentTools(server: McpServer, ctx: McpAuthContext): void
         return errorResult(`Failed to delete agent (${result.status}): ${result.data?.error || JSON.stringify(result.data)}`);
       }
       return jsonResult({ deleted: true, agentId });
+    }
+  );
+
+  server.registerTool(
+    "list_voices",
+    {
+      title: "List Voices",
+      description:
+        "The voices an agent can speak with, to choose one before create_agent / create_ai_employee. ElevenLabs voices (for telephonyProvider 'twilio' / 'plivo' with ElevenLabs: use voiceId as elevenLabsVoiceId) can be filtered by language, accent, gender, age and use case, as labelled by ElevenLabs. OpenAI voices (for 'twilio_openai' / 'plivo_openai' engines: use the id as the voice) are always listed.",
+      inputSchema: {
+        language: z.string().max(40).optional().describe("e.g. 'en', 'arabic'"),
+        accent: z.string().max(40).optional().describe("e.g. 'british', 'american'"),
+        gender: z.string().max(20).optional().describe("'female' or 'male'"),
+        age: z.string().max(20).optional().describe("e.g. 'young', 'middle_aged'"),
+        useCase: z.string().max(40).optional().describe("e.g. 'conversational', 'customer_service'"),
+        search: z.string().max(60).optional().describe("Part of the voice's name or description."),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ language, accent, gender, age, useCase, search }) => {
+      if (!hasScope(ctx, "agents:read")) return scopeErrorResult("agents:read");
+      const result = await callInternalApi(ctx.userId, ctx.role, "GET", "/api/elevenlabs/voices");
+      const all: Array<LabelledVoice & { description?: string; preview_url?: string }> = result.ok && Array.isArray(result.data) ? result.data : [];
+      // Same form as the voices' labels ("British" → "british", "middle aged" → "middle_aged").
+      const tidy = (v: string | undefined) => (v?.trim() ? v.trim().toLowerCase().replace(/[\s-]+/g, "_") : undefined);
+      const filters = { language: tidy(language), accent: tidy(accent), gender: tidy(gender), age: tidy(age), use_case: tidy(useCase) };
+      const matching = filterVoices(all, filters, search ?? "");
+      const MAX = 30;
+      return jsonResult({
+        elevenLabs: {
+          available: result.ok,
+          total: all.length,
+          matching: matching.length,
+          returned: Math.min(matching.length, MAX),
+          // When nothing matches, the values that exist (so the person can pick one).
+          ...(matching.length ? {} : { choices: voiceFacets(all) }),
+          voices: matching.slice(0, MAX).map((v) => ({
+            voiceId: v.voice_id,
+            name: v.name,
+            ...Object.fromEntries(VOICE_FILTER_KEYS.map((k) => [k, voiceLabel(v, k)]).filter(([, value]) => value)),
+            ...(v.description ? { description: String(v.description).slice(0, 160) } : {}),
+          })),
+        },
+        openAi: { voices: OPENAI_VOICES, note: "For the OpenAI engines (twilio_openai, plivo_openai): not filtered by accent or language; they speak the call's language." },
+      });
     }
   );
 }

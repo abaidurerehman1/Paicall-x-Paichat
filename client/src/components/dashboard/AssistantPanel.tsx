@@ -24,6 +24,8 @@ type Detail = { label: string; value: string; ok: boolean };
 type Action = {
   id: string; tool: string; title: string; summary: string | null; details: Detail[]; risk: string; status: string;
   args: Record<string, unknown>; result: string | null; approvalRequestId: string | null; createdAt: string;
+  /** A step of a longer plan: after it runs the assistant goes on with the next step. */
+  continueAfter?: boolean;
 };
 type Conversation = { id: string; title: string; messages: Message[]; actions: Action[] };
 type Summary = { id: string; title: string; updatedAt: string };
@@ -104,6 +106,9 @@ function ActionCard({ action, onConfirm, onCancel, busy }: { action: Action; onC
         </dl>
       )}
       {action.summary && <p className="mt-2 text-xs italic text-muted-foreground" data-testid="assistant-action-summary">AI: {action.summary}</p>}
+      {action.status === "pending" && action.continueAfter && (
+        <p className="mt-1 text-xs text-muted-foreground" data-testid="assistant-action-continues">After this runs, I'll continue with the next step.</p>
+      )}
       {action.status === "pending" ? (
         <div className="mt-3 flex gap-2">
           <Button size="sm" onClick={onConfirm} disabled={busy} data-testid="button-assistant-confirm"><Check className="h-4 w-4 mr-1" />Confirm</Button>
@@ -264,6 +269,12 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
               onConfirm={() => decide.mutate({ id: item.a.id, decision: "confirm" })}
               onCancel={() => decide.mutate({ id: item.a.id, decision: "cancel" })} />
           ))}
+          {decide.isPending && decide.variables?.decision === "confirm"
+            && conv?.data.actions.find((a) => a.id === decide.variables?.id)?.continueAfter && (
+            <div className="flex items-center gap-2 text-muted-foreground" data-testid="assistant-continuing">
+              <Loader2 className="h-4 w-4 animate-spin" />Working on the next step…
+            </div>
+          )}
           {pendingText && (
             <>
               <div className="flex justify-end"><div className="max-w-[85%] rounded-2xl bg-primary px-3 py-2 text-primary-foreground whitespace-pre-wrap opacity-80">{pendingText}</div></div>

@@ -9,6 +9,9 @@
  *     - the account's approval rules (PLT-07) apply: forbidden → refused; needs approval → the owner's own
  *       confirmation is the approval, a team member's goes to the approvers and runs once approved,
  *     - it runs as the person, and every outcome is in the audit log (actor: the person, "via assistant").
+ *   A step of a longer plan (the model marks it continueAfterConfirm, e.g. "create the campaign" before "choose who
+ *   it calls") continues by itself once confirmed and done: the model sees the result and proposes the next step,
+ *   which again waits for Confirm.
  *   History: conversations per person (the owner, or each team member), kept until deleted.
  */
 import { pool } from "../db";
@@ -17,7 +20,7 @@ import { getOpenAIBaseUrl } from "../modules/chat/chat-text";
 import { getWorkspaceSettings } from "../services/workspace";
 import { audit, checkAction, createRequest, type Actor, type ExecutableRequest } from "../approvals/service";
 import { ASSISTANT_KEY_ID, trimForAudit } from "../approvals/mcp";
-import { CONFIRMATION_FIELD, toolsFor, type AssistantTool, type Person } from "./tools";
+import { CONFIRMATION_FIELD, CONTINUE_FIELD, toolsFor, type AssistantTool, type Person } from "./tools";
 import { sanitizeHistory, withSteps, type ChatMessage, type StoredMessage } from "./history";
 import { describeAction, type ActionDetail } from "./references";
 import { normalizeAppLinks } from "@shared/app-links";
@@ -75,6 +78,7 @@ function actionView(a: any) {
     details: (a.details ?? []) as ActionDetail[], risk: a.risk as string, status: a.status as string,
     args: Object.fromEntries(Object.entries((a.args ?? {}) as Record<string, unknown>).filter(([k]) => k !== CONFIRMATION_FIELD)),
     result: a.result as string | null, approvalRequestId: (a.approval_request_id ?? null) as string | null,
+    continueAfter: a.continue_after === true,
     createdAt: a.created_at, decidedAt: a.decided_at,
   };
 }
@@ -115,6 +119,7 @@ const LINKS = `Link records with markdown links to these app paths (only these, 
 - property: /app/properties/<id> · reservations: /app/reservations · supplier: /app/maintenance/suppliers/<id>
 - finance record or invoice: /app/finance/<id> · finance checks: /app/finance/checks · approvals: /app/approvals?id=<id>
 - needs attention: /app/attention · messaging campaign: /app/messaging-campaigns/<id>
+- AI employees: /app/ai-employees · voice agent: /app/agents · contact lists: /app/contacts · any page from get_platform_help: its link
 Tool results often include a "link" — use it exactly. Write links as the path only, starting with "/app" (e.g. [Hana](/app/contacts/123)) — never "https://", never a domain. Never write links to other websites: only app paths open.
 Use only the labels the data gives (e.g. "Property", "Stay", "Status"); never rename a field or guess what a value is (a property is not a "hotel" unless the data says so).`;
 
@@ -138,7 +143,7 @@ Accuracy:
 
 How to work:
 - For "how many" questions use the totals the tools return (e.g. list_leads with a period gives an exact total).
-- How a feature works or where it is → get_platform_help (use its steps and link; don't describe features it doesn't mention). "What's happening today?" → get_briefing. Calling campaign results → get_campaign_performance. Finding anything by name, phone or number → search_records.
+- "How do I …?", "how does … work?", "where is …?", "how can I run / set up …?" about ANY part of the platform (AI employees, agents, chatbots, voices, campaigns, inbox, CRM, prospecting, tasks, properties, maintenance, finance, settings, integrations …) → get_platform_help with the person's words. Answer with its page (as a link) and its steps as a short numbered list; don't add features or buttons it doesn't mention. If it found nothing, say so and name the closest features it lists. Then, if one of your tools can do it for them, offer that in one line ("Want me to create it for you?"). "What's happening today?" → get_briefing. Calling campaign results → get_campaign_performance. Finding anything by name, phone or number → search_records.
 - To change something (pause a campaign, create a task, send a message …) call the tool directly with ${CONFIRMATION_FIELD}. It does NOT run yet: the person sees a card with Confirm / Cancel. Then tell them briefly what will happen once they confirm. Don't ask "are you sure?" yourself, and never claim a change is done unless a later message says it ran.
 - Work that takes several steps (DSH-06), e.g. "create a campaign for these leads", "follow up with everyone who hasn't responded", "find a locksmith and show me the best three quotes":
   1. Say the plan in one short line.
@@ -146,6 +151,14 @@ How to work:
   3. If something needed is missing or unclear — which leads ("these" with nothing earlier in the chat), the channel, what the message is about, which property, how urgent — ask ONE short question and stop. Never guess.
   4. Campaigns: draft_messaging_campaign (nothing is sent), then show the preview: who it goes to (total and reachable), each message (subject and text), and any blocking checks. Send only with launch_messaging_campaign after the person says to send it; the Confirm card is the final check.
   5. Quotes: request_quotes_for_job (shows a Confirm card) with the property, the problem and the suppliers you suggested; say when replies are due. For "the best quotes", use get_ticket_quotes and show the best three: supplier, price, earliest time, and the recommendation.
+- Creating things. Ask only for what is missing and can't be looked up (at most one short question at a time); write the texts yourself (instructions, first messages, goals) from what the person said — they never need to write a prompt.
+  - AI employee (one assistant on phone, website chat, WhatsApp…): create_ai_employee with name, role, objectives, instructions you write, languages and channels. For a voice, use list_voices with the person's wishes (accent, gender, language) and say which voice you chose.
+  - Voice agent only (phone): create_agent type "incoming" with name, systemPrompt you write, firstMessage, language, and elevenLabsVoiceId from list_voices (or an OpenAI voice with telephonyProvider "twilio_openai").
+  - Call campaign: the agent (list_agents; ask if there are several and none was named) → create_campaign with a goal you write, marked ${CONTINUE_FIELD}: true when people still have to be added → who it calls: list_contact_lists (existing lists / segments), or create_contact_list from leads (list_leads) or people (search_records / find_contacts) → set_campaign_audience. Start calling (execute_campaign) only when the person says to start.
+  - Messaging campaign (email / SMS / WhatsApp): draft_messaging_campaign, show the preview, launch_messaging_campaign only when they say to send.
+  - A lead: create_lead. A task: create_task (suggest_task_assignees to pick who). A booking: create_reservation. A maintenance job: create_ticket. A knowledge item: create_knowledge_base_item.
+  - When a change creates something a later step needs (its id), set ${CONTINUE_FIELD}: true on it: after the person confirms, you continue automatically with the next step. Otherwise leave it out.
+  - After each confirmed step, link what was made (e.g. the campaign or the AI employee's page).
 - If a tool is missing, the person's role does not allow it: tell them so.
 - Be short and clear, in the person's language. Use lists for several items.
 ${LINKS}`;
@@ -278,40 +291,67 @@ export async function ask(p: Person, conversationId: string | null, raw: unknown
   events.onStart?.(id);
   try {
     await addMessage(id, { role: "user", content: text });
-    const tools = await toolsFor(p);
-    const system: ChatMessage = { role: "system", content: await systemPrompt(p) };
-    let answered = false;
-    for (let step = 0; step < MAX_STEPS && !answered; step++) {
-      const reply = await complete([system, ...(await history(id))], [...tools.values()], events.onDelta);
-      const calls = reply?.tool_calls ?? [];
-      if (!calls.length) {
-        // App links exactly as the app needs them ("https://app/crm" → "/app/crm"), whatever the model wrote.
-        const answer = normalizeAppLinks((reply?.content ?? "").trim(), [getDomain()]);
-        await addMessage(id, { role: "assistant", content: answer || "I don't have an answer for that." });
-        answered = true;
-        break;
-      }
-      await addMessage(id, { role: "assistant", content: reply.content ?? null, toolCalls: calls });
-      for (const call of calls) {
-        const used = tools.get(call.function?.name);
-        events.onStatus?.(used ? (used.risk === "low" ? `${used.title}…` : `Preparing: ${used.title}…`) : "Working…");
-        const out = await useTool(p, id, tools, call.function?.name, call.function?.arguments);
-        await addMessage(id, { role: "tool", content: out.content, toolCallId: call.id, actionId: out.actionId });
-      }
-    }
-    if (!answered) await addMessage(id, { role: "assistant", content: "That needed more steps than I can take at once. Could you ask a narrower question?" });
+    await runTurn(p, id, events);
   } catch (e) {
-    if (e instanceof AssistantError) {
-      await addMessage(id, { role: "assistant", content: e.message }).catch(() => {});
-      if (e.status === 503) throw e;
-    } else {
-      console.error("[Assistant]", e);
-      await addMessage(id, { role: "assistant", content: "Something went wrong while answering. Please try again." }).catch(() => {});
-    }
+    await reportFailure(id, e);
   } finally {
     busy.delete(id);
   }
   return getConversation(p, id);
+}
+
+async function reportFailure(conversationId: string, e: unknown) {
+  if (e instanceof AssistantError) {
+    await addMessage(conversationId, { role: "assistant", content: e.message }).catch(() => {});
+    if (e.status === 503) throw e;
+  } else {
+    console.error("[Assistant]", e);
+    await addMessage(conversationId, { role: "assistant", content: "Something went wrong while answering. Please try again." }).catch(() => {});
+  }
+}
+
+/**
+ * The model answers the conversation as it stands: reads with the tools (up to MAX_STEPS rounds), proposes changes
+ * as Confirm cards, and ends with a written answer. `nudge`: a one-off instruction for this turn only (not stored).
+ */
+async function runTurn(p: Person, id: string, events: AskEvents, nudge?: string) {
+  const tools = await toolsFor(p);
+  const system: ChatMessage = { role: "system", content: await systemPrompt(p) };
+  const extra: ChatMessage[] = nudge ? [{ role: "system", content: nudge }] : [];
+  for (let step = 0; step < MAX_STEPS; step++) {
+    const reply = await complete([system, ...(await history(id)), ...extra], [...tools.values()], events.onDelta);
+    const calls = reply?.tool_calls ?? [];
+    if (!calls.length) {
+      // App links exactly as the app needs them ("https://app/crm" → "/app/crm"), whatever the model wrote.
+      const answer = normalizeAppLinks((reply?.content ?? "").trim(), [getDomain()]);
+      await addMessage(id, { role: "assistant", content: answer || "I don't have an answer for that." });
+      return;
+    }
+    await addMessage(id, { role: "assistant", content: reply.content ?? null, toolCalls: calls });
+    for (const call of calls) {
+      const used = tools.get(call.function?.name);
+      events.onStatus?.(used ? (used.risk === "low" ? `${used.title}…` : `Preparing: ${used.title}…`) : "Working…");
+      const out = await useTool(p, id, tools, call.function?.name, call.function?.arguments);
+      await addMessage(id, { role: "tool", content: out.content, toolCallId: call.id, actionId: out.actionId });
+    }
+  }
+  await addMessage(id, { role: "assistant", content: "That needed more steps than I can take at once. Could you ask a narrower question?" });
+}
+
+const CONTINUE_NUDGE = `The person confirmed the last proposed step and it ran: its result (with any new ids) is in that step's tool result.
+Go on with the next step of the plan they asked for, using that result. If a step needs something only the person can tell you, ask one short question. If nothing is left, say briefly what was done, with links.`;
+
+/** After a confirmed step of a longer plan: the assistant goes on with the plan (its changes again wait for Confirm). */
+async function continuePlan(p: Person, conversationId: string) {
+  if (busy.has(conversationId)) return;
+  busy.add(conversationId);
+  try {
+    await runTurn(p, conversationId, {}, CONTINUE_NUDGE);
+  } catch (e) {
+    await reportFailure(conversationId, e).catch(() => {});
+  } finally {
+    busy.delete(conversationId);
+  }
 }
 
 /** Runs a read, or turns a change into an action waiting for the person's confirmation. */
@@ -325,7 +365,8 @@ async function useTool(p: Person, conversationId: string, tools: Map<string, Ass
     return { content: JSON.stringify({ error: "The arguments were not valid JSON" }) };
   }
   const confirmation = typeof args[CONFIRMATION_FIELD] === "string" ? String(args[CONFIRMATION_FIELD]).trim().slice(0, 300) : "";
-  const { [CONFIRMATION_FIELD]: _drop, ...toolArgs } = args;
+  const continueAfter = args[CONTINUE_FIELD] === true;
+  const { [CONFIRMATION_FIELD]: _drop, [CONTINUE_FIELD]: _continue, ...toolArgs } = args;
   const parsed = tool.schema.safeParse(toolArgs);
   if (!parsed.success) return { content: JSON.stringify({ error: parsed.error.errors.map((x) => `${x.path.join(".") || "input"}: ${x.message}`).join("; ") }) };
 
@@ -348,8 +389,9 @@ async function useTool(p: Person, conversationId: string, tools: Map<string, Ass
     return { content: JSON.stringify({ error: `Blocked: ${unknownRefs.join(", ")} is not in this account. Look the record up with a tool first; never guess ids.` }) };
   }
   const { rows } = await utcQuery(pool,
-    `INSERT INTO assistant_actions (user_id, conversation_id, member_id, tool, args, title, summary, details, risk) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-    [p.userId, conversationId, p.memberId, tool.name, JSON.stringify(parsed.data), tool.title, confirmation || null, JSON.stringify(details), tool.risk]);
+    `INSERT INTO assistant_actions (user_id, conversation_id, member_id, tool, args, title, summary, details, risk, continue_after)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+    [p.userId, conversationId, p.memberId, tool.name, JSON.stringify(parsed.data), tool.title, confirmation || null, JSON.stringify(details), tool.risk, continueAfter]);
   return {
     actionId: rows[0].id as string,
     content: JSON.stringify({ actionStatus: "pending", message: "Shown to the person with Confirm / Cancel. Nothing has run yet." }),
@@ -462,6 +504,8 @@ export async function confirmAction(p: Person, actionId: string) {
     role: "assistant",
     content: out.ok ? `Done: ${what(action)}.` : `That didn't work: ${summary(out.text)}`,
   });
+  // A step of a longer plan: go on with the next step (only after it really ran).
+  if (out.ok && action.continue_after) await continuePlan(p, action.conversation_id);
   return getConversation(p, action.conversation_id);
 }
 

@@ -17,6 +17,10 @@ export interface ActionDetail {
   ok: boolean;
 }
 
+const CONTACT_LIST = `SELECT name || CASE WHEN kind = 'segment' THEN ' (segment)' ELSE
+  ' (' || (SELECT count(*) FROM contact_list_members m WHERE m.list_id = l.id) || ' people)' END AS name
+  FROM contact_lists l WHERE id = $1 AND user_id = $2`;
+
 /** id argument → label and a query returning `name` for ($1 = id, $2 = account). */
 const REFERENCES: Record<string, { label: string; sql: string }> = {
   campaignId: { label: "Campaign", sql: `SELECT name FROM campaigns WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL` },
@@ -39,6 +43,9 @@ const REFERENCES: Record<string, { label: string; sql: string }> = {
   parentId: { label: "Linked to", sql: `SELECT initcap(type) || ' #' || number AS name FROM finance_records WHERE id = $1 AND user_id = $2` },
   flagId: { label: "Finance check", sql: `SELECT title AS name FROM finance_flags WHERE id = $1 AND user_id = $2` },
   approvalId: { label: "Approval", sql: `SELECT title AS name FROM approval_requests WHERE id = $1 AND user_id = $2` },
+  // Who a call campaign calls (set_campaign_audience): lists and segments, with how many people each has.
+  listId: { label: "List", sql: CONTACT_LIST },
+  excludeListId: { label: "Left out list", sql: CONTACT_LIST },
   // DSH-06: a messaging campaign with what launching it does (its audience and messages).
   messagingCampaignId: {
     label: "Campaign",

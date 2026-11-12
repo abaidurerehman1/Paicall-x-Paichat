@@ -84,6 +84,8 @@ export function riskOf(name: string): Risk {
 
 /** What the model must add to a change, shown to the person on the confirmation card. */
 export const CONFIRMATION_FIELD = "confirmationText";
+/** The model sets it on a step whose result the next step needs: after it runs, the assistant goes on by itself. */
+export const CONTINUE_FIELD = "continueAfterConfirm";
 
 function contentText(result: any): string {
   return Array.isArray(result?.content) ? result.content.map((c: { text?: string }) => c.text ?? "").join("\n") : JSON.stringify(result ?? null);
@@ -111,6 +113,7 @@ function build(t: RecordedTool, risk: Risk): AssistantTool {
     json.properties = {
       ...(json.properties ?? {}),
       [CONFIRMATION_FIELD]: { type: "string", description: "One short sentence telling the user exactly what will happen, with names (e.g. 'Pause the campaign \"Q1 Outreach\"')." },
+      [CONTINUE_FIELD]: { type: "boolean", description: "true only when this is one step of a longer plan the person asked for and a later step needs its result (e.g. the new campaign's id to choose who it calls). After the person confirms and it runs, you continue with the next step automatically." },
     };
     json.required = [...new Set([...(json.required ?? []), CONFIRMATION_FIELD])];
   }

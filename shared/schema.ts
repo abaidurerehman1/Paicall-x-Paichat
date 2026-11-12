@@ -5622,6 +5622,8 @@ export const assistantActions = pgTable("assistant_actions", {
   status: text("status").notNull().default("pending"), // pending | running | done | failed | cancelled | awaiting_approval | refused
   result: text("result"),
   approvalRequestId: varchar("approval_request_id"),
+  // The step of a longer plan: once confirmed and done, the assistant goes on with the next step by itself.
+  continueAfter: boolean("continue_after").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   decidedAt: timestamp("decided_at"),
 }, (table) => ({

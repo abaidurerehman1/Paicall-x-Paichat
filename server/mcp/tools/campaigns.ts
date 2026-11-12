@@ -4,6 +4,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { storage } from "../../storage";
 import { callInternalApi } from "../internal-api-client";
 import { McpAuthContext, hasScope, scopeErrorResult, jsonResult, errorResult, notFoundResult, validationResult } from "../context";
+import { pool } from "../../db";
+import { createList, listLists, ListError, saveAudience } from "../../contact-lists/service";
 
 export function registerCampaignTools(server: McpServer, ctx: McpAuthContext): void {
   server.registerTool(
@@ -195,6 +197,89 @@ export function registerCampaignTools(server: McpServer, ctx: McpAuthContext): v
         return errorResult(`Failed to delete campaign (${result.status}): ${result.data?.error || JSON.stringify(result.data)}`);
       }
       return jsonResult({ deleted: true, campaignId });
+    }
+  );
+
+  // ── Who a call campaign calls: contact lists and segments (CAL-04) ────────────────
+  const listError = (e: unknown) => {
+    if (e instanceof ListError) return e.status === 404 ? notFoundResult(e.message) : validationResult(e.message);
+    throw e;
+  };
+
+  server.registerTool(
+    "list_contact_lists",
+    {
+      title: "List Contact Lists",
+      description:
+        "The account's contact lists (static) and segments (saved filters that stay current), with how many people each has. Use the ids with set_campaign_audience to choose who a call campaign calls.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      if (!hasScope(ctx, "campaigns:read")) return scopeErrorResult("campaigns:read");
+      const lists = await listLists(ctx.userId);
+      return jsonResult({
+        total: lists.length,
+        lists: lists.map((l) => ({ id: l.id, name: l.name, kind: l.kind, people: l.count, description: l.description ?? null, ...(l.summary ? { filter: l.summary } : {}) })),
+      });
+    }
+  );
+
+  server.registerTool(
+    "create_contact_list",
+    {
+      title: "Create Contact List",
+      description:
+        "Create a static contact list from people (globalContactId from find_contacts / search_records) and/or CRM leads (ids from list_leads: their person is added). Use it to call or message a chosen group: then set_campaign_audience (call campaign) or draft_messaging_campaign.",
+      inputSchema: {
+        name: z.string().min(1).max(120).describe("The list's name, e.g. 'Marina buyers – hot'."),
+        contactIds: z.array(z.string()).max(1000).optional().describe("globalContactId values of the people to add."),
+        leadIds: z.array(z.string()).max(1000).optional().describe("CRM lead ids; each lead's person is added."),
+      },
+      annotations: { destructiveHint: false, idempotentHint: false },
+    },
+    async ({ name, contactIds, leadIds }) => {
+      if (!hasScope(ctx, "campaigns:write")) return scopeErrorResult("campaigns:write");
+      const people = new Set((contactIds ?? []).filter((x) => /^[0-9a-f-]{36}$/i.test(x)));
+      let leadsWithoutPerson = 0;
+      if (leadIds?.length) {
+        const { rows } = await pool.query(
+          `SELECT id, global_contact_id FROM leads WHERE user_id = $1 AND id = ANY ($2::varchar[])`, [ctx.userId, leadIds]);
+        for (const r of rows) r.global_contact_id ? people.add(r.global_contact_id) : leadsWithoutPerson++;
+        const unknown = leadIds.length - rows.length;
+        if (unknown) return validationResult(`${unknown} of the leads are not in this account; look them up with list_leads first`);
+      }
+      if (!people.size) return validationResult("Give the people (contactIds) or leads (leadIds) to put in the list");
+      try {
+        const list = await createList(ctx.userId, { name, kind: "static", contactIds: [...people] });
+        return jsonResult({ list: { id: list.id, name: list.name, people: list.count }, leadsWithoutPerson, link: "/app/contacts" });
+      } catch (e) {
+        return listError(e);
+      }
+    }
+  );
+
+  server.registerTool(
+    "set_campaign_audience",
+    {
+      title: "Set Who a Call Campaign Calls",
+      description:
+        "Choose a call campaign's audience: the people of the included contact lists / segments, minus those of the excluded lists. They are added as the campaign's contacts at once (people without a phone are skipped; people already called are kept). Get list ids from list_contact_lists or create_contact_list.",
+      inputSchema: {
+        campaignId: z.string().describe("The call campaign's id (from list_campaigns / create_campaign)."),
+        listIds: z.array(z.string()).min(1).max(50).describe("Contact lists / segments to call."),
+        excludeListIds: z.array(z.string()).max(50).optional().describe("Lists whose people must not be called."),
+      },
+      annotations: { destructiveHint: false, idempotentHint: true },
+    },
+    async ({ campaignId, listIds, excludeListIds }) => {
+      if (!hasScope(ctx, "campaigns:write")) return scopeErrorResult("campaigns:write");
+      try {
+        const r = await saveAudience(ctx.userId, campaignId, { include: listIds, exclude: excludeListIds ?? [] });
+        return jsonResult({ ...r, link: `/app/campaigns/${campaignId}` });
+      } catch (e) {
+        return listError(e);
+      }
     }
   );
 }
