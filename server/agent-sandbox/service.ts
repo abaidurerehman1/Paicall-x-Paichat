@@ -3,7 +3,9 @@
  *
  *   Chat       the user talks to the agent in the browser (text): the agent's real prompt, first words and tools
  *              (agent.ts), tools mocked. No call is placed and no credits are used.
- *   Scenarios  built-in (shared/agent-scenarios.ts) and the account's own. A run: an AI plays the customer (persona,
+ *   Scenarios  a built-in set (shared/agent-scenarios.ts: sales calls, or clinic and appointments — chosen per agent,
+ *              automatically from the industry and the agent's words unless the user picked one) and the account's own.
+ *              A run: an AI plays the customer (persona,
  *              first words) against the agent for up to 8 turns; then the tool check is decided from what the agent
  *              did, and an AI evaluator judges each expectation against the transcript and the agent's playbook
  *              (AGT-02) → pass / fail with a reason per check.
@@ -15,7 +17,10 @@ import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import { getOpenAIBaseUrl } from "../modules/chat/chat-text";
 import { compilePlaybook, isEmptyPlaybook, normalizePlaybook } from "@shared/playbook";
-import { BUILT_IN_SCENARIOS, normalizeScenario, ScenarioInputError, toolCheck, verdictOf, type CheckResult, type Scenario } from "@shared/agent-scenarios";
+import {
+  BUILT_IN_SCENARIOS, defaultScenarioSet, isScenarioSet, normalizeScenario, SCENARIO_SET_IDS, SCENARIO_SETS, ScenarioInputError, toolCheck, verdictOf,
+  type CheckResult, type Scenario, type ScenarioSetId,
+} from "@shared/agent-scenarios";
 import { buildSandboxAgent, loadAgent, mockResult, SandboxError, type SandboxAgent } from "./agent";
 
 export { SandboxError };
@@ -81,8 +86,21 @@ async function customScenarios(userId: string): Promise<Scenario[]> {
   }));
 }
 
-export async function scenariosFor(userId: string) {
-  return [...BUILT_IN_SCENARIOS, ...(await customScenarios(userId))];
+/** The built-in set this agent is tested with: the one chosen for it, else from the industry and its own words. */
+async function scenarioSetOf(userId: string, agentId: string): Promise<{ id: ScenarioSetId; auto: boolean }> {
+  const { rows } = await utcQuery(pool,
+    `SELECT s.scenario_set, w.industry, concat_ws(' ', a.name, a.system_prompt, a.first_message) AS words
+     FROM agents a LEFT JOIN agent_test_settings s ON s.agent_id = a.id LEFT JOIN workspaces w ON w.user_id = a.user_id
+     WHERE a.id = $1 AND a.user_id = $2`, [agentId, userId]);
+  if (!rows[0]) throw new SandboxError(404, "Agent not found");
+  if (isScenarioSet(rows[0].scenario_set)) return { id: rows[0].scenario_set, auto: false };
+  return { id: defaultScenarioSet(rows[0].industry, rows[0].words), auto: true };
+}
+
+/** The scenarios an agent is tested with (its built-in set + the account's own); without an agent, the sales set. */
+export async function scenariosFor(userId: string, agentId?: string) {
+  const builtIn: readonly Scenario[] = agentId ? SCENARIO_SETS[(await scenarioSetOf(userId, agentId)).id].scenarios : BUILT_IN_SCENARIOS;
+  return [...builtIn, ...(await customScenarios(userId))];
 }
 
 /**
@@ -103,11 +121,14 @@ export async function sandbox(userId: string, agentId: string) {
   const { rows: latest } = await utcQuery(pool,
     `SELECT DISTINCT ON (scenario_key) id, scenario_key, status, summary, checks, agent_version, created_at, finished_at
      FROM agent_test_runs WHERE agent_id = $1 AND user_id = $2 ORDER BY scenario_key, created_at DESC`, [agentId, userId]);
-  const scenarios = await scenariosFor(userId);
+  const scenarios = await scenariosFor(userId, agentId);
+  const set = await scenarioSetOf(userId, agentId);
   return {
     agent: { id: agent.id, name: agent.name, engine: agent.engine, firstMessage: agent.firstMessage, systemPrompt: agent.systemPrompt, tools: agent.tools.map((t) => t.name), notes: agent.notes },
     version: await currentVersion(agentId),
     autoRun: s[0]?.auto_run !== false,
+    scenarioSet: { id: set.id, auto: set.auto, label: SCENARIO_SETS[set.id].label },
+    scenarioSets: SCENARIO_SET_IDS.map((id) => ({ id, label: SCENARIO_SETS[id].label })),
     scenarios: scenarios.map((sc) => ({ ...sc, latest: latest.find((l) => l.scenario_key === sc.key) ?? null })),
   };
 }
@@ -120,12 +141,28 @@ export async function chat(userId: string, agentId: string, raw: unknown) {
   return agentTurn(await buildSandboxAgent(userId, agentId), history);
 }
 
-export async function setAutoRun(userId: string, agentId: string, on: unknown) {
+/**
+ * The agent's test settings: { autoRun?: boolean, scenarioSet?: "sales" | "clinic" | null } (null = choose automatically).
+ * Only the fields sent change.
+ */
+export async function updateSettings(userId: string, agentId: string, raw: unknown) {
   await loadAgent(userId, agentId);
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  if (r.autoRun !== undefined && typeof r.autoRun !== "boolean") throw new SandboxError(400, "autoRun is true or false");
+  if (r.scenarioSet !== undefined && r.scenarioSet !== null && !isScenarioSet(r.scenarioSet)) {
+    throw new SandboxError(400, `scenarioSet: ${SCENARIO_SET_IDS.join(", ")} or null (automatic)`);
+  }
+  await utcQuery(pool, `INSERT INTO agent_test_settings (agent_id, user_id) VALUES ($1, $2) ON CONFLICT (agent_id) DO NOTHING`, [agentId, userId]);
   await utcQuery(pool,
-    `INSERT INTO agent_test_settings (agent_id, user_id, auto_run) VALUES ($1, $2, $3) ON CONFLICT (agent_id) DO UPDATE SET auto_run = EXCLUDED.auto_run, updated_at = now()`,
-    [agentId, userId, on === true]);
-  return { autoRun: on === true };
+    `UPDATE agent_test_settings SET
+       auto_run = CASE WHEN $3::boolean IS NULL THEN auto_run ELSE $3::boolean END,
+       scenario_set = CASE WHEN $4::boolean THEN $5 ELSE scenario_set END,
+       updated_at = now()
+     WHERE agent_id = $1 AND user_id = $2`,
+    [agentId, userId, typeof r.autoRun === "boolean" ? r.autoRun : null, r.scenarioSet !== undefined, r.scenarioSet ?? null]);
+  const { rows } = await utcQuery(pool, `SELECT auto_run FROM agent_test_settings WHERE agent_id = $1`, [agentId]);
+  const set = await scenarioSetOf(userId, agentId);
+  return { autoRun: rows[0].auto_run !== false, scenarioSet: { id: set.id, auto: set.auto, label: SCENARIO_SETS[set.id].label } };
 }
 
 export async function addScenario(userId: string, raw: unknown) {
@@ -247,7 +284,7 @@ const running = new Set<string>();
 /** Runs these scenarios (all when none given) one after another in the background; returns at once. */
 export async function startRuns(userId: string, agentId: string, keys: string[] | null, trigger: "manual" | "change") {
   await loadAgent(userId, agentId);
-  const all = await scenariosFor(userId);
+  const all = await scenariosFor(userId, agentId);
   const chosen = keys?.length ? all.filter((s) => keys.includes(s.key)) : all;
   if (!chosen.length) throw new SandboxError(400, "Choose a scenario");
   if (running.has(agentId)) throw new SandboxError(409, "Scenarios are already running for this agent");

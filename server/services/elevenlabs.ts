@@ -18,6 +18,7 @@ function redactSecretsForLogging(payload: string): string {
 import { db } from "../db";
 import { sql } from "drizzle-orm";
 import { assertDialable } from "../calling/compliance";
+import { withGroundRules } from "@shared/agent-ground-rules";
 
 const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY;
 
@@ -752,10 +753,11 @@ IMPORTANT: Do NOT ask the caller for their phone number - you already have it fr
     if (toolInstructions.length > 0) {
       const enhancedPrompt = `${basePrompt}\n\n## Available Tools\n${toolInstructions.map((instr, idx) => `${idx + 1}. ${instr}`).join("\n")}`;
       console.log(`   ✏️  Enhanced system prompt with ${toolInstructions.length} tool instruction(s)`);
-      return enhancedPrompt;
+      return withGroundRules(enhancedPrompt);
     }
 
-    return basePrompt;
+    // Every agent: honesty, no invented facts or unconfirmed actions (shared/agent-ground-rules.ts).
+    return withGroundRules(basePrompt);
   }
 
   async createAgent(params: CreateAgentParams): Promise<ElevenLabsAgent> {

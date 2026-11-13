@@ -8,10 +8,11 @@
  *   POST   /:agentId/run                 { keys?: [] } runs scenarios in the background (all when none given)
  *   GET    /:agentId/runs                latest runs (conversation, checks, verdict)
  *   GET    /:agentId/versions            per agent version: scenarios passed / run
- *   PUT    /:agentId/settings            { autoRun } run every scenario after each change
+ *   PUT    /:agentId/settings            { autoRun?, scenarioSet? } run every scenario after each change; which built-in
+ *                                        set tests the agent ("sales" | "clinic", null = automatic)
  */
 import { Router, type Request, type Response } from "express";
-import { addScenario, chat, deleteScenario, runs, sandbox, SandboxError, scenariosFor, setAutoRun, startRuns, versionResults } from "./service";
+import { addScenario, chat, deleteScenario, runs, sandbox, SandboxError, scenariosFor, startRuns, updateSettings, versionResults } from "./service";
 
 const userIdOf = (req: Request) => (req as Request & { userId?: string }).userId!;
 
@@ -33,6 +34,6 @@ export function createAgentSandboxRoutes(): Router {
   r.post("/:agentId/run", wrap((req) => startRuns(userIdOf(req), req.params.agentId, Array.isArray(req.body?.keys) ? req.body.keys.map(String) : null, "manual")));
   r.get("/:agentId/runs", wrap((req) => runs(userIdOf(req), req.params.agentId)));
   r.get("/:agentId/versions", wrap((req) => versionResults(userIdOf(req), req.params.agentId)));
-  r.put("/:agentId/settings", wrap((req) => setAutoRun(userIdOf(req), req.params.agentId, req.body?.autoRun)));
+  r.put("/:agentId/settings", wrap((req) => updateSettings(userIdOf(req), req.params.agentId, req.body ?? {})));
   return r;
 }

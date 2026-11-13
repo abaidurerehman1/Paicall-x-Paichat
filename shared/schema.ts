@@ -6286,6 +6286,8 @@ export const agentTestSettings = pgTable("agent_test_settings", {
   agentId: varchar("agent_id").primaryKey().references(() => agents.id, { onDelete: "cascade" }),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   autoRun: boolean("auto_run").notNull().default(true),
+  // Which built-in scenarios test this agent (shared/agent-scenarios.ts SCENARIO_SETS); null = chosen automatically.
+  scenarioSet: text("scenario_set"),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 

@@ -7,6 +7,37 @@ import { McpAuthContext, hasScope, scopeErrorResult, jsonResult, errorResult, no
 import { filterVoices, VOICE_FILTER_KEYS, voiceFacets, voiceLabel, type LabelledVoice } from "@shared/voice";
 import { OPENAI_VOICES } from "@shared/ai-employees";
 
+// Every OpenAI realtime voice the engines accept (server/engines/twilio-openai/types.ts), lower case.
+const OPENAI_VOICE_IDS: readonly string[] = [...OPENAI_VOICES, "cedar", "marin"];
+const elevenLabsVoiceField = z.string()
+  .refine((v) => !OPENAI_VOICE_IDS.includes(v.trim().toLowerCase()), {
+    message: "is an OpenAI voice, not an ElevenLabs voice id. Use openaiVoice (OpenAI engine), or a voiceId from list_voices → elevenLabs.voices",
+  });
+
+const OPENAI_ENGINES = ["twilio_openai", "plivo", "openai-sip"];
+
+/**
+ * A new agent's voice and engine, consistent: an OpenAI voice runs on the OpenAI engine (twilio_openai unless another
+ * OpenAI engine is given), an ElevenLabs voice on Twilio + ElevenLabs. Used by create_agent and, before a Confirm card is
+ * shown, by the assistant (server/assistant/prechecks.ts), so a voice that can't work is fixed before anyone confirms.
+ */
+export function agentVoice(args: Record<string, any>): { body: Record<string, unknown> } | { problem: string } {
+  const body: Record<string, unknown> = { ...args };
+  const provider = args.telephonyProvider ? String(args.telephonyProvider) : null;
+  const openAiEngine = provider !== null && OPENAI_ENGINES.includes(provider);
+  if (args.openaiVoice && !provider) body.telephonyProvider = "twilio_openai";
+  else if (args.openaiVoice && !openAiEngine) {
+    return { problem: `openaiVoice needs the OpenAI engine (telephonyProvider 'twilio_openai' or 'plivo'), not '${provider}'` };
+  }
+  if (args.elevenLabsVoiceId && openAiEngine) {
+    return { problem: `telephonyProvider '${provider}' speaks with OpenAI voices: use openaiVoice, or leave telephonyProvider out for the ElevenLabs voice` };
+  }
+  if (args.type === "incoming" && !args.openaiVoice && !openAiEngine && !args.elevenLabsVoiceId) {
+    return { problem: "Choose a voice: elevenLabsVoiceId from list_voices → elevenLabs.voices, or openaiVoice for the OpenAI engine" };
+  }
+  return { body };
+}
+
 export function registerAgentTools(server: McpServer, ctx: McpAuthContext): void {
   server.registerTool(
     "list_agents",
@@ -68,7 +99,7 @@ export function registerAgentTools(server: McpServer, ctx: McpAuthContext): void
     voiceSimilarityBoost: z.number().optional().describe("ElevenLabs voice similarity boost (0-1)."),
     voiceSpeed: z.number().optional().describe("Voice playback speed multiplier."),
     turnTimeout: z.number().optional().describe("Seconds of caller silence before the agent takes its turn."),
-    openaiVoice: z.string().optional().describe("OpenAI voice name (e.g. 'alloy'), for OpenAI-based telephony providers instead of elevenLabsVoiceId."),
+    openaiVoice: z.string().optional().describe(`For the OpenAI voice engine (telephonyProvider 'twilio_openai' or 'plivo'): ${OPENAI_VOICE_IDS.join(", ")}. Given without a telephonyProvider, the agent uses 'twilio_openai'. Never put these names in elevenLabsVoiceId.`),
   };
 
   server.registerTool(
@@ -81,11 +112,11 @@ export function registerAgentTools(server: McpServer, ctx: McpAuthContext): void
         type: z.enum(["incoming", "flow"]).describe("Agent type."),
         name: z.string().min(1).max(100).describe("Display name for the agent."),
         systemPrompt: z.string().optional().describe("Required for type=incoming: the agent's system prompt / personality and instructions."),
-        elevenLabsVoiceId: z.string().optional().describe("Required for type=incoming (unless using an OpenAI-based provider): the ElevenLabs voice id to speak with."),
+        elevenLabsVoiceId: elevenLabsVoiceField.optional().describe("For the ElevenLabs voice engine (telephonyProvider 'twilio', the default): an ElevenLabs voiceId from list_voices → elevenLabs.voices. Never an OpenAI voice name."),
         flowId: z.string().optional().describe("Required for type=flow: the id of an existing flow (from list_flows/create_flow/generate_flow) this agent will run."),
         firstMessage: z.string().optional().describe("What the agent says first when a call connects."),
         language: z.string().optional().describe("Language code, e.g. 'en'."),
-        telephonyProvider: z.string().optional().describe("Telephony provider, e.g. 'twilio', 'plivo', 'twilio_openai', 'plivo_openai'. Defaults to 'twilio' if omitted."),
+        telephonyProvider: z.string().optional().describe("Voice engine: 'twilio' (ElevenLabs voice, the default), 'twilio_openai' or 'plivo' (OpenAI voice)."),
         ...agentConfigFields,
       },
       annotations: { destructiveHint: false, idempotentHint: false },
@@ -106,7 +137,10 @@ export function registerAgentTools(server: McpServer, ctx: McpAuthContext): void
         return validationResult("transferPhoneNumber is required when transferEnabled is true");
       }
 
-      const result = await callInternalApi(ctx.userId, ctx.role, "POST", "/api/agents", args);
+      const voice = agentVoice(args);
+      if ("problem" in voice) return validationResult(voice.problem);
+
+      const result = await callInternalApi(ctx.userId, ctx.role, "POST", "/api/agents", voice.body);
       if (!result.ok) {
         return errorResult(`Failed to create agent (${result.status}): ${result.data?.error || JSON.stringify(result.data)}`);
       }
@@ -124,7 +158,7 @@ export function registerAgentTools(server: McpServer, ctx: McpAuthContext): void
         name: z.string().min(1).max(100).optional(),
         systemPrompt: z.string().optional(),
         firstMessage: z.string().optional(),
-        elevenLabsVoiceId: z.string().optional(),
+        elevenLabsVoiceId: elevenLabsVoiceField.optional(),
         language: z.string().optional(),
         flowId: z.string().optional().describe("Switch a flow agent to run a different flow."),
         ...agentConfigFields,
@@ -173,7 +207,7 @@ export function registerAgentTools(server: McpServer, ctx: McpAuthContext): void
     {
       title: "List Voices",
       description:
-        "The voices an agent can speak with, to choose one before create_agent / create_ai_employee. ElevenLabs voices (for telephonyProvider 'twilio' / 'plivo' with ElevenLabs: use voiceId as elevenLabsVoiceId) can be filtered by language, accent, gender, age and use case, as labelled by ElevenLabs. OpenAI voices (for 'twilio_openai' / 'plivo_openai' engines: use the id as the voice) are always listed.",
+        "The voices an agent can speak with, to choose one before create_agent / create_ai_employee. ElevenLabs voices (the default engine: pass voiceId as elevenLabsVoiceId) can be filtered by language, accent, gender, age and use case, as labelled by ElevenLabs; when nothing matches exactly, the least important filters are dropped and the note says which. OpenAI voices are for the OpenAI engine only (pass as openaiVoice).",
       inputSchema: {
         language: z.string().max(40).optional().describe("e.g. 'en', 'arabic'"),
         accent: z.string().max(40).optional().describe("e.g. 'british', 'american'"),
@@ -190,8 +224,24 @@ export function registerAgentTools(server: McpServer, ctx: McpAuthContext): void
       const all: Array<LabelledVoice & { description?: string; preview_url?: string }> = result.ok && Array.isArray(result.data) ? result.data : [];
       // Same form as the voices' labels ("British" → "british", "middle aged" → "middle_aged").
       const tidy = (v: string | undefined) => (v?.trim() ? v.trim().toLowerCase().replace(/[\s-]+/g, "_") : undefined);
-      const filters = { language: tidy(language), accent: tidy(accent), gender: tidy(gender), age: tidy(age), use_case: tidy(useCase) };
-      const matching = filterVoices(all, filters, search ?? "");
+      const filters: Partial<Record<(typeof VOICE_FILTER_KEYS)[number], string>> = {
+        language: tidy(language), accent: tidy(accent), gender: tidy(gender), age: tidy(age), use_case: tidy(useCase),
+      };
+      // Nothing exact: drop the least important filters one by one (use case, age, accent, then the search text),
+      // so the answer always offers real voices — never an empty list the model might "fill" with a wrong voice id.
+      let matching = filterVoices(all, filters, search ?? "");
+      const relaxed: string[] = [];
+      for (const key of ["use_case", "age", "accent"] as const) {
+        if (matching.length || !all.length) break;
+        if (!filters[key]) continue;
+        delete filters[key];
+        relaxed.push(key);
+        matching = filterVoices(all, filters, search ?? "");
+      }
+      if (!matching.length && search && all.length) {
+        relaxed.push("search");
+        matching = filterVoices(all, filters, "");
+      }
       const MAX = 30;
       return jsonResult({
         elevenLabs: {
@@ -199,7 +249,8 @@ export function registerAgentTools(server: McpServer, ctx: McpAuthContext): void
           total: all.length,
           matching: matching.length,
           returned: Math.min(matching.length, MAX),
-          // When nothing matches, the values that exist (so the person can pick one).
+          ...(relaxed.length && matching.length ? { note: `No exact match: shown without ${relaxed.join(", ")}. Tell the person.` } : {}),
+          // Still nothing (e.g. no voice of that gender or language): the values that exist, so the person can pick one.
           ...(matching.length ? {} : { choices: voiceFacets(all) }),
           voices: matching.slice(0, MAX).map((v) => ({
             voiceId: v.voice_id,
@@ -208,7 +259,7 @@ export function registerAgentTools(server: McpServer, ctx: McpAuthContext): void
             ...(v.description ? { description: String(v.description).slice(0, 160) } : {}),
           })),
         },
-        openAi: { voices: OPENAI_VOICES, note: "For the OpenAI engines (twilio_openai, plivo_openai): not filtered by accent or language; they speak the call's language." },
+        openAi: { voices: OPENAI_VOICES, note: "Only for the OpenAI engine: pass as openaiVoice (never as elevenLabsVoiceId). Not filtered by accent or language; they speak the call's language." },
       });
     }
   );

@@ -456,6 +456,13 @@
       "when": 1794464730455,
       "tag": "0064_assistant_continue",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1794470907309,
+      "tag": "0065_agent_scenario_set",
+      "breakpoints": true
     }
   ]
 }

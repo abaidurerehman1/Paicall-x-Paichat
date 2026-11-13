@@ -32,6 +32,7 @@ import { availabilityForAgent, checkSlot } from "../../../scheduling/availabilit
 import { webhookDeliveryService } from "../../../services/webhook-delivery";
 import { validateWebhookUrl, fetchPinnedWebhookUrl } from "../../../utils/url-validator";
 import net from "net";
+import { withGroundRules } from "@shared/agent-ground-rules";
 
 /**
  * Context passed to tool handlers during calls
@@ -119,7 +120,8 @@ export class OpenAIAgentFactory {
     return {
       voice,
       model,
-      systemPrompt,
+      // Every agent: honesty, no invented facts or unconfirmed actions (shared/agent-ground-rules.ts).
+      systemPrompt: withGroundRules(systemPrompt),
       firstMessage: params.firstMessage,
       temperature: params.temperature ?? 0.7,
       // CAL-07 / CAL-08 / AGT-02: outcome, callback and escalation tools on every call.

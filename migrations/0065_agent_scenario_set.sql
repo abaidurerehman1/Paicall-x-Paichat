@@ -1,0 +1,1 @@
+ALTER TABLE "agent_test_settings" ADD COLUMN "scenario_set" text;

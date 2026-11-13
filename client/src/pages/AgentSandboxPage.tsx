@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { DataCard } from "@/components/layout/DataCard";
@@ -30,7 +31,12 @@ type ScenarioView = { key: string; name: string; description: string; builtIn: b
 type Sandbox = {
   agent: { id: string; name: string; engine: string; firstMessage: string | null; systemPrompt: string; tools: string[]; notes: string[] };
   version: number; autoRun: boolean; scenarios: ScenarioView[];
+  /** The built-in scenarios used for this agent: chosen by the user, or automatically (industry, the agent's words). */
+  scenarioSet: { id: string; auto: boolean; label: string };
+  scenarioSets: Array<{ id: string; label: string }>;
 };
+
+const AUTOMATIC = "auto";
 type Line = { role: "user" | "assistant"; text: string; tools?: Array<{ name: string; args: unknown; live: boolean }> };
 
 const STATUS: Record<string, { label: string; variant: "default" | "destructive" | "outline" | "secondary" }> = {
@@ -123,9 +129,10 @@ function ScenariosCard({ agentId, sandbox }: { agentId: string; sandbox: Sandbox
     onSuccess: (r: { data: { started: number } }) => { refresh(); toast({ title: `Running ${r.data.started} scenario${r.data.started === 1 ? "" : "s"}`, description: "Each takes about half a minute." }); },
     onError: (e) => toast({ title: "Not started", description: errText(e), variant: "destructive" }),
   });
-  const autoRun = useMutation({
-    mutationFn: async (on: boolean) => (await apiRequest("PUT", `/api/agent-sandbox/${agentId}/settings`, { autoRun: on })).json(),
+  const settings = useMutation({
+    mutationFn: async (body: { autoRun?: boolean; scenarioSet?: string | null }) => (await apiRequest("PUT", `/api/agent-sandbox/${agentId}/settings`, body)).json(),
     onSuccess: refresh,
+    onError: (e) => toast({ title: "Not saved", description: errText(e), variant: "destructive" }),
   });
   const remove = useMutation({
     mutationFn: async (key: string) => (await apiRequest("DELETE", `/api/agent-sandbox/scenarios/${key.replace("custom:", "")}`)).json(),
@@ -135,7 +142,18 @@ function ScenariosCard({ agentId, sandbox }: { agentId: string; sandbox: Sandbox
     <DataCard title="Scenarios" description={`Each run is checked against the agent's playbook and the scenario's expectations. Results are kept per agent version (now v${sandbox.version}).`}
       actions={<Button size="sm" onClick={() => run.mutate(null)} disabled={run.isPending} data-testid="button-run-all"><Play className="mr-1 h-4 w-4" />Run all</Button>}>
       <div className="space-y-3 text-sm">
-        <label className="flex items-center gap-2"><Switch checked={sandbox.autoRun} onCheckedChange={(v) => autoRun.mutate(v)} data-testid="switch-auto-run" />Run every scenario again after each change to the agent</label>
+        <div className="flex flex-wrap items-center gap-2">
+          <Label htmlFor="scenario-set" className="text-sm">Scenarios for</Label>
+          <Select value={sandbox.scenarioSet.auto ? AUTOMATIC : sandbox.scenarioSet.id}
+            onValueChange={(v) => settings.mutate({ scenarioSet: v === AUTOMATIC ? null : v })}>
+            <SelectTrigger id="scenario-set" className="h-8 w-auto min-w-[220px]" data-testid="select-scenario-set"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={AUTOMATIC}>Automatic ({sandbox.scenarioSets.find((x) => x.id === sandbox.scenarioSet.id)?.label ?? sandbox.scenarioSet.label})</SelectItem>
+              {sandbox.scenarioSets.map((x) => <SelectItem key={x.id} value={x.id} data-testid={`scenario-set-${x.id}`}>{x.label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <label className="flex items-center gap-2"><Switch checked={sandbox.autoRun} onCheckedChange={(v) => settings.mutate({ autoRun: v })} data-testid="switch-auto-run" />Run every scenario again after each change to the agent</label>
         <div className="divide-y rounded-md border" data-testid="scenario-list">
           {sandbox.scenarios.map((sc) => (
             <div key={sc.key} className="flex items-start gap-2 p-2" data-testid={`scenario-${sc.key}`}>

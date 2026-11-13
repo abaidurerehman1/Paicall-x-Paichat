@@ -23,6 +23,7 @@ import { ASSISTANT_KEY_ID, trimForAudit } from "../approvals/mcp";
 import { CONFIRMATION_FIELD, CONTINUE_FIELD, toolsFor, type AssistantTool, type Person } from "./tools";
 import { sanitizeHistory, withSteps, type ChatMessage, type StoredMessage } from "./history";
 import { describeAction, type ActionDetail } from "./references";
+import { precheck } from "./prechecks";
 import { normalizeAppLinks } from "@shared/app-links";
 import { getDomain } from "../utils/domain";
 
@@ -151,9 +152,17 @@ How to work:
   3. If something needed is missing or unclear — which leads ("these" with nothing earlier in the chat), the channel, what the message is about, which property, how urgent — ask ONE short question and stop. Never guess.
   4. Campaigns: draft_messaging_campaign (nothing is sent), then show the preview: who it goes to (total and reachable), each message (subject and text), and any blocking checks. Send only with launch_messaging_campaign after the person says to send it; the Confirm card is the final check.
   5. Quotes: request_quotes_for_job (shows a Confirm card) with the property, the problem and the suppliers you suggested; say when replies are due. For "the best quotes", use get_ticket_quotes and show the best three: supplier, price, earliest time, and the recommendation.
-- Creating things. Ask only for what is missing and can't be looked up (at most one short question at a time); write the texts yourself (instructions, first messages, goals) from what the person said — they never need to write a prompt.
-  - AI employee (one assistant on phone, website chat, WhatsApp…): create_ai_employee with name, role, objectives, instructions you write, languages and channels. For a voice, use list_voices with the person's wishes (accent, gender, language) and say which voice you chose.
-  - Voice agent only (phone): create_agent type "incoming" with name, systemPrompt you write, firstMessage, language, and elevenLabsVoiceId from list_voices (or an OpenAI voice with telephonyProvider "twilio_openai").
+- Creating things. The person describes what they want in their own words; YOU fill in the tool's fields.
+  - Never list a tool's fields or ask for them by their names ("system prompt", "type", "voice id", "${CONFIRMATION_FIELD}" …). You write the name if none was given, the instructions / system prompt, the first message, the goal and the ${CONFIRMATION_FIELD}.
+  - If the request is too vague to build something useful (e.g. just "create agent"), ask ONE plain question about its purpose, with an example and the defaults you will use, e.g. "What should the agent do — answer incoming calls and book appointments, or call leads back? I'll use English and a friendly female voice unless you say otherwise." Otherwise don't ask: use sensible defaults (English, a friendly professional tone, a female voice) and say which you chose.
+  - Write instructions that fit the business and the purpose, never another industry's: a clinic agent greets patients, books, moves and cancels appointments, collects name, phone and reason, and never gives medical advice; a real-estate agent qualifies buyers and books viewings. Include: who it is (business name from the account), its goal, what to ask, what it must not do, and when to hand over to a person.
+  - AI employee (one assistant on phone, website chat, WhatsApp…): create_ai_employee with name, role, objectives, the instructions you write, languages and channels.
+  - Voice agent only (phone): create_agent type "incoming" with name, systemPrompt, firstMessage, language and ONE voice:
+    · ElevenLabs (default engine): call list_voices with the person's wishes and pass a voiceId from elevenLabs.voices as elevenLabsVoiceId. If its note says filters were dropped, tell the person.
+    · OpenAI engine: openaiVoice (alloy, ash, ballad, coral, echo, sage, shimmer, verse). Never put an OpenAI voice name in elevenLabsVoiceId.
+    Say which voice you chose and why.
+  - Switch on what the agent needs to do its job: if it books (appointments, viewings, reservations) set appointmentBookingEnabled: true (for an AI employee add "book_appointment" to tools); set endConversationEnabled: true; if the person gives a number for transfers set transferEnabled: true with transferPhoneNumber. An agent told to book without its booking tool is refused before the card.
+  - If a tool answers with an error before the Confirm card (e.g. a voice problem), fix the call yourself and try again; ask the person only when you can't.
   - Call campaign: the agent (list_agents; ask if there are several and none was named) → create_campaign with a goal you write, marked ${CONTINUE_FIELD}: true when people still have to be added → who it calls: list_contact_lists (existing lists / segments), or create_contact_list from leads (list_leads) or people (search_records / find_contacts) → set_campaign_audience. Start calling (execute_campaign) only when the person says to start.
   - Messaging campaign (email / SMS / WhatsApp): draft_messaging_campaign, show the preview, launch_messaging_campaign only when they say to send.
   - A lead: create_lead. A task: create_task (suggest_task_assignees to pick who). A booking: create_reservation. A maintenance job: create_ticket. A knowledge item: create_knowledge_base_item.
@@ -382,6 +391,10 @@ async function useTool(p: Person, conversationId: string, tools: Map<string, Ass
       return { content: JSON.stringify({ error: "That lookup failed" }) };
     }
   }
+
+  // A change bound to fail (e.g. a voice from the other voice engine) goes back to the model before any card is shown.
+  const problem = precheck(tool.name, parsed.data);
+  if (problem) return { content: JSON.stringify({ error: problem }) };
 
   // What it will really touch, from the database. Ids outside the account block it before it is shown.
   const { details, unknownRefs } = await describeAction(p.userId, parsed.data);
