@@ -708,6 +708,8 @@ export function createChatPlatformRouter(): Router {
   router.delete("/chatbots/:id", ...requireUser, handle(async (req, res) => {
     // purge_knowledge=1 also removes docs owned by this bot (chatbot_id set).
     // Default delete keeps the knowledge library (chatbot_id SET NULL via FK).
+    const { rowCount } = await pool.query(`SELECT 1 FROM chat_chatbots WHERE id = $1 AND user_id = $2`, [req.params.id, req.chatUser!.id]);
+    if (!rowCount) return res.status(404).json({ error: "Not found" });
     if (String(req.query.purge_knowledge || "") === "1") {
       await purgeChatbotWithOwnedKnowledge(req.params.id, req.chatUser!.id);
     } else {
