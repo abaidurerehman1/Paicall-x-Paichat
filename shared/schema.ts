@@ -3428,6 +3428,8 @@ export const insertWebhookSchema = createInsertSchema(webhooks).omit({
   updatedAt: true,
 });
 export const createWebhookSchema = insertWebhookSchema.omit({ userId: true });
+/** An edit: the fields a webhook is created with — never its account or id (it would receive another account's events). */
+export const updateWebhookSchema = createWebhookSchema.partial();
 export type InsertWebhook = z.infer<typeof insertWebhookSchema>;
 export type CreateWebhook = z.infer<typeof createWebhookSchema>;
 export type Webhook = typeof webhooks.$inferSelect;
@@ -3500,6 +3502,12 @@ export const insertAppointmentSchema = createInsertSchema(appointments).omit({
   updatedAt: true,
 });
 export const createAppointmentSchema = insertAppointmentSchema.omit({ userId: true });
+/** An edit: the booking's own fields only — never its account, id, guest link or calendar sync state. */
+export const updateAppointmentSchema = createAppointmentSchema.partial().extend({
+  appointmentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "must be a date (YYYY-MM-DD)").optional(),
+  appointmentTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, "must be a time (HH:MM)").optional(),
+  duration: z.number().int().min(5).max(1440).optional(),
+});
 export type InsertAppointment = z.infer<typeof insertAppointmentSchema>;
 export type CreateAppointment = z.infer<typeof createAppointmentSchema>;
 export type Appointment = typeof appointments.$inferSelect;

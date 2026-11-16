@@ -3,9 +3,9 @@ import { db } from "../db";
 import { type AuthRequest } from "../middleware/auth";
 import { 
   flows, createFlowSchema,
-  webhooks, createWebhookSchema,
+  webhooks, createWebhookSchema, updateWebhookSchema,
   webhookLogs,
-  appointments, createAppointmentSchema,
+  appointments, createAppointmentSchema, updateAppointmentSchema,
   appointmentSettings, createAppointmentSettingsSchema,
   forms, createFormSchema,
   formFields, insertFormFieldSchema,
@@ -18,6 +18,7 @@ import {
 } from "@shared/schema";
 import { eq, and, gte, lte, desc, sql, inArray, isNull } from "drizzle-orm";
 import { nanoid } from "nanoid";
+import { z } from "zod";
 import { FlowGeneratorService } from "../services/flow-generator";
 import { flowGenerationRateLimiter } from "../middleware/rateLimiter";
 import { webhookDeliveryService } from "../services/webhook-delivery";
@@ -1994,13 +1995,21 @@ router.patch("/webhooks/:id", async (req: AuthRequest, res: Response) => {
     
     const userId = req.userId!;
     const { id } = req.params;
-    
+
+    // Only the fields a webhook is created with; never its account or id (that would send another account's events here).
+    const parsed = updateWebhookSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.errors.map((x) => (x.path.length ? `${x.path.join(".")}: ${x.message}` : x.message)).join("; ") });
+    }
+    const changes = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
+    if (!Object.keys(changes).length) return res.status(400).json({ error: "Nothing to update" });
+
     const [updatedWebhook] = await db
       .update(webhooks)
       .set({
-        ...req.body,
+        ...changes,
         updatedAt: new Date(),
-      })
+      } as Partial<typeof webhooks.$inferInsert>)
       .where(and(eq(webhooks.id, id), eq(webhooks.userId, userId)))
       .returning();
     
@@ -2230,10 +2239,15 @@ router.post("/appointments", async (req: AuthRequest, res: Response) => {
     
     res.json(newAppointment);
   } catch (error: any) {
+    if (error instanceof z.ZodError) return res.status(400).json({ error: appointmentInputError(error) });
     console.error("Error creating appointment:", error);
     res.status(500).json({ error: "Failed to create appointment" });
   }
 });
+
+function appointmentInputError(e: z.ZodError) {
+  return e.errors.map((x) => (x.path.length ? `${x.path.join(".")}: ${x.message}` : x.message)).join("; ");
+}
 
 router.patch("/appointments/:id", async (req: AuthRequest, res: Response) => {
   try {
@@ -2253,11 +2267,16 @@ router.patch("/appointments/:id", async (req: AuthRequest, res: Response) => {
     if (!originalAppointment) {
       return res.status(404).json({ error: "Appointment not found" });
     }
-    
+
+    const parsed = updateAppointmentSchema.safeParse(req.body ?? {});
+    if (!parsed.success) return res.status(400).json({ error: appointmentInputError(parsed.error) });
+    const changes = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
+    if (!Object.keys(changes).length) return res.status(400).json({ error: "Nothing to update" });
+
     const [updatedAppointment] = await db
       .update(appointments)
       .set({
-        ...req.body,
+        ...changes,
         updatedAt: new Date(),
       })
       .where(and(eq(appointments.id, id), eq(appointments.userId, userId)))

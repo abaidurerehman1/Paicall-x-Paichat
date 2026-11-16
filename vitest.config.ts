@@ -12,6 +12,8 @@ export default defineConfig({
     alias: {
       "@shared": path.resolve(__dirname, "shared"),
     },
+    // TypeScript first, as the server runtime (tsx) resolves: shared/schema.js is an old compiled copy of schema.ts.
+    extensions: [".ts", ".tsx", ".mts", ".js", ".mjs", ".json"],
   },
   test: {
     include: ["server/**/*.test.ts"],
