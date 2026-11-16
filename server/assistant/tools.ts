@@ -50,7 +50,7 @@ const CATEGORY_PATH: Record<string, string> = {
   Webhooks: "/api/webhooks",
   Forms: "/api/flow-automation",
   Tasks: "/api/tasks",
-  Maintenance: "/api/holiday-homes",
+  Maintenance: "/api/holiday-homes/tickets",
   "Holiday homes": "/api/holiday-homes",
   Finance: "/api/finance",
   Conversations: "/api/conversations",

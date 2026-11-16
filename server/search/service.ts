@@ -19,9 +19,9 @@ const KIND_PATH: Record<SearchKind, string> = {
   property: "/api/holiday-homes",
   reservation: "/api/holiday-homes",
   task: "/api/tasks",
-  ticket: "/api/holiday-homes",
+  ticket: "/api/holiday-homes/tickets",
   invoice: "/api/finance",
-  supplier: "/api/holiday-homes",
+  supplier: "/api/holiday-homes/suppliers",
   campaign: "/api/campaigns",
 };
 

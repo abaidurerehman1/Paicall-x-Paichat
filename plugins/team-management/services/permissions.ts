@@ -46,6 +46,17 @@ export const USER_SECTIONS: { id: string; label: string; subsections: { id: stri
   { id: "approvals", label: "Approvals", subsections: [{ id: "approvals", label: "Approve or reject AI actions" }] },
   { id: "automations", label: "Automations", subsections: [{ id: "automations", label: "Automations" }] },
   { id: "tasks", label: "Tasks", subsections: [{ id: "tasks", label: "Tasks (see, create, update)" }] },
+  // Business data a role must be given explicitly: without these rows a team member sees none of it.
+  { id: "finance", label: "Finance", subsections: [{ id: "finance", label: "Ledger, invoices, reports, checks & accounting sync" }] },
+  {
+    id: "holiday_homes",
+    label: "Holiday homes",
+    subsections: [
+      { id: "properties", label: "Properties, owners, reservations, guests & supplies" },
+      { id: "maintenance", label: "Maintenance tickets, suppliers & spend rules" },
+    ],
+  },
+  { id: "prospecting", label: "Prospecting", subsections: [{ id: "prospecting", label: "Prospect searches, research & outreach" }] },
   { id: "settings", label: "Settings", subsections: [{ id: "settings", label: "Settings" }] },
   { id: "team", label: "Team Management", subsections: [{ id: "members", label: "Members & roles" }] },
 ];
@@ -183,6 +194,13 @@ const ROUTE_SECTIONS: { prefix: string; section: string; subsection: string }[] 
   { prefix: "/api/approvals", section: "approvals", subsection: "approvals" },
   { prefix: "/api/finance/approvals/settings", section: "settings", subsection: "settings" },
   { prefix: "/api/finance/approvals", section: "approvals", subsection: "approvals" }, // FIN-03: approving expenses
+  { prefix: "/api/finance", section: "finance", subsection: "finance" }, // FIN-01/02/04/05: ledger, invoices, reports, checks
+  { prefix: "/api/finance-sync", section: "finance", subsection: "finance" }, // FIN-06: Xero / QuickBooks / Sheets
+  { prefix: "/api/holiday-homes/tickets", section: "holiday_homes", subsection: "maintenance" }, // HHO-07/08/10/11/13
+  { prefix: "/api/holiday-homes/suppliers", section: "holiday_homes", subsection: "maintenance" }, // HHO-09
+  { prefix: "/api/holiday-homes/spend-rules", section: "holiday_homes", subsection: "maintenance" }, // HHO-12
+  { prefix: "/api/holiday-homes", section: "holiday_homes", subsection: "properties" }, // HHO-02/04/05/06/14/16/17
+  { prefix: "/api/prospecting", section: "prospecting", subsection: "prospecting" }, // PRO-01…07
   { prefix: "/api/automations", section: "automations", subsection: "automations" },
   { prefix: "/api/tasks", section: "tasks", subsection: "tasks" },
   { prefix: "/api/staff", section: "tasks", subsection: "tasks" },

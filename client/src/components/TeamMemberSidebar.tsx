@@ -3,7 +3,7 @@
  * Shows navigation based on granted permissions for team members
  * Supports both user team members and admin sub-admins
  */
-import { Users, BookOpen, Mic, Link as LinkIcon, Phone, Settings, ChevronsUpDown, Plus, BarChart3, Home, AlertTriangle, CalendarClock, Target, LogOut, Coins, Shield, CreditCard, TrendingUp, UserCheck, Workflow, Webhook, ClipboardList, Calendar, Layout, FileText, Wrench, Globe, Building2, Key, Puzzle, MessageSquare, Headphones, ListOrdered, ContactRound, Package, DollarSign, Brain, Bot, ShieldCheck, Zap, Inbox, ListChecks, HardHat } from "lucide-react";
+import { Users, BookOpen, Mic, Link as LinkIcon, Phone, Settings, ChevronsUpDown, Plus, BarChart3, Home, AlertTriangle, CalendarClock, Target, LogOut, Coins, Shield, CreditCard, TrendingUp, UserCheck, Workflow, Webhook, ClipboardList, Calendar, Layout, FileText, Wrench, Globe, Building2, Key, Puzzle, MessageSquare, Headphones, ListOrdered, ContactRound, Package, DollarSign, Brain, Bot, ShieldCheck, Zap, Inbox, ListChecks, HardHat, Receipt, Binoculars, CalendarDays } from "lucide-react";
 import { useModules } from "@/hooks/use-modules";
 import {
   Sidebar,
@@ -133,6 +133,16 @@ const USER_SECTION_ROUTES: Record<string, { url: string; icon: any; label: strin
   ],
   approvals: [
     { url: "/app/approvals", icon: ShieldCheck, label: "Approvals", group: "operations", iconColor: "text-emerald-500" },
+    { url: "/app/finance/approvals", icon: ShieldCheck, label: "Expense approvals", group: "finance", iconColor: "text-emerald-500" },
+  ],
+  finance: [
+    { url: "/app/finance", icon: Receipt, label: "Ledger", group: "finance", iconColor: "text-emerald-500" },
+    { url: "/app/finance/invoices", icon: FileText, label: "Invoices", group: "finance", iconColor: "text-sky-500" },
+    { url: "/app/finance/reports", icon: TrendingUp, label: "Reports", group: "finance", iconColor: "text-purple-500" },
+    { url: "/app/finance/checks", icon: AlertTriangle, label: "Checks", group: "finance", iconColor: "text-amber-500" },
+  ],
+  prospecting: [
+    { url: "/app/prospecting", icon: Binoculars, label: "Prospecting", group: "crm", iconColor: "text-indigo-500" },
   ],
   automations: [
     { url: "/app/automations", icon: Zap, label: "Automations", group: "operations", iconColor: "text-amber-500" },
@@ -181,6 +191,14 @@ const ADMIN_SECTION_TABS: Record<string, { tabValue: string; icon: any; label: s
     { tabValue: "teams", icon: Building2, label: "Admin Team" },
   ],
 };
+
+// Holiday homes: each page needs its own subsection (properties vs maintenance).
+const HOLIDAY_HOME_ROUTES: { subsection: "properties" | "maintenance"; url: string; icon: any; label: string; group: string; iconColor?: string }[] = [
+  { subsection: "properties", url: "/app/operations", icon: CalendarClock, label: "Operations calendar", group: "operations", iconColor: "text-blue-500" },
+  { subsection: "properties", url: "/app/properties", icon: Home, label: "Properties", group: "operations", iconColor: "text-teal-500" },
+  { subsection: "properties", url: "/app/reservations", icon: CalendarDays, label: "Reservations", group: "operations", iconColor: "text-rose-500" },
+  { subsection: "maintenance", url: "/app/maintenance", icon: Wrench, label: "Maintenance", group: "operations", iconColor: "text-orange-500" },
+];
 
 const FLOW_AUTOMATION_ROUTES = [
   { url: "/app/flows/forms", icon: ClipboardList, label: "Forms", group: "campaigns", iconColor: "text-cyan-500" },
@@ -268,6 +286,11 @@ export function TeamMemberSidebar() {
           });
         });
       }
+    });
+
+    HOLIDAY_HOME_ROUTES.forEach(({ subsection, ...r }) => {
+      if (!hasPermission("holiday_homes", subsection, "canRead") || blockedRoute(r.url)) return;
+      groups[r.group].push({ url: r.url, icon: r.icon, label: r.label, iconColor: r.iconColor });
     });
 
     if (hasPermission("agents", "flow_builder", "canRead")) {

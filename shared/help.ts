@@ -177,8 +177,8 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     title: "Team members and roles",
     keywords: ["team", "team member", "add user", "invite", "roles", "permissions", "staff login", "team login"],
     where: { label: "Settings → Team", link: "/app/settings?tab=team" },
-    summary: "Add people to your account with a role; each one sees and does only what the role allows (the assistant follows the same role).",
-    steps: ["Settings → Team → add a member with a role.", "They sign in at /team/login and only see what their role allows."],
+    summary: "Add people to your account with a role; each one sees and does only what the role allows (the assistant, search and Needs attention follow the same role). Finance, Holiday homes (properties / maintenance) and Prospecting are hidden until you tick them on the role.",
+    steps: ["Settings → Team → add a member with a role.", "To share money, properties or prospects: edit the role and tick Finance, Holiday homes → Properties or Maintenance, or Prospecting (see / create / edit / delete).", "They sign in at /team/login and only see what their role allows."],
   },
   {
     key: "custom-fields",

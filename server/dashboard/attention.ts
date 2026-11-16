@@ -55,7 +55,7 @@ export const ATTENTION_LABEL: Record<AttentionKind, string> = {
 const KIND_PATH: Record<AttentionKind, string> = {
   approval: "/api/approvals",
   quote_approval: "/api/finance/approvals",
-  emergency: "/api/holiday-homes",
+  emergency: "/api/holiday-homes/tickets", // guest emergencies are maintenance tickets
   handover: "/api/conversations",
   guest_message: "/api/holiday-homes",
   overdue_task: "/api/tasks",
