@@ -32,7 +32,6 @@ const ChatPage = lazy(() => import("./pages/dashboard/ChatPage"));
 const AnalyticsPage = lazy(() => import("./pages/dashboard/AnalyticsPage"));
 const ApiKeysPage = lazy(() => import("./pages/dashboard/ApiKeysPage"));
 const ApiDocsPage = lazy(() => import("./pages/dashboard/ApiDocsPage"));
-const SettingsPage = lazy(() => import("./pages/dashboard/SettingsPage"));
 const AdminPage = lazy(() => import("./pages/dashboard/AdminPage"));
 const ChatbotBuilderPage = lazy(() => import("./pages/dashboard/ChatbotBuilderPage"));
 const OnboardingWizard = lazy(() => import("./pages/OnboardingWizard"));
@@ -84,7 +83,8 @@ export function ChatDashboard() {
           <Route path="/app/chat/billing">
             <Navigate to="/app/billing?tab=plans" replace />
           </Route>
-          <Route path="/app/chat/settings" component={SettingsPage} />
+          {/* Account settings (profile, password) live in the main Settings; the old chat account page is gone. */}
+          <Route path="/app/chat/settings">{() => <Redirect to="/app/settings" replace />}</Route>
           <Route path="/app/chat/onboarding" component={OnboardingWizard} />
           <Route path="/app/chat/admin">
             <Navigate to="/dashboard/admin" replace />

@@ -20,7 +20,7 @@ const navCommands = [
   { title: "Analytics", url: "/dashboard/analytics", icon: BarChart3 },
   { title: "Leads", url: "/dashboard/leads", icon: Users },
   { title: "Billing", url: "/dashboard/billing", icon: CreditCard },
-  { title: "Settings", url: "/dashboard/settings", icon: Settings },
+  { title: "Settings", url: "/app/settings", icon: Settings },
 ];
 
 export function DashboardSearch() {

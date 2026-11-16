@@ -62,7 +62,7 @@ export const MODULES: ModuleDefinition[] = [
     label: "Website chatbots",
     description: "Chatbots, chat knowledge, chat leads and the website chat widget dashboard.",
     status: "live",
-    navKeys: ["chat-chatbots", "chat-knowledge", "chat-analytics", "chat-api-keys", "chat-api-docs", "chat-settings"],
+    navKeys: ["chat-chatbots", "chat-knowledge", "chat-analytics", "chat-api-keys", "chat-api-docs"],
     routes: ["/app/chat"],
     apiPrefixes: ["/api/chat-platform"],
   },
