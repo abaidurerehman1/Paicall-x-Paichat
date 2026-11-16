@@ -36,6 +36,9 @@ import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { motion, AnimatePresence } from "framer-motion";
+import { DuplicateLeadsButton } from "@/components/crm/DuplicateLeads";
+import { isLeadChannel, LEAD_CHANNEL_LABEL, LEAD_CHANNELS } from "@shared/inbound";
+import { useConfirm } from "@/components/ui/confirm";
 
 interface Lead {
   id: string;
@@ -1301,11 +1304,15 @@ function CRMFilterSettingsDialog({
 }
 
 export default function CRMPage() {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const queryClientRef = useQueryClient();
   const [viewMode, setViewMode] = useState<"kanban" | "list" | "analytics">("kanban");
   const [searchQuery, setSearchQuery] = useState("");
-  const [sourceFilter, setSourceFilter] = useState<string>("all");
+  const [sourceFilter, setSourceFilter] = useState<string>(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("source");
+    return isLeadChannel(fromUrl) ? fromUrl : "all";
+  });
   const [selectedSourceId, setSelectedSourceId] = useState<string>("all");
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   // DSH-02 / DSH-07: /app/crm?lead=<id> (search results, assistant answers) opens that lead.
@@ -1916,16 +1923,14 @@ export default function CRMPage() {
       result = result.filter(lead => lead.aiCategory === aiCategoryFilter);
     }
 
+    // Channel (same rule as the server, server/storage/crm-storage.ts channelConditions): calls match the campaign /
+    // incoming number linked to the lead, so a person who chatted first and was called later is found under both.
     if (sourceFilter === "campaign") {
-      result = result.filter(lead => lead.sourceType === "campaign");
-      if (selectedSourceId !== "all") {
-        result = result.filter(lead => lead.campaignId === selectedSourceId);
-      }
+      result = result.filter(lead => selectedSourceId !== "all" ? lead.campaignId === selectedSourceId : lead.sourceType === "campaign" || !!lead.campaignId);
     } else if (sourceFilter === "incoming") {
-      result = result.filter(lead => lead.sourceType === "incoming");
-      if (selectedSourceId !== "all") {
-        result = result.filter(lead => lead.incomingConnectionId === selectedSourceId);
-      }
+      result = result.filter(lead => selectedSourceId !== "all" ? lead.incomingConnectionId === selectedSourceId : lead.sourceType === "incoming" || !!lead.incomingConnectionId);
+    } else if (sourceFilter !== "all") {
+      result = result.filter(lead => lead.sourceType === sourceFilter);
     }
 
     if (sortBy === "newest") {
@@ -2013,6 +2018,7 @@ export default function CRMPage() {
             className="mb-0"
             actions={
               <>
+                <DuplicateLeadsButton />
                 <Button
                   variant="outline"
                   size="sm"
@@ -2194,8 +2200,8 @@ export default function CRMPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => {
-                if (confirm(`Delete ${selectedLeadIds.size} leads?`)) {
+              onClick={async () => {
+                if (await confirm({ title: `Delete ${selectedLeadIds.size} lead${selectedLeadIds.size === 1 ? "" : "s"}?`, description: "Their history is deleted too.", confirmLabel: "Delete", destructive: true })) {
                   bulkDeleteMutation.mutate(Array.from(selectedLeadIds));
                 }
               }}
@@ -2637,15 +2643,16 @@ export default function CRMPage() {
           <ScrollArea className="flex-1">
             <div className="px-6 py-4 space-y-5">
               <div className="space-y-2">
-                <Label className="text-sm font-medium">Source</Label>
+                <Label className="text-sm font-medium">Channel</Label>
                 <Select value={sourceFilter} onValueChange={(v) => { setSourceFilter(v); setSelectedSourceId("all"); }}>
                   <SelectTrigger className="w-full bg-background" data-testid="source-filter">
-                    <SelectValue placeholder="All Sources" />
+                    <SelectValue placeholder="All channels" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Sources</SelectItem>
-                    <SelectItem value="campaign">Campaigns</SelectItem>
-                    <SelectItem value="incoming">Incoming</SelectItem>
+                    <SelectItem value="all">All channels</SelectItem>
+                    {LEAD_CHANNELS.map((c) => (
+                      <SelectItem key={c} value={c} data-testid={`channel-${c}`}>{LEAD_CHANNEL_LABEL[c]}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>

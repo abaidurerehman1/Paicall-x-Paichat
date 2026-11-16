@@ -24,7 +24,7 @@
  */
 
 import { db } from "../../db";
-import { leads, calls, plivoCalls, twilioOpenaiCalls, sipCalls, appointments, AI_LEAD_CATEGORIES, type AILeadCategory } from "@shared/schema";
+import { leads, leadTouches, calls, plivoCalls, twilioOpenaiCalls, sipCalls, appointments, AI_LEAD_CATEGORIES, type AILeadCategory } from "@shared/schema";
 import { CRMStorage } from "../../storage/crm-storage";
 import { eq, and, or, sql } from "drizzle-orm";
 import { NotificationService } from "../../services/notification-service";
@@ -684,12 +684,13 @@ export class CRMLeadProcessor {
   }
 
   /**
-   * Find existing lead for a call
-   * Respects campaign/incoming scope to prevent collapsing different campaigns' leads
+   * The lead a call belongs to: the one already made from this very call, else the person's open lead from any
+   * channel (website chat, a form, an ad, another campaign, an incoming call — same phone or email). One person is
+   * one lead; the call is added to it (updateExistingLead) and recorded on its history.
    */
   private static async findExistingLead(callData: CallData): Promise<typeof leads.$inferSelect | null> {
     const phoneNumber = this.resolveLeadPhone(callData);
-    const hasValidPhone = phoneNumber && phoneNumber !== "Unknown";
+    const hasValidPhone = Boolean(phoneNumber) && phoneNumber !== "Unknown";
 
     // For ElevenLabs-Twilio engine, check callId first
     if (callData.engine === "elevenlabs-twilio") {
@@ -701,56 +702,15 @@ export class CRMLeadProcessor {
           eq(leads.callId, callData.id)
         ))
         .limit(1);
-      
+
       if (existingByCallId) return existingByCallId;
     }
 
-    // For campaign calls, scope by campaignId to prevent different campaigns from sharing leads
-    if (callData.campaignId && hasValidPhone) {
-      const [existingByCampaign] = await db
-        .select()
-        .from(leads)
-        .where(and(
-          eq(leads.userId, callData.userId),
-          eq(leads.phone, phoneNumber),
-          eq(leads.campaignId, callData.campaignId)
-        ))
-        .limit(1);
-      
-      if (existingByCampaign) return existingByCampaign;
-    }
-
-    // For incoming calls, scope by incomingConnectionId if available
-    if (callData.incomingConnectionId && hasValidPhone) {
-      const [existingByConnection] = await db
-        .select()
-        .from(leads)
-        .where(and(
-          eq(leads.userId, callData.userId),
-          eq(leads.phone, phoneNumber),
-          eq(leads.incomingConnectionId, callData.incomingConnectionId)
-        ))
-        .limit(1);
-      
-      if (existingByConnection) return existingByConnection;
-    }
-
-    // Fallback: Check by phone number without source scope (for incoming without connection ID)
-    if (hasValidPhone && !callData.campaignId) {
-      const [existingByPhone] = await db
-        .select()
-        .from(leads)
-        .where(and(
-          eq(leads.userId, callData.userId),
-          eq(leads.phone, phoneNumber),
-          eq(leads.sourceType, "incoming")
-        ))
-        .limit(1);
-
-      return existingByPhone || null;
-    }
-
-    return null;
+    const { findOpenLeadOfPerson } = await import("../../inbound/intake");
+    const open = await findOpenLeadOfPerson(callData.userId, hasValidPhone ? phoneNumber : null, null);
+    if (!open) return null;
+    const [lead] = await db.select().from(leads).where(and(eq(leads.id, open.id), eq(leads.userId, callData.userId))).limit(1);
+    return lead ?? null;
   }
 
   /**
@@ -863,10 +823,10 @@ export class CRMLeadProcessor {
       updates.sentiment = callData.sentiment;
     }
 
-    // Update source IDs if not already set
+    // Link the campaign / incoming number that reached the person (the CRM's channel filter finds the lead by them).
+    // The lead keeps where it first came from (website chat, a form, …): one person, one lead, first touch kept.
     if (!existingLead.campaignId && callData.campaignId) {
       updates.campaignId = callData.campaignId;
-      updates.sourceType = "campaign";
     }
     if (!existingLead.incomingConnectionId && callData.incomingConnectionId) {
       updates.incomingConnectionId = callData.incomingConnectionId;
@@ -875,11 +835,27 @@ export class CRMLeadProcessor {
       updates.callId = callData.id;
     }
 
+    await this.recordCallTouch(existingLead.id, callData);
     if (Object.keys(updates).length > 0) {
       return CRMStorage.updateLead(existingLead.id, callData.userId, updates);
     }
 
     return existingLead;
+  }
+
+  /** The call on the lead's history of how the person reached us ("Call campaign", "Incoming call"). Never throws. */
+  private static async recordCallTouch(leadId: string, callData: CallData) {
+    try {
+      await db.insert(leadTouches).values({
+        userId: callData.userId,
+        leadId,
+        sourceLabel: callData.campaignId ? "Call campaign" : "Incoming call",
+        attribution: { callId: callData.id, engine: callData.engine, campaignId: callData.campaignId ?? null, incomingConnectionId: callData.incomingConnectionId ?? null },
+        isNew: false,
+      });
+    } catch (e) {
+      console.error(`${this.LOG_PREFIX} Call not recorded on lead ${leadId}:`, e);
+    }
   }
 
   /**

@@ -229,6 +229,8 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
       "AI Employees → All employees → New: name, role, objectives and the channels (e.g. Phone and Website chat).",
       "Build it from the Playbook (objective, questions to ask, objections and approved answers, escalation rules) — no prompt writing needed — or write instructions.",
       "Give it knowledge from the Knowledge library and tools (book appointments, create leads, hand over…).",
+      "Phone card: the same settings as the Agents page — engine and voice, language and AI model, first message, call actions — and its phone number (Phone number tab).",
+      "Website chat card: the same look as the chatbot builder — welcome message, colour, name & email form, voice, widget.",
       "Versions keeps every save; Roll back restores an earlier playbook on phone and chat.",
       "Or ask the assistant: \"Create an AI receptionist for phone and website chat\".",
     ],
@@ -241,7 +243,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     summary: "AI agents that make and answer phone calls with a chosen voice, first message, knowledge and tools (booking, forms, transfer).",
     steps: [
       "Agents → Create: choose Incoming (prompt + voice) or Flow (a visual flow), the name, voice, language and first message.",
-      "Connect a phone number to it in Phone Numbers / Incoming Connections for inbound calls, or use it in a campaign for outbound calls.",
+      "Connect a phone number to it in Phone Numbers / Incoming Connections (or in its AI employee's Phone card → Phone number) for inbound calls, or use it in a campaign for outbound calls.",
       "Test it in the sandbox (flask button) before going live.",
       "Or ask the assistant: \"Create a voice agent for appointment booking in English with a female British voice\".",
     ],
@@ -334,7 +336,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     key: "calls",
     title: "Calls, live calls and callbacks",
     keywords: ["calls", "call history", "recording", "transcript", "live calls", "listen", "whisper", "warm transfer", "callback", "callbacks", "call outcome", "outcomes", "disposition"],
-    where: { label: "Conversations → Calls / Live calls / Callbacks & outcomes", link: "/app/calls" },
+    where: { label: "Conversations → Calls (tabs: History, Live, Callbacks & outcomes)", link: "/app/calls" },
     summary: "Every call with recording, transcript and AI summary; live calls a supervisor can join; callbacks the AI promised and each call's outcome.",
     steps: [
       "Calls: open a call for its recording, transcript, summary and outcome.",
@@ -451,10 +453,16 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
   {
     key: "leads",
     title: "Leads (CRM board)",
-    keywords: ["lead", "leads", "crm", "add lead", "new lead", "create lead", "lead stage", "kanban", "hot lead", "lead score"],
+    keywords: ["lead", "leads", "crm", "add lead", "new lead", "create lead", "lead stage", "kanban", "hot lead", "lead score", "chat leads", "duplicate leads", "merge leads", "channel"],
     where: { label: "CRM → Leads", link: "/app/crm" },
-    summary: "Every lead with its stage, source, qualification, owner and history; move leads between stages, filter, tag and assign.",
-    steps: ["Open a lead for its source, UTM, conversations and notes.", "Drag it to another stage or use the stage menu.", "Or ask the assistant: \"Add a lead: Sara, +971 50 111 2222, wants a 2-bed in Marina\"."],
+    summary: "One list of leads from every channel — calls, website chat, forms, ads, email, API — one lead per person, with its stage, source, qualification, owner and history.",
+    steps: [
+      "Filters → Channel: only the leads from one channel (e.g. Website chat, Call campaigns); a campaign narrows it to the leads it reached.",
+      "Open a lead for its source, UTM, conversations, calls and notes.",
+      "Drag it to another stage or use the stage menu.",
+      "Duplicates (when shown): merge one person's open leads into one.",
+      "Or ask the assistant: \"Add a lead: Sara, +971 50 111 2222, wants a 2-bed in Marina\".",
+    ],
   },
   {
     key: "pipelines",

@@ -6,7 +6,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Bot, Briefcase, History, Globe, Loader2, Mail, MessageCircle, MessageSquare, Pencil, Phone, Plus, Smartphone, Trash2 } from "lucide-react";
+import { Bot, Briefcase, FileText, History, Globe, Loader2, Mail, MessageCircle, MessageSquare, Pencil, Phone, Plus, Smartphone, Trash2 } from "lucide-react";
+import PromptTemplatesLibrary from "@/components/PromptTemplatesLibrary";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -22,12 +23,21 @@ import { EmptyState } from "@/components/layout/EmptyState";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  EMPLOYEE_CHANNEL_LABEL, EMPLOYEE_TOOL_LABEL, EMPLOYEE_TOOLS, OPENAI_VOICES, PHONE_PROVIDER_LABEL, PHONE_PROVIDERS,
-  type ChannelSettings, type EmployeeChannel, type EmployeeTool,
+  EMPLOYEE_CHANNEL_LABEL, EMPLOYEE_TOOL_LABEL, EMPLOYEE_TOOLS, isElevenLabsEngine,
+  type ChannelSettings, type EmployeeChannel, type EmployeeTool, type PhoneCallSettings,
 } from "@shared/ai-employees";
+import { DEFAULT_WIDGET } from "@shared/chat-widget";
 import { EMPTY_PLAYBOOK, isEmptyPlaybook, type Playbook } from "@shared/playbook";
 import { PlaybookEditor } from "@/components/ai-employees/PlaybookEditor";
+import {
+  CallActionsSection, EngineSection, FirstMessageField, LanguageModelSection, VoiceSection, useCallSettingsOptions, type CallFields,
+} from "@/components/agents/CallSettingsSections";
+import { AgentPhoneNumbers, connectAgentNumber } from "@/components/agents/AgentPhoneNumbers";
+import { ChatAppearanceFields, ChatTemperatureField, type ChatLook } from "@/chat/components/dashboard/ChatLookFields";
+import { WidgetSettingsPanel } from "@/chat/components/dashboard/WidgetSettingsPanel";
+import { useConfirm } from "@/components/ui/confirm";
 
 type Employee = {
   id: string; name: string; role: string | null; department: string | null; objectives: string | null; instructions: string; tone: string | null;
@@ -44,11 +54,75 @@ const ICON: Record<EmployeeChannel, typeof Phone> = { phone: Phone, web_chat: Gl
 const EMPTY: Form = {
   name: "", role: null, department: null, objectives: null, instructions: "", tone: null, languages: ["en"], knowledgeIds: [], tools: [], status: "active", playbook: EMPTY_PLAYBOOK,
   channels: {
-    phone: { enabled: true, provider: "twilio_openai", voice: "alloy", firstMessage: null, transferNumber: null },
-    web_chat: { enabled: true, welcomeMessage: null }, whatsapp: { enabled: false }, sms: { enabled: false }, email: { enabled: false }, messenger: { enabled: false },
+    phone: { enabled: true, provider: "twilio_openai", voice: "alloy", firstMessage: null, transferNumber: null, call: {} },
+    web_chat: { enabled: true, welcomeMessage: null, primaryColor: null, leadCapture: null, voiceEnabled: null, temperature: null, widget: null },
+    whatsapp: { enabled: false }, sms: { enabled: false }, email: { enabled: false }, messenger: { enabled: false },
   },
 };
 const refresh = () => queryClient.invalidateQueries({ predicate: (q) => /^\/api\/(ai-employees|agents|chat-platform\/chatbots)/.test(String(q.queryKey[0])) });
+
+// ── The Phone card: the Agents page's call settings, mapped to the employee's phone channel ──────────────
+
+type PhoneChannel = ChannelSettings["phone"];
+/** What the Agents page starts a new agent with, for settings the employee hasn't set yet. */
+const CALL_DEFAULTS = {
+  voiceTone: "professional", personality: "helpful", voiceStability: 0.5, voiceSimilarityBoost: 0.85, voiceSpeed: 1.0, turnTimeout: 1.5,
+  expressiveMode: false, temperature: 0.5, detectLanguageEnabled: false, endConversationEnabled: false,
+  messagingEmailEnabled: false, messagingEmailTemplate: "", messagingWhatsappEnabled: false, messagingWhatsappTemplate: "", messagingWhatsappVariables: "",
+};
+/** The call settings the employee saves (booking and transfer come from its tools; voice and greeting from the card). */
+const CALL_KEYS = ["language", "llmModel", ...Object.keys(CALL_DEFAULTS)] as Array<keyof PhoneCallSettings>;
+/** Fields of the Agents page form that the employee sets elsewhere. */
+const OWNED_ELSEWHERE = new Set(["transferEnabled", "transferPhoneNumber", "appointmentBookingEnabled"]);
+
+function callFieldsOf(phone: PhoneChannel, languages: string[]): CallFields {
+  const el = isElevenLabsEngine(phone.provider);
+  const set = Object.fromEntries(Object.entries(phone.call ?? {}).filter(([, v]) => v !== undefined && v !== null));
+  return {
+    ...CALL_DEFAULTS,
+    ...set,
+    telephonyProvider: phone.provider,
+    elevenLabsVoiceId: el ? phone.voice ?? "" : "",
+    openaiVoice: el ? "alloy" : phone.voice ?? "alloy",
+    language: phone.call?.language ?? languages[0]?.split("-")[0] ?? "en",
+    llmModel: phone.call?.llmModel ?? (el ? "gpt-4o-mini" : "gpt-4o-realtime-preview"),
+    firstMessage: phone.firstMessage ?? "",
+    transferEnabled: false, transferPhoneNumber: "", appointmentBookingEnabled: false,
+  };
+}
+
+function withCallPatch(phone: PhoneChannel, patch: Partial<CallFields>): PhoneChannel {
+  const next: PhoneChannel = { ...phone, call: { ...phone.call } };
+  for (const [k, v] of Object.entries(patch)) {
+    if (k === "telephonyProvider") {
+      // ElevenLabs engines take an ElevenLabs voice id, the others an OpenAI voice name.
+      if (isElevenLabsEngine(next.provider) !== isElevenLabsEngine(v as string)) next.voice = isElevenLabsEngine(v as string) ? null : "alloy";
+      next.provider = v as PhoneChannel["provider"];
+    } else if (k === "elevenLabsVoiceId" || k === "openaiVoice") next.voice = (v as string) || null;
+    else if (k === "firstMessage") next.firstMessage = (v as string) || null;
+    else if (!OWNED_ELSEWHERE.has(k)) (next.call as Record<string, unknown>)[k] = v;
+  }
+  return next;
+}
+
+/** The Voice section's tone and personality choices. */
+const VOICE_TONES = ["professional", "friendly", "casual", "formal"];
+const PERSONALITIES = ["helpful", "enthusiastic", "empathetic", "direct"];
+/**
+ * A template's suggestion ("Friendly, efficient, organized") as one of the section's choices (the first one it names),
+ * or nothing, so the dropdown never holds a value it can't show.
+ */
+function optionPatch<K extends "voiceTone" | "personality">(key: K, suggestion: string | undefined, options: string[]): Partial<Pick<CallFields, K>> {
+  const words = String(suggestion ?? "").toLowerCase().match(/[a-z]+/g) ?? [];
+  const hit = words.find((w) => options.includes(w));
+  return hit ? ({ [key]: hit } as Partial<Pick<CallFields, K>>) : {};
+}
+
+/** What the card shows is what the agent gets: every call setting is saved, defaults included. */
+function callToSave(phone: PhoneChannel, languages: string[]): PhoneCallSettings {
+  const shown = callFieldsOf(phone, languages) as unknown as Record<string, unknown>;
+  return Object.fromEntries(CALL_KEYS.map((k) => [k, shown[k]])) as PhoneCallSettings;
+}
 
 function ago(v: string | null) {
   if (!v) return "No activity yet";
@@ -59,6 +133,7 @@ function ago(v: string | null) {
 }
 
 export default function AiEmployeesPage() {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const { data, isLoading } = useQuery<{ data: Employee[] }>({ queryKey: [KEY], staleTime: 0, refetchInterval: 30_000 });
   const [editing, setEditing] = useState<Employee | "new" | null>(null);
@@ -107,8 +182,8 @@ export default function AiEmployeesPage() {
                 <Button size="sm" variant="ghost" onClick={() => setHistoryFor(e)} data-testid="button-employee-versions"><History className="mr-1 h-4 w-4" />Versions</Button>
                 {e.links.agentId && <Button size="sm" variant="ghost" asChild><Link href={`/app/agents/${e.links.agentId}/voice-playground`}><Phone className="mr-1 h-4 w-4" />Test call</Link></Button>}
                 {e.links.chatbotId && <Button size="sm" variant="ghost" asChild><Link href={`/app/chat/chatbots/chat/${e.links.chatbotId}`}><Bot className="mr-1 h-4 w-4" />Test chat</Link></Button>}
-                <Button size="icon" variant="ghost" className="ml-auto" aria-label="Delete" onClick={() => {
-                  if (confirm(`Delete ${e.name}? Its phone agent and chatbot are deleted too.`)) remove.mutate(e.id);
+                <Button size="icon" variant="ghost" className="ml-auto" aria-label="Delete" onClick={async () => {
+                  if (await confirm({ title: `Delete ${e.name}?`, description: "Its phone agent and chatbot are deleted too.", confirmLabel: "Delete", destructive: true })) remove.mutate(e.id);
                 }}><Trash2 className="h-4 w-4" /></Button>
               </div>
             </Card>
@@ -122,6 +197,7 @@ export default function AiEmployeesPage() {
 }
 
 function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onClose: () => void }) {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const [f, setF] = useState<Form>(() => (employee ? { ...employee } : EMPTY));
   useEffect(() => { if (employee) setF({ ...employee }); }, [employee]);
@@ -132,12 +208,71 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
   const isFlow = employee?.links.agentType === "flow";
   const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }));
   const setCh = <K extends EmployeeChannel>(k: K, p: Partial<ChannelSettings[K]>) => setF((x) => ({ ...x, channels: { ...x.channels, [k]: { ...x.channels[k], ...p } } }));
+
+  // Phone: the same call settings as the Agents page.
+  const callOpts = useCallSettingsOptions(f.channels.phone.provider);
+  const callValue = useMemo(() => callFieldsOf(f.channels.phone, f.languages), [f.channels.phone, f.languages]);
+  const setCall = (patch: Partial<CallFields>) => setF((x) => ({ ...x, channels: { ...x.channels, phone: withCallPatch(x.channels.phone, patch) } }));
+  const { data: agentsList } = useQuery<Array<{ id: string; languageVoices?: Array<{ language: string; voiceId: string }> }>>({ queryKey: ["/api/agents"], enabled: phoneExists });
+  const agentLanguageVoices = agentsList?.find((a) => a.id === employee?.links.agentId)?.languageVoices ?? [];
+  const [pendingNumber, setPendingNumber] = useState<string | null>(null);
+
+  // A prompt template (the Agents page's library) fills the instructions and, as there, the phone's greeting, tone and
+  // personality when the template suggests them. Written instructions are only replaced after a confirm.
+  const [showTemplates, setShowTemplates] = useState(false);
+  const applyTemplate = async (t: { systemPrompt: string; firstMessage?: string; suggestedVoiceTone?: string; suggestedPersonality?: string }) => {
+    if (f.instructions.trim() && f.instructions.trim() !== t.systemPrompt.trim()
+      && !(await confirm({ title: "Replace the instructions with this template?", description: "What you wrote is replaced.", confirmLabel: "Replace" }))) return;
+    setF((x) => ({
+      ...x,
+      instructions: t.systemPrompt,
+      channels: {
+        ...x.channels,
+        phone: withCallPatch(x.channels.phone, {
+          ...(t.firstMessage ? { firstMessage: t.firstMessage } : {}),
+          ...optionPatch("voiceTone", t.suggestedVoiceTone, VOICE_TONES),
+          ...optionPatch("personality", t.suggestedPersonality, PERSONALITIES),
+        }),
+      },
+    }));
+    setShowTemplates(false);
+  };
+
+  // Website chat: the same look and behaviour as the chatbot builder.
+  const web = f.channels.web_chat;
+  const look: ChatLook = {
+    welcomeMessage: web.welcomeMessage ?? "", primaryColor: web.primaryColor ?? "#0f766e", isPublic: web.enabled,
+    leadCapture: web.leadCapture ?? false, voiceEnabled: web.voiceEnabled ?? false,
+  };
+  const setLook = (p: Partial<ChatLook>) => setCh("web_chat", {
+    ...(p.welcomeMessage !== undefined ? { welcomeMessage: p.welcomeMessage || null } : {}),
+    ...(p.primaryColor !== undefined ? { primaryColor: p.primaryColor } : {}),
+    ...(p.leadCapture !== undefined ? { leadCapture: p.leadCapture } : {}),
+    ...(p.voiceEnabled !== undefined ? { voiceEnabled: p.voiceEnabled } : {}),
+  });
+
   const save = useMutation({
     mutationFn: async () => {
-      const body = { ...f, languages: f.languages.filter(Boolean), playbook: cleanPlaybook(f.playbook) };
-      return (await apiRequest(employee ? "PATCH" : "POST", employee ? `${KEY}/${employee.id}` : KEY, body)).json();
+      const body = {
+        ...f, languages: f.languages.filter(Boolean), playbook: cleanPlaybook(f.playbook),
+        channels: { ...f.channels, phone: { ...f.channels.phone, call: callToSave(f.channels.phone, f.languages) } },
+      };
+      return (await apiRequest(employee ? "PATCH" : "POST", employee ? `${KEY}/${employee.id}` : KEY, body)).json() as Promise<{ data: Employee }>;
     },
-    onSuccess: () => { refresh(); toast({ title: employee ? "Saved on every channel" : "Employee created" }); onClose(); },
+    onSuccess: async (res) => {
+      // A number chosen for a new employee is connected once its phone agent exists.
+      const agentId = res?.data?.links?.agentId;
+      if (!employee && pendingNumber && agentId) {
+        try {
+          await connectAgentNumber(f.channels.phone.provider, agentId, pendingNumber);
+        } catch (e) {
+          toast({ title: "Employee created, number not connected", description: `${errText(e)} — connect it from the Phone card.`, variant: "destructive" });
+        }
+      }
+      refresh();
+      toast({ title: employee ? "Saved on every channel" : "Employee created" });
+      onClose();
+    },
     onError: (e) => toast({ title: "Not saved", description: errText(e), variant: "destructive" }),
   });
   const languages = useMemo(() => f.languages.join(", "), [f.languages]);
@@ -158,8 +293,21 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
             <div className="space-y-1 sm:col-span-2"><Label>Languages (codes, e.g. en, ar)</Label>
               <Input value={languages} onChange={(e) => set({ languages: e.target.value.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean) })} data-testid="input-employee-languages" /></div>
             <div className="space-y-1 sm:col-span-2"><Label>Objectives</Label><Textarea rows={2} value={f.objectives ?? ""} onChange={(e) => set({ objectives: e.target.value || null })} placeholder="Qualify enquiries and book viewings" /></div>
-            <div className="space-y-1 sm:col-span-2"><Label>Instructions</Label>
-              <Textarea rows={8} value={f.instructions} onChange={(e) => set({ instructions: e.target.value })} placeholder="How to greet, what to ask, what never to promise…" data-testid="input-employee-instructions" /></div>
+            <div className="space-y-1 sm:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label htmlFor="employee-instructions">Instructions (the prompt for phone and chat)</Label>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setShowTemplates((v) => !v)} data-testid="button-employee-templates">
+                  <FileText className="mr-1 h-4 w-4" />{showTemplates ? "Hide prompt templates" : "Use a prompt template"}
+                </Button>
+              </div>
+              {showTemplates && (
+                <div className="rounded-md border p-3" data-testid="employee-templates">
+                  <PromptTemplatesLibrary mode="select" onSelectTemplate={applyTemplate} />
+                </div>
+              )}
+              <Textarea id="employee-instructions" rows={8} value={f.instructions} onChange={(e) => set({ instructions: e.target.value })} placeholder="How to greet, what to ask, what never to promise…" data-testid="input-employee-instructions" />
+              <p className="text-xs text-muted-foreground">Written to the phone agent and the chatbot, together with the role, objectives, tone, languages and playbook.</p>
+            </div>
           </section>
 
           <section className="space-y-2">
@@ -199,33 +347,80 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
           <section className="space-y-3">
             <div className="font-medium">Channels</div>
             <div className="space-y-3 rounded-md border p-3" data-testid="channel-phone">
-              <label className="flex items-center gap-2"><Switch checked={f.channels.phone.enabled} onCheckedChange={(v) => setCh("phone", { enabled: v })} data-testid="switch-channel-phone" /><Phone className="h-4 w-4" />Phone</label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2"><Switch checked={f.channels.phone.enabled} onCheckedChange={(v) => setCh("phone", { enabled: v })} data-testid="switch-channel-phone" /><Phone className="h-4 w-4" />Phone</label>
+                {employee?.links.agentId && !isFlow && (
+                  <Button size="sm" variant="ghost" asChild><Link href={`/app/agents/${employee.links.agentId}/sandbox`}>Test in sandbox</Link></Button>
+                )}
+              </div>
               {f.channels.phone.enabled && !isFlow && (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <Select value={f.channels.phone.provider} disabled={phoneExists} onValueChange={(v) => setCh("phone", { provider: v as any, voice: v === "twilio" ? null : "alloy" })}>
-                    <SelectTrigger data-testid="select-phone-provider"><SelectValue /></SelectTrigger>
-                    <SelectContent>{PHONE_PROVIDERS.map((p) => <SelectItem key={p} value={p}>{PHONE_PROVIDER_LABEL[p]}</SelectItem>)}</SelectContent>
-                  </Select>
-                  {f.channels.phone.provider === "twilio" ? (
-                    <Input value={f.channels.phone.voice ?? ""} onChange={(e) => setCh("phone", { voice: e.target.value || null })} placeholder="ElevenLabs voice id" />
-                  ) : (
-                    <Select value={f.channels.phone.voice ?? "alloy"} onValueChange={(v) => setCh("phone", { voice: v })}>
-                      <SelectTrigger data-testid="select-phone-voice"><SelectValue /></SelectTrigger>
-                      <SelectContent>{OPENAI_VOICES.map((v) => <SelectItem key={v} value={v} className="capitalize">{v}</SelectItem>)}</SelectContent>
-                    </Select>
-                  )}
-                  <Input className="sm:col-span-2" value={f.channels.phone.firstMessage ?? ""} onChange={(e) => setCh("phone", { firstMessage: e.target.value || null })} placeholder="First thing said on a call" />
-                  {f.tools.includes("transfer_call") && (
-                    <Input value={f.channels.phone.transferNumber ?? ""} onChange={(e) => setCh("phone", { transferNumber: e.target.value || null })} placeholder="Transfer to +971…" data-testid="input-transfer-number" />
-                  )}
-                  <p className="text-xs text-muted-foreground sm:col-span-2">Assign a phone number to it in Phone numbers / Incoming connections.</p>
-                </div>
+                <p className="text-xs text-muted-foreground" data-testid="phone-shared-note">
+                  Prompt: the Instructions above · Booking and transfer: the Tools above · Always an incoming agent (flow agents are made on the Agents page).
+                </p>
+              )}
+              {f.channels.phone.enabled && !isFlow && (
+                <Tabs defaultValue="voice" className="w-full" data-testid="phone-settings">
+                  <TabsList className="flex h-auto flex-wrap justify-start">
+                    <TabsTrigger value="voice" data-testid="tab-phone-voice">Engine & voice</TabsTrigger>
+                    <TabsTrigger value="ai" data-testid="tab-phone-ai">Language & AI</TabsTrigger>
+                    <TabsTrigger value="greeting" data-testid="tab-phone-greeting">First message</TabsTrigger>
+                    <TabsTrigger value="actions" data-testid="tab-phone-actions">Call actions</TabsTrigger>
+                    <TabsTrigger value="number" data-testid="tab-phone-number">Phone number</TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="voice" className="space-y-6 pt-2">
+                    <EngineSection value={callValue} onChange={setCall} opts={callOpts} locked={phoneExists} />
+                    <VoiceSection value={callValue} onChange={setCall} opts={callOpts}
+                      languageVoices={employee?.links.agentId ? { agentId: employee.links.agentId, initial: agentLanguageVoices } : undefined} />
+                  </TabsContent>
+                  <TabsContent value="ai" className="pt-2">
+                    <LanguageModelSection value={callValue} onChange={setCall} opts={callOpts} />
+                  </TabsContent>
+                  <TabsContent value="greeting" className="pt-2">
+                    <FirstMessageField value={callValue} onChange={setCall} id="employee-first-message" />
+                  </TabsContent>
+                  <TabsContent value="actions" className="space-y-4 pt-2">
+                    <p className="text-xs text-muted-foreground">Booking appointments and transferring calls are set with the Tools above, for every channel.</p>
+                    {f.tools.includes("transfer_call") && (
+                      <div className="space-y-1">
+                        <Label htmlFor="employee-transfer">Transfer calls to</Label>
+                        <Input id="employee-transfer" value={f.channels.phone.transferNumber ?? ""} onChange={(e) => setCh("phone", { transferNumber: e.target.value || null })} placeholder="+971…" data-testid="input-transfer-number" />
+                      </div>
+                    )}
+                    <CallActionsSection value={callValue} onChange={setCall} opts={callOpts} include={{ transfer: false, booking: false }} />
+                  </TabsContent>
+                  <TabsContent value="number" className="pt-2">
+                    <AgentPhoneNumbers engine={f.channels.phone.provider} agentId={employee?.links.agentId ?? null} pending={pendingNumber} onPendingChange={setPendingNumber} />
+                  </TabsContent>
+                </Tabs>
               )}
               {isFlow && <p className="text-xs text-muted-foreground">A flow agent follows its flow; edit it in the Flow builder.</p>}
             </div>
-            <div className="space-y-2 rounded-md border p-3" data-testid="channel-web_chat">
-              <label className="flex items-center gap-2"><Switch checked={f.channels.web_chat.enabled} onCheckedChange={(v) => setCh("web_chat", { enabled: v })} data-testid="switch-channel-web_chat" /><Globe className="h-4 w-4" />Website chat</label>
-              {f.channels.web_chat.enabled && <Input value={f.channels.web_chat.welcomeMessage ?? ""} onChange={(e) => setCh("web_chat", { welcomeMessage: e.target.value || null })} placeholder="Hi! How can I help?" />}
+            <div className="space-y-3 rounded-md border p-3" data-testid="channel-web_chat">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2"><Switch checked={web.enabled} onCheckedChange={(v) => setCh("web_chat", { enabled: v })} data-testid="switch-channel-web_chat" /><Globe className="h-4 w-4" />Website chat</label>
+                {employee?.links.chatbotId && (
+                  <Button size="sm" variant="ghost" asChild><Link href="/app/chat/chatbots" data-testid="link-chat-embed">Embed code & sharing</Link></Button>
+                )}
+              </div>
+              {web.enabled && (
+                <Tabs defaultValue="appearance" className="w-full" data-testid="chat-settings">
+                  <TabsList className="flex h-auto flex-wrap justify-start">
+                    <TabsTrigger value="appearance" data-testid="tab-chat-appearance">Appearance</TabsTrigger>
+                    <TabsTrigger value="behaviour" data-testid="tab-chat-behaviour">Answers</TabsTrigger>
+                    <TabsTrigger value="widget" data-testid="tab-chat-widget">Widget</TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="appearance" className="pt-2">
+                    <ChatAppearanceFields value={look} onChange={setLook} showPublic={false} />
+                  </TabsContent>
+                  <TabsContent value="behaviour" className="space-y-2 pt-2">
+                    <ChatTemperatureField value={web.temperature ?? 0.2} onChange={(v) => setCh("web_chat", { temperature: v })} />
+                    <p className="text-xs text-muted-foreground">Low keeps answers close to the knowledge; higher is freer. What it may do is set with the Tools above.</p>
+                  </TabsContent>
+                  <TabsContent value="widget" className="pt-2">
+                    <WidgetSettingsPanel value={web.widget ?? DEFAULT_WIDGET} onChange={(widget) => setCh("web_chat", { widget })} />
+                  </TabsContent>
+                </Tabs>
+              )}
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
               {(["whatsapp", "sms", "email", "messenger"] as const).map((c) => {

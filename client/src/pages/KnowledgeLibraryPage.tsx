@@ -23,6 +23,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { authFetch, getApiBase } from "@/chat/lib/api";
 import { KNOWLEDGE_KIND_LABEL, WEEKDAYS, type KnowledgeKind } from "@shared/knowledge";
+import { useConfirm } from "@/components/ui/confirm";
 
 type Item = {
   id: string; name: string; fileType: string; kind: KnowledgeKind; status: string; sourceUrl: string | null; refresh: string; refreshedAt: string | null;
@@ -40,6 +41,7 @@ const STATUS: Record<string, { icon: typeof Clock; label: string; cls: string }>
 };
 
 export default function KnowledgeLibraryPage() {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const { data, isLoading } = useQuery<{ data: Item[] }>({ queryKey: [KEY], staleTime: 0, refetchInterval: (q) => (q.state.data?.data.some((i) => !["ready", "failed", "error"].includes(i.status)) ? 4000 : 30_000) });
   const [editing, setEditing] = useState<{ kind: EditKind; item: Item | null } | null>(null);
@@ -123,7 +125,7 @@ export default function KnowledgeLibraryPage() {
                 <div className="flex shrink-0 gap-1">
                   {i.kind !== "document" && <Button size="sm" variant="ghost" onClick={() => setEditing({ kind: i.kind as EditKind, item: i })} data-testid="button-edit-knowledge"><Pencil className="mr-1 h-4 w-4" />Edit</Button>}
                   <Button size="sm" variant="ghost" onClick={() => act.mutate({ id: i.id, op: "reindex" })} disabled={act.isPending} aria-label="Index again"><RefreshCw className="h-4 w-4" /></Button>
-                  <Button size="sm" variant="ghost" aria-label="Delete" onClick={() => { if (confirm(`Remove "${i.name}" from every agent and chatbot?`)) act.mutate({ id: i.id, op: "delete" }); }}><Trash2 className="h-4 w-4" /></Button>
+                  <Button size="sm" variant="ghost" aria-label="Delete" onClick={async () => { if (await confirm({ title: `Remove "${i.name}"?`, description: "It is removed from every agent and chatbot.", confirmLabel: "Remove", destructive: true })) act.mutate({ id: i.id, op: "delete" }); }}><Trash2 className="h-4 w-4" /></Button>
                 </div>
               </Card>
             );

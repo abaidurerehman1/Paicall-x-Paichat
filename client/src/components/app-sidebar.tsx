@@ -29,7 +29,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useBranding } from "@/components/BrandingProvider";
 import { AuthStorage } from "@/lib/auth-storage";
-import { NAV_GROUPS, type NavItem } from "@/config/navigation";
+import { isTabOf, NAV_GROUPS, type NavItem } from "@/config/navigation";
 
 interface User {
   id: string;
@@ -55,9 +55,10 @@ export function AppSidebar() {
   };
 
   const renderNavItem = (item: NavItem) => {
+    if (item.headerOnly) return null;
     if (item.when && !item.when({ messagingEnabled: isMessagingEnabled })) return null;
     if (!isNavVisible(item.key)) return null;
-    const isActive = location === item.url || (!item.exact && item.url !== "/app" && location.startsWith(`${item.url}/`));
+    const isActive = location === item.url || (!item.exact && item.url !== "/app" && location.startsWith(`${item.url}/`)) || isTabOf(item, location);
     const title = t(item.titleKey, item.fallbackTitle);
     return (
       <SidebarMenuItem key={item.key}>

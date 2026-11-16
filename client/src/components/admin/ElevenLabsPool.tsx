@@ -13,6 +13,7 @@ import { AlertCircle, CheckCircle2, Plus, Trash2, Power, PowerOff, RefreshCw, Se
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "react-i18next";
 import type { ElevenLabsCredential } from "@shared/schema";
+import { useConfirm } from "@/components/ui/confirm";
 
 const TTS_MODEL_IDS = [
   "eleven_v3_conversational",
@@ -44,6 +45,7 @@ interface PoolStats {
 }
 
 export default function ElevenLabsPool() {
+  const confirm = useConfirm();
   const { t } = useTranslation();
   const { toast } = useToast();
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
@@ -678,14 +680,16 @@ export default function ElevenLabsPool() {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => {
+                          onClick={async () => {
                             if (
-                              confirm(
-                                t("admin.elevenLabsPool.deleteConfirm", { name: cred.name }) +
-                                  (cred.totalAssignedAgents > 0
-                                    ? ` ${t("admin.elevenLabsPool.deleteConfirmAgents", { count: cred.totalAssignedAgents })}`
-                                    : "")
-                              )
+                              await confirm({
+                                title: t("admin.elevenLabsPool.deleteConfirm", { name: cred.name }),
+                                description: cred.totalAssignedAgents > 0
+                                  ? t("admin.elevenLabsPool.deleteConfirmAgents", { count: cred.totalAssignedAgents })
+                                  : undefined,
+                                confirmLabel: "Delete",
+                                destructive: true,
+                              })
                             ) {
                               deleteCredentialMutation.mutate(cred.id);
                             }

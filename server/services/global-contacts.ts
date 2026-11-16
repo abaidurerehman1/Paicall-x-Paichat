@@ -200,7 +200,7 @@ export async function getTimeline(userId: string, id: string, opts: { limit?: nu
     parts.push(
       `SELECT 'whatsapp:' || mm.id, mm.created_at, 'whatsapp',
               CASE WHEN mm.direction = 'inbound' THEN 'WhatsApp message received' WHEN mm.sender_type = 'agent' THEN 'WhatsApp sent by AI agent' ELSE 'WhatsApp message sent' END,
-              left(mm.content, 300), mm.status, mm.direction, '/app/conversations', NULL
+              left(mm.content, 300), mm.status, mm.direction, '/app/inbox?channel=whatsapp', NULL
          FROM messaging_messages mm JOIN messaging_conversations mc ON mc.id = mm.conversation_id WHERE mc.global_contact_id = $1`,
       `SELECT 'email:' || el.id, el.created_at, 'email', 'Email "' || coalesce(el.template_name, 'template') || '"', el.error, el.status, 'outbound', NULL, NULL
          FROM messaging_email_logs el

@@ -9,9 +9,12 @@ import { Label } from "@/chat/components/ui/label";
 import { Textarea } from "@/chat/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/chat/components/ui/card";
 import { Progress } from "@/chat/components/ui/progress";
-import { ArrowLeft, Bot, FileText, Loader2, MessageSquare, Upload } from "lucide-react";
-import { addKnowledgeFile, addKnowledgeText, addKnowledgeUrl, createSimpleBot } from "@/chat/lib/trainChatbotKnowledge";
+import { Checkbox } from "@/chat/components/ui/checkbox";
+import { ArrowLeft, Bot, BookOpen, FileText, Loader2, MessageSquare, Upload } from "lucide-react";
+import { addKnowledgeFile, addKnowledgeText, addKnowledgeUrl, createSimpleBot, linkKnowledge } from "@/chat/lib/trainChatbotKnowledge";
 import { api } from "@/chat/lib/api";
+
+type LibraryDoc = { id: string; file_name: string | null; status: string | null };
 
 const SimpleChatbotPage = () => {
   const { id } = useParams<{ id?: string }>();
@@ -28,6 +31,28 @@ const SimpleChatbotPage = () => {
   const [welcome, setWelcome] = useState("Hi! Ask me anything about our business.");
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState(0);
+  // Documents already in the knowledge library: ticked ones are linked to the bot (not copied).
+  const [library, setLibrary] = useState<LibraryDoc[]>([]);
+  const [linkedBefore, setLinkedBefore] = useState<Set<string>>(new Set());
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    api<{ data: LibraryDoc[] }>("/api/knowledge").then((r) => setLibrary(r.data || [])).catch(() => setLibrary([]));
+    if (!isExisting || !id) return;
+    api<{ data: string[] }>(`/api/chatbots/${id}/knowledge`).then((r) => {
+      const linked = new Set(r.data || []);
+      setLinkedBefore(linked);
+      setChosen(new Set(linked));
+    }).catch(() => {});
+  }, [id, isExisting]);
+
+  const toggleDoc = (docId: string, on: boolean) => setChosen((prev) => {
+    const next = new Set(prev);
+    if (on) next.add(docId);
+    else next.delete(docId);
+    return next;
+  });
+  const linksChanged = chosen.size !== linkedBefore.size || [...chosen].some((x) => !linkedBefore.has(x));
 
   useEffect(() => {
     if (subLoading || isExisting) return;
@@ -48,7 +73,7 @@ const SimpleChatbotPage = () => {
     }).catch(() => {});
   }, [id, isExisting]);
 
-  const hasContent = details.trim().length > 0 || files.length > 0 || url.trim().length > 0;
+  const hasContent = details.trim().length > 0 || files.length > 0 || url.trim().length > 0 || (isExisting ? linksChanged : chosen.size > 0);
 
   const handleCreate = async () => {
     if (!user) return;
@@ -57,7 +82,7 @@ const SimpleChatbotPage = () => {
       return;
     }
     if (!hasContent) {
-      toast({ title: "Add your content", description: "Details, URL, or documents required.", variant: "destructive" });
+      toast({ title: "Add your content", description: "Details, URL, documents, or documents from your knowledge required.", variant: "destructive" });
       return;
     }
 
@@ -71,6 +96,7 @@ const SimpleChatbotPage = () => {
           url: url.trim() || undefined,
           welcome: welcome.trim(),
           files,
+          knowledgeIds: [...chosen],
         });
         setProgress(100);
         toast({ title: "Chatbot ready", description: "It answers only from what you provided." });
@@ -83,6 +109,9 @@ const SimpleChatbotPage = () => {
       if (url.trim()) await addKnowledgeUrl(id!, url.trim());
       setProgress(70);
       for (const f of files) await addKnowledgeFile(id!, f);
+      setProgress(85);
+      for (const docId of chosen) if (!linkedBefore.has(docId)) await linkKnowledge(id!, docId, true);
+      for (const docId of linkedBefore) if (!chosen.has(docId)) await linkKnowledge(id!, docId, false);
       setProgress(100);
       toast({ title: "Content added" });
       navigate(`/dashboard/chatbots/chat/${id}`);
@@ -151,6 +180,28 @@ const SimpleChatbotPage = () => {
                 <li key={f.name} className="flex items-center gap-2"><Upload className="h-3.5 w-3.5" />{f.name}</li>
               ))}
             </ul>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg"><BookOpen className="h-5 w-5" /> 3. From your knowledge</CardTitle>
+          <CardDescription>Tick documents you already added to your knowledge. They are linked, not copied: an update to a document reaches this bot too.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {library.length ? (
+            <div className="max-h-64 space-y-1 overflow-y-auto" data-testid="simple-bot-knowledge">
+              {library.map((k) => (
+                <label key={k.id} className="flex items-center gap-2 rounded border p-2 text-sm">
+                  <Checkbox checked={chosen.has(k.id)} onCheckedChange={(v) => toggleDoc(k.id, Boolean(v))} disabled={saving} data-testid={`check-knowledge-${k.id}`} />
+                  <span className="flex-1 truncate">{k.file_name || "Document"}</span>
+                  {k.status && <span className="text-xs text-muted-foreground">{k.status}</span>}
+                </label>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">Nothing in your knowledge yet. Add content above, or upload documents in Knowledge first.</p>
           )}
         </CardContent>
       </Card>

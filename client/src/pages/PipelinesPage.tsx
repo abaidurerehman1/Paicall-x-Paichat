@@ -20,6 +20,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { useFieldDefs } from "@/components/custom-fields/CustomFields";
 import { displayValue, type FieldDef } from "@shared/custom-fields";
+import { useConfirm } from "@/components/ui/confirm";
 
 type Stage = { id: string; name: string; color: string; key: string; count?: number };
 type Pipeline = { id: string; name: string; isDefault: boolean; leads: number; stages: Stage[] };
@@ -32,6 +33,7 @@ const OPS: Record<string, string> = { eq: "is", neq: "is not", contains: "contai
 const refresh = () => queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(API) || String(q.queryKey[0]).startsWith("/api/custom-fields/report") });
 
 export default function PipelinesPage() {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const { data: pipes } = useQuery<{ data: Pipeline[] }>({ queryKey: [API] });
   const { data: defsData } = useFieldDefs("lead");
@@ -84,7 +86,7 @@ export default function PipelinesPage() {
         ))}
         {current && <>
           <Button size="sm" variant="ghost" onClick={() => setEditing({ id: current.id, name: current.name, stages: current.stages.map((s) => s.name).join("\n") })} data-testid="button-edit-pipeline"><Pencil className="mr-1 h-4 w-4" />Edit</Button>
-          {!current.isDefault && <Button size="sm" variant="ghost" onClick={() => confirm(`Delete "${current.name}"?`) && remove.mutate(current.id)}><Trash2 className="mr-1 h-4 w-4" />Delete</Button>}
+          {!current.isDefault && <Button size="sm" variant="ghost" onClick={async () => (await confirm({ title: `Delete "${current.name}"?`, description: "Its stages are deleted too. A pipeline that still has leads can't be deleted: move them first.", confirmLabel: "Delete", destructive: true })) && remove.mutate(current.id)}><Trash2 className="mr-1 h-4 w-4" />Delete</Button>}
         </>}
       </div>
 

@@ -11,7 +11,6 @@ import type { LucideIcon } from "lucide-react";
 import {
   Home,
   Phone,
-  Radio,
   Gauge,
   Megaphone,
   Palette,
@@ -33,10 +32,8 @@ import {
   Link as LinkIcon,
   Settings,
   CreditCard,
-  LayoutDashboard,
   MessagesSquare,
   FolderOpen,
-  Users,
   KeyRound,
   BookText,
   SlidersHorizontal,
@@ -67,7 +64,28 @@ export interface NavItem {
   exact?: boolean;
   /** Only rendered when this returns true (or is omitted). Used for plugin-gated items. */
   when?: (ctx: { messagingEnabled: boolean }) => boolean;
+  /**
+   * Opened from the header instead of the sidebar (e.g. Needs attention, whose header icon shows the count). Not in the
+   * sidebar; it still names its page in the header and is found with Ctrl+K.
+   */
+  headerOnly?: boolean;
+  /**
+   * Other pages this item stands for — its tabs (e.g. Calls → Live, Callbacks & outcomes). They have no menu entry of
+   * their own: the item is highlighted and named on them, and the command palette still lists them by name.
+   */
+  tabs?: NavTab[];
 }
+
+export interface NavTab {
+  key: string;
+  titleKey: string;
+  fallbackTitle: string;
+  url: string;
+}
+
+/** Whether a page is one of the item's tabs (or a page under one). */
+export const isTabOf = (item: Pick<NavItem, "tabs">, location: string) =>
+  Boolean(item.tabs?.some((t) => location === t.url || location.startsWith(`${t.url}/`)));
 
 export interface NavGroup {
   key: string;
@@ -91,7 +109,8 @@ export const NAV_GROUPS: NavGroup[] = [
     fallbackLabel: "",
     items: [
       item("dashboard", "nav.home", "Dashboard", "/app", Home),
-      item("attention", "nav.attention", "Needs attention", "/app/attention", AlertTriangle),
+      // Opened from the header's ⚠ icon, which shows how many things wait (red when one is critical).
+      item("attention", "nav.attention", "Needs attention", "/app/attention", AlertTriangle, { headerOnly: true }),
       item("briefing", "nav.briefing", "Briefing", "/app/briefing", CalendarClock),
     ],
   },
@@ -117,10 +136,13 @@ export const NAV_GROUPS: NavGroup[] = [
     fallbackLabel: "Conversations",
     items: [
       item("inbox", "nav.inbox", "Inbox", "/app/inbox", Inbox),
-      item("conversations", "nav.conversations", "Conversations", "/app/conversations", MessageSquare, { when: (ctx) => ctx.messagingEnabled }),
-      item("calls", "nav.calls", "Calls", "/app/calls", Phone),
-      item("live-calls", "nav.liveCalls", "Live calls", "/app/live-calls", Radio),
-      item("callbacks", "nav.callbacks", "Callbacks & outcomes", "/app/callbacks", CalendarClock),
+      // History, Live and Callbacks & outcomes are tabs of one Calls page (components/calling/CallsTabs.tsx).
+      item("calls", "nav.calls", "Calls", "/app/calls", Phone, {
+        tabs: [
+          { key: "live-calls", titleKey: "nav.liveCalls", fallbackTitle: "Live calls", url: "/app/live-calls" },
+          { key: "callbacks", titleKey: "nav.callbacks", fallbackTitle: "Callbacks & outcomes", url: "/app/callbacks" },
+        ],
+      }),
     ],
   },
   {
@@ -144,7 +166,6 @@ export const NAV_GROUPS: NavGroup[] = [
       item("leads", "nav.leads", "Leads", "/app/crm", Target),
       item("pipelines", "nav.pipelines", "Pipelines", "/app/crm/pipelines", Workflow),
       item("lead-intake", "nav.leadIntake", "Lead intake", "/app/crm/inbound", Inbox),
-      item("chat-leads", "nav.chatLeads", "Chat Leads", "/app/chat/leads", Users),
       item("appointments", "nav.appointments", "Appointments", "/app/flows/appointments", Calendar),
       item("prospecting", "nav.prospecting", "Prospecting", "/app/prospecting", Binoculars),
     ],
@@ -161,7 +182,6 @@ export const NAV_GROUPS: NavGroup[] = [
       item("reservations", "nav.reservations", "Reservations", "/app/reservations", CalendarDays),
       item("maintenance", "nav.maintenance", "Maintenance", "/app/maintenance", Wrench),
       item("analytics", "nav.analytics", "Analytics", "/app/analytics", BarChart3),
-      item("chat-home", "nav.chatHome", "Chat Overview", "/app/chat", LayoutDashboard, { exact: true }),
       item("chat-analytics", "nav.chatAnalytics", "Chat Analytics", "/app/chat/analytics", BarChart3),
       item("automations", "nav.automations", "Automations", "/app/automations", Zap),
       item("flows", "nav.flowBuilder", "Flows", "/app/flows", Workflow),

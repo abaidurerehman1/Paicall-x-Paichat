@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { CallsTabs } from "@/components/calling/CallsTabs";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { DataCard } from "@/components/layout/DataCard";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -35,6 +36,7 @@ export default function CallbacksPage() {
   const [tab, setTab] = useState(() => (new URLSearchParams(window.location.search).get("tab") === "outcomes" ? "outcomes" : "callbacks"));
   return (
     <div className="space-y-6" data-testid="callbacks-page">
+      <CallsTabs active="callbacks" />
       <PageHeader title="Callbacks & outcomes" description="Every answered call ends with one outcome; callbacks people asked for are dialled at the agreed time, within calling hours." icon={CalendarClock} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>

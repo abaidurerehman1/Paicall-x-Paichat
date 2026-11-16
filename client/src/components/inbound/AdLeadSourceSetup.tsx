@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
+import { useConfirm } from "@/components/ui/confirm";
 
 type Setup = { kind: string; path: string; key: string | null; secret: string | null; hasClientSecret: boolean; hasAccessToken: boolean; lastError: string | null };
 
@@ -47,6 +48,7 @@ const STEPS: Record<string, string[]> = {
 };
 
 export function AdLeadSourceSetup({ sourceId }: { sourceId: string }) {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const key = `/api/inbound/sources/${sourceId}/ad-setup`;
   const { data } = useQuery<{ data: Setup }>({ queryKey: [key], staleTime: 0 });
@@ -67,7 +69,7 @@ export function AdLeadSourceSetup({ sourceId }: { sourceId: string }) {
       {s.key && <Field label="Key (Google Ads “Key” field)" value={s.key} testId="ad-key" />}
       {s.secret && <Field label="Secret (Authorization: Bearer …)" value={s.secret} testId="ad-secret" />}
       {(s.key || s.secret) && (
-        <Button variant="outline" size="sm" onClick={() => confirm("Make a new key? The old one stops working at once.") && save.mutate({ regenerate: true })} data-testid="button-new-ad-key">
+        <Button variant="outline" size="sm" onClick={async () => (await confirm({ title: "Make a new key?", description: "The old one stops working at once.", confirmLabel: "New key", destructive: true })) && save.mutate({ regenerate: true })} data-testid="button-new-ad-key">
           <RefreshCw className="mr-1 h-4 w-4" />New key
         </Button>
       )}

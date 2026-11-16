@@ -15,6 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 import { TRIGGERS, type TriggerType } from "@/components/automations/catalog";
 import { CampaignReplies } from "@/components/automations/CampaignReplies";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useConfirm } from "@/components/ui/confirm";
 
 export type AutomationSummary = {
   id: string; name: string; description: string | null; status: "draft" | "active" | "paused"; trigger: { type: TriggerType; config: any };
@@ -26,6 +27,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message.replace(/^\d+:\s
 export const STATUS_VARIANT = { draft: "secondary", active: "default", paused: "outline" } as const;
 
 export default function AutomationsPage() {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const [, navigate] = useLocation();
   const { data, isLoading } = useQuery<{ data: AutomationSummary[] }>({ queryKey: [KEY], refetchInterval: 15_000 });
@@ -85,7 +87,7 @@ export default function AutomationsPage() {
                   ) : (
                     <Button variant="outline" size="sm" onClick={() => action.mutate({ id: a.id, op: "activate" })}><Play className="mr-1 h-4 w-4" />Activate</Button>
                   )}
-                  <Button variant="ghost" size="icon" aria-label="Delete" onClick={() => { if (confirm(`Delete "${a.name}"? Contacts in it stop.`)) action.mutate({ id: a.id, op: "delete" }); }}>
+                  <Button variant="ghost" size="icon" aria-label="Delete" onClick={async () => { if (await confirm({ title: `Delete "${a.name}"?`, description: "Contacts in it stop. This can't be undone.", confirmLabel: "Delete", destructive: true })) action.mutate({ id: a.id, op: "delete" }); }}>
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>

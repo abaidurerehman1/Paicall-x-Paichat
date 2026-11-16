@@ -14,7 +14,7 @@
  */
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Route, Switch } from "wouter";
+import { Redirect, Route, Switch } from "wouter";
 import { Loader2 } from "lucide-react";
 import { Toaster as Sonner } from "@/chat/components/ui/sonner";
 import { Toaster } from "@/chat/components/ui/toaster";
@@ -25,7 +25,6 @@ import { DashboardSearch } from "@/chat/components/dashboard/DashboardSearch";
 import { Navigate } from "@/chat/lib/router";
 import "./chat.css";
 
-const DashboardOverview = lazy(() => import("./pages/dashboard/DashboardOverview"));
 const ChatbotsPage = lazy(() => import("./pages/dashboard/ChatbotsPage"));
 const SimpleChatbotPage = lazy(() => import("./pages/dashboard/SimpleChatbotPage"));
 const KnowledgeBasePage = lazy(() => import("./pages/dashboard/KnowledgeBasePage"));
@@ -35,7 +34,6 @@ const ApiKeysPage = lazy(() => import("./pages/dashboard/ApiKeysPage"));
 const ApiDocsPage = lazy(() => import("./pages/dashboard/ApiDocsPage"));
 const SettingsPage = lazy(() => import("./pages/dashboard/SettingsPage"));
 const AdminPage = lazy(() => import("./pages/dashboard/AdminPage"));
-const LeadsPage = lazy(() => import("./pages/dashboard/LeadsPage"));
 const ChatbotBuilderPage = lazy(() => import("./pages/dashboard/ChatbotBuilderPage"));
 const OnboardingWizard = lazy(() => import("./pages/OnboardingWizard"));
 
@@ -70,7 +68,8 @@ export function ChatDashboard() {
           <DashboardSearch />
         </div>
         <Switch>
-          <Route path="/app/chat" component={DashboardOverview} />
+          {/* The chat home is the chatbots list (create, manage, plan limits); the old overview page added nothing to it. */}
+          <Route path="/app/chat">{() => <Redirect to="/app/chat/chatbots" replace />}</Route>
           <Route path="/app/chat/chatbots" component={ChatbotsPage} />
           <Route path="/app/chat/chatbots/simple" component={SimpleChatbotPage} />
           <Route path="/app/chat/chatbots/simple/:id" component={SimpleChatbotPage} />
@@ -78,7 +77,8 @@ export function ChatDashboard() {
           <Route path="/app/chat/chatbots/chat/:chatbotId" component={ChatPage} />
           <Route path="/app/chat/knowledge" component={KnowledgeBasePage} />
           <Route path="/app/chat/analytics" component={AnalyticsPage} />
-          <Route path="/app/chat/leads" component={LeadsPage} />
+          {/* Chat sign-ups are CRM leads like every other channel: one list, filtered to Website chat. */}
+          <Route path="/app/chat/leads">{() => <Redirect to="/app/crm?source=chat" replace />}</Route>
           <Route path="/app/chat/api-keys" component={ApiKeysPage} />
           <Route path="/app/chat/api-docs" component={ApiDocsPage} />
           <Route path="/app/chat/billing">

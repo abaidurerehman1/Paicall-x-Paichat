@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useTranslation } from "react-i18next";
 import { AuthStorage } from "@/lib/auth-storage";
+import { useConfirm } from "@/components/ui/confirm";
 
 interface TwilioNumber {
   phoneNumber: string;
@@ -53,6 +54,7 @@ interface AddSystemNumberDialogProps {
 }
 
 export function AddSystemNumberDialog({ open, onOpenChange }: AddSystemNumberDialogProps) {
+  const confirm = useConfirm();
   const { t } = useTranslation();
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState("import");
@@ -181,8 +183,8 @@ export function AddSystemNumberDialog({ open, onOpenChange }: AddSystemNumberDia
     });
   };
 
-  const handleRelease = (number: TwilioNumber) => {
-    if (confirm(t("admin.systemNumbers.releaseConfirm", { number: formatPhoneNumber(number.phoneNumber) }))) {
+  const handleRelease = async (number: TwilioNumber) => {
+    if (await confirm({ title: t("admin.systemNumbers.releaseConfirm", { number: formatPhoneNumber(number.phoneNumber) }), confirmLabel: "Release", destructive: true })) {
       releaseMutation.mutate(number.sid);
     }
   };

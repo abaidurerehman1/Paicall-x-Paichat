@@ -21,6 +21,7 @@ import { EmptyState } from "@/components/layout/EmptyState";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { downloadCsv, errText, uploadCsv } from "@/components/calling/api";
+import { useConfirm } from "@/components/ui/confirm";
 
 type Suppression = { id: string; channel: string; address: string; scope: string; reason: string; source: string | null; detail: string | null; createdAt: string; removable: boolean };
 type Settings = { requireOptIn: { email: boolean; sms: boolean; whatsapp: boolean }; doubleOptInEmail: boolean };
@@ -33,6 +34,7 @@ export const REASON_LABEL: Record<string, string> = {
 };
 
 function SuppressionsTab() {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
   const [channel, setChannel] = useState("any");
@@ -103,7 +105,7 @@ function SuppressionsTab() {
                     <TableCell><Badge variant="secondary">{REASON_LABEL[s.reason] ?? s.reason}</Badge>{(s.source || s.detail) && <div className="text-xs text-muted-foreground mt-1">{[s.source, s.detail].filter(Boolean).join(" · ")}</div>}</TableCell>
                     <TableCell className="text-sm">{s.scope === "all" ? "All messages" : "Marketing"}</TableCell>
                     <TableCell className="text-sm whitespace-nowrap">{new Date(s.createdAt).toLocaleString()}</TableCell>
-                    <TableCell>{s.removable && <Button variant="ghost" size="icon" aria-label="Remove" onClick={() => confirm(`Remove ${s.address} from the list?`) && remove.mutate(s.id)}><Trash2 className="h-4 w-4" /></Button>}</TableCell>
+                    <TableCell>{s.removable && <Button variant="ghost" size="icon" aria-label="Remove" onClick={async () => (await confirm({ title: `Remove ${s.address} from the list?`, confirmLabel: "Remove", destructive: true })) && remove.mutate(s.id)}><Trash2 className="h-4 w-4" /></Button>}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>

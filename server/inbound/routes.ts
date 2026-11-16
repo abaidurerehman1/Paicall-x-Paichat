@@ -7,6 +7,8 @@
  *   GET PUT             /routing                 routing settings (INB-07)
  *   GET POST            /reps                    PATCH DELETE /reps/:id
  *   GET POST            /rules                   PATCH DELETE /rules/:id     PUT /rules/order { ids }
+ *   GET                 /leads/duplicates        open leads of the same person, grouped (merge.ts)
+ *   POST                /leads/merge             { keepId, mergeIds } merge duplicates into one lead
  *   GET                 /leads/:id               source, attribution, touches, response attempts, assignments
  *   POST                /leads/:id/contacted     POST /leads/:id/assign { repId }
  *   GET PUT             /qualification · /alerts (INB-06 / INB-08)   GET POST /followups (INB-09)
@@ -36,6 +38,7 @@ import { createFollowups, DEFAULT_STEPS, listFollowups } from "./followups";
 import { funnelReport, getFunnelSettings, saveFunnelSettings, setLostReason, stageOptions } from "./funnel";
 import { FunnelInputError, normalizeLostReason } from "@shared/funnel";
 import { adSetup, saveAdSettings } from "./ad-leads";
+import { duplicateGroups, mergeLeads } from "./merge";
 import {
   assignManually, assignmentsFor, deleteRep, deleteRule, getRoutingSettings, listReps, listRules, markContacted, reorderRules,
   saveRep, saveRoutingSettings, saveRule,
@@ -108,6 +111,10 @@ export function createInboundRoutes(): Router {
   router.put("/rules/order", wrap(async (req, res) => res.json({ success: true, data: await reorderRules(userIdOf(req), req.body?.ids) })));
   router.patch("/rules/:id", wrap(async (req, res) => res.json({ success: true, data: await saveRule(userIdOf(req), req.body, req.params.id) })));
   router.delete("/rules/:id", wrap(async (req, res) => { await deleteRule(userIdOf(req), req.params.id); res.json({ success: true }); }));
+
+  // Duplicate leads of one person (before /leads/:id, so "duplicates" is not read as an id)
+  router.get("/leads/duplicates", wrap(async (req, res) => res.json({ success: true, data: await duplicateGroups(userIdOf(req)) })));
+  router.post("/leads/merge", wrap(async (req, res) => res.json({ success: true, data: await mergeLeads(userIdOf(req), req.body ?? {}) })));
 
   router.get("/leads/:id", wrap(async (req, res) => {
     const userId = userIdOf(req);

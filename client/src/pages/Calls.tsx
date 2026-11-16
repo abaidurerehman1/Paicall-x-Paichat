@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { CallsTabs } from "@/components/calling/CallsTabs";
 import { LoadingState } from "@/components/layout/LoadingState";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -675,6 +676,7 @@ export default function Calls() {
 
   return (
     <div className="space-y-6">
+      <CallsTabs active="history" />
       <PageHeader
         title="Calls"
         description="Review, analyze and manage all voice conversations."

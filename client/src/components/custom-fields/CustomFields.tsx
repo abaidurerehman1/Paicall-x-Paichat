@@ -21,6 +21,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { ENTITY_LABEL, FIELD_ENTITIES, FIELD_TYPE_LABEL, FIELD_TYPES, type FieldDef, type FieldEntity, type FieldType } from "@shared/custom-fields";
+import { useConfirm } from "@/components/ui/confirm";
 
 export type Def = FieldDef & { id: string };
 const API = "/api/custom-fields";
@@ -34,6 +35,7 @@ type Draft = { id?: string; entity: FieldEntity; label: string; labelAr: string;
 const blank = (entity: FieldEntity): Draft => ({ entity, label: "", labelAr: "", type: "text", options: "", currency: "AED", required: false, aiVisible: true });
 
 export function CustomFieldsSettings() {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const [entity, setEntity] = useState<FieldEntity>("lead");
   const { data, isLoading } = useFieldDefs(entity);
@@ -76,7 +78,7 @@ export function CustomFieldsSettings() {
                 <td className="p-2 space-x-1">{d.required && <Badge variant="outline">Required</Badge>}{!d.aiVisible && <Badge variant="outline">Hidden from AI</Badge>}</td>
                 <td className="p-2 text-right">
                   <Button variant="ghost" size="icon" aria-label={`Edit ${d.label}`} onClick={() => setDraft({ id: d.id, entity: d.entity, label: d.label, labelAr: d.labelAr ?? "", type: d.type, options: d.options.join("\n"), currency: d.currency ?? "AED", required: d.required, aiVisible: d.aiVisible })}><Pencil className="h-4 w-4" /></Button>
-                  <Button variant="ghost" size="icon" aria-label={`Remove ${d.label}`} onClick={() => confirm(`Remove "${d.label}"? Values stay on the records.`) && remove.mutate(d.id)}><Trash2 className="h-4 w-4" /></Button>
+                  <Button variant="ghost" size="icon" aria-label={`Remove ${d.label}`} onClick={async () => (await confirm({ title: `Remove "${d.label}"?`, description: "Values stay on the records.", confirmLabel: "Remove", destructive: true })) && remove.mutate(d.id)}><Trash2 className="h-4 w-4" /></Button>
                 </td>
               </tr>
             ))}

@@ -147,6 +147,21 @@ async function removeUploadFiles(files: Express.Multer.File[] | undefined) {
  * Used when create+train fails so we never leave an unusable orphan bot.
  * Does not delete library docs that are only linked via chat_chatbot_knowledge.
  */
+const KNOWLEDGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A list of knowledge library ids from a form field (a JSON list, or one id); at most 50, each a uuid. */
+function libraryIds(raw: unknown): string[] {
+  if (raw === undefined || raw === null || raw === "") return [];
+  let list: unknown = raw;
+  if (typeof raw === "string") {
+    try { list = raw.trim().startsWith("[") ? JSON.parse(raw) : [raw]; } catch { throw new Error("knowledge_ids: a list of document ids"); }
+  }
+  if (!Array.isArray(list) || list.length > 50) throw new Error("knowledge_ids: a list of at most 50 document ids");
+  const ids = [...new Set(list.map((x) => String(x ?? "").trim()).filter(Boolean))];
+  if (ids.some((id) => !KNOWLEDGE_ID.test(id))) throw new Error("knowledge_ids: not a document id");
+  return ids;
+}
+
 async function purgeChatbotWithOwnedKnowledge(botId: string, userId: string) {
   const { rows } = await pool.query(
     `SELECT file_url, file_type FROM chat_knowledge_base WHERE chatbot_id = $1 AND user_id = $2`,
@@ -821,9 +836,24 @@ export function createChatPlatformRouter(): Router {
         await removeUploadFiles(files);
         return res.status(400).json({ error: "name required" });
       }
-      if (!details && !url && !files.length) {
+      // Documents already in the knowledge library, ticked on the form (sent as a JSON list).
+      let knowledgeIds: string[];
+      try {
+        knowledgeIds = libraryIds(req.body.knowledge_ids);
+      } catch (e: any) {
         await removeUploadFiles(files);
-        return res.status(400).json({ error: "Add details, URL, or files" });
+        return res.status(400).json({ error: e.message });
+      }
+      if (!details && !url && !files.length && !knowledgeIds.length) {
+        await removeUploadFiles(files);
+        return res.status(400).json({ error: "Add details, URL, files, or choose documents from your knowledge" });
+      }
+      if (knowledgeIds.length) {
+        const { rows: owned } = await pool.query(`SELECT id FROM chat_knowledge_base WHERE user_id = $1 AND id = ANY ($2)`, [userId, knowledgeIds]);
+        if (owned.length !== knowledgeIds.length) {
+          await removeUploadFiles(files);
+          return res.status(404).json({ error: "Knowledge not found" });
+        }
       }
 
       await assertCanCreateChatbot(userId);
@@ -840,6 +870,10 @@ export function createChatPlatformRouter(): Router {
         [bot.id, welcome || "Hi! Ask me anything about our business."],
       );
 
+      // Linked, not copied: the library documents stay the account's (deleting this bot only removes the links).
+      for (const id of knowledgeIds) {
+        await pool.query(`INSERT INTO chat_chatbot_knowledge (chatbot_id, knowledge_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [bot.id, id]);
+      }
       const trained: any[] = [];
       if (details) {
         const kb = await addKnowledge({ userId, chatbotId: bot.id, fileName: `${name} details`, fileType: "TEXT", sourceContent: details.slice(0, 50000) });

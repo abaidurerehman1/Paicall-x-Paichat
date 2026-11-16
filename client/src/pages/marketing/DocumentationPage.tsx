@@ -203,19 +203,19 @@ const CHANNEL_SIDE: DocItem[] = [
     icon: MessageSquare,
     title: "SMS",
     description: "Handle text conversations through the same agent configuration that powers voice.",
-    href: "/app/conversations",
+    href: "/app/inbox",
   },
   {
     icon: Send,
     title: "WhatsApp",
     description: "Continue a conversation on WhatsApp, including messages sent by an agent mid-call as a tool call.",
-    href: "/app/conversations",
+    href: "/app/inbox",
   },
   {
     icon: Mail,
     title: "Email",
     description: "Send follow-ups and confirmations by email, triggered from a flow or from a live conversation.",
-    href: "/app/conversations",
+    href: "/app/inbox",
   },
 ];
 

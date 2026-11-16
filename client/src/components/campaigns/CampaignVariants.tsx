@@ -17,6 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { MAX_VARIANTS, type Verdict } from "@shared/ab-testing";
 import type { Costs, Funnel } from "@shared/campaign-analytics";
+import { useConfirm } from "@/components/ui/confirm";
 
 type Variant = { id?: string; name: string; agentId: string; agentName?: string | null; firstMessage: string | null; instructions: string | null; weight: number; status?: "active" | "stopped" | "winner"; contacts?: number };
 type VariantsResponse = { supported: boolean; campaignAgentId: string; variants: Variant[] };
@@ -27,6 +28,7 @@ const refresh = (id: string) => queryClient.invalidateQueries({ predicate: (q) =
 const pct = (n: number | null) => (n === null ? "—" : `${n}%`);
 
 export function CampaignVariants({ campaignId }: { campaignId: string }) {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const key = `/api/campaigns/${campaignId}/variants`;
   const { data } = useQuery<{ data: VariantsResponse }>({ queryKey: [key], staleTime: 0 });
@@ -103,7 +105,7 @@ export function CampaignVariants({ campaignId }: { campaignId: string }) {
               {draft.length < MAX_VARIANTS && <Button size="sm" variant="outline" data-testid="button-add-variant"
                 onClick={() => setDraft([...draft, { name: String.fromCharCode(65 + draft.length), agentId: campaignAgentId, firstMessage: null, instructions: null, weight: 50 }])}><Plus className="mr-1 h-4 w-4" />Add variant</Button>}
               <Button size="sm" onClick={() => save.mutate(draft)} disabled={save.isPending} data-testid="button-save-variants">{save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Save and split contacts</Button>
-              {running && <Button size="sm" variant="ghost" onClick={() => { if (confirm("End the test? Everyone not called yet goes back to the campaign's agent. Results are kept.")) stop.mutate(); }} data-testid="button-stop-ab">End test</Button>}
+              {running && <Button size="sm" variant="ghost" onClick={async () => { if (await confirm({ title: "End the test?", description: "Everyone not called yet goes back to the campaign's agent. Results are kept.", confirmLabel: "End test" })) stop.mutate(); }} data-testid="button-stop-ab">End test</Button>}
               {!data.data.variants.length && <Button size="sm" variant="ghost" onClick={() => setDraft([])}>Cancel</Button>}
             </div>
             <p className="text-xs text-muted-foreground">Contacts not called yet are split again when you save. The split follows the shares exactly (e.g. 70/30 of 100 contacts = 70 and 30).</p>
@@ -116,6 +118,7 @@ export function CampaignVariants({ campaignId }: { campaignId: string }) {
 }
 
 function Results({ campaignId }: { campaignId: string }) {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const key = `/api/campaigns/${campaignId}/variants/results`;
   const { data } = useQuery<{ data: { variants: Result[]; verdict: Verdict } }>({ queryKey: [key], staleTime: 0, refetchInterval: 30_000 });
@@ -159,7 +162,7 @@ function Results({ campaignId }: { campaignId: string }) {
                 {variants.map((v) => (
                   <td key={v.id} className="p-2">
                     {v.status !== "winner" && <Button size="sm" variant={v.id === leader ? "default" : "outline"} disabled={winner.isPending} data-testid={`button-winner-${v.name}`}
-                      onClick={() => { if (confirm(`Use ${v.name} for the rest of the campaign? The other variants stop.`)) winner.mutate(v.id); }}>Use for the rest</Button>}
+                      onClick={async () => { if (await confirm({ title: `Use ${v.name} for the rest of the campaign?`, description: "The other variants stop.", confirmLabel: `Use ${v.name}` })) winner.mutate(v.id); }}>Use for the rest</Button>}
                   </td>
                 ))}
               </tr>

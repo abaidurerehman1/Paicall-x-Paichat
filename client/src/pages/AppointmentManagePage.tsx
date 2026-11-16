@@ -9,6 +9,7 @@ import { CalendarDays, Check, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { useConfirm } from "@/components/ui/confirm";
 
 type Appointment = { business: string; service: string; name: string; date: string; time: string; duration: number; status: string; timezone: string; canChange: boolean };
 type Day = { date: string; times: string[]; note: string | null };
@@ -22,6 +23,7 @@ const pretty = (date: string, time?: string) => {
 };
 
 export default function AppointmentManagePage() {
+  const confirm = useConfirm();
   const [, params] = useRoute("/a/:token");
   const token = params?.token ?? "";
   const [appt, setAppt] = useState<Appointment | null>(null);
@@ -41,7 +43,7 @@ export default function AppointmentManagePage() {
   useEffect(() => { load(); }, [token]);
 
   const cancel = async () => {
-    if (!confirm("Cancel this appointment?")) return;
+    if (!(await confirm({ title: "Cancel this appointment?", confirmLabel: "Cancel appointment", cancelLabel: "Keep it", destructive: true }))) return;
     setBusy(true);
     const r = await api(token, "/cancel", { method: "POST" });
     setBusy(false);

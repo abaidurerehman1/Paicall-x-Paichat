@@ -18,6 +18,7 @@ import { EmptyState } from "@/components/layout/EmptyState";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
+import { useConfirm } from "@/components/ui/confirm";
 
 type DnsRecord = { purpose: string; type: string; name: string; value: string; priority?: number; required: boolean; status: "pending" | "ok" | "missing" | "mismatch"; found?: string[] };
 type Domain = {
@@ -48,6 +49,7 @@ function CopyButton({ value }: { value: string }) {
 }
 
 function DomainCard({ d }: { d: Domain }) {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const [testTo, setTestTo] = useState("");
   const [perMinute, setPerMinute] = useState(String(d.maxPerMinute));
@@ -91,7 +93,7 @@ function DomainCard({ d }: { d: Domain }) {
           <Button variant="outline" onClick={() => check.mutate()} disabled={check.isPending} data-testid="button-check-domain">
             {check.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}Check DNS
           </Button>
-          <Button variant="ghost" size="icon" aria-label="Remove domain" onClick={() => confirm(`Remove ${d.domain}? Emails can no longer be sent from it.`) && remove.mutate()}><Trash2 className="h-4 w-4" /></Button>
+          <Button variant="ghost" size="icon" aria-label="Remove domain" onClick={async () => (await confirm({ title: `Remove ${d.domain}?`, description: "Emails can no longer be sent from it.", confirmLabel: "Remove", destructive: true })) && remove.mutate()}><Trash2 className="h-4 w-4" /></Button>
         </div>
       </div>
 

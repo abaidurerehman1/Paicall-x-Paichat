@@ -34,18 +34,30 @@ function keepPayload(raw: unknown) {
   return { truncated: true, preview: text.slice(0, MAX_PAYLOAD) };
 }
 
+/**
+ * The person's open lead, from any channel: the same phone (any format) or email, not finished (CLOSED_STAGES) and
+ * not older than REOPEN_DAYS. Every way a lead comes in uses it — forms, chat, ads, API, and calls
+ * (server/engines/crm/lead-processor.service.ts) — so one person is one lead.
+ */
+export async function findOpenLeadOfPerson(userId: string, phone: string | null | undefined, email: string | null | undefined) {
+  const p = phone && phone.replace(/\D/g, "").length >= 7 ? phone : null;
+  const e = email && email.includes("@") ? email.trim().toLowerCase() : null;
+  if (!p && !e) return null;
+  const { rows } = await utcQuery(pool,
+    `SELECT * FROM leads WHERE user_id = $1 AND NOT (coalesce(stage, 'new') = ANY ($4::text[]))
+       AND created_at > (now() AT TIME ZONE 'UTC') - make_interval(days => ${REOPEN_DAYS})
+       AND (($2::text IS NOT NULL AND gc_phone_key(phone) = gc_phone_key($2)) OR ($3::text IS NOT NULL AND lower(email) = $3))
+     ORDER BY created_at DESC LIMIT 1`,
+    [userId, p, e, CLOSED_STAGES]);
+  return rows[0] ?? null;
+}
+
 async function findExisting(userId: string, lead: NormalizedLead, sourceId: string, kind: SourceKind) {
   if (lead.externalId) {
     const { rows } = await utcQuery(pool, `SELECT * FROM leads WHERE user_id = $1 AND external_ref = $2`, [userId, `${kind}:${sourceId}:${lead.externalId}`]);
     if (rows[0]) return rows[0];
   }
-  const { rows } = await utcQuery(pool,
-    `SELECT * FROM leads WHERE user_id = $1 AND NOT (stage = ANY ($4::text[]))
-       AND created_at > (now() AT TIME ZONE 'UTC') - make_interval(days => ${REOPEN_DAYS})
-       AND (($2::text IS NOT NULL AND gc_phone_key(phone) = gc_phone_key($2)) OR ($3::text IS NOT NULL AND lower(email) = $3))
-     ORDER BY created_at DESC LIMIT 1`,
-    [userId, lead.phone, lead.email, CLOSED_STAGES]);
-  return rows[0] ?? null;
+  return findOpenLeadOfPerson(userId, lead.phone, lead.email);
 }
 
 /**

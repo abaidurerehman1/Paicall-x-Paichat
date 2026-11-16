@@ -8,16 +8,29 @@ import { localParts } from "./maintenance-quotes";
 // ── Sources ──────────────────────────────────────────────────────────────────────────
 
 export const SOURCE_KINDS = [
-  "api", "webhook", "website_form", "chat", "meta_lead_ads", "email_inbox", "campaign_reply", "crm_sync", "google_ads", "tiktok_lead_ads", "linkedin_lead_gen",
+  "api", "webhook", "website_form", "chat", "whatsapp", "sms", "messenger", "meta_lead_ads", "email_inbox", "campaign_reply", "crm_sync",
+  "google_ads", "tiktok_lead_ads", "linkedin_lead_gen",
 ] as const;
 export type SourceKind = (typeof SOURCE_KINDS)[number];
 /** Kinds created in Lead intake → Sources (Meta lead ads sources come from enabling a form, INB-03). INB-04: ad platforms. */
 export const CREATABLE_SOURCE_KINDS = ["api", "webhook", "website_form", "chat", "google_ads", "tiktok_lead_ads", "linkedin_lead_gen"] as const;
 export const SOURCE_KIND_LABEL: Record<SourceKind, string> = {
-  api: "API", webhook: "Webhook", website_form: "Website form", chat: "Website chat", meta_lead_ads: "Facebook / Instagram lead ads", email_inbox: "Email inbox",
+  api: "API", webhook: "Webhook", website_form: "Website form", chat: "Website chat",
+  whatsapp: "WhatsApp", sms: "SMS", messenger: "Messenger & Instagram",
+  meta_lead_ads: "Facebook / Instagram lead ads", email_inbox: "Email inbox",
   campaign_reply: "Campaign replies", crm_sync: "External CRM", google_ads: "Google Ads lead forms", tiktok_lead_ads: "TikTok lead ads",
   linkedin_lead_gen: "LinkedIn lead gen forms",
 };
+
+/**
+ * The CRM's channel filter: how leads reached us. Calls ("campaign", "incoming") match the leads a campaign or an
+ * incoming number reached — also a lead that came from another channel and was called later (one person, one lead);
+ * the other channels match where the lead first came from.
+ */
+export const LEAD_CHANNELS = ["campaign", "incoming", ...SOURCE_KINDS] as const;
+export type LeadChannel = (typeof LEAD_CHANNELS)[number];
+export const LEAD_CHANNEL_LABEL: Record<LeadChannel, string> = { campaign: "Call campaigns", incoming: "Incoming calls", ...SOURCE_KIND_LABEL };
+export const isLeadChannel = (v: unknown): v is LeadChannel => typeof v === "string" && (LEAD_CHANNELS as readonly string[]).includes(v);
 
 /** Lead fields a source can map from its payload. */
 export const LEAD_FIELDS = [

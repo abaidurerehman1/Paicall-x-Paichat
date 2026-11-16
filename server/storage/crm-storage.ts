@@ -9,7 +9,8 @@
 import { db } from "../db";
 import { leads, leadStages, leadNotes, leadActivities, campaigns, incomingConnections, calls, plivoCalls, twilioOpenaiCalls, users, AI_LEAD_CATEGORIES, type AILeadCategory, crmCategoryPreferences } from "@shared/schema";
 import type { Lead, InsertLead, LeadStage, InsertLeadStage, LeadNote, InsertLeadNote, LeadActivity, InsertLeadActivity, CrmCategoryPreferences } from "@shared/schema";
-import { eq, and, desc, asc, sql, ilike, or, inArray, notInArray, gte, lte, count, isNotNull } from "drizzle-orm";
+import { eq, and, desc, asc, sql, ilike, or, inArray, notInArray, gte, lte, count, isNotNull, type SQL } from "drizzle-orm";
+import type { LeadChannel } from "@shared/inbound";
 
 // Default stages with colors (created per user on first access)
 export const DEFAULT_STAGES = [
@@ -21,6 +22,22 @@ export const DEFAULT_STAGES = [
   { name: "Not Interested", color: "#6B7280", order: 5, stage: "not_interested" },
   { name: "No Answer", color: "#D1D5DB", order: 6, stage: "no_answer" },
 ];
+
+/**
+ * The CRM's channel filter as conditions (shared/inbound.ts LEAD_CHANNELS). Calls match the leads a campaign or an
+ * incoming number reached — also a lead that first came from another channel and was called later (one person, one
+ * lead) — and `sourceId` narrows them to one campaign / number. The other channels match where the lead came from.
+ */
+export function channelConditions(channel?: LeadChannel, sourceId?: string): SQL[] {
+  if (!channel) return [];
+  if (channel === "campaign") {
+    return [sourceId ? eq(leads.campaignId, sourceId) : or(eq(leads.sourceType, "campaign"), isNotNull(leads.campaignId))!];
+  }
+  if (channel === "incoming") {
+    return [sourceId ? eq(leads.incomingConnectionId, sourceId) : or(eq(leads.sourceType, "incoming"), isNotNull(leads.incomingConnectionId))!];
+  }
+  return [eq(leads.sourceType, channel)];
+}
 
 export class CRMStorage {
   // ============================================================
@@ -134,7 +151,7 @@ export class CRMStorage {
 
   static async getLeadsBySource(
     userId: string,
-    sourceType: "campaign" | "incoming",
+    sourceType: LeadChannel,
     sourceId: string,
     filters?: {
       stage?: string;
@@ -146,16 +163,7 @@ export class CRMStorage {
       hideLeadsWithoutPhone?: boolean;
     }
   ): Promise<Lead[]> {
-    const conditions = [
-      eq(leads.userId, userId),
-      eq(leads.sourceType, sourceType),
-    ];
-
-    if (sourceType === "campaign") {
-      conditions.push(eq(leads.campaignId, sourceId));
-    } else {
-      conditions.push(eq(leads.incomingConnectionId, sourceId));
-    }
+    const conditions = [eq(leads.userId, userId), ...channelConditions(sourceType, sourceId)];
 
     if (filters?.stage) {
       conditions.push(eq(leads.stage, filters.stage));
@@ -298,9 +306,22 @@ export class CRMStorage {
     return countResult?.count || 0;
   }
 
+  /**
+   * Every lead the CRM list shows for these filters — with or without an AI category (a website-chat or form lead
+   * that no call has categorised yet still counts). The "All Leads" number.
+   */
+  static async countAllLeads(
+    userId: string,
+    options: { sourceType?: LeadChannel; sourceId?: string; hideLeadsWithoutPhone?: boolean } = {},
+  ): Promise<number> {
+    const conditions = [...this.buildLeadsConditions(userId, { hideLeadsWithoutPhone: options.hideLeadsWithoutPhone }), ...channelConditions(options.sourceType, options.sourceId)];
+    const [row] = await db.select({ count: count() }).from(leads).where(and(...conditions));
+    return row?.count || 0;
+  }
+
   static async getLeadsBySourceType(
     userId: string,
-    sourceType: "campaign" | "incoming",
+    sourceType: LeadChannel,
     filters?: {
       stage?: string;
       minScore?: number;
@@ -311,10 +332,7 @@ export class CRMStorage {
       hideLeadsWithoutPhone?: boolean;
     }
   ): Promise<Lead[]> {
-    const conditions = [
-      eq(leads.userId, userId),
-      eq(leads.sourceType, sourceType),
-    ];
+    const conditions = [eq(leads.userId, userId), ...channelConditions(sourceType)];
 
     if (filters?.stage) {
       conditions.push(eq(leads.stage, filters.stage));
@@ -356,7 +374,7 @@ export class CRMStorage {
 
   static async getLeadsGroupedByStage(
     userId: string,
-    sourceType: "campaign" | "incoming",
+    sourceType: LeadChannel,
     sourceId: string,
     options?: { hideLeadsWithoutPhone?: boolean }
   ): Promise<Map<string, Lead[]>> {
@@ -389,7 +407,7 @@ export class CRMStorage {
     userId: string,
     options: {
       aiCategory?: AILeadCategory;
-      sourceType?: "campaign" | "incoming";
+      sourceType?: LeadChannel;
       sourceId?: string;
       search?: string;
       sortBy?: "newest" | "oldest" | "score-high" | "score-low";
@@ -431,16 +449,7 @@ export class CRMStorage {
       conditions.push(sql`LOWER(TRIM(${leads.phone})) != 'unknown'`);
     }
 
-    if (options.sourceType) {
-      conditions.push(eq(leads.sourceType, options.sourceType));
-      if (options.sourceId) {
-        if (options.sourceType === "campaign") {
-          conditions.push(eq(leads.campaignId, options.sourceId));
-        } else {
-          conditions.push(eq(leads.incomingConnectionId, options.sourceId));
-        }
-      }
-    }
+    conditions.push(...channelConditions(options.sourceType, options.sourceId));
 
     if (options.search) {
       conditions.push(or(
@@ -499,7 +508,7 @@ export class CRMStorage {
   static async getLeadCountsByCategory(
     userId: string,
     options?: {
-      sourceType?: "campaign" | "incoming";
+      sourceType?: LeadChannel;
       sourceId?: string;
       hideLeadsWithoutPhone?: boolean;
       hiddenCategories?: string[];
@@ -522,16 +531,7 @@ export class CRMStorage {
       conditions.push(notInArray(leads.aiCategory, options.hiddenCategories as AILeadCategory[]));
     }
 
-    if (options?.sourceType) {
-      conditions.push(eq(leads.sourceType, options.sourceType));
-      if (options.sourceId) {
-        if (options.sourceType === "campaign") {
-          conditions.push(eq(leads.campaignId, options.sourceId));
-        } else {
-          conditions.push(eq(leads.incomingConnectionId, options.sourceId));
-        }
-      }
-    }
+    conditions.push(...channelConditions(options?.sourceType, options?.sourceId));
 
     const results = await db
       .select({
@@ -569,7 +569,7 @@ export class CRMStorage {
     userId: string,
     category: AILeadCategory,
     options?: {
-      sourceType?: "campaign" | "incoming";
+      sourceType?: LeadChannel;
       sourceId?: string;
       limit?: number;
       offset?: number;
@@ -697,20 +697,11 @@ export class CRMStorage {
 
   static async getLeadCountsByStage(
     userId: string,
-    sourceType: "campaign" | "incoming",
+    sourceType: LeadChannel,
     sourceId: string,
     options?: { hideLeadsWithoutPhone?: boolean }
   ): Promise<{ stage: string; count: number }[]> {
-    const conditions = [
-      eq(leads.userId, userId),
-      eq(leads.sourceType, sourceType),
-    ];
-
-    if (sourceType === "campaign") {
-      conditions.push(eq(leads.campaignId, sourceId));
-    } else {
-      conditions.push(eq(leads.incomingConnectionId, sourceId));
-    }
+    const conditions = [eq(leads.userId, userId), ...channelConditions(sourceType, sourceId)];
 
     // Apply hideLeadsWithoutPhone filter
     if (options?.hideLeadsWithoutPhone) {

@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
-import type { NavItem } from "@/config/navigation";
+import { isTabOf, type NavItem } from "@/config/navigation";
 
 interface MobileBottomNavProps {
   items: NavItem[];
@@ -21,7 +21,7 @@ export function MobileBottomNav({ items, labelFor }: MobileBottomNavProps) {
       data-testid="nav-mobile-bottom"
     >
       {items.map((item) => {
-        const isActive = location === item.url || location.startsWith(`${item.url}/`);
+        const isActive = location === item.url || location.startsWith(`${item.url}/`) || isTabOf(item, location);
         return (
           <Link
             key={item.key}

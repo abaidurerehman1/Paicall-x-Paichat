@@ -109,7 +109,6 @@ const USER_SECTION_ROUTES: Record<string, { url: string; icon: any; label: strin
   ],
   messaging: [
     { url: "/app/inbox", icon: Inbox, label: "Inbox", group: "conversations", iconColor: "text-emerald-500" },
-    { url: "/app/conversations", icon: MessageSquare, label: "Conversations", group: "conversations", iconColor: "text-green-500" },
   ],
   analytics: [
     { url: "/app/analytics", icon: BarChart3, label: "Analytics", group: "operations", iconColor: "text-purple-500" },

@@ -12,7 +12,7 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { HeaderBannerNotifications } from "@/components/HeaderBannerNotifications";
 import { CommandPalette, useCommandMenuShortcut } from "@/components/CommandPalette";
 import { AssistantPanel, useAssistantShortcut } from "@/components/dashboard/AssistantPanel";
-import { getAllNavItems } from "@/config/navigation";
+import { getAllNavItems, isTabOf } from "@/config/navigation";
 import { AuthStorage } from "@/lib/auth-storage";
 import { TeamAuth } from "@/lib/team-auth";
 
@@ -54,7 +54,7 @@ function usePageTitle() {
     // Prefer the longest matching url so detail/sub-routes resolve to their
     // parent section (e.g. /app/campaigns/123 -> "Campaigns").
     const match = items
-      .filter((item) => location === item.url || location.startsWith(`${item.url}/`))
+      .filter((item) => location === item.url || location.startsWith(`${item.url}/`) || isTabOf(item, location))
       .sort((a, b) => b.url.length - a.url.length)[0];
 
     return match ? t(match.titleKey, match.fallbackTitle) : t("nav.home", "Dashboard");
@@ -123,7 +123,8 @@ function AttentionButton() {
   const total = data?.data.total ?? 0;
   const critical = data?.data.critical ?? 0;
   return (
-    <Button variant="ghost" size="icon" className="relative" onClick={() => setLocation("/app/attention")} title={`Needs attention${total ? ` (${total})` : ""}`} data-testid="button-attention">
+    <Button variant="ghost" size="icon" className="relative" onClick={() => setLocation("/app/attention")} title={`Needs attention${total ? ` (${total})` : ""}`}
+      aria-label={`Needs attention${total ? `: ${total} waiting` : ""}`} data-testid="button-attention">
       <AlertTriangle className="h-5 w-5" />
       {total > 0 && (
         <span className={`absolute -right-0.5 -top-0.5 min-w-[18px] rounded-full px-1 text-[10px] font-semibold leading-[18px] text-white ${critical ? "bg-destructive" : "bg-amber-500"}`} data-testid="badge-attention">

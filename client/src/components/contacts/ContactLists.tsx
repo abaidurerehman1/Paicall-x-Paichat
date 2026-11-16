@@ -17,6 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { ImportWizard } from "@/components/contacts/ImportWizard";
 import { EMPTY_FILTER, type SegmentFilter } from "@shared/segments";
+import { useConfirm } from "@/components/ui/confirm";
 
 export type ContactList = { id: string; name: string; kind: "static" | "segment"; count: number; summary: string | null; filter: SegmentFilter | null };
 const KEY = "/api/contact-lists";
@@ -28,6 +29,7 @@ export function useLists() {
 
 /** The list selector and list actions above the people table. */
 export function ListsToolbar({ listId, onList }: { listId: string | null; onList: (id: string | null) => void }) {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const { data } = useLists();
   const lists = data?.data ?? [];
@@ -64,7 +66,7 @@ export function ListsToolbar({ listId, onList }: { listId: string | null; onList
         {current && <>
           {current.kind === "segment" && <Button size="sm" variant="outline" onClick={() => setEditing({ kind: "segment", list: current })}><Filter className="mr-1 h-4 w-4" />Edit filter</Button>}
           <Button size="sm" variant="outline" onClick={exportList} data-testid="button-export-list"><Download className="mr-1 h-4 w-4" />Export</Button>
-          <Button size="sm" variant="ghost" aria-label="Delete list" onClick={() => { if (confirm(`Delete the list "${current.name}"? The people stay.`)) del.mutate(current.id); }}><Trash2 className="h-4 w-4" /></Button>
+          <Button size="sm" variant="ghost" aria-label="Delete list" onClick={async () => { if (await confirm({ title: `Delete the list "${current.name}"?`, description: "The people in it stay.", confirmLabel: "Delete", destructive: true })) del.mutate(current.id); }}><Trash2 className="h-4 w-4" /></Button>
         </>}
         <Button size="sm" variant="outline" onClick={() => setImporting(true)} disabled={!statics.length} title={statics.length ? undefined : "Create a list first"} data-testid="button-import-contacts"><Upload className="mr-1 h-4 w-4" />Import</Button>
         <Button size="sm" variant="outline" onClick={() => setEditing({ kind: "static", list: null })} data-testid="button-new-list"><Plus className="mr-1 h-4 w-4" />List</Button>

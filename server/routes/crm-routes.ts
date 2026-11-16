@@ -7,6 +7,7 @@
  */
 
 import { Router, Request, Response } from "express";
+import { isLeadChannel, type LeadChannel } from "@shared/inbound";
 import { CRMStorage, DEFAULT_STAGES } from "../storage/crm-storage";
 import { insertLeadSchema, insertLeadStageSchema, insertLeadNoteSchema, AI_LEAD_CATEGORIES, AI_CATEGORY_LABELS, AI_CATEGORY_COLORS, AI_CATEGORY_PRIORITY, determineAICategory, type AILeadCategory } from "@shared/schema";
 import { z } from "zod";
@@ -54,6 +55,9 @@ async function logTeamActivity(
   }
 }
 
+
+/** The channel filter from the query (shared/inbound.ts LEAD_CHANNELS); "all" or anything unknown is no filter. */
+const channelOf = (v: unknown): LeadChannel | undefined => (isLeadChannel(v) ? v : undefined);
 const router = Router();
 
 // Middleware to ensure user is authenticated
@@ -205,17 +209,17 @@ router.get("/leads", requireAuth, async (req: AuthRequest, res: Response) => {
     };
 
     let leads;
-    if (sourceType && sourceId && sourceId !== "all") {
+    if (channelOf(sourceType) && sourceId && sourceId !== "all") {
       leads = await CRMStorage.getLeadsBySource(
         req.userId!,
-        sourceType as "campaign" | "incoming",
+        channelOf(sourceType)!,
         sourceId as string,
         filters
       );
-    } else if (sourceType && sourceType !== "all") {
+    } else if (channelOf(sourceType)) {
       leads = await CRMStorage.getLeadsBySourceType(
         req.userId!,
-        sourceType as "campaign" | "incoming",
+        channelOf(sourceType)!,
         filters
       );
     } else {
@@ -260,8 +264,8 @@ router.get("/leads/kanban", requireAuth, async (req: AuthRequest, res: Response)
   try {
     const { sourceType, sourceId } = req.query;
 
-    if (!sourceType || !sourceId) {
-      return res.status(400).json({ error: "sourceType and sourceId are required" });
+    if (!channelOf(sourceType) || !sourceId) {
+      return res.status(400).json({ error: "sourceType (a channel) and sourceId are required" });
     }
 
     // Get user's filter preferences
@@ -272,13 +276,13 @@ router.get("/leads/kanban", requireAuth, async (req: AuthRequest, res: Response)
       CRMStorage.ensureDefaultStages(req.userId!),
       CRMStorage.getLeadsBySource(
         req.userId!,
-        sourceType as "campaign" | "incoming",
+        channelOf(sourceType)!,
         sourceId as string,
         { hideLeadsWithoutPhone }
       ),
       CRMStorage.getLeadCountsByStage(
         req.userId!,
-        sourceType as "campaign" | "incoming",
+        channelOf(sourceType)!,
         sourceId as string,
         { hideLeadsWithoutPhone }
       ),
@@ -346,7 +350,7 @@ router.get("/leads/categorized", requireAuth, async (req: AuthRequest, res: Resp
 
     const result = await CRMStorage.getPaginatedLeadsByCategory(req.userId!, {
       aiCategory: aiCategory as AILeadCategory | undefined,
-      sourceType: sourceType === "all" ? undefined : sourceType as "campaign" | "incoming" | undefined,
+      sourceType: channelOf(sourceType),
       sourceId: sourceId === "all" ? undefined : sourceId as string | undefined,
       search: search as string | undefined,
       sortBy: sortBy as "newest" | "oldest" | "score-high" | "score-low" | undefined,
@@ -374,15 +378,17 @@ router.get("/leads/category-counts", requireAuth, async (req: AuthRequest, res: 
     // Get user's filter preferences
     const prefs = await CRMStorage.getCategoryPreferences(req.userId!);
 
-    const counts = await CRMStorage.getLeadCountsByCategory(req.userId!, {
-      sourceType: sourceType === "all" ? undefined : sourceType as "campaign" | "incoming" | undefined,
+    const scope = {
+      sourceType: channelOf(sourceType),
       sourceId: sourceId === "all" ? undefined : sourceId as string | undefined,
       hideLeadsWithoutPhone: prefs?.hideLeadsWithoutPhone ?? false,
-      hiddenCategories: prefs?.hiddenCategories ?? [],
-    });
-
-    // Calculate total qualified leads
-    const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+    };
+    // "All Leads" is every lead in the list, not the sum of the categories: a lead no call has categorised yet
+    // (website chat, a form, an import) is in the list and must be counted.
+    const [counts, total] = await Promise.all([
+      CRMStorage.getLeadCountsByCategory(req.userId!, { ...scope, hiddenCategories: prefs?.hiddenCategories ?? [] }),
+      CRMStorage.countAllLeads(req.userId!, scope),
+    ]);
 
     res.json({
       counts,
@@ -419,7 +425,7 @@ router.get("/leads/ai-kanban", requireAuth, async (req: AuthRequest, res: Respon
     const categoryResults = await Promise.all(
       AI_CATEGORY_PRIORITY.map(async (category) => {
         const result = await CRMStorage.getLeadsByAICategory(req.userId!, category, {
-          sourceType: sourceType === "all" ? undefined : sourceType as "campaign" | "incoming" | undefined,
+          sourceType: channelOf(sourceType),
           sourceId: sourceId === "all" ? undefined : sourceId as string | undefined,
           limit: leadsPerColumn,
           offset: 0,
@@ -482,7 +488,7 @@ router.get("/leads/ai-kanban/:category", requireAuth, async (req: AuthRequest, r
       req.userId!,
       category as AILeadCategory,
       {
-        sourceType: sourceType === "all" ? undefined : sourceType as "campaign" | "incoming" | undefined,
+        sourceType: channelOf(sourceType),
         sourceId: sourceId === "all" ? undefined : sourceId as string | undefined,
         limit: limit ? parseInt(limit as string) : 20,
         offset: offset ? parseInt(offset as string) : 0,

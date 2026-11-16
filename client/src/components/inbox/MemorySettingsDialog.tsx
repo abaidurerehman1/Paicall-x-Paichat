@@ -9,11 +9,13 @@ import { Switch } from "@/components/ui/switch";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "./shared";
+import { useConfirm } from "@/components/ui/confirm";
 
 type Data = { enabled: boolean; contacts: number; lastUpdated: string | null };
 const KEY = "/api/conversations/memory-settings";
 
 export function MemorySettingsDialog({ onClose }: { onClose: () => void }) {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const { data } = useQuery<{ data: Data }>({ queryKey: [KEY], staleTime: 0 });
   const refresh = () => queryClient.invalidateQueries({ queryKey: [KEY] });
@@ -51,7 +53,7 @@ export function MemorySettingsDialog({ onClose }: { onClose: () => void }) {
         )}
         <DialogFooter className="gap-2 sm:justify-between">
           <Button variant="destructive" disabled={!d?.contacts || wipe.isPending}
-            onClick={() => { if (confirm("Delete every saved customer memory? This can't be undone.")) wipe.mutate(); }} data-testid="button-delete-memories">
+            onClick={async () => { if (await confirm({ title: "Delete every saved customer memory?", description: "This can't be undone.", confirmLabel: "Delete all", destructive: true })) wipe.mutate(); }} data-testid="button-delete-memories">
             Delete all memories
           </Button>
           <Button variant="outline" onClick={onClose}>Close</Button>

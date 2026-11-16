@@ -23,6 +23,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { CATEGORY_LABEL, OptOutsPanel, retentionSummary } from "@/pages/ProspectingPage";
+import { useConfirm } from "@/components/ui/confirm";
 
 const BASE = "/api/admin/prospecting";
 type Source = {
@@ -290,6 +291,7 @@ function UsagePanel() {
 }
 
 function BlockedDomains() {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const { data } = useQuery<{ data: Blocked[] }>({ queryKey: [`${BASE}/blocked-domains`], staleTime: 0 });
   const [domain, setDomain] = useState("");
@@ -319,7 +321,7 @@ function BlockedDomains() {
         {(data?.data ?? []).map((b) => (
           <div key={b.domain} className="py-2 flex items-center justify-between gap-2 text-sm" data-testid={`row-blocked-${b.domain}`}>
             <div><span className="font-mono">{b.domain}</span> <span className="text-muted-foreground">— {b.reason}</span></div>
-            <Button variant="ghost" size="icon" aria-label={`Unblock ${b.domain}`} onClick={() => confirm(`Unblock ${b.domain}?`) && remove.mutate(b.domain)}><Trash2 className="h-4 w-4" /></Button>
+            <Button variant="ghost" size="icon" aria-label={`Unblock ${b.domain}`} onClick={async () => (await confirm({ title: `Unblock ${b.domain}?`, confirmLabel: "Unblock" })) && remove.mutate(b.domain)}><Trash2 className="h-4 w-4" /></Button>
           </div>
         ))}
       </div>

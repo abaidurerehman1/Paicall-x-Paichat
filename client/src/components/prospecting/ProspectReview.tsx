@@ -20,6 +20,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { downloadCsv, errText } from "@/components/calling/api";
 import { MANUAL_STATUSES, PROSPECT_STATUSES, STATUS_LABEL, type ProspectStatus } from "@shared/prospecting";
+import { useConfirm } from "@/components/ui/confirm";
 
 export type ProspectRow = {
   id: string; kind: string; displayName: string; sourceKey: string; sourceName: string; sourceUrl: string | null; capturedAt: string;
@@ -73,6 +74,7 @@ const FILTERS: Array<{ key: string; label: string; width?: string; type?: string
 ];
 
 export function ProspectReview({ searchId, openProspectId }: { searchId?: string; openProspectId?: string | null }) {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const [filters, setFilters] = useState<Filters>({});
   const [draft, setDraft] = useState<Filters>({});
@@ -162,10 +164,10 @@ export function ProspectReview({ searchId, openProspectId }: { searchId?: string
         <Button size="sm" disabled={!n || bulk.isPending} onClick={() => bulk.mutate({ to: "approved", all: false })} data-testid="button-bulk-approve"><CheckCircle2 className="mr-1 h-4 w-4" />Approve</Button>
         <Button size="sm" variant="outline" disabled={!n || bulk.isPending} onClick={() => bulk.mutate({ to: "rejected", all: false })} data-testid="button-bulk-reject"><XCircle className="mr-1 h-4 w-4" />Reject</Button>
         <Button size="sm" variant="outline" disabled={!n || bulk.isPending} onClick={() => bulk.mutate({ to: "reviewed", all: false })} data-testid="button-bulk-reviewed">Mark reviewed</Button>
-        <Button size="sm" variant="outline" disabled={n < 2 || merge.isPending} onClick={() => confirm(`Merge ${n} prospects into one?`) && merge.mutate()} data-testid="button-merge"><GitMerge className="mr-1 h-4 w-4" />Merge</Button>
+        <Button size="sm" variant="outline" disabled={n < 2 || merge.isPending} onClick={async () => (await confirm({ title: `Merge ${n} prospects into one?`, confirmLabel: "Merge" })) && merge.mutate()} data-testid="button-merge"><GitMerge className="mr-1 h-4 w-4" />Merge</Button>
         <span className="flex-1" />
         <Button size="sm" variant="ghost" disabled={!data?.total || bulk.isPending}
-          onClick={() => confirm(`Approve all ${data?.total} prospects matching the filters? Ones already in outreach stay as they are.`) && bulk.mutate({ to: "approved", all: true })} data-testid="button-approve-all">
+          onClick={async () => (await confirm({ title: `Approve all ${data?.total} prospects matching the filters?`, description: "Ones already in outreach stay as they are.", confirmLabel: "Approve all" })) && bulk.mutate({ to: "approved", all: true })} data-testid="button-approve-all">
           Approve all {data?.total ?? 0}
         </Button>
         <Button size="sm" variant="outline" onClick={() => downloadCsv(`/api/prospecting/prospects/export.csv?${query}`, "prospects.csv").catch((e) => toast({ title: "Export failed", description: errText(e), variant: "destructive" }))} data-testid="button-export">
@@ -224,6 +226,7 @@ export function ProspectReview({ searchId, openProspectId }: { searchId?: string
 type Live = { name: string | null; address: string | null; phone: string | null; website: string | null; mapsUrl: string; rating: number | null; ratings: number | null; category: string | null };
 
 export function ProspectDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const key = `/api/prospecting/prospects/${id}`;
   const { data, isLoading } = useQuery<{ data: ProspectDetail }>({ queryKey: [key], staleTime: 0 });
@@ -265,7 +268,7 @@ export function ProspectDialog({ id, onClose }: { id: string; onClose: () => voi
               {p.status !== "opted_out" && <Button size="sm" variant="outline" onClick={() => setEditing({ ...Object.fromEntries(EDIT_FIELDS.map((f) => [f, p.fields[f] ?? ""])) })} data-testid="button-edit-prospect"><Pencil className="mr-1 h-4 w-4" />Edit</Button>}
               {p.kind === "company" && p.status !== "opted_out" && <Button size="sm" variant="outline" onClick={() => enrich.mutate()} disabled={enrich.isPending} data-testid="button-enrich">{enrich.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <MailSearch className="mr-1 h-4 w-4" />}Find emails</Button>}
               {p.fields.place_id && <Button size="sm" variant="outline" onClick={() => loadLive.mutate()} disabled={loadLive.isPending} data-testid="button-live"><MapPin className="mr-1 h-4 w-4" />Details from Google</Button>}
-              <Button size="sm" variant="ghost" onClick={() => confirm("Delete this prospect and all its data?") && remove.mutate()} data-testid="button-prospect-delete"><Trash2 className="mr-1 h-4 w-4" />Delete</Button>
+              <Button size="sm" variant="ghost" onClick={async () => (await confirm({ title: "Delete this prospect and all its data?", confirmLabel: "Delete", destructive: true })) && remove.mutate()} data-testid="button-prospect-delete"><Trash2 className="mr-1 h-4 w-4" />Delete</Button>
             </div>
             {live && (
               <div className="rounded-md border p-3 text-sm" data-testid="live-details">

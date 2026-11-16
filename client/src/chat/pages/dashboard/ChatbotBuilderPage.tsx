@@ -15,6 +15,7 @@ import { DOCS_ONLY_HINT } from "@/chat/lib/docsPrompt";
 import { CHAT_TOOL_INFO, CHAT_TOOL_NAMES } from "@shared/chat-tools";
 import { DEFAULT_WIDGET, widgetOf, type WidgetSettings } from "@shared/chat-widget";
 import { WidgetSettingsPanel } from "@/chat/components/dashboard/WidgetSettingsPanel";
+import { ChatAppearanceFields, ChatTemperatureField } from "@/chat/components/dashboard/ChatLookFields";
 
 type Msg = { role: "user" | "assistant"; content: string };
 
@@ -241,41 +242,19 @@ const ChatbotBuilderPage = () => {
                   <Label>System prompt</Label>
                   <Textarea rows={5} value={systemPrompt} onChange={(e) => setSystemPrompt(e.target.value)} />
                 </div>
-                <div className="space-y-2">
-                  <Label>Temperature ({temperature})</Label>
-                  <Slider
-                    value={[temperature]}
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    onValueChange={(v) => setTemperature(v[0])}
-                  />
-                </div>
+                <ChatTemperatureField value={temperature} onChange={setTemperature} />
               </TabsContent>
-              <TabsContent value="appearance" className="space-y-3 mt-4">
-                <div className="space-y-2">
-                  <Label>Welcome message</Label>
-                  <Input value={welcomeMessage} onChange={(e) => setWelcomeMessage(e.target.value)} />
-                </div>
-                <div className="space-y-2">
-                  <Label>Primary color</Label>
-                  <Input type="color" value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} />
-                </div>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox checked={isPublic} onCheckedChange={(v) => setIsPublic(Boolean(v))} />
-                  Public chatbot
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox checked={leadCapture} onCheckedChange={(v) => setLeadCapture(Boolean(v))} />
-                  Collect name & email before chat
-                </label>
-                <label className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={voiceEnabled}
-                    onCheckedChange={(v) => setVoiceEnabled(Boolean(v))}
-                  />
-                  Enable voice (mic + spoken replies by default)
-                </label>
+              <TabsContent value="appearance" className="mt-4">
+                <ChatAppearanceFields
+                  value={{ welcomeMessage, primaryColor, isPublic, leadCapture, voiceEnabled }}
+                  onChange={(p) => {
+                    if (p.welcomeMessage !== undefined) setWelcomeMessage(p.welcomeMessage);
+                    if (p.primaryColor !== undefined) setPrimaryColor(p.primaryColor);
+                    if (p.isPublic !== undefined) setIsPublic(p.isPublic);
+                    if (p.leadCapture !== undefined) setLeadCapture(p.leadCapture);
+                    if (p.voiceEnabled !== undefined) setVoiceEnabled(p.voiceEnabled);
+                  }}
+                />
               </TabsContent>
               <TabsContent value="actions" className="space-y-2 mt-4" data-testid="chatbot-actions">
                 <p className="text-xs text-muted-foreground">

@@ -3,6 +3,7 @@ import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ConfirmProvider } from "@/components/ui/confirm";
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { Loader2 } from "lucide-react";
 import { AppSidebar } from "@/components/app-sidebar";
@@ -191,36 +192,12 @@ function MobileAppBottomNav() {
   );
 }
 
-const ConversationsInbox = lazy(() => import("@/components/messaging/ConversationsInbox").then((m) => ({ default: m.ConversationsInbox })));
-
+/**
+ * The old WhatsApp-only Conversations page (Messaging plugin). Its conversations are copied into the unified inbox
+ * (migration 0007), so old links and bookmarks open the Inbox filtered to WhatsApp: one place for every conversation.
+ */
 function PluginConversationsPage() {
-  const registry = usePluginRegistry();
-  const { isEnabled: messagingEnabled, isLoading } = usePluginStatus("messaging");
-  const routes = registry.getRoutes();
-  // A separately installed plugin UI bundle still wins; otherwise use the built-in inbox.
-  const conversationRoute = routes.find(r => r.id === "messaging-conversations");
-
-  if (conversationRoute) {
-    const ConversationComponent = conversationRoute.component;
-    return (
-      <div className="-mx-4 md:-mx-10 lg:-mx-16 xl:-mx-20 -my-4 md:-my-6 h-[calc(100vh-3.5rem)]">
-        <ConversationComponent />
-      </div>
-    );
-  }
-
-  if (isLoading) return <PageLoader />;
-
-  if (!messagingEnabled) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full text-center gap-2 py-24">
-        <h3 className="text-lg font-medium" data-testid="text-conversations-unavailable">Conversations are not available</h3>
-        <p className="text-sm text-muted-foreground max-w-md">The Messaging plugin is not installed or is switched off.</p>
-      </div>
-    );
-  }
-
-  return <ConversationsInbox />;
+  return <Redirect to="/app/inbox?channel=whatsapp" replace />;
 }
 
 function SessionTimeoutWrapper({ children }: { children: React.ReactNode }) {
@@ -1011,9 +988,11 @@ export default function App() {
                 <DynamicLanguagesProvider>
                   <TooltipProvider>
                     <AnalyticsScripts />
-                    <SessionTimeoutWrapper>
-                      <Router />
-                    </SessionTimeoutWrapper>
+                    <ConfirmProvider>
+                      <SessionTimeoutWrapper>
+                        <Router />
+                      </SessionTimeoutWrapper>
+                    </ConfirmProvider>
                     <Toaster />
                     <CookieConsentBanner />
                   </TooltipProvider>

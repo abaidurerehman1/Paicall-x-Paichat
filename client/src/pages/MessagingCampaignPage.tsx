@@ -29,6 +29,7 @@ import { useLists, refreshLists } from "@/components/contacts/ContactLists";
 import { ImportWizard } from "@/components/contacts/ImportWizard";
 import { CAMPAIGN_STATUS } from "./MessagingCampaignsPage";
 import { ENGAGEMENT_EVENTS, MESSAGE_STEPS, STOP_RULES, TOKENS, type CampaignStep, type StepType } from "@shared/messaging-campaigns";
+import { useConfirm } from "@/components/ui/confirm";
 
 type Campaign = {
   id: string; name: string; status: string; objective: string | null; offer: string | null;
@@ -91,6 +92,7 @@ function useSave(c: Campaign) {
 }
 
 function StatusActions({ c }: { c: Campaign }) {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const act = useMutation({
     mutationFn: async (path: string) => (await apiRequest("POST", `/api/messaging-campaigns/${c.id}/${path}`)).json(),
@@ -102,7 +104,7 @@ function StatusActions({ c }: { c: Campaign }) {
       {["pending_approval", "scheduled"].includes(c.status) && <Button variant="outline" onClick={() => act.mutate("withdraw")} data-testid="button-withdraw">Back to draft</Button>}
       {c.status === "running" && <Button variant="outline" onClick={() => act.mutate("pause")} data-testid="button-pause">Pause</Button>}
       {c.status === "paused" && <Button onClick={() => act.mutate("resume")} disabled={c.reviewStatus === "needs_review" || c.reviewStatus === "blocked"} data-testid="button-resume">Resume</Button>}
-      {!["draft", "completed", "cancelled"].includes(c.status) && <Button variant="ghost" onClick={() => { if (confirm("Cancel the campaign? Nobody gets further messages.")) act.mutate("cancel"); }} data-testid="button-cancel-campaign">Cancel</Button>}
+      {!["draft", "completed", "cancelled"].includes(c.status) && <Button variant="ghost" onClick={async () => { if (await confirm({ title: "Cancel the campaign?", description: "Nobody gets further messages.", confirmLabel: "Cancel campaign", cancelLabel: "Keep it", destructive: true })) act.mutate("cancel"); }} data-testid="button-cancel-campaign">Cancel</Button>}
     </div>
   );
 }

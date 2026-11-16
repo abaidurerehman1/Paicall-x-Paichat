@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { CallsTabs } from "@/components/calling/CallsTabs";
 import { DataCard } from "@/components/layout/DataCard";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -21,6 +22,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { CallPlayer, MicStream } from "@/lib/live-audio";
 import type { LiveCallSettings } from "@shared/live-calls";
+import { useConfirm } from "@/components/ui/confirm";
 
 type LiveCall = {
   table: string; id: string; engine: "twilio-openai" | "plivo" | "elevenlabs"; status: string; direction: string; prospect: string; ourNumber: string;
@@ -55,7 +57,8 @@ export default function LiveCallsPage() {
   const current = calls.find((c) => c.id === selected) ?? null;
 
   return (
-    <div className="space-y-6 p-6" data-testid="live-calls-page">
+    <div className="space-y-6" data-testid="live-calls-page">
+      <CallsTabs active="live" />
       <PageHeader title="Live calls" description="Calls on the line now: listen, coach the AI, take over or transfer to your team." icon={Broadcast} />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
         <DataCard title={`On the line (${calls.length})`} noPadding>
@@ -96,6 +99,7 @@ export default function LiveCallsPage() {
 }
 
 function CallPanel({ call }: { call: LiveCall }) {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const base = `${KEY}/${call.table}/${call.id}`;
   const { data: tr } = useQuery<{ data: { live: boolean; parts: Line[] } }>({ queryKey: [`${base}/transcript`], refetchInterval: 4000, staleTime: 0 });
@@ -186,7 +190,7 @@ function CallPanel({ call }: { call: LiveCall }) {
           )}
           {listening && !mine && <Button size="sm" variant="secondary" onClick={takeover} disabled={!!takenBy} data-testid="button-takeover"><Mic className="mr-1 h-4 w-4" />Take over</Button>}
           {mine && <Button size="sm" variant="secondary" onClick={release} data-testid="button-release"><MicOff className="mr-1 h-4 w-4" />Hand back to AI</Button>}
-          <Button size="sm" variant="destructive" disabled={!ours || act.isPending} onClick={() => { if (confirm("End this call now?")) act.mutate({ path: "hangup" }); }} data-testid="button-hangup"><PhoneOff className="mr-1 h-4 w-4" />End</Button>
+          <Button size="sm" variant="destructive" disabled={!ours || act.isPending} onClick={async () => { if (await confirm({ title: "End this call now?", description: "The caller is disconnected.", confirmLabel: "End call", destructive: true })) act.mutate({ path: "hangup" }); }} data-testid="button-hangup"><PhoneOff className="mr-1 h-4 w-4" />End</Button>
         </div>
         {takenBy && <div className="rounded-md border border-amber-500/50 bg-amber-500/10 p-2 text-xs" data-testid="takeover-banner">{mine ? "You have the call: the caller hears you, the AI is silent." : `${takenBy} has taken over this call.`}</div>}
 

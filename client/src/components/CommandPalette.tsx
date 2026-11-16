@@ -84,7 +84,11 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       },
       {
         heading: t("commandPalette.navigate", "Navigate"),
-        items: navItems.map((item) => ({ key: item.key, label: t(item.titleKey, item.fallbackTitle), icon: item.icon, url: item.url })),
+        // A menu item's tabs (e.g. Calls → Live calls) are listed by name too, so they can still be found here.
+        items: navItems.flatMap((item) => [
+          { key: item.key, label: t(item.titleKey, item.fallbackTitle), icon: item.icon, url: item.url },
+          ...(item.tabs ?? []).map((tab) => ({ key: tab.key, label: t(tab.titleKey, tab.fallbackTitle), icon: item.icon, url: tab.url })),
+        ]),
       },
       {
         heading: t("commandPalette.shortcuts", "Shortcuts"),

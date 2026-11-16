@@ -17,14 +17,18 @@ import { ContactPanel } from "@/components/inbox/ContactPanel";
 import { CannedRepliesDialog } from "@/components/inbox/CannedRepliesDialog";
 import { HandoverSettingsDialog } from "@/components/inbox/HandoverSettingsDialog";
 import { MemorySettingsDialog } from "@/components/inbox/MemorySettingsDialog";
-import { HANDOVER_REASON, type Person } from "@/components/inbox/shared";
+import { CHANNELS, HANDOVER_REASON, type Person } from "@/components/inbox/shared";
 import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/hooks/use-toast";
 
 export default function InboxPage() {
   const params = new URLSearchParams(useSearch());
   const [selected, setSelected] = useState<string | null>(params.get("c"));
-  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  // ?channel=whatsapp (e.g. from the old WhatsApp-only Conversations page) opens the list filtered to that channel.
+  const [filters, setFilters] = useState<Filters>(() => {
+    const channel = params.get("channel");
+    return channel && Object.prototype.hasOwnProperty.call(CHANNELS, channel) ? { ...DEFAULT_FILTERS, channel } : DEFAULT_FILTERS;
+  });
   const [pane, setPane] = useState<"list" | "thread" | "contact">(params.get("c") ? "thread" : "list");
   const [typing, setTyping] = useState<{ conversationId: string; name: string; at: number } | null>(null);
   const [cannedOpen, setCannedOpen] = useState(false);

@@ -16,10 +16,11 @@ import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import { callInternalApi } from "../mcp/internal-api-client";
 import {
-  chatTools, composePrompt, DEFAULT_CHANNELS, EMPLOYEE_CHANNELS, EmployeeInputError, instructionsFromPrompt, normalizeChannels,
-  normalizeEmployee, phoneKnowledge, phoneToolFlags, sharesKnowledge, TEXT_CHANNELS,
-  type ChannelSettings, type EmployeeChannel, type EmployeeInput, type EmployeeTool,
+  callLanguage, chatTools, composePrompt, DEFAULT_CHANNELS, EMPLOYEE_CHANNELS, EmployeeInputError, instructionsFromPrompt, isElevenLabsEngine,
+  normalizeChannels, normalizeEmployee, phoneKnowledge, phoneToolFlags, sharesKnowledge, TEXT_CHANNELS,
+  type ChannelSettings, type EmployeeChannel, type EmployeeInput, type EmployeeTool, type PhoneCallSettings,
 } from "@shared/ai-employees";
+import { widgetOf } from "@shared/chat-widget";
 import { EMPTY_PLAYBOOK, isEmptyPlaybook, normalizePlaybook, type Playbook } from "@shared/playbook";
 
 export class EmployeeError extends Error {
@@ -95,15 +96,48 @@ async function lastActivity(userId: string): Promise<{ agents: Map<string, Date>
 const ROW_SQL = `
   SELECT e.*, a.name AS agent_name, a.type AS agent_type, a.telephony_provider, a.is_active AS agent_active, a.openai_voice, a.eleven_labs_voice_id,
          a.first_message AS agent_first_message, a.transfer_phone_number,
+         a.language AS call_language, a.llm_model, a.temperature AS call_temperature, a.voice_tone, a.personality, a.voice_stability,
+         a.voice_similarity_boost, a.voice_speed, a.turn_timeout, a.expressive_mode, a.detect_language_enabled, a.end_conversation_enabled,
+         a.messaging_email_enabled, a.messaging_email_template, a.messaging_whatsapp_enabled, a.messaging_whatsapp_template, a.messaging_whatsapp_variables,
          (SELECT count(*)::int FROM incoming_connections ic WHERE ic.agent_id = a.id)
            + (SELECT count(*)::int FROM plivo_phone_numbers pn WHERE pn.assigned_agent_id = a.id) AS phone_numbers,
-         c.name AS chatbot_name, c.status AS chatbot_active, s.is_public, s.welcome_message,
+         c.name AS chatbot_name, c.status AS chatbot_active, c.temperature AS chat_temperature, c.chatbot_type,
+         s.is_public, s.welcome_message, s.primary_color, s.lead_capture_enabled, s.widget, s.appearance,
          i.name AS incoming_name, i.is_active AS incoming_active
   FROM ai_employees e
   LEFT JOIN agents a ON a.id = e.agent_id
   LEFT JOIN chat_chatbots c ON c.id = e.chatbot_id
   LEFT JOIN chat_chatbot_settings s ON s.chatbot_id = e.chatbot_id
   LEFT JOIN incoming_agents i ON i.id = e.incoming_agent_id`;
+
+/** The phone agent's own call settings (what the Agents page shows), so both pages show the same values. */
+function callSettingsOf(r: any): PhoneCallSettings {
+  const out: Record<string, unknown> = {};
+  const put = (k: keyof PhoneCallSettings, v: unknown) => {
+    if (v !== null && v !== undefined && v !== "") out[k] = v;
+  };
+  put("language", r.call_language);
+  put("llmModel", r.llm_model);
+  put("temperature", r.call_temperature);
+  put("voiceTone", r.voice_tone);
+  put("personality", r.personality);
+  put("voiceStability", r.voice_stability);
+  put("voiceSimilarityBoost", r.voice_similarity_boost);
+  put("voiceSpeed", r.voice_speed);
+  put("turnTimeout", r.turn_timeout);
+  put("expressiveMode", r.expressive_mode);
+  put("detectLanguageEnabled", r.detect_language_enabled);
+  put("endConversationEnabled", r.end_conversation_enabled);
+  put("messagingEmailEnabled", r.messaging_email_enabled);
+  put("messagingEmailTemplate", r.messaging_email_template);
+  put("messagingWhatsappEnabled", r.messaging_whatsapp_enabled);
+  put("messagingWhatsappTemplate", r.messaging_whatsapp_template);
+  put("messagingWhatsappVariables", r.messaging_whatsapp_variables);
+  return out as PhoneCallSettings;
+}
+
+/** The chatbot's voice switch, read the way the chatbot builder reads it. */
+const chatVoiceOn = (r: any) => Boolean(r.appearance?.voice_enabled || r.chatbot_type === "voice");
 
 function view(r: any, text: Map<string, Set<EmployeeChannel>>, activity?: { agents: Map<string, Date>; bots: Map<string, Date> }) {
   const stored = normalizeChannels(r.channel_settings ?? {}, DEFAULT_CHANNELS);
@@ -113,11 +147,20 @@ function view(r: any, text: Map<string, Set<EmployeeChannel>>, activity?: { agen
       ...stored.phone,
       enabled: Boolean((r.agent_id && r.agent_active) || (r.incoming_agent_id && r.incoming_active)),
       provider: (r.telephony_provider ?? stored.phone.provider) as any,
-      voice: r.agent_id ? (r.telephony_provider === "twilio" ? r.eleven_labs_voice_id : r.openai_voice) ?? stored.phone.voice : stored.phone.voice,
+      voice: r.agent_id ? (isElevenLabsEngine(r.telephony_provider) ? r.eleven_labs_voice_id : r.openai_voice) ?? stored.phone.voice : stored.phone.voice,
       firstMessage: r.agent_id ? r.agent_first_message ?? null : stored.phone.firstMessage,
       transferNumber: r.agent_id ? r.transfer_phone_number ?? stored.phone.transferNumber : stored.phone.transferNumber,
+      call: r.agent_id ? callSettingsOf(r) : stored.phone.call,
     },
-    web_chat: { enabled: Boolean(r.chatbot_id && r.chatbot_active && r.is_public !== false), welcomeMessage: r.chatbot_id ? r.welcome_message ?? null : stored.web_chat.welcomeMessage },
+    web_chat: r.chatbot_id ? {
+      enabled: Boolean(r.chatbot_active && r.is_public !== false),
+      welcomeMessage: r.welcome_message ?? null,
+      primaryColor: r.primary_color ?? null,
+      leadCapture: r.lead_capture_enabled == null ? null : Boolean(r.lead_capture_enabled),
+      voiceEnabled: chatVoiceOn(r),
+      temperature: r.chat_temperature == null ? null : Number(r.chat_temperature),
+      widget: widgetOf(r.widget),
+    } : { ...stored.web_chat, enabled: false },
     whatsapp: { enabled: botChannels.has("whatsapp") },
     sms: { enabled: botChannels.has("sms") },
     email: { enabled: botChannels.has("email") },
@@ -193,24 +236,49 @@ async function checkKnowledge(userId: string, ids: string[]) {
 function agentBody(e: EmployeeInput, current: { knowledgeBaseIds?: string[] | null; provider?: string | null } = {}) {
   const provider = current.provider ?? e.channels.phone.provider;
   const flags = phoneToolFlags(e.tools, e.channels.phone.transferNumber);
+  const call = { ...e.channels.phone.call };
+  // As on the Agents page: ElevenLabs takes a temperature up to 1, the OpenAI engines up to 2.
+  if (call.temperature !== undefined && isElevenLabsEngine(provider)) call.temperature = Math.min(call.temperature, 1);
   return {
+    // The call settings first (voice tuning, model, call actions): what the employee owns below always wins.
+    ...call,
     name: e.name,
     systemPrompt: composePrompt(e),
     firstMessage: e.channels.phone.firstMessage ?? e.playbook.openingLine ?? "",
-    language: e.languages[0]?.split("-")[0] || "en",
+    language: callLanguage(e.channels.phone.call, e.languages),
     knowledgeBaseIds: phoneKnowledge(current.knowledgeBaseIds ?? [], e.knowledgeIds, provider),
     ...flags,
-    ...(provider === "twilio" ? { elevenLabsVoiceId: e.channels.phone.voice } : { openaiVoice: e.channels.phone.voice || "alloy" }),
+    ...(isElevenLabsEngine(provider) ? { elevenLabsVoiceId: e.channels.phone.voice } : { openaiVoice: e.channels.phone.voice || "alloy" }),
     isActive: e.status === "active" && e.channels.phone.enabled,
   };
 }
 
 function chatbotBody(e: EmployeeInput) {
+  const w = e.channels.web_chat;
   return {
     name: e.name, system_prompt: composePrompt(e), status: e.status === "active",
-    is_public: e.channels.web_chat.enabled, tools: chatTools(e.tools),
-    ...(e.channels.web_chat.welcomeMessage ? { welcome_message: e.channels.web_chat.welcomeMessage } : {}),
+    is_public: w.enabled, tools: chatTools(e.tools),
+    ...(w.welcomeMessage ? { welcome_message: w.welcomeMessage } : {}),
+    // The chatbot builder's settings, only when the employee sets them (otherwise the chatbot keeps its own).
+    ...(w.primaryColor ? { primary_color: w.primaryColor } : {}),
+    ...(w.leadCapture !== null ? { lead_capture_enabled: w.leadCapture } : {}),
+    ...(w.temperature !== null ? { temperature: w.temperature } : {}),
+    ...(w.widget ? { widget: w.widget } : {}),
   };
+}
+
+/**
+ * The chatbot's voice switch, written the way the chatbot builder writes it. The chat API replaces the appearance
+ * as a whole, so the stored one is kept and only voice_enabled changes; nothing is sent when it is already right.
+ */
+async function voiceBody(chatbotId: string, on: boolean | null) {
+  if (on === null) return {};
+  const { rows } = await utcQuery(pool,
+    `SELECT c.chatbot_type, s.appearance FROM chat_chatbots c LEFT JOIN chat_chatbot_settings s ON s.chatbot_id = c.id WHERE c.id = $1`, [chatbotId]);
+  const r = rows[0];
+  if (!r || chatVoiceOn(r) === on) return {};
+  const appearance = { ...(r.appearance && typeof r.appearance === "object" ? r.appearance : {}), voice_enabled: on };
+  return { appearance, ...(on ? { chatbot_type: "voice" } : r.chatbot_type === "voice" ? { chatbot_type: "knowledge" } : {}) };
 }
 
 const needsChatbot = (e: EmployeeInput) => TEXT_CHANNELS.some((c) => e.channels[c].enabled);
@@ -281,7 +349,7 @@ async function writeChannels(userId: string, id: string, e: EmployeeInput, befor
 
     // Text channels
     if (chatbotId) {
-      await api(userId, "PATCH", `/api/chat-platform/chatbots/${chatbotId}`, chatbotBody(e));
+      await api(userId, "PATCH", `/api/chat-platform/chatbots/${chatbotId}`, { ...chatbotBody(e), ...(await voiceBody(chatbotId, e.channels.web_chat.voiceEnabled)) });
     } else if (needsChatbot(e)) {
       const made = await api(userId, "POST", "/api/chat-platform/chatbots", {
         name: e.name, system_prompt: composePrompt(e), chatbot_type: "knowledge", welcome_message: e.channels.web_chat.welcomeMessage || undefined,
@@ -291,7 +359,7 @@ async function writeChannels(userId: string, id: string, e: EmployeeInput, befor
       mark(chatbotId);
       created.push(() => api(userId, "DELETE", `/api/chat-platform/chatbots/${chatbotId}`));
       await linkChannel(id, "chatbot_id", chatbotId);
-      await api(userId, "PATCH", `/api/chat-platform/chatbots/${chatbotId}`, chatbotBody(e));
+      await api(userId, "PATCH", `/api/chat-platform/chatbots/${chatbotId}`, { ...chatbotBody(e), ...(await voiceBody(chatbotId, e.channels.web_chat.voiceEnabled)) });
     }
     if (chatbotId) {
       await linkKnowledge(userId, chatbotId, e.knowledgeIds);

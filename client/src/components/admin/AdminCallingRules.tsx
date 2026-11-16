@@ -20,6 +20,7 @@ import { useToast } from "@/hooks/use-toast";
 import { DncListPanel } from "@/components/calling/DncListPanel";
 import { DAY_SHORT, daysLabel, type CountryRule } from "@/components/calling/CallingRulesPanel";
 import { errText } from "@/components/calling/api";
+import { useConfirm } from "@/components/ui/confirm";
 
 const URL = "/api/admin/calling/countries";
 type Form = Omit<CountryRule, "reviewedAt"> & { holidaysText: string; isNew: boolean };
@@ -30,6 +31,7 @@ const blank = (): Form => ({
 });
 
 export function AdminCallingRules() {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const { data, isLoading } = useQuery<{ data: CountryRule[] }>({ queryKey: [URL], staleTime: 0 });
   const [form, setForm] = useState<Form | null>(null);
@@ -89,7 +91,7 @@ export function AdminCallingRules() {
                     <Badge variant="outline">Needs legal review</Badge>
                   )}
                   <Button variant="ghost" size="icon" aria-label={`Edit ${c.name}`} onClick={() => setForm({ ...c, holidaysText: c.holidays.join("\n"), notes: c.notes ?? "", reviewedBy: c.reviewedBy ?? "", isNew: false })} data-testid={`button-edit-country-${c.country}`}><Pencil className="h-4 w-4" /></Button>
-                  <Button variant="ghost" size="icon" aria-label={`Remove ${c.name}`} onClick={() => { if (confirm(`Remove the ${c.name} rule? Contacts there then follow the campaign's hours only.`)) remove.mutate(c.country); }}><Trash2 className="h-4 w-4" /></Button>
+                  <Button variant="ghost" size="icon" aria-label={`Remove ${c.name}`} onClick={async () => { if (await confirm({ title: `Remove the ${c.name} rule?`, description: "Contacts there then follow the campaign's hours only.", confirmLabel: "Remove", destructive: true })) remove.mutate(c.country); }}><Trash2 className="h-4 w-4" /></Button>
                 </div>
               </div>
             ))}

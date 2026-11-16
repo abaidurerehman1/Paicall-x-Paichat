@@ -28,10 +28,16 @@ import type { PersonAlertPrefs } from "@shared/lead-alerts";
 import {
   LEAD_FIELDS, RESPONSE_CHANNELS, SOURCE_KIND_LABEL, type ResponseChannel, type ResponseSettings, type RoutingSettings, type SourceKind,
 } from "@shared/inbound";
+import { useConfirm } from "@/components/ui/confirm";
 
 const API = "/api/inbound";
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const CHANNEL_LABEL: Record<ResponseChannel, string> = { call: "AI call", whatsapp: "WhatsApp", sms: "SMS", email: "Email" };
+
+/** Built-in sources the AI fills from conversations on these channels (server/chat-tools/registry.ts). */
+const MESSAGING_KINDS: SourceKind[] = ["whatsapp", "sms", "messenger"];
+/** Sources without a URL of their own (nothing to rotate). */
+const NO_URL_KINDS: SourceKind[] = ["chat", "api", "meta_lead_ads", ...MESSAGING_KINDS];
 
 type FormField = { name: string; label: string; type: "text" | "email" | "tel" | "textarea" | "select"; required: boolean; options?: string[] };
 type Source = {
@@ -94,6 +100,7 @@ function HoursEditor({ value, onChange }: { value: Hours | null; onChange: (h: H
 
 function SourceDetails({ s }: { s: Source }) {
   const origin = window.location.origin;
+  const confirm = useConfirm();
   const [draft, setDraft] = useState<Source>(s);
   useEffect(() => setDraft(s), [s]);
   const save = useSave<Record<string, unknown>>("PATCH", `${API}/sources/${s.id}`, "Source saved");
@@ -117,6 +124,7 @@ function SourceDetails({ s }: { s: Source }) {
         <CopyBox label="API (key with the leads:write scope, Settings → Developer)" value={`curl -X POST ${origin}/api/v1/leads \\\n  -H "Authorization: Bearer YOUR_API_KEY" -H "Content-Type: application/json" \\\n  -d '{"sourceId":"${s.id}","name":"Sara Khan","phone":"+971501112222","utm_source":"google"}'`} />
       )}
       {s.kind === "chat" && <p className="text-sm text-muted-foreground">Leads your website chatbot collects arrive here, linked to the chat transcript.</p>}
+      {MESSAGING_KINDS.includes(s.kind) && <p className="text-sm text-muted-foreground">Leads your AI saves in {SOURCE_KIND_LABEL[s.kind]} conversations (the "Capture leads" tool) arrive here, linked to the conversation.</p>}
       {s.kind === "meta_lead_ads" && <p className="text-sm text-muted-foreground">Leads from a Facebook / Instagram lead form. Switch the form and edit its field mapping under Facebook & Instagram lead ads above.</p>}
       {(s.kind === "google_ads" || s.kind === "tiktok_lead_ads" || s.kind === "linkedin_lead_gen") && <AdLeadSourceSetup sourceId={s.id} />}
       {s.kind === "website_form" && (
@@ -176,8 +184,8 @@ function SourceDetails({ s }: { s: Source }) {
       )}
       <div className="flex flex-wrap justify-between gap-2">
         <div className="flex gap-2">
-          {s.kind !== "chat" && s.kind !== "api" && s.kind !== "meta_lead_ads" && <Button variant="outline" size="sm" onClick={() => rotate.mutate(undefined)}><RefreshCw className="h-4 w-4 mr-1" />New URL</Button>}
-          <Button variant="outline" size="sm" onClick={() => { if (confirm(`Delete "${s.name}"? Its URL stops working.`)) remove.mutate(undefined); }}><Trash2 className="h-4 w-4 mr-1" />Delete</Button>
+          {!NO_URL_KINDS.includes(s.kind) && <Button variant="outline" size="sm" onClick={() => rotate.mutate(undefined)}><RefreshCw className="h-4 w-4 mr-1" />New URL</Button>}
+          <Button variant="outline" size="sm" onClick={async () => { if (await confirm({ title: `Delete "${s.name}"?`, description: "Its URL stops working.", confirmLabel: "Delete", destructive: true })) remove.mutate(undefined); }}><Trash2 className="h-4 w-4 mr-1" />Delete</Button>
         </div>
         <Button size="sm" data-testid="button-save-source" onClick={() => save.mutate({
           name: draft.name, sourceLabel: draft.sourceLabel,

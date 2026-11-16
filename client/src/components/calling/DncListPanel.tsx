@@ -17,12 +17,14 @@ import { EmptyState } from "@/components/layout/EmptyState";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { downloadCsv, errText, SOURCE_LABEL, uploadCsv } from "./api";
+import { useConfirm } from "@/components/ui/confirm";
 
 type Entry = { id: string; phone: string; source: string; reason: string | null; sourceRef: string | null; createdAt: string };
 type ListResponse = { data: Entry[]; total: number; page: number; pageSize: number };
 type ImportResult = { data: { added: number; alreadyListed: number; invalid: number; total: number } };
 
 export function DncListPanel({ baseUrl = "/api/calling", title = "Do-not-call list", description }: { baseUrl?: string; title?: string; description?: string }) {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -148,7 +150,7 @@ export function DncListPanel({ baseUrl = "/api/calling", title = "Do-not-call li
                       variant="ghost"
                       size="icon"
                       aria-label={`Remove ${e.phone}`}
-                      onClick={() => { if (confirm(`Remove ${e.phone} from the do-not-call list? It can then be called again.`)) remove.mutate(e.id); }}
+                      onClick={async () => { if (await confirm({ title: `Remove ${e.phone} from the do-not-call list?`, description: "It can then be called again.", confirmLabel: "Remove", destructive: true })) remove.mutate(e.id); }}
                       data-testid={`button-dnc-remove-${e.id}`}
                     >
                       <Trash2 className="h-4 w-4" />

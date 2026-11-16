@@ -105,12 +105,18 @@ async function bookAppointment(ctx: ToolContext, a: Record<string, any>): Promis
   }
 }
 
+/** The lead source (CRM channel) of each chat channel; the others (email, voice) keep the chat source as before. */
+const LEAD_SOURCE_OF_CHANNEL: Partial<Record<ToolContext["channel"], "chat" | "whatsapp" | "sms" | "messenger">> = {
+  web_chat: "chat", whatsapp: "whatsapp", sms: "sms", messenger: "messenger", instagram: "messenger",
+};
+
 async function createLead(ctx: ToolContext, a: Record<string, any>): Promise<ToolOutcome> {
   const [{ builtInSource }, { ingestLead }] = await Promise.all([import("../inbound/sources"), import("../inbound/intake")]);
   const phone = ctx.contactPhone || str(a.phone, 30);
   const email = str(a.email, 200);
   if (!phone && !email) return { ok: false, message: "Ask for a phone number or an email first." };
-  const source = await builtInSource(ctx.userId, "chat");
+  // The lead is labelled by the channel the person wrote on (WhatsApp, SMS, Messenger / Instagram, website chat).
+  const source = await builtInSource(ctx.userId, LEAD_SOURCE_OF_CHANNEL[ctx.channel] ?? "chat");
   const raw = {
     name: str(a.name, 100), phone, email, company: str(a.company, 200), message: str(a.message, 2000), product: str(a.interest, 100),
     budget: str(a.budget, 40), channel: ctx.channel,

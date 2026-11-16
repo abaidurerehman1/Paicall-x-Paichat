@@ -180,10 +180,13 @@ export async function createMetaFormSource(userId: string, formName: string, fie
  * The account's built-in source for a kind, created on first use: API leads without a source, chatbot leads,
  * positive replies to campaigns (CMP-05) and contacts from an external CRM (INB-11).
  */
-export async function builtInSource(userId: string, kind: "api" | "chat" | "campaign_reply" | "crm_sync") {
+/** The sources the platform makes itself, one per account, the first time a lead comes in through them. */
+export type BuiltInSourceKind = "api" | "chat" | "whatsapp" | "sms" | "messenger" | "campaign_reply" | "crm_sync";
+
+export async function builtInSource(userId: string, kind: BuiltInSourceKind) {
   const { rows } = await utcQuery(pool, `SELECT * FROM lead_sources WHERE user_id = $1 AND kind = $2 ORDER BY created_at LIMIT 1`, [userId, kind]);
   if (rows[0]) return sourceRow(rows[0]);
-  const name = { api: "API", chat: "Website chat", campaign_reply: "Campaign replies", crm_sync: "External CRM" }[kind];
+  const name = SOURCE_KIND_LABEL[kind];
   const { rows: made } = await utcQuery(pool,
     `INSERT INTO lead_sources (user_id, name, kind, token, source_label) VALUES ($1, $2, $3, $4, $2) RETURNING *`, [userId, name, kind, newToken()]);
   return sourceRow(made[0]);

@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { DataCard } from "@/components/layout/DataCard";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useConfirm } from "@/components/ui/confirm";
 
 const SETTINGS_KEY = "/api/messaging/meta-whatsapp/settings";
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message.replace(/^\d+:\s*/, "") : "Something went wrong");
@@ -194,6 +195,7 @@ export function TemplateCreateDialog({ onClose }: { onClose: () => void }) {
 }
 
 export function DeleteTemplateButton({ name }: { name: string }) {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const del = useMutation({
     mutationFn: async () => (await apiRequest("DELETE", `/api/whatsapp/templates/${encodeURIComponent(name)}`)).json(),
@@ -202,7 +204,7 @@ export function DeleteTemplateButton({ name }: { name: string }) {
   });
   return (
     <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={`Delete ${name}`} disabled={del.isPending}
-      onClick={() => { if (confirm(`Delete the template "${name}" in all languages?`)) del.mutate(); }}>
+      onClick={async () => { if (await confirm({ title: `Delete the template "${name}"?`, description: "It is deleted in all languages.", confirmLabel: "Delete", destructive: true })) del.mutate(); }}>
       <Trash2 className="h-3.5 w-3.5" />
     </Button>
   );

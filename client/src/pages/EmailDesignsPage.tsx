@@ -19,6 +19,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText, uploadCsv } from "@/components/calling/api";
 import { FONT_STACKS, type BrandKit, type EmailDesign } from "@shared/email-design";
+import { useConfirm } from "@/components/ui/confirm";
 
 export const API = "/api/email-designs";
 type DesignRow = { id: string; name: string; design: EmailDesign; updatedAt: string };
@@ -88,6 +89,7 @@ export function BrandKitDialog({ open, onClose }: { open: boolean; onClose: () =
 }
 
 export default function EmailDesignsPage() {
+  const confirm = useConfirm();
   const { toast } = useToast();
   const [, navigate] = useLocation();
   const { data, isLoading } = useQuery<{ data: { designs: DesignRow[]; starters: Array<{ key: string; name: string }> } }>({ queryKey: [API] });
@@ -123,7 +125,7 @@ export default function EmailDesignsPage() {
                 <div className="truncate font-medium underline">{d.name}</div>
                 <div className="text-xs text-muted-foreground">{d.design.blocks.length} blocks · edited {new Date(d.updatedAt).toLocaleString()}</div>
               </Link>
-              <Button variant="ghost" size="icon" aria-label={`Delete ${d.name}`} onClick={() => confirm(`Delete "${d.name}"?`) && remove.mutate(d.id)}><Trash2 className="h-4 w-4" /></Button>
+              <Button variant="ghost" size="icon" aria-label={`Delete ${d.name}`} onClick={async () => (await confirm({ title: `Delete "${d.name}"?`, confirmLabel: "Delete", destructive: true })) && remove.mutate(d.id)}><Trash2 className="h-4 w-4" /></Button>
             </Card>
           ))}
         </div>
