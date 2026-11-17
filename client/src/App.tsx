@@ -128,6 +128,7 @@ const AdminDashboard = lazy(() => import("@/pages/AdminDashboard"));
 const AdminCampaignDetail = lazy(() => import("@/pages/AdminCampaignDetail"));
 const PrivacyPolicy = lazy(() => import("@/pages/policies/PrivacyPolicy"));
 const TermsOfService = lazy(() => import("@/pages/policies/TermsOfService"));
+const DataDeletion = lazy(() => import("@/pages/policies/DataDeletion"));
 const CookiePolicy = lazy(() => import("@/pages/policies/CookiePolicy"));
 const InstallWizard = lazy(() => import("@/pages/InstallWizard"));
 const NotFound = lazy(() => import("@/pages/not-found"));
@@ -305,6 +306,7 @@ function PublicRouter() {
           <Route path="/team/login" component={TeamMemberLogin} />
           <Route path="/admin/team/login" component={AdminTeamLogin} />
           <Route path="/privacy" component={PrivacyPolicy} />
+          <Route path="/data-deletion" component={DataDeletion} />
           <Route path="/terms" component={TermsOfService} />
           <Route path="/cookies" component={CookiePolicy} />
           <Route path="/prospecting/opt-out" component={ProspectingOptOutPage} />

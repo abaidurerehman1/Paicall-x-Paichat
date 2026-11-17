@@ -307,7 +307,7 @@ app.use(["/widget.js", "/widget-chat.html", "/widget-embed-config.js", "/lead-fo
 
 const seoPublicPaths = [
   "/", "/product", "/pricing", "/for-business", "/resources", "/company", "/contact-sales",
-  "/login", "/register", "/about", "/privacy", "/terms", "/sitemap.xml", "/robots.txt",
+  "/login", "/register", "/about", "/privacy", "/data-deletion", "/terms", "/sitemap.xml", "/robots.txt",
   // Product detail, industry, resource and company pages. These are public marketing pages and
   // should be indexed like the rest; without an entry here they fall through to the default and
   // miss the index,follow hint.
