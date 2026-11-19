@@ -40,6 +40,7 @@ import {
 } from "recharts";
 import { useTranslation } from "react-i18next";
 import { queryClient } from "@/lib/queryClient";
+import { chartTooltip, pieChartTooltip } from "@/lib/chart-tooltip";
 
 interface AnalyticsData {
   totalUsers: number;
@@ -376,14 +377,7 @@ export default function Analytics() {
                 axisLine={false}
                 className="fill-muted-foreground"
               />
-              <Tooltip 
-                contentStyle={{
-                  backgroundColor: "hsl(var(--card))",
-                  border: "1px solid hsl(var(--border))",
-                  borderRadius: "8px",
-                }}
-                labelStyle={{ color: "hsl(var(--foreground))" }}
-              />
+              <Tooltip {...chartTooltip} />
               <Area
                 type="monotone"
                 dataKey="users"
@@ -441,13 +435,7 @@ export default function Analytics() {
                       <Cell key={`cell-${index}`} fill={entry.fill} />
                     ))}
                   </Pie>
-                  <Tooltip 
-                    contentStyle={{
-                      backgroundColor: "hsl(var(--card))",
-                      border: "1px solid hsl(var(--border))",
-                      borderRadius: "8px",
-                    }}
-                  />
+                  <Tooltip {...pieChartTooltip} />
                 </PieChart>
               </ResponsiveContainer>
             </div>
@@ -513,11 +501,7 @@ export default function Analytics() {
                 />
                 <Tooltip 
                   formatter={(value: any) => [`${value.toFixed(1)}%`, ""]}
-                  contentStyle={{
-                    backgroundColor: "hsl(var(--card))",
-                    border: "1px solid hsl(var(--border))",
-                    borderRadius: "8px",
-                  }}
+                  {...chartTooltip}
                 />
                 <Bar 
                   dataKey="value" 
