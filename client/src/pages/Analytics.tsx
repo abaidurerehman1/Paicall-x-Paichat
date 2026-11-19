@@ -18,6 +18,7 @@ import {
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "react-i18next";
+import { chartTooltip, pieChartTooltip } from "@/lib/chart-tooltip";
 
 interface TypeBreakdown {
   incoming: number;
@@ -55,13 +56,6 @@ const sentimentColor = (name: string) => {
   return "hsl(var(--muted-foreground))";
 };
 
-const chartTooltipStyle = {
-  backgroundColor: "hsl(var(--card))",
-  border: "1px solid hsl(var(--border))",
-  borderRadius: "8px",
-  fontSize: "12px",
-  boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)",
-};
 
 export default function Analytics() {
   const { t } = useTranslation();
@@ -290,7 +284,7 @@ export default function Analytics() {
                     <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" vertical={false} />
                     <XAxis dataKey="name" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} />
                     <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} width={40} allowDecimals={false} />
-                    <Tooltip contentStyle={chartTooltipStyle} cursor={{ fill: "hsl(var(--muted))", opacity: 0.4 }} />
+                    <Tooltip {...chartTooltip} cursor={{ fill: "hsl(var(--muted))", opacity: 0.4 }} />
                     <Bar dataKey="value" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} maxBarSize={40} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -319,7 +313,7 @@ export default function Analytics() {
                     </Pie>
                     <Tooltip
                       formatter={(value: number, name: string) => [`${value} (${totalLeads ? ((value / totalLeads) * 100).toFixed(0) : 0}%)`, name]}
-                      contentStyle={chartTooltipStyle}
+                      {...pieChartTooltip}
                     />
                   </PieChart>
                 </ResponsiveContainer>
@@ -353,7 +347,7 @@ export default function Analytics() {
                     <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" vertical={false} />
                     <XAxis dataKey="name" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} />
                     <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} width={40} unit="%" />
-                    <Tooltip contentStyle={chartTooltipStyle} cursor={{ fill: "hsl(var(--muted))", opacity: 0.4 }} formatter={(value: number) => [`${value}%`, t("analytics.campaignSuccessRate")]} />
+                    <Tooltip {...chartTooltip} cursor={{ fill: "hsl(var(--muted))", opacity: 0.4 }} formatter={(value: number) => [`${value}%`, t("analytics.campaignSuccessRate")]} />
                     <Bar dataKey="value" fill="hsl(var(--primary))" radius={[6, 6, 0, 0]} maxBarSize={40} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -382,7 +376,7 @@ export default function Analytics() {
                     </Pie>
                     <Tooltip
                       formatter={(value: number, name: string) => [`${value} (${totalSentiment ? ((value / totalSentiment) * 100).toFixed(0) : 0}%)`, name]}
-                      contentStyle={chartTooltipStyle}
+                      {...pieChartTooltip}
                     />
                   </PieChart>
                 </ResponsiveContainer>

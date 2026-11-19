@@ -412,11 +412,14 @@ html.dark.app-shell {
     inset: -1px;
   }
 
-  /* Does not work on elements with overflow:hidden! */
-  .hover-elevate:not(.no-default-hover-elevate),
-  .active-elevate:not(.no-default-active-elevate),
-  .hover-elevate-2:not(.no-default-hover-elevate),
-  .active-elevate-2:not(.no-default-active-elevate) {
+  /* Does not work on elements with overflow:hidden!
+     :where() gives this default zero specificity, so an element's own position / z-index classes
+     win (e.g. a Button with "absolute" inside an input: the password eye). Without it, this rule
+     (two classes) beat Tailwind's single-class utilities and forced every such Button to relative. */
+  :where(.hover-elevate:not(.no-default-hover-elevate)),
+  :where(.active-elevate:not(.no-default-active-elevate)),
+  :where(.hover-elevate-2:not(.no-default-hover-elevate)),
+  :where(.active-elevate-2:not(.no-default-active-elevate)) {
     position: relative;
     z-index: 0;
   }

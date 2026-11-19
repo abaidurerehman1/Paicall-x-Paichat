@@ -48,6 +48,7 @@ import { formatDistanceToNow } from "date-fns";
 import { useTranslation } from "react-i18next";
 import { apiRequest } from "@/lib/queryClient";
 import { cn } from "@/lib/utils";
+import { chartTooltip, pieChartTooltip } from "@/lib/chart-tooltip";
 import {
   AreaChart,
   Area,
@@ -443,15 +444,7 @@ export default function Dashboard() {
                   axisLine={false}
                   width={35}
                 />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "hsl(var(--card))",
-                    border: "1px solid hsl(var(--border))",
-                    borderRadius: "8px",
-                    fontSize: "12px",
-                    boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)"
-                  }}
-                />
+                <Tooltip {...chartTooltip} />
                 {(chartView === "all" || chartView === "incoming") && (
                   <Area
                     type="monotone"
@@ -508,12 +501,7 @@ export default function Dashboard() {
                 </Pie>
                 <Tooltip
                   formatter={(value: number) => [`${value} (${totalLeads ? ((value / totalLeads) * 100).toFixed(0) : 0}%)`, ""]}
-                  contentStyle={{
-                    backgroundColor: "hsl(var(--card))",
-                    border: "1px solid hsl(var(--border))",
-                    borderRadius: "8px",
-                    fontSize: "12px"
-                  }}
+                  {...pieChartTooltip}
                 />
               </PieChart>
             </ResponsiveContainer>
@@ -556,12 +544,7 @@ export default function Dashboard() {
                 </Pie>
                 <Tooltip
                   formatter={(value: number) => [`${value} (${totalSentiment ? ((value / totalSentiment) * 100).toFixed(0) : 0}%)`, ""]}
-                  contentStyle={{
-                    backgroundColor: "hsl(var(--card))",
-                    border: "1px solid hsl(var(--border))",
-                    borderRadius: "8px",
-                    fontSize: "12px"
-                  }}
+                  {...pieChartTooltip}
                 />
               </PieChart>
             </ResponsiveContainer>
