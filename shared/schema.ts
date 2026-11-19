@@ -1298,6 +1298,9 @@ export const emailSendingDomains = pgTable("email_sending_domains", {
   domain: text("domain").notNull(),
   provider: text("provider").notNull().default("resend"),
   providerDomainId: text("provider_domain_id"),
+  // True when the domain already existed in the platform's provider account (e.g. the system-email
+  // domain) and was reused rather than created: removing it here must not delete it at the provider.
+  providerDomainShared: boolean("provider_domain_shared").notNull().default(false),
   status: text("status").notNull().default("pending"), // pending | verified | failed
   // DNS records to publish, with their last check: [{ purpose, type, name, value, priority?, required, status, checkedValue? }]
   records: jsonb("records").$type<Record<string, unknown>[]>().notNull().default(sql`'[]'::jsonb`),

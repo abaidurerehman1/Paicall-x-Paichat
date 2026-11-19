@@ -41,6 +41,8 @@ export interface BulkEmailProvider {
   readonly name: string;
   configured(): boolean;
   createDomain(domain: string): Promise<ProviderDomain>;
+  /** The domain with this name already in the provider account (with its records), or null. */
+  findDomain(name: string): Promise<ProviderDomain | null>;
   getDomain(id: string): Promise<ProviderDomain>;
   verifyDomain(id: string): Promise<void>;
   deleteDomain(id: string): Promise<void>;
@@ -107,6 +109,21 @@ export const resendProvider: BulkEmailProvider = {
 
   async createDomain(domain) {
     return toDomain(await call("POST", "/domains", { name: domain }));
+  },
+
+  async findDomain(name) {
+    const wanted = name.trim().toLowerCase();
+    let after: string | null = null;
+    // The list is paginated (100 a page); 20 pages is far beyond any real account.
+    for (let page = 0; page < 20; page++) {
+      const list = await call("GET", `/domains?limit=100${after ? `&after=${encodeURIComponent(after)}` : ""}`);
+      const items: any[] = Array.isArray(list?.data) ? list.data : [];
+      const hit = items.find((d) => String(d?.name ?? "").toLowerCase() === wanted);
+      if (hit) return toDomain(await call("GET", `/domains/${encodeURIComponent(hit.id)}`));
+      if (!list?.has_more || !items.length) return null;
+      after = items[items.length - 1].id;
+    }
+    return null;
   },
 
   async getDomain(id) {

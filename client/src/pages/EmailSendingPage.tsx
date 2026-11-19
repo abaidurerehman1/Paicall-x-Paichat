@@ -23,6 +23,8 @@ import { useConfirm } from "@/components/ui/confirm";
 type DnsRecord = { purpose: string; type: string; name: string; value: string; priority?: number; required: boolean; status: "pending" | "ok" | "missing" | "mismatch"; found?: string[] };
 type Domain = {
   id: string; domain: string; status: "pending" | "verified" | "failed"; records: DnsRecord[]; trackingSubdomain: string | null;
+  /** Reused from the platform's email account (e.g. the system-email domain). */
+  sharedWithPlatform: boolean;
   fromName: string | null; fromLocalPart: string; fromAddress: string; maxPerMinute: number; lastCheckedAt: string | null; verifiedAt: string | null;
   warmup: { day: number; dailyCap: number | null; finished: boolean }; sentToday: number;
 };
@@ -88,12 +90,17 @@ function DomainCard({ d }: { d: Domain }) {
                 : <Badge variant="outline" className="gap-1" data-testid="text-domain-status"><Clock className="h-3 w-3" />Waiting for DNS</Badge>}
           </div>
           <p className="text-sm text-muted-foreground">Sends as {d.fromName ? `${d.fromName} <${d.fromAddress}>` : d.fromAddress}{d.lastCheckedAt ? ` · checked ${new Date(d.lastCheckedAt).toLocaleString()}` : ""}</p>
+          {d.sharedWithPlatform && (
+            <p className="text-xs text-muted-foreground" data-testid="text-domain-shared">
+              Shared with the platform's email account (already verified there); also used for system emails.
+            </p>
+          )}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => check.mutate()} disabled={check.isPending} data-testid="button-check-domain">
             {check.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <RefreshCw className="h-4 w-4 mr-2" />}Check DNS
           </Button>
-          <Button variant="ghost" size="icon" aria-label="Remove domain" onClick={async () => (await confirm({ title: `Remove ${d.domain}?`, description: "Emails can no longer be sent from it.", confirmLabel: "Remove", destructive: true })) && remove.mutate()}><Trash2 className="h-4 w-4" /></Button>
+          <Button variant="ghost" size="icon" aria-label="Remove domain" onClick={async () => (await confirm({ title: `Remove ${d.domain}?`, description: d.sharedWithPlatform ? "Campaigns can no longer be sent from it. It stays in the platform's email account, so system emails keep working." : "Emails can no longer be sent from it.", confirmLabel: "Remove", destructive: true })) && remove.mutate()}><Trash2 className="h-4 w-4" /></Button>
         </div>
       </div>
 

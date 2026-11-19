@@ -139,6 +139,7 @@ export function buildRecords(domain: string, providerRecords: ProviderRecord[], 
 function domainRow(r: any) {
   return {
     id: r.id, domain: r.domain, provider: r.provider, status: r.status, records: r.records as DnsRecord[], trackingSubdomain: r.tracking_subdomain,
+    sharedWithPlatform: !!r.provider_domain_shared,
     fromName: r.from_name, fromLocalPart: r.from_local_part, fromAddress: `${r.from_local_part}@${r.domain}`, maxPerMinute: r.max_per_minute,
     lastCheckedAt: r.last_checked_at, verifiedAt: r.verified_at, createdAt: r.created_at, warmup: warmupState(r.verified_at),
   };
@@ -166,7 +167,11 @@ export async function sendingDomainFor(userId: string, id?: string | null): Prom
 
 const LOCAL_PART = /^[a-z0-9](?:[a-z0-9._+-]{0,62}[a-z0-9])?$/i;
 
-export async function addDomain(userId: string, input: { domain: string; fromName?: string | null; fromLocalPart?: string | null; trackingSubdomain?: string | null }) {
+export async function addDomain(
+  userId: string,
+  input: { domain: string; fromName?: string | null; fromLocalPart?: string | null; trackingSubdomain?: string | null },
+  dnsr?: Resolver,
+) {
   const domain = normalizeSendingDomain(input.domain);
   if (!domain) throw new DomainError(400, "Enter a domain you own, such as mail.yourcompany.com");
   const local = (input.fromLocalPart || "hello").trim().toLowerCase();
@@ -178,20 +183,56 @@ export async function addDomain(userId: string, input: { domain: string; fromNam
 
   const provider = bulkProvider();
   if (!provider.configured()) throw new DomainError(503, "Bulk email is not set up on this platform yet (BULK_EMAIL_API_KEY)");
-  let created;
+  const providerDomain = await reuseOrCreateProviderDomain(userId, domain);
+  const records = buildRecords(domain, providerDomain.records, tracking);
+  const { rows } = await utcQuery(pool,
+    `INSERT INTO email_sending_domains
+       (user_id, domain, provider, provider_domain_id, provider_domain_shared, status, records, tracking_subdomain, from_name, from_local_part)
+     VALUES ($1, $2, $3, $4, $5, 'pending', $6::jsonb, $7, $8, $9) RETURNING *`,
+    [userId, domain, provider.name, providerDomain.id, providerDomain.shared, JSON.stringify(records), tracking,
+      input.fromName?.trim().slice(0, 100) || null, local],
+  );
+  const added = domainRow(rows[0]);
+  // A reused domain is usually verified already: check it now, so it shows Verified right away.
+  if (providerDomain.shared) {
+    try {
+      return await checkDomain(userId, added.id, dnsr);
+    } catch (err) {
+      console.warn(`[Bulk email] first check of reused domain ${domain} failed: ${(err as Error).message}`);
+    }
+  }
+  return added;
+}
+
+/**
+ * The provider domain to use for a new sending domain. When the domain already exists in the
+ * platform's provider account (for example the domain system email is sent from), it is reused
+ * instead of created again — the provider would refuse a second copy. Only a platform admin may
+ * reuse one: anyone else would get a domain they never proved they own (adding it normally makes
+ * them publish its DNS records).
+ */
+async function reuseOrCreateProviderDomain(userId: string, domain: string): Promise<{ id: string; records: ProviderRecord[]; shared: boolean }> {
+  const provider = bulkProvider();
   try {
-    created = await provider.createDomain(domain);
+    const existing = await provider.findDomain(domain);
+    if (existing) {
+      if (!(await isPlatformAdmin(userId))) {
+        throw new DomainError(409,
+          `${domain} is already set up in the platform's email account, so it can't be added here. Use a subdomain instead, such as mail.${domain}.`);
+      }
+      return { id: existing.id, records: existing.records, shared: true };
+    }
+    const created = await provider.createDomain(domain);
+    return { id: created.id, records: created.records, shared: false };
   } catch (err) {
     if (err instanceof ProviderError) throw new DomainError(err.status === 409 || err.status === 422 ? 409 : 502, `The email provider refused the domain: ${err.message}`);
     throw err;
   }
-  const records = buildRecords(domain, created.records, tracking);
-  const { rows } = await utcQuery(pool,
-    `INSERT INTO email_sending_domains (user_id, domain, provider, provider_domain_id, status, records, tracking_subdomain, from_name, from_local_part)
-     VALUES ($1, $2, $3, $4, 'pending', $5::jsonb, $6, $7, $8) RETURNING *`,
-    [userId, domain, provider.name, created.id, JSON.stringify(records), tracking, input.fromName?.trim().slice(0, 100) || null, local],
-  );
-  return domainRow(rows[0]);
+}
+
+async function isPlatformAdmin(userId: string): Promise<boolean> {
+  const { rows } = await utcQuery(pool, `SELECT role FROM users WHERE id = $1`, [userId]);
+  return rows[0]?.role === "admin";
 }
 
 /**
@@ -244,10 +285,12 @@ export async function updateDomain(userId: string, id: string, input: { fromName
 }
 
 export async function deleteDomain(userId: string, id: string) {
-  const { rows } = await utcQuery(pool, `SELECT provider_domain_id FROM email_sending_domains WHERE id = $1 AND user_id = $2`, [id, userId]);
+  const { rows } = await utcQuery(pool,
+    `SELECT provider_domain_id, provider_domain_shared FROM email_sending_domains WHERE id = $1 AND user_id = $2`, [id, userId]);
   if (!rows[0]) throw new DomainError(404, "Sending domain not found");
   try {
-    if (rows[0].provider_domain_id) await bulkProvider().deleteDomain(rows[0].provider_domain_id);
+    // A reused domain belongs to the platform (e.g. system email): only our record of it is removed.
+    if (rows[0].provider_domain_id && !rows[0].provider_domain_shared) await bulkProvider().deleteDomain(rows[0].provider_domain_id);
   } catch (err) {
     if (!(err instanceof ProviderError) || err.status !== 404) console.warn(`[Bulk email] provider delete failed: ${(err as Error).message}`);
   }

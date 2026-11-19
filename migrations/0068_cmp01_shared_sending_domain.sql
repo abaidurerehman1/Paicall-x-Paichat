@@ -1,0 +1,1 @@
+ALTER TABLE "email_sending_domains" ADD COLUMN "provider_domain_shared" boolean DEFAULT false NOT NULL;
