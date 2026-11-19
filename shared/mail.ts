@@ -28,7 +28,23 @@ export function normalizeMailboxSettings(raw: unknown, base: MailboxSettings): M
   return out;
 }
 
-const NO_REPLY = /^(no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer[-_.]?daemon|postmaster|bounces?|notifications?)[@+.-]/i;
+/**
+ * Whether the address is a machine that sends mail nobody answers. The words can be anywhere in the
+ * local part, as big senders put them last (google-gemini-noreply@, facebook-noreply@,
+ * calendar-notification@), so the local part is split on - _ . + :
+ *   - "noreply", "donotreply", "mailerdaemon" anywhere once the separators are removed
+ *     (no-reply, do_not_reply, MAILER-DAEMON, googlenoreply …);
+ *   - "bounce(s)", "notification(s)", "postmaster" as whole words, so ordinary names that only
+ *     contain them are not caught.
+ */
+export function isAutomatedSender(address: string): boolean {
+  const local = address.toLowerCase().split("@")[0] ?? "";
+  if (!local) return false;
+  const joined = local.replace(/[-_.+]/g, "");
+  if (/noreply|donotreply|mailerdaemon/.test(joined)) return true;
+  const words = local.split(/[-_.+]+/);
+  return words.some((w) => /^(bounces?|notifications?|postmaster)$/.test(w));
+}
 
 /**
  * Whether an incoming email is a person's message worth a conversation, a lead and an answer.
@@ -39,7 +55,7 @@ export function isEnquiry(m: { from: string | null; to: string; headers: Record<
   const h = (k: string) => (m.headers[k.toLowerCase()] ?? "").toLowerCase();
   if (!from || !from.includes("@")) return { ok: false, reason: "no sender" };
   if (from === m.to.toLowerCase()) return { ok: false, reason: "sent by this mailbox" };
-  if (NO_REPLY.test(from)) return { ok: false, reason: "automated sender" };
+  if (isAutomatedSender(from)) return { ok: false, reason: "automated sender" };
   if (h("auto-submitted") && h("auto-submitted") !== "no") return { ok: false, reason: "auto-reply" };
   if (h("x-autoreply") || h("x-autorespond") || /auto[- ]?reply|out of (the )?office/.test(h("subject"))) return { ok: false, reason: "auto-reply" };
   if (/^(bulk|list|junk)$/.test(h("precedence"))) return { ok: false, reason: "bulk mail" };

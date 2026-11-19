@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { isVerifiedChannel, memoryContext, normalizeMemorySettings, VISITOR_ID, whenText } from "@shared/memory";
 import {
-  isEnquiry, MailInputError, normalizeMailboxSettings, replyReferences, replySubject, stripQuoted, textToHtml, withSignature,
+  isAutomatedSender, isEnquiry, MailInputError, normalizeMailboxSettings, replyReferences, replySubject, stripQuoted, textToHtml, withSignature,
 } from "@shared/mail";
 
 describe("CHT-07 memory", () => {
@@ -46,6 +46,29 @@ describe("INB-12 email", () => {
     expect(isEnquiry({ from: "a@b.co", to, headers: { subject: "Out of Office: back Monday" } }).reason).toBe("auto-reply");
     expect(isEnquiry({ from: "news@b.co", to, headers: { "list-unsubscribe": "<mailto:x>" } }).reason).toBe("newsletter");
     expect(isEnquiry({ from: "a@b.co", to, headers: { precedence: "bulk" } }).reason).toBe("bulk mail");
+  });
+
+  it("recognises machine senders wherever the no-reply word is in the address", () => {
+    for (const machine of [
+      "google-gemini-noreply@google.com", // became a lead before: "noreply" at the end
+      "facebook-noreply@facebookmail.com", "noreply@github.com", "no_reply@bank.example", "No.Reply@shop.example",
+      "do-not-reply@airline.example", "DoNotReply@microsoft.com", "calendar-notification@google.com",
+      "notifications@stripe.com", "account-notification@x.example", "bounces+123@mail.example", "postmaster@mx.example",
+      "orders+noreply@shop.example",
+    ]) {
+      expect(isAutomatedSender(machine), machine).toBe(true);
+      expect(isEnquiry({ from: machine, to, headers: {} }).reason, machine).toBe("automated sender");
+    }
+  });
+
+  it("still lets people through, including names that only contain those letters", () => {
+    for (const person of [
+      "sara@example.com", "noreen@clinic.example", "replyguy@example.com", "bouncer.jones@example.com",
+      "notifystaff.lead@x.example", "postal.class@school.example", "info@hotel.example", "sales@company.example",
+    ]) {
+      expect(isAutomatedSender(person), person).toBe(false);
+      expect(isEnquiry({ from: person, to, headers: {} }).ok, person).toBe(true);
+    }
   });
   it("keeps only the new part of a reply", () => {
     expect(stripQuoted("Yes, Tuesday works.\n\nOn Mon, 2 Nov 2026 at 10:00, Palm Homes <sales@palm.example> wrote:\n> Would Tuesday suit you?")).toBe("Yes, Tuesday works.");
