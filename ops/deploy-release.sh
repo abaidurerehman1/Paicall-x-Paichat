@@ -36,11 +36,11 @@ die() { say "FAILED: $*"; exit 1; }
 
 say "release $(cat "$NEW/VERSION" 2>/dev/null || echo ?) from $NEW into $APP_DIR (service $SERVICE)"
 
-# 1. Server-only content. -n: files that ship with the release win; runtime files are added.
+# 1. Server-only content. --update=none: files that ship with the release win; runtime files are added.
 for p in "${CARRY[@]}"; do
   [ -e "$APP_DIR/$p" ] || continue
   if [ -d "$APP_DIR/$p" ]; then
-    mkdir -p "$NEW/$p" && cp -an "$APP_DIR/$p/." "$NEW/$p/"
+    mkdir -p "$NEW/$p" && cp -a --update=none "$APP_DIR/$p/." "$NEW/$p/"
   else
     mkdir -p "$(dirname "$NEW/$p")" && cp -a "$APP_DIR/$p" "$NEW/$p"
   fi
@@ -129,7 +129,16 @@ if ! healthy; then
 fi
 say "healthy"
 
-# 5. Keep the newest KEEP_RELEASES previous folders.
-ls -1d "$APP_DIR".prev-* 2>/dev/null | sort | head -n -"$KEEP_RELEASES" | xargs -r rm -rf
-ls -1d "$APP_DIR".failed-* 2>/dev/null | sort | head -n -1 | xargs -r rm -rf
+# 5. Keep the newest KEEP_RELEASES previous folders (and the newest failed one). The globs may match
+#    nothing; nullglob keeps that from being an error under `set -e -o pipefail`.
+prune() { # prune <keep> <glob…>
+  local keep="$1"; shift
+  local found=("$@")
+  [ ${#found[@]} -gt "$keep" ] || return 0
+  printf '%s\n' "${found[@]}" | sort | head -n -"$keep" | xargs -r rm -rf
+}
+shopt -s nullglob
+prune "$KEEP_RELEASES" "$APP_DIR".prev-*
+prune 1 "$APP_DIR".failed-*
+shopt -u nullglob
 say "done: release $STAMP is live"
