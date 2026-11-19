@@ -16,7 +16,7 @@ export function MissionSection() {
   const isAdmin = AuthStorage.isAdmin();
   const dashboardHref = isAuthenticated ? (isAdmin ? "/admin" : "/app") : "/register";
   const { branding } = useBranding();
-  const appName = branding.app_name || "Paicall";
+  const appName = branding.app_name || "Atlas AI";
 
   return (
     <section

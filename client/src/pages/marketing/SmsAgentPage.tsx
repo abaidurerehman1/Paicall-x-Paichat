@@ -154,7 +154,7 @@ const stackRows = [
 export default function SmsAgentPage() {
   return (
     <MarketingPageShell
-      title="SMS Agent — Two-Way Texting for Reminders and Follow-Ups | Paicall"
+      title="SMS Agent — Two-Way Texting for Reminders and Follow-Ups | Atlas AI"
       description="Send reminders, confirmations and follow-ups by SMS or WhatsApp, triggered automatically from a call or flow. Two-way replies handled by the same AI agent."
       keywords={[
         "SMS agent",
@@ -322,7 +322,7 @@ export default function SmsAgentPage() {
                   The same automations, on the app your customers already use
                 </h2>
                 <p className="font-body mt-4 text-base leading-relaxed text-hero-muted sm:text-lg">
-                  In many markets a reminder is far more likely to be read on WhatsApp than in an SMS inbox. Paicall
+                  In many markets a reminder is far more likely to be read on WhatsApp than in an SMS inbox. Atlas AI
                   treats WhatsApp as another channel on the same agent — the trigger, the merge fields and the reply
                   handling all work the way they do for SMS.
                 </p>
@@ -422,7 +422,7 @@ export default function SmsAgentPage() {
 
               <div className="mt-6 space-y-5">
                 <p className="font-body text-base leading-relaxed text-hero-muted">
-                  Paicall gives you the tools to send messages. It does not decide who you are allowed to message. Where
+                  Atlas AI gives you the tools to send messages. It does not decide who you are allowed to message. Where
                   you operate, the rules on consent, opt-out handling, sender registration, message content and the hours
                   you may send in are set by regulators and carriers — and following them is your responsibility as the
                   sender.

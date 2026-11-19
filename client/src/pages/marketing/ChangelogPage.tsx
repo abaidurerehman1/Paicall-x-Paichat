@@ -185,10 +185,10 @@ const FAQS = [
 export default function ChangelogPage() {
   return (
     <MarketingPageShell
-      title="Changelog | Product updates and what is live today | Paicall"
-      description="Release notes for Paicall are published here. See exactly what is in the platform today across voice agents, flows, telephony and the API, with no version guesswork."
+      title="Changelog | Product updates and what is live today | Atlas AI"
+      description="Release notes for Atlas AI are published here. See exactly what is in the platform today across voice agents, flows, telephony and the API, with no version guesswork."
       keywords={[
-        "Paicall changelog",
+        "Atlas AI changelog",
         "voice agent release notes",
         "AI voice platform updates",
         "product updates",

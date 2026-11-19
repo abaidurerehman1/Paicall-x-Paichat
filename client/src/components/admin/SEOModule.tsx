@@ -1026,7 +1026,7 @@ Disallow: /api/`}
                         <Input
                           value={formData.structuredDataProduct?.name || ""}
                           onChange={(e) => handleProductChange("name", e.target.value)}
-                          placeholder="Paicall Pro"
+                          placeholder="Atlas AI Pro"
                           data-testid="input-product-name"
                         />
                       </div>
@@ -1035,7 +1035,7 @@ Disallow: /api/`}
                         <Input
                           value={formData.structuredDataProduct?.brand || ""}
                           onChange={(e) => handleProductChange("brand", e.target.value)}
-                          placeholder="Paicall"
+                          placeholder="Atlas AI"
                           data-testid="input-product-brand"
                         />
                       </div>
@@ -1063,7 +1063,7 @@ Disallow: /api/`}
                         <Input
                           value={formData.structuredDataProduct?.sku || ""}
                           onChange={(e) => handleProductChange("sku", e.target.value)}
-                          placeholder="PAICALL-PRO-001"
+                          placeholder="ATLAS-AI-PRO-001"
                           data-testid="input-product-sku"
                         />
                       </div>

@@ -223,8 +223,8 @@ const CONTROLS = [
 export default function IndustryFinancialServicesPage() {
   return (
     <MarketingPageShell
-      title="AI Voice Agents for Financial Services | Paicall"
-      description="Paicall voice agents qualify leads, book advisor appointments, run payment reminders, chase KYC documents and answer account-servicing FAQs — handing regulated advice to a licensed human."
+      title="AI Voice Agents for Financial Services | Atlas AI"
+      description="Atlas AI voice agents qualify leads, book advisor appointments, run payment reminders, chase KYC documents and answer account-servicing FAQs — handing regulated advice to a licensed human."
       keywords={[
         "financial services voice agent",
         "AI voice agent for banking",
@@ -239,7 +239,7 @@ export default function IndustryFinancialServicesPage() {
         <MarketingPageHero
           eyebrow="For financial services"
           title="Answer the routine calls. Hand the regulated ones to a person."
-          subtitle="Paicall voice agents qualify enquiries, book time with advisors, run payment and KYC follow-ups, and answer account-servicing questions from your own documents — then transfer to a licensed human the moment a caller asks for advice."
+          subtitle="Atlas AI voice agents qualify enquiries, book time with advisors, run payment and KYC follow-ups, and answer account-servicing questions from your own documents — then transfer to a licensed human the moment a caller asks for advice."
         />
 
         {/* Hero CTAs + at-a-glance strip */}
@@ -315,7 +315,7 @@ export default function IndustryFinancialServicesPage() {
               <p className="font-body mt-6 text-base leading-relaxed text-hero-muted sm:text-lg">
                 We want to be direct about this, because it is the whole design constraint of the page. Configure your agents to
                 handle process and information, and to hand off to a licensed human the moment a call turns into a personal
-                recommendation. Paicall gives you the guardrails, the transfer and the audit trail to do that deliberately — the
+                recommendation. Atlas AI gives you the guardrails, the transfer and the audit trail to do that deliberately — the
                 regulatory obligations, and the decision about where exactly your line sits, stay with you and your compliance
                 function.
               </p>
@@ -537,7 +537,7 @@ export default function IndustryFinancialServicesPage() {
               </h2>
               <p className="font-body mt-6 text-base leading-relaxed text-hero-muted sm:text-lg">
                 Financial services is regulated differently in every market, product line and channel, and a product page is not
-                going to settle that for you. What Paicall provides is machinery you operate deliberately: you write the script
+                going to settle that for you. What Atlas AI provides is machinery you operate deliberately: you write the script
                 and the opening disclosure, you set the guardrails, you decide which turns a licensed human must own, and every
                 call leaves a recording and a transcript you can go back to.
               </p>

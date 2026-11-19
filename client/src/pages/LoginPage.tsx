@@ -808,7 +808,7 @@ export default function LoginPage() {
                               <strong className="text-slate-700">{registerForm.getValues().email}</strong>
                             </p>
                             <p className="font-body mt-2 text-xs leading-relaxed text-slate-500">
-                              The real code is only in the email from your sender (e.g. PAICALL / noreply@…)—it is{" "}
+                              The real code is only in the email from your sender (e.g. Atlas AI / noreply@…)—it is{" "}
                               <span className="text-slate-500">not</span> shown on this page. Check{" "}
                               <strong className="text-slate-500">Spam</strong>,{" "}
                               <strong className="text-slate-500">Promotions</strong>, and wait 1–2 minutes.

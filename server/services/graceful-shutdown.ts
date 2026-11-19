@@ -94,6 +94,23 @@ export async function gracefulShutdown(signal: string, exitCode: number = 0): Pr
 }
 
 /**
+ * PLT-13: store a crash in Admin → Monitoring before the process exits. Waits at most 2 s, so a
+ * database that is down cannot hold up the restart.
+ */
+async function recordFatal(reason: unknown, kind: string): Promise<void> {
+  try {
+    const { recordError } = await import("../observability/errors");
+    const err = reason instanceof Error ? reason : new Error(String(reason));
+    await Promise.race([
+      recordError({ source: "server", message: `[${kind}] ${err.message}`, stack: err.stack, context: { fatal: true } }),
+      new Promise((resolve) => setTimeout(resolve, 2000)),
+    ]);
+  } catch {
+    // never let monitoring stop the shutdown
+  }
+}
+
+/**
  * Setup global error handlers and shutdown signals
  */
 export function setupGlobalHandlers(): void {
@@ -101,7 +118,7 @@ export function setupGlobalHandlers(): void {
   process.on("uncaughtException", (error: Error) => {
     console.error("💥 [FATAL] Uncaught Exception:", error.message);
     console.error(error.stack);
-    gracefulShutdown("uncaughtException", 1);
+    void recordFatal(error, "uncaughtException").finally(() => gracefulShutdown("uncaughtException", 1));
   });
 
   // Handle unhandled promise rejections
@@ -110,7 +127,7 @@ export function setupGlobalHandlers(): void {
     if (reason instanceof Error) {
       console.error(reason.stack);
     }
-    gracefulShutdown("unhandledRejection", 1);
+    void recordFatal(reason, "unhandledRejection").finally(() => gracefulShutdown("unhandledRejection", 1));
   });
 
   // Handle termination signals

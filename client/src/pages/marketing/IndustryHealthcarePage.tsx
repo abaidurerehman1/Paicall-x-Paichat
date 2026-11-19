@@ -169,7 +169,7 @@ const platformRows = [
 
 const straightAnswers = [
   {
-    q: "Is Paicall HIPAA certified?",
+    q: "Is Atlas AI HIPAA certified?",
     a: "No. There is no such thing as a HIPAA certification, and we don't market ourselves as HIPAA compliant. HIPAA compliance is a property of how an organisation operates, not a badge a vendor hands you.",
   },
   {
@@ -208,7 +208,7 @@ const dataControls = [
 export default function IndustryHealthcarePage() {
   return (
     <MarketingPageShell
-      title="AI Voice Agents for Clinics & Healthcare Practices | Paicall"
+      title="AI Voice Agents for Clinics & Healthcare Practices | Atlas AI"
       description="AI voice agents that answer the clinic phone: appointment scheduling and reminders, patient intake, refill triage, after-hours cover, and insurance pre-screening."
       keywords={[
         "AI voice agent healthcare",
@@ -224,7 +224,7 @@ export default function IndustryHealthcarePage() {
         <MarketingPageHero
           eyebrow="For healthcare"
           title="The clinic phone, answered every time"
-          subtitle="Paicall voice agents pick up on the first ring — day, night, and weekend — to book appointments, take intake details, triage refill requests, and hand the calls that need a person straight to your team."
+          subtitle="Atlas AI voice agents pick up on the first ring — day, night, and weekend — to book appointments, take intake details, triage refill requests, and hand the calls that need a person straight to your team."
         />
 
         {/* Hero CTA + framing strip */}
@@ -535,7 +535,7 @@ export default function IndustryHealthcarePage() {
               </h2>
               <p className="font-body mx-auto mt-3 max-w-xl text-base leading-relaxed text-hero-muted">
                 We would rather show you an empty section than invent a clinic that doesn&rsquo;t exist. We&rsquo;re
-                writing our first healthcare stories with practices running Paicall now — if you&rsquo;d like yours to
+                writing our first healthcare stories with practices running Atlas AI now — if you&rsquo;d like yours to
                 be one of them, tell us what you&rsquo;re building.
               </p>
               <Button asChild variant="hero-outline" className="mt-6 rounded-full" data-testid="button-healthcare-case-study-sales">

@@ -181,8 +181,8 @@ const OPEN_INTERFACES = [
 export default function IntegrationsPage() {
   return (
     <MarketingPageShell
-      title="Integrations — Telephony, Voice AI, Messaging & Automation | Paicall"
-      description="Connect Paicall to Twilio, Plivo and SIP trunks, ElevenLabs and OpenAI Realtime, WhatsApp and email, Stripe and more — plus webhooks, a REST API and an MCP server."
+      title="Integrations — Telephony, Voice AI, Messaging & Automation | Atlas AI"
+      description="Connect Atlas AI to Twilio, Plivo and SIP trunks, ElevenLabs and OpenAI Realtime, WhatsApp and email, Stripe and more — plus webhooks, a REST API and an MCP server."
       keywords={[
         "voice AI integrations",
         "Twilio voice agent",
@@ -198,7 +198,7 @@ export default function IntegrationsPage() {
         <MarketingPageHero
           eyebrow="Integrations"
           title="Plug your voice agents into the stack you already run"
-          subtitle="Paicall connects to the carriers, voice engines, channels and payment providers most teams already have — and leaves webhooks, a REST API and an MCP server open for everything else."
+          subtitle="Atlas AI connects to the carriers, voice engines, channels and payment providers most teams already have — and leaves webhooks, a REST API and an MCP server open for everything else."
         />
 
         {/* How it fits together — two-column split with a facts panel */}
@@ -212,7 +212,7 @@ export default function IntegrationsPage() {
                 Your accounts, your numbers, your data
               </h2>
               <p className="font-body mt-5 text-base leading-relaxed text-hero-muted">
-                An AI voice agent is only as useful as the things it can reach. Paicall is built so the agent sits
+                An AI voice agent is only as useful as the things it can reach. Atlas AI is built so the agent sits
                 in the middle of your existing setup rather than replacing it: calls ride your carrier, answers come
                 from your knowledge base, and every outcome can be pushed back to the systems your team already opens
                 each morning.
@@ -312,7 +312,7 @@ export default function IntegrationsPage() {
 
             <p className="font-body mt-8 max-w-3xl text-base leading-relaxed text-hero-muted">
               Product and service names above belong to their respective owners. They are listed to describe what
-              Paicall connects to — not to claim a partnership, endorsement or affiliation.
+              Atlas AI connects to — not to claim a partnership, endorsement or affiliation.
             </p>
           </div>
         </section>
@@ -328,7 +328,7 @@ export default function IntegrationsPage() {
                 An integration that only runs after the call is a report, not an answer
               </h2>
               <p className="font-body mt-5 text-base leading-relaxed text-hero-muted">
-                Paicall agents call your tools in real time, while the caller is still on the line. That is the
+                Atlas AI agents call your tools in real time, while the caller is still on the line. That is the
                 difference between "someone will get back to you" and a booked slot before hanging up.
               </p>
             </div>

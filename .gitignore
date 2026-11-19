@@ -8,6 +8,7 @@ plugins/messaging/**/*.js
 .DS_Store
 .appointment-webhook-secret
 .env.*
+!.env.example
 uploads/chat/
 
 # Runtime data (lives on the server, not in git)
@@ -26,3 +27,11 @@ data/
 public/audio/
 # CMP-08: images users upload for email designs (served publicly; never committed)
 client/public/uploads/email-images/
+
+# Test coverage reports (npx vitest run --coverage)
+coverage/
+# Editor / manual backup copies
+*.backup
+*.bak
+*.orig
+*~

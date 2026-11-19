@@ -60,7 +60,7 @@ function CodeBlock({ label, language, code }: CodeBlockProps) {
 }
 
 const CREATE_AGENT = `curl -X POST https://<your-domain>/api/agents \\
-  -H "Authorization: Bearer $PAICALL_API_KEY" \\
+  -H "Authorization: Bearer $ATLAS_AI_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
     "type": "incoming",
@@ -83,16 +83,16 @@ const CREATE_AGENT_RESPONSE = `{
 
 const LAUNCH_CAMPAIGN = `# 1. Create an outbound campaign for an existing agent
 curl -X POST https://<your-domain>/api/campaigns \\
-  -H "Authorization: Bearer $PAICALL_API_KEY" \\
+  -H "Authorization: Bearer $ATLAS_AI_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{ "name": "March Follow-ups", "agentId": "agent_9f2c41" }'
 
 # 2. Start dialling the contact list
 curl -X POST https://<your-domain>/api/campaigns/camp_77ab30/execute \\
-  -H "Authorization: Bearer $PAICALL_API_KEY"`;
+  -H "Authorization: Bearer $ATLAS_AI_API_KEY"`;
 
 const FETCH_CALLS = `curl "https://<your-domain>/api/campaigns/camp_77ab30/calls?page=1&limit=20" \\
-  -H "x-api-key: $PAICALL_API_KEY"`;
+  -H "x-api-key: $ATLAS_AI_API_KEY"`;
 
 const FETCH_CALLS_RESPONSE = `{
   "calls": [
@@ -117,7 +117,7 @@ const FETCH_CALLS_RESPONSE = `{
   ]
 }`;
 
-const WEBHOOK_PAYLOAD = `POST https://your-app.example.com/hooks/paicall
+const WEBHOOK_PAYLOAD = `POST https://your-app.example.com/hooks/atlas-ai
 X-Webhook-Signature: sha256=1f8b3c...
 
 {
@@ -144,7 +144,7 @@ X-Webhook-Signature: sha256=1f8b3c...
 
 const MCP_CONFIG = `{
   "mcpServers": {
-    "paicall": {
+    "atlas-ai": {
       "command": "npx",
       "args": [
         "-y", "mcp-remote",
@@ -305,8 +305,8 @@ const MCP_HIGHLIGHTS = [
 export default function ApiPage() {
   return (
     <MarketingPageShell
-      title="Developer API for voice agents | REST, webhooks and MCP | Paicall"
-      description="Build on Paicall with a REST API, signed webhooks for the full call lifecycle, and a hosted MCP server. Create agents, launch campaigns and pull transcripts in code."
+      title="Developer API for voice agents | REST, webhooks and MCP | Atlas AI"
+      description="Build on Atlas AI with a REST API, signed webhooks for the full call lifecycle, and a hosted MCP server. Create agents, launch campaigns and pull transcripts in code."
       keywords={[
         "voice agent API",
         "AI phone call API",
@@ -592,7 +592,7 @@ export default function ApiPage() {
                     Let an AI assistant run your account
                   </h2>
                   <p className="font-body mt-4 text-base leading-relaxed text-hero-muted sm:text-lg">
-                    Paicall ships a hosted Model Context Protocol server, so MCP-compatible clients can create agents,
+                    Atlas AI ships a hosted Model Context Protocol server, so MCP-compatible clients can create agents,
                     generate flows, start campaigns and read transcripts in plain English. There is no separate service
                     to deploy, and it authenticates with the same scoped keys as the REST API.
                   </p>

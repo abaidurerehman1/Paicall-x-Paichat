@@ -48,7 +48,7 @@ const partnerTypes = [
     kicker: "Technology & integration partners",
     title: "Make your product something agents can act on mid-call",
     body:
-      "Paicall agents call functions while the caller is still on the line — booking, transferring, updating a record, sending a message. If your product is somewhere those actions should land, there is an integration worth building.",
+      "Atlas AI agents call functions while the caller is still on the line — booking, transferring, updating a record, sending a message. If your product is somewhere those actions should land, there is an integration worth building.",
     heading: "What it would involve",
     points: [
       "Building against our REST API, webhooks and MCP server",
@@ -104,7 +104,7 @@ const partnerAdvantages = [
     icon: CreditCard,
     title: "Billing you can actually model",
     body:
-      "Paicall is credit-based: one credit covers 60 seconds of call time, rounded up. It is simple enough to build your own pricing on top of without guessing at the cost line.",
+      "Atlas AI is credit-based: one credit covers 60 seconds of call time, rounded up. It is simple enough to build your own pricing on top of without guessing at the cost line.",
   },
 ];
 
@@ -167,8 +167,8 @@ const straightAnswers = [
 export default function PartnersPage() {
   return (
     <MarketingPageShell
-      title="Partner Program | Paicall AI Voice Agents"
-      description="Paicall is opening its partner program to agencies and resellers, technology and integration partners, and referral partners. See what each track involves and apply."
+      title="Partner Program | Atlas AI Voice Agents"
+      description="Atlas AI is opening its partner program to agencies and resellers, technology and integration partners, and referral partners. See what each track involves and apply."
       keywords={[
         "AI voice agent partner program",
         "white label voice AI",
@@ -176,13 +176,13 @@ export default function PartnersPage() {
         "AI agency partner",
         "voice agent integration partner",
         "referral partner AI",
-        "Paicall partners",
+        "Atlas AI partners",
       ]}
     >
       <div data-testid="page-partners">
         <MarketingPageHero
           eyebrow="Partner program"
-          title="Build a voice-agent practice on Paicall"
+          title="Build a voice-agent practice on Atlas AI"
           subtitle="We are opening our partner program to agencies and resellers, technology partners, and people who simply want to make the introduction. This page is the invitation — there is no roster to join yet, and we would rather tell you that than pretend otherwise."
         />
 
@@ -339,7 +339,7 @@ export default function PartnersPage() {
           <div className="mx-auto max-w-[1320px]">
             <div className="mx-auto max-w-3xl text-center">
               <p className="font-body mb-4 text-xs font-semibold uppercase tracking-[0.2em] text-brand-teal">
-                Why Paicall
+                Why Atlas AI
               </p>
               <h2 className="font-heading text-3xl leading-tight text-hero-foreground sm:text-4xl">
                 Built to be run on someone else&rsquo;s behalf

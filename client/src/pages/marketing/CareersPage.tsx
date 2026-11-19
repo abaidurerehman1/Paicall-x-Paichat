@@ -98,15 +98,15 @@ const youCanSkip = [
 export default function CareersPage() {
   return (
     <MarketingPageShell
-      title="Careers | Paicall AI Voice Agents"
-      description="Paicall has no open roles listed right now, and we won't invent any. Here's how we intend to work, what the product involves, and how to send a speculative application."
+      title="Careers | Atlas AI Voice Agents"
+      description="Atlas AI has no open roles listed right now, and we won't invent any. Here's how we intend to work, what the product involves, and how to send a speculative application."
       keywords={[
-        "Paicall careers",
-        "Paicall jobs",
+        "Atlas AI careers",
+        "Atlas AI jobs",
         "AI voice agent startup jobs",
         "voice AI engineering roles",
         "speculative application",
-        "work at Paicall",
+        "work at Atlas AI",
       ]}
     >
       <div data-testid="page-careers">
@@ -208,7 +208,7 @@ export default function CareersPage() {
                 What the product actually involves
               </h2>
               <p className="font-body mt-4 text-base text-hero-muted sm:text-lg">
-                Whatever eventually opens up will sit somewhere on this map. This is what Paicall is today — worth
+                Whatever eventually opens up will sit somewhere on this map. This is what Atlas AI is today — worth
                 reading before you decide the work sounds interesting.
               </p>
             </div>

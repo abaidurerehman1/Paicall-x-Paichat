@@ -2,12 +2,12 @@
  * Point all Twilio+OpenAI incoming-connection phone numbers at this app's
  * /api/twilio-openai/voice/incoming URL using APP_DOMAIN (or BASE_URL).
  *
- * Production: set APP_DOMAIN=https://paicall.paisolsolutions.com (or your hostname), not http://13.50.242.47:5000 —
- * Twilio expects stable public HTTPS. Then run this script or use Resync webhook in the app.
+ * Production: set APP_DOMAIN to your public HTTPS address (e.g. https://app.example.com), not an
+ * http://<ip>:<port> address — Twilio expects a stable public HTTPS URL. Then run this script or
+ * use "Resync webhook" in the app.
  *
- * Remote server (example):
- *   ssh -i paisol_saas_01.pem ubuntu@13.50.242.47
- *   cd /path/to/AgentLabs && npm run resync:twilio-openai-webhooks
+ * On the server:
+ *   cd /path/to/app && npm run resync:twilio-openai-webhooks
  *
  * Usage (from repo root): npm run resync:twilio-openai-webhooks
  */

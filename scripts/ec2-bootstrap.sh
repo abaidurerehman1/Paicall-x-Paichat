@@ -20,10 +20,16 @@ if ! command -v psql >/dev/null 2>&1; then
 fi
 sudo systemctl enable --now postgresql
 
-# Match credentials in your local `.env` (default dev-style user/db)
-DB_USER="${AGENTLABS_DB_USER:-agentlabs}"
-DB_PASS="${AGENTLABS_DB_PASSWORD:-agentlabs}"
-DB_NAME="${AGENTLABS_DB_NAME:-agentlabs}"
+# Database user/name/password: ATLAS_AI_DB_* (the older AGENTLABS_DB_* names still work).
+# Without a password a random one is generated and printed once: put it in the app's .env.
+DB_USER="${ATLAS_AI_DB_USER:-${AGENTLABS_DB_USER:-atlas_ai}}"
+DB_NAME="${ATLAS_AI_DB_NAME:-${AGENTLABS_DB_NAME:-atlas_ai}}"
+DB_PASS="${ATLAS_AI_DB_PASSWORD:-${AGENTLABS_DB_PASSWORD:-}}"
+if [[ -z "$DB_PASS" ]]; then
+  DB_PASS="$(openssl rand -hex 24)"
+  echo "Generated database password for ${DB_USER}: ${DB_PASS}"
+  echo "Put it in DATABASE_URL / PGPASSWORD in the app's .env now; it is not stored anywhere else."
+fi
 
 # DB_USER/DB_NAME are spliced directly into DDL below (CREATE USER/DATABASE identifiers can't
 # be parameterized via psql -v the way literals can), so validate them strictly as safe Postgres

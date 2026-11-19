@@ -3836,7 +3836,10 @@
       "updateSuccess": "SMTP settings updated successfully",
       "updateFailed": "Failed to update SMTP settings",
       "testSuccess": "Connection test successful! Email sending is working.",
-      "testFailed": "Connection test failed"
+      "testFailed": "Connection test failed",
+      "testEmailAddress": "Test email address",
+      "testEmailPlaceholder": "Enter an email to receive the test",
+      "testEmailRequired": "Enter an email address to send the test to."
     },
     "creditPackages": {
       "title": "Credit Packages",

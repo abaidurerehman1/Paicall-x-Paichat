@@ -478,17 +478,20 @@ router.post("/cancel-subscription", authenticateToken, async (req: AuthRequest, 
 
 router.post("/webhook", express.raw({ type: "application/json" }), async (req: Request, res: Response) => {
   try {
-    const xSignature = req.headers["x-signature"] as string;
-    const xRequestId = req.headers["x-request-id"] as string;
-    const rawBody = typeof req.body === "string" ? req.body : JSON.stringify(req.body);
+    // The app-wide JSON parser has already parsed the body; express.raw above only applies when it did not.
+    const event = Buffer.isBuffer(req.body) ? JSON.parse(req.body.toString("utf8")) : req.body;
+    const queryDataId = req.query["data.id"];
+    const dataId = typeof queryDataId === "string" ? queryDataId : event?.data?.id != null ? String(event.data.id) : undefined;
 
-    const isValid = await verifyMercadoPagoWebhookSignature(rawBody, xSignature, xRequestId);
+    const isValid = await verifyMercadoPagoWebhookSignature({
+      signatureHeader: req.headers["x-signature"] as string | undefined,
+      requestId: req.headers["x-request-id"] as string | undefined,
+      dataId,
+    });
     if (!isValid) {
       logger.warn("Invalid webhook signature - rejecting", undefined, "MercadoPago");
       return res.status(401).json({ error: "Invalid webhook signature" });
     }
-
-    const event = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
 
     if (!event || !event.type) {
       return res.status(400).json({ error: "Invalid webhook payload" });

@@ -1,49 +1,66 @@
 #!/usr/bin/env bash
 # Sync project to EC2, install deps, build, migrate schema, restart PM2.
 #
-# Usage (from project root):
-#   export EC2_HOST=13.50.242.47
-#   export EC2_KEY=./paisol_saas_01.pem
-#   export EC2_PORT=5000                              # app listen port (default 5000)
-#   export EC2_PUBLIC_URL=http://13.50.242.47:5000     # optional: patches APP_URL/BASE_URL in remote .env
-#   export EC2_SETUP_NGINX=1                           # default 1: apt install nginx + /etc/nginx/sites-available/paicall
-#   export EC2_NGINX_DOMAIN=paicall.paisolsolutions.com
-#   export EC2_SETUP_SSL=1                              # default 1: Let's Encrypt via certbot --nginx (needs DNS → this host)
-#   export EC2_CERTBOT_EMAIL=admin@example.com           # required for SSL (Let's Encrypt ToS)
-#   export EC2_CERTBOT_STAGING=0                        # set 1 to use LE staging CA (tests only)
-#   export EC2_SSL_UPDATE_APP_URL=1                     # default 1: set APP_URL/BASE_URL to https://EC2_NGINX_DOMAIN after cert
-#   export EC2_TRUST_PROXY=1                            # default 1: TRUST_PROXY=1 in remote .env (required behind Nginx for HTTPS detection)
-#   npm run deploy:ec2
+# Settings come from the shell or from the project's .env (never committed); there are no
+# real server values in this file. See the "Deployment (EC2 script)" section of .env.example.
+#
+# Required:
+#   EC2_HOST=203.0.113.10                 # server address
+#   EC2_KEY=./my-server-key.pem           # SSH private key (*.pem is git-ignored)
+#   EC2_NGINX_DOMAIN=app.example.com      # required unless EC2_SETUP_NGINX=0
+# Optional:
+#   EC2_USER=ubuntu  EC2_DIR=/home/ubuntu/atlas-ai  EC2_PORT=5000  PM2_APP_NAME=atlas-ai
+#   EC2_PUBLIC_URL=http://203.0.113.10:5000   # patches APP_URL/BASE_URL in the remote .env
+#   EC2_SETUP_NGINX=1     # apt install nginx + /etc/nginx/sites-available/$PM2_APP_NAME
+#   EC2_SETUP_SSL=1       # Let's Encrypt via certbot --nginx (needs DNS → this host)
+#   EC2_CERTBOT_EMAIL=admin@example.com      # required for SSL (Let's Encrypt ToS)
+#   EC2_CERTBOT_STAGING=0 # 1 = Let's Encrypt staging CA (tests only)
+#   EC2_SSL_UPDATE_APP_URL=1  # set APP_URL/BASE_URL to https://EC2_NGINX_DOMAIN after the certificate
+#   EC2_TRUST_PROXY=1     # TRUST_PROXY=1 in the remote .env (needed behind Nginx for HTTPS detection)
+#
+# Usage (from project root): npm run deploy:ec2
 #
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-EC2_HOST="${EC2_HOST:-13.50.242.47}"
-EC2_KEY="${EC2_KEY:-$ROOT/paisol_saas_01.pem}"
+# Reads NAME from the project .env when it is not already set in the shell.
+from_env_file() {
+  local name="$1" line value
+  [[ -n "${!name:-}" || ! -f "$ROOT/.env" ]] && return 0
+  line=$(grep -E "^[[:space:]]*${name}=" "$ROOT/.env" 2>/dev/null | tail -1) || true
+  [[ -z "$line" ]] && return 0
+  value="${line#*=}"; value="${value//\"/}"; value="${value//\'/}"; value="${value//$'\r'/}"
+  printf -v "$name" '%s' "$value"
+}
+for v in EC2_HOST EC2_KEY EC2_USER EC2_DIR EC2_PORT EC2_PUBLIC_URL EC2_SETUP_NGINX EC2_NGINX_DOMAIN \
+         EC2_SETUP_SSL EC2_CERTBOT_EMAIL EC2_CERTBOT_STAGING EC2_SSL_UPDATE_APP_URL EC2_TRUST_PROXY PM2_APP_NAME; do
+  from_env_file "$v"
+done
+
+EC2_HOST="${EC2_HOST:-}"
+EC2_KEY="${EC2_KEY:-}"
 EC2_USER="${EC2_USER:-ubuntu}"
-EC2_DIR="${EC2_DIR:-/home/ubuntu/agentlabs}"
+PM2_APP_NAME="${PM2_APP_NAME:-atlas-ai}"
+EC2_DIR="${EC2_DIR:-/home/ubuntu/$PM2_APP_NAME}"
 EC2_PORT="${EC2_PORT:-5000}"
 EC2_PUBLIC_URL="${EC2_PUBLIC_URL:-}"
 EC2_SETUP_NGINX="${EC2_SETUP_NGINX:-1}"
-EC2_NGINX_DOMAIN="${EC2_NGINX_DOMAIN:-paicall.paisolsolutions.com}"
+EC2_NGINX_DOMAIN="${EC2_NGINX_DOMAIN:-}"
 EC2_SETUP_SSL="${EC2_SETUP_SSL:-1}"
 EC2_CERTBOT_EMAIL="${EC2_CERTBOT_EMAIL:-}"
-# Pick up Certbot email from project .env if not set in the shell (EC2_CERTBOT_EMAIL=...)
-if [[ -z "${EC2_CERTBOT_EMAIL}" ]] && [[ -f "$ROOT/.env" ]]; then
-  _line=$(grep -E '^[[:space:]]*EC2_CERTBOT_EMAIL=' "$ROOT/.env" 2>/dev/null | tail -1) || true
-  if [[ -n "${_line}" ]]; then
-    EC2_CERTBOT_EMAIL="${_line#*=}"
-    EC2_CERTBOT_EMAIL="${EC2_CERTBOT_EMAIL//\"/}"
-    EC2_CERTBOT_EMAIL="${EC2_CERTBOT_EMAIL//\'/}"
-    EC2_CERTBOT_EMAIL="${EC2_CERTBOT_EMAIL//$'\r'/}"
-  fi
-  unset _line
-fi
 EC2_CERTBOT_STAGING="${EC2_CERTBOT_STAGING:-0}"
 EC2_SSL_UPDATE_APP_URL="${EC2_SSL_UPDATE_APP_URL:-1}"
 EC2_TRUST_PROXY="${EC2_TRUST_PROXY:-1}"
 
+missing=()
+[[ -z "$EC2_HOST" ]] && missing+=(EC2_HOST)
+[[ -z "$EC2_KEY" ]] && missing+=(EC2_KEY)
+[[ "$EC2_SETUP_NGINX" != "0" && -z "$EC2_NGINX_DOMAIN" ]] && missing+=("EC2_NGINX_DOMAIN (or EC2_SETUP_NGINX=0)")
+if [[ ${#missing[@]} -gt 0 ]]; then
+  echo "Missing settings: ${missing[*]}. Set them in the shell or in .env (see .env.example)." >&2
+  exit 1
+fi
 if [[ ! -f "$EC2_KEY" ]]; then
   echo "Missing key file: $EC2_KEY (set EC2_KEY=...)" >&2
   exit 1
@@ -57,7 +74,7 @@ RSYNC=(rsync -avz --delete
   --exclude .env
   --exclude .DS_Store
   --exclude '*.log'
-  --exclude paisol_saas_01.pem
+  --exclude '*.pem'
   -e "ssh -i $EC2_KEY -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30")
 
 echo "==> Rsync to $EC2_USER@$EC2_HOST:$EC2_DIR"
@@ -116,10 +133,14 @@ NODE_ENV=production npm run build
 # Never db:push here: it can drop production columns.
 npm run db:migrate:dist
 export NODE_ENV=production
-if pm2 describe agentlabs >/dev/null 2>&1; then
-  pm2 restart agentlabs --update-env
+# Installs from before the rename ran as "agentlabs" on the same port: remove that process first.
+if [[ "$PM2_APP_NAME" != "agentlabs" ]] && pm2 describe agentlabs >/dev/null 2>&1; then
+  pm2 delete agentlabs
+fi
+if pm2 describe "$PM2_APP_NAME" >/dev/null 2>&1; then
+  pm2 restart "$PM2_APP_NAME" --update-env
 else
-  pm2 start ecosystem.config.cjs --env production
+  PM2_APP_NAME="$PM2_APP_NAME" pm2 start ecosystem.config.cjs --env production
 fi
 pm2 save
 EOF
@@ -136,13 +157,13 @@ if [[ -f .env ]]; then
   if grep -q '^APP_DOMAIN=' .env; then sed -i.bak "s|^APP_DOMAIN=.*|APP_DOMAIN=$EC2_PUBLIC_URL|" .env; else echo "APP_DOMAIN=$EC2_PUBLIC_URL" >> .env; fi
 fi
 PATCH
-  ssh -i "$EC2_KEY" -o StrictHostKeyChecking=accept-new "$EC2_USER@$EC2_HOST" "cd $EC2_DIR && pm2 restart agentlabs --update-env"
+  ssh -i "$EC2_KEY" -o StrictHostKeyChecking=accept-new "$EC2_USER@$EC2_HOST" "cd $EC2_DIR && pm2 restart $PM2_APP_NAME --update-env"
 fi
 
 if [[ "${EC2_SETUP_NGINX}" != "0" ]]; then
   echo "==> Nginx: install + reverse proxy :80 -> 127.0.0.1:$EC2_PORT ($EC2_NGINX_DOMAIN)"
   # Build config locally (\$ → literal $ for nginx); nested ssh heredocs break set -u + $host expansion
-  PAICALL_NGINX_CONF=$(cat <<CONF
+  NGINX_CONF=$(cat <<CONF
 server {
     listen 80;
     server_name ${EC2_NGINX_DOMAIN};
@@ -166,13 +187,13 @@ sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nginx
 NGINX_INSTALL
   ssh -i "$EC2_KEY" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 "$EC2_USER@$EC2_HOST" \
-    'sudo tee /etc/nginx/sites-available/paicall > /dev/null' <<EOF
-${PAICALL_NGINX_CONF}
+    "sudo tee /etc/nginx/sites-available/$PM2_APP_NAME > /dev/null" <<EOF
+${NGINX_CONF}
 EOF
   ssh -i "$EC2_KEY" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 "$EC2_USER@$EC2_HOST" \
-    bash -s <<'NGINX_ENABLE'
+    bash -s <<NGINX_ENABLE
 set -euo pipefail
-sudo ln -sf /etc/nginx/sites-available/paicall /etc/nginx/sites-enabled/paicall
+sudo ln -sf /etc/nginx/sites-available/$PM2_APP_NAME /etc/nginx/sites-enabled/$PM2_APP_NAME
 sudo nginx -t
 sudo systemctl reload nginx
 NGINX_ENABLE
@@ -211,7 +232,7 @@ if [[ -f .env ]]; then
   if grep -q '^APP_DOMAIN=' .env; then sed -i.bak "s|^APP_DOMAIN=.*|APP_DOMAIN=$HTTPS_URL|" .env; else echo "APP_DOMAIN=$HTTPS_URL" >> .env; fi
 fi
 HTTPS_PATCH
-      ssh -i "$EC2_KEY" -o StrictHostKeyChecking=accept-new "$EC2_USER@$EC2_HOST" "cd $EC2_DIR && pm2 restart agentlabs --update-env"
+      ssh -i "$EC2_KEY" -o StrictHostKeyChecking=accept-new "$EC2_USER@$EC2_HOST" "cd $EC2_DIR && pm2 restart $PM2_APP_NAME --update-env"
     fi
   elif [[ "${EC2_SETUP_SSL}" != "0" ]] && [[ -z "${EC2_CERTBOT_EMAIL}" ]]; then
     echo "==> SSL skipped: set EC2_CERTBOT_EMAIL=you@example.com to obtain Let's Encrypt certificates on deploy."

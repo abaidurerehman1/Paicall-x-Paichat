@@ -148,15 +148,15 @@ const PRODUCT_LINKS: ProductLink[] = [
 export default function BlogPage() {
   return (
     <MarketingPageShell
-      title="Blog | Paicall"
-      description="The Paicall blog is on its way. We are writing about voice AI latency, call flow design, telephony basics, and building phone agents that hold up in production."
+      title="Blog | Atlas AI"
+      description="The Atlas AI blog is on its way. We are writing about voice AI latency, call flow design, telephony basics, and building phone agents that hold up in production."
       keywords={[
         "voice AI blog",
         "AI voice agents",
         "conversational AI articles",
         "call flow design",
         "telephony guides",
-        "Paicall blog",
+        "Atlas AI blog",
       ]}
     >
       <MarketingPageHero
@@ -314,7 +314,7 @@ export default function BlogPage() {
               </h2>
               <p className="font-body mt-4 text-base leading-relaxed text-hero-muted">
                 A blog post is the slow way to learn what a voice agent does. If you came here trying to work out
-                whether Paicall fits your use case, the pages below are more direct — and the fastest answer of all is
+                whether Atlas AI fits your use case, the pages below are more direct — and the fastest answer of all is
                 to open the Voice Playground in a free account and talk to an agent yourself.
               </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">

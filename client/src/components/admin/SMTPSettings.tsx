@@ -106,7 +106,7 @@ export default function SMTPSettings() {
 
   const handleTest = () => {
     if (!testEmail) {
-      setTestResult({ success: false, message: t("admin.smtp.testEmailRequired") || "Test email address is required" });
+      setTestResult({ success: false, message: t("admin.smtp.testEmailRequired") });
       return;
     }
     testSMTPMutation.mutate(testEmail);
@@ -202,19 +202,19 @@ export default function SMTPSettings() {
             <Input
               value={formData.smtp_from_name}
               onChange={(e) => handleChange("smtp_from_name", e.target.value)}
-              placeholder="Paicall"
+              placeholder="Atlas AI"
               data-testid="input-smtp-from-name"
             />
           </div>
         </div>
 
         <div className="space-y-2">
-          <Label>{t("admin.smtp.testEmailAddress") || "Test Email Address"}</Label>
+          <Label>{t("admin.smtp.testEmailAddress")}</Label>
           <Input
             type="email"
             value={testEmail}
             onChange={(e) => { setTestEmail(e.target.value); setTestResult(null); }}
-            placeholder={t("admin.smtp.testEmailPlaceholder") || "Enter email to receive test"}
+            placeholder={t("admin.smtp.testEmailPlaceholder")}
             data-testid="input-smtp-test-email"
           />
         </div>

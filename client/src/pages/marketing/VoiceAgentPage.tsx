@@ -124,8 +124,8 @@ const engineRows = [
   },
   {
     label: "Function / tool calling",
-    elevenlabs: "Supported mid-call, wired to the same tools you configure in Paicall.",
-    openai: "Supported mid-call, wired to the same tools you configure in Paicall.",
+    elevenlabs: "Supported mid-call, wired to the same tools you configure in Atlas AI.",
+    openai: "Supported mid-call, wired to the same tools you configure in Atlas AI.",
   },
   {
     label: "Language coverage",
@@ -189,8 +189,8 @@ const afterCall = [
 export default function VoiceAgentPage() {
   return (
     <MarketingPageShell
-      title="AI Voice Agent — Human-Sounding Phone Calls | Paicall"
-      description="Paicall voice agents answer and place real phone calls with sub-second turn-taking, barge-in, 30+ languages, live tool calls, and warm transfer to a human."
+      title="AI Voice Agent — Human-Sounding Phone Calls | Atlas AI"
+      description="Atlas AI voice agents answer and place real phone calls with sub-second turn-taking, barge-in, 30+ languages, live tool calls, and warm transfer to a human."
       keywords={[
         "ai voice agent",
         "ai phone agent",

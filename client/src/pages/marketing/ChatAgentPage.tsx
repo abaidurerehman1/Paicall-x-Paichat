@@ -25,13 +25,13 @@ type CodeLine = {
 };
 
 const EMBED_LINES: CodeLine[] = [
-  { text: "<!-- Paicall voice widget -->", tone: "comment" },
+  { text: "<!-- Atlas AI voice widget -->", tone: "comment" },
   { text: "<script>", tone: "tag" },
   { text: "  (function(w,d,s,o,f,js){" },
   { text: "    w[o]=w[o]||function(){(w[o].q=w[o].q||[]).push(arguments)};" },
   { text: "    js=d.createElement(s);js.id=o;js.src=f;js.async=1;" },
   { text: "    (d.head||d.body).appendChild(js);" },
-  { text: "  }(window,document,'script','vw','https://app.paicall.com/widget/embed.js'));" },
+  { text: "  }(window,document,'script','vw','https://app.example.com/widget/embed.js'));" },
   { text: "  vw('init', 'YOUR_WIDGET_TOKEN');", tone: "accent" },
   { text: "</script>", tone: "tag" },
 ];
@@ -164,7 +164,7 @@ const CONTROLS = [
 export default function ChatAgentPage() {
   return (
     <MarketingPageShell
-      title="Website Widget — Embed Your Agent on Any Page | Paicall"
+      title="Website Widget — Embed Your Agent on Any Page | Atlas AI"
       description="Drop one script tag on your site and let visitors talk to the same agent that answers your phone — in your colors, answering from your knowledge base, and booking appointments before they leave the page."
       keywords={[
         "website voice widget",
@@ -179,7 +179,7 @@ export default function ChatAgentPage() {
       <MarketingPageHero
         eyebrow="Website Widget"
         title="One agent. Your website, your colors, one script tag."
-        subtitle="The Paicall website widget puts the same agent that answers your phone number on your own site. Visitors click the launcher and talk to it in the browser, and it answers from your knowledge base and books appointments while they are still on the page."
+        subtitle="The Atlas AI website widget puts the same agent that answers your phone number on your own site. Visitors click the launcher and talk to it in the browser, and it answers from your knowledge base and books appointments while they are still on the page."
       />
 
       <div data-testid="chat-agent-page">

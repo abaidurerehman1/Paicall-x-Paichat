@@ -3145,6 +3145,9 @@
       "updateFailed": "فشل تحديث إعدادات SMTP",
       "testSuccess": "نجح اختبار الاتصال! إرسال البريد الإلكتروني يعمل.",
       "testFailed": "فشل اختبار الاتصال",
+      "testEmailAddress": "عنوان البريد الإلكتروني للاختبار",
+      "testEmailPlaceholder": "أدخل بريدًا إلكترونيًا لاستلام رسالة الاختبار",
+      "testEmailRequired": "أدخل عنوان بريد إلكتروني لإرسال رسالة الاختبار إليه.",
       "missingFields": "Missing required fields"
     },
     "seo": {

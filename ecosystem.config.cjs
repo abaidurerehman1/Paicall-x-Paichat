@@ -1,5 +1,5 @@
 /**
- * PM2 Ecosystem Configuration for AgentLabs (PRODUCTION)
+ * PM2 Ecosystem Configuration for Atlas AI (PRODUCTION)
  * 
  * This file configures PM2 process manager for production deployment:
  * - Auto-restart on crash or memory limits exceeded
@@ -18,11 +18,11 @@
  * If plugins have database migrations:
  *   psql $DATABASE_URL -f plugins/team-management/migrations/001_team_tables.sql
  * 
- * PM2 Commands:
+ * PM2 Commands (process name: PM2_APP_NAME, default "atlas-ai"):
  *   pm2 start ecosystem.config.cjs    - Start the application
- *   pm2 restart agentlabs             - Restart the application
- *   pm2 stop agentlabs                - Stop the application
- *   pm2 logs agentlabs                - View logs
+ *   pm2 restart atlas-ai              - Restart the application
+ *   pm2 stop atlas-ai                 - Stop the application
+ *   pm2 logs atlas-ai                 - View logs
  *   pm2 monit                         - Monitor in terminal
  *   pm2 status                        - Check status
  */
@@ -41,7 +41,7 @@ console.log(`[PM2 Config] Memory Limit: ${memoryLimitString}`);
 
 module.exports = {
   apps: [{
-    name: 'agentlabs',
+    name: process.env.PM2_APP_NAME || 'atlas-ai',
     script: 'dist/index.js',
     
     // Do not set PORT here — PM2 env wins over dotenv; PORT must come from project `.env`

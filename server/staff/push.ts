@@ -54,7 +54,7 @@ type PushMessage = { title: string; body: string; url: string; tag?: string };
 async function sendToSubscriptions(table: "staff_push_subscriptions" | "user_push_subscriptions", rows: Array<{ id: string; endpoint: string; p256dh: string; auth: string }>, message: PushMessage) {
   if (!rows.length) return 0;
   const k = await (keys ??= loadKeys());
-  const subject = getDomain().startsWith("https://") ? getDomain() : "mailto:support@paicall.local";
+  const subject = getDomain().startsWith("https://") ? getDomain() : "mailto:support@example.com";
   let sent = 0;
   for (const s of rows) {
     try {

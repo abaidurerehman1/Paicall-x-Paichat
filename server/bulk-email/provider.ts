@@ -157,7 +157,7 @@ async function call(method: string, path: string, body?: unknown): Promise<any> 
   if (!key) throw new ProviderError(503, "Bulk email is not set up: BULK_EMAIL_API_KEY is missing");
   const res = await fetch(`${baseUrl()}${path}`, {
     method,
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "User-Agent": "paicall-bulk-email" },
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json", "User-Agent": "atlas-ai-bulk-email" },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(20_000),
   });

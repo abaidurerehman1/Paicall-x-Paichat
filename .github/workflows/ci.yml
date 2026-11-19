@@ -1,18 +1,47 @@
 name: CI
 
+# Every push to main and every pull request: migrations, type check, unit tests with coverage
+# gates, the production build and the critical end-to-end journeys. Nightly (and on demand):
+# every end-to-end suite, including the browser ones. See docs/PLT-12_TESTS_AND_CI.md.
+
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "30 1 * * *" # nightly full end-to-end run (01:30 UTC)
+  workflow_dispatch:
+    inputs:
+      full_e2e:
+        description: "Run every end-to-end suite"
+        type: boolean
+        default: false
+      deploy:
+        description: "Deploy main to production after the checks (e.g. after changing a secret)"
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: 20
+  # Test-only secrets for the app started by the end-to-end suites (never real keys).
+  CI_APP_ENV: >-
+    JWT_SECRET=ci-jwt-secret-not-for-production
+    SESSION_SECRET=ci-session-secret-not-for-production
+    APP_URL=http://localhost:5000 APP_DOMAIN=http://localhost:5000 BASE_URL=http://localhost:5000
+    OPENAI_API_KEY=ci-fake-key
+
 jobs:
   database:
     name: Schema & migrations
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -32,32 +61,211 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-
       # Fails when shared/schema.ts was changed without a migration (npm run db:generate).
       - name: schema.ts and migrations in sync
         run: npm run db:check
-
       # Every migration must apply cleanly to an empty database, and a second run must be a no-op.
       - name: Apply migrations to a fresh database
         run: npm run db:migrate
       - name: Second run changes nothing
         run: npm run db:migrate | tee migrate2.log && grep -q "up to date" migrate2.log
 
-  typecheck-and-test:
-    name: Type check & unit tests
+  test:
+    name: Type check & unit tests (coverage)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
       # A full type check needs ~2.5 GB, above Node's default heap.
       - run: npx tsc --noEmit -p .
         env:
           NODE_OPTIONS: --max-old-space-size=6144
-      - run: npx vitest run
+      # Fails below the coverage thresholds in vitest.config.ts.
+      - run: npx vitest run --coverage
+      - name: Coverage summary
+        if: always()
+        run: node -e "const t=require('./coverage/coverage-summary.json').total;for(const k of ['lines','statements','functions','branches'])console.log(k.padEnd(11),t[k].pct+'%')" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 14
+
+  build:
+    name: Production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+          BUILD_NUMBER: ${{ github.run_number }}
+      - name: Build output is complete
+        run: test -s dist/index.js && test -s dist/migrate.js && test -s dist/public/index.html
+      # The release the production deploy installs: the committed files + dist/ + the built plugins.
+      - name: Package the release
+        run: |
+          git archive --format=tar --output=release.tar HEAD
+          tar --append --file=release.tar dist plugins
+          gzip -9 release.tar
+          ls -lh release.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release.tar.gz
+          retention-days: 7
+
+  e2e:
+    name: End-to-end (${{ matrix.set }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # critical: the journeys run on every push / PR (target under 10 minutes).
+        # full: every suite, nightly and on demand.
+        set: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.full_e2e)) && fromJSON('["full"]') || fromJSON('["critical"]') }}
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/e2e
+      E2E_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/e2e
+      E2E_CI: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: psql client (the suites prepare test data with it)
+        run: command -v psql || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+      - run: npm run db:migrate
+      - name: Browser for the browser suites
+        if: matrix.set == 'full'
+        working-directory: tests/e2e
+        run: |
+          mkdir -p .tools && cd .tools
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund playwright-core@1.56.1
+          npx playwright-core install --with-deps chromium
+      - name: Run suites
+        run: |
+          export $CI_APP_ENV
+          if [ "${{ matrix.set }}" = "critical" ]; then
+            bash tests/e2e/run.sh journey-e2e security-e2e inbound-e2e appointments-e2e messaging-e2e finance-e2e
+          else
+            bash tests/e2e/run.sh all
+          fi
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-${{ matrix.set }}-logs
+          path: |
+            tests/e2e/server.log
+            tests/e2e/shots/
+          retention-days: 7
+
+  # Continuous deployment: every push to main whose checks all pass is installed on production by
+  # ops/deploy-release.sh (database backup, migrations, swap, health check, automatic rollback).
+  # The server's .env is written from this environment's secrets on every deploy (GitHub is the
+  # source of truth for keys). Also runs from "Run workflow" with deploy = true (e.g. after changing
+  # a secret). Skips (green) until the deploy secrets exist; switch off with the repository variable
+  # PRODUCTION_DEPLOY = disabled. Setup: docs/PLT-12_TESTS_AND_CI.md, "Automatic deploys".
+  deploy-production:
+    name: Deploy to production
+    needs: [database, test, build, e2e]
+    if: >-
+      github.ref == 'refs/heads/main' && vars.PRODUCTION_DEPLOY != 'disabled' &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    concurrency:
+      group: deploy-production # one deploy at a time, never cancelled half-way
+      cancel-in-progress: false
+    env:
+      HOST: ${{ secrets.DEPLOY_HOST }}
+      PORT: ${{ secrets.DEPLOY_PORT }}
+      USER_: ${{ secrets.DEPLOY_USER }}
+    steps:
+      - name: Deploy settings present?
+        id: ready
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$KNOWN" ] || [ -z "$HOST" ] || [ -z "$USER_" ]; then
+            echo "::notice::Automatic deploy is not set up yet (DEPLOY_* secrets missing); skipped."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          name: release
+      - name: Upload the release
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          SSH="ssh -i ~/.ssh/deploy -p ${PORT:-22} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o BatchMode=yes"
+          echo "SSH=$SSH" >> "$GITHUB_ENV"
+          REL="releases/atlas-ai-${GITHUB_SHA::12}"
+          echo "REL=$REL" >> "$GITHUB_ENV"
+          # Unpacked releases are moved into place when installed; failed ones stay for a look (newest 3).
+          $SSH "$USER_@$HOST" "mkdir -p ~/releases && rm -rf ~/$REL && (ls -1dt ~/releases/atlas-ai-* 2>/dev/null | tail -n +4 | xargs -r rm -rf) && mkdir -p ~/$REL"
+          $SSH "$USER_@$HOST" "tar -xzf - -C ~/$REL" < release.tar.gz
+      - name: Upload the settings (.env from the production secrets)
+        if: steps.ready.outputs.ok == 'true'
+        env:
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+        run: |
+          # Every secret of this environment except the deploy ones and GitHub's own token becomes
+          # KEY=value. Values are masked in logs by GitHub; the file exists only for this upload.
+          umask 077
+          node -e '
+            const s = JSON.parse(process.env.SECRETS_JSON);
+            const skip = (k) => k.startsWith("DEPLOY_") || k.toLowerCase() === "github_token";
+            const lines = Object.keys(s).filter((k) => !skip(k) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(k)).sort()
+              .filter((k) => { if (/[\r\n]/.test(s[k])) { console.error("skipped multi-line secret " + k); return false; } return true; })
+              .map((k) => k + "=" + s[k]);
+            require("fs").writeFileSync(process.env.RUNNER_TEMP + "/env.production", lines.join("\n") + "\n");
+            console.log("settings: " + lines.length + " keys");
+          '
+          $SSH "$USER_@$HOST" "umask 077 && cat > ~/$REL/.env.from-github" < "$RUNNER_TEMP/env.production"
+          rm -f "$RUNNER_TEMP/env.production"
+      - name: Install (backup → migrate → swap → health check, rollback on failure)
+        if: steps.ready.outputs.ok == 'true'
+        run: $SSH "$USER_@$HOST" "bash ~/$REL/ops/deploy-release.sh ~/$REL"
+      - name: Public health check
+        if: steps.ready.outputs.ok == 'true' && vars.PUBLIC_URL != ''
+        run: curl -fsS --retry 10 --retry-delay 6 "${{ vars.PUBLIC_URL }}/api/health"

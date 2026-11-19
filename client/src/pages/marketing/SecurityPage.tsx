@@ -204,8 +204,8 @@ const researchRules = [
 export default function SecurityPage() {
   return (
     <MarketingPageShell
-      title="Security | Paicall AI Voice Agents"
-      description="How Paicall protects your account and call data: encrypted transport, expiring JWT sessions, role-based access, tenant isolation, signed webhooks, and an honest view of our compliance posture."
+      title="Security | Atlas AI Voice Agents"
+      description="How Atlas AI protects your account and call data: encrypted transport, expiring JWT sessions, role-based access, tenant isolation, signed webhooks, and an honest view of our compliance posture."
       keywords={[
         "paicall security",
         "ai voice agent security",

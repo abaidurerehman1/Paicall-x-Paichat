@@ -116,7 +116,7 @@ export default function SignUpPage() {
       <FullScreenSignup
         headline="AI voice agents that answer, qualify and route real phone calls."
         title="Get Started"
-        subtitle="Create your Paicall workspace"
+        subtitle="Create your Atlas AI workspace"
         submitLabel="Create a new account"
         withName
         loading={loading}

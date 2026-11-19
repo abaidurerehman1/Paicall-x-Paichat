@@ -16,6 +16,7 @@
  */
 
 import OpenAI from "openai";
+import { createOpenAIClient } from "../utils/openai-client";
 import { z } from "zod";
 import { logger } from "../utils/logger";
 import { nanoid } from "nanoid";
@@ -132,7 +133,7 @@ export class FlowGeneratorService {
       if (!envApiKey) {
         throw new Error("OPENAI_API_KEY environment variable is not set");
       }
-      this.openai = new OpenAI({ apiKey: envApiKey });
+      this.openai = createOpenAIClient(envApiKey);
     }
     return this.openai;
   }

@@ -8,6 +8,7 @@
  */
 
 import OpenAI from "openai";
+import { createOpenAIClient } from "../utils/openai-client";
 import { logger } from "../utils/logger";
 
 export interface CallInsights {
@@ -54,7 +55,7 @@ export class CallInsightsService {
   private static getOpenAIClient(apiKey?: string): OpenAI {
     // If a specific API key is provided, create a new client for it
     if (apiKey) {
-      return new OpenAI({ apiKey });
+      return createOpenAIClient(apiKey);
     }
     
     // Otherwise use the cached client with env var
@@ -63,7 +64,7 @@ export class CallInsightsService {
       if (!envApiKey) {
         throw new Error("OPENAI_API_KEY environment variable is not set");
       }
-      this.openai = new OpenAI({ apiKey: envApiKey });
+      this.openai = createOpenAIClient(envApiKey);
     }
     return this.openai;
   }

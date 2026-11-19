@@ -195,8 +195,8 @@ const CONTROLS = [
 export default function IndustryInsurancePage() {
   return (
     <MarketingPageShell
-      title="AI Voice Agents for Insurance | Paicall"
-      description="Paicall voice agents handle insurance calls end to end: lead qualification, quote follow-up, renewal reminders, first notice of loss intake, claims status and handoff to a licensed human."
+      title="AI Voice Agents for Insurance | Atlas AI"
+      description="Atlas AI voice agents handle insurance calls end to end: lead qualification, quote follow-up, renewal reminders, first notice of loss intake, claims status and handoff to a licensed human."
       keywords={[
         "insurance voice agent",
         "AI voice agent for insurance",
@@ -211,7 +211,7 @@ export default function IndustryInsurancePage() {
         <MarketingPageHero
           eyebrow="For insurance"
           title="Every quote, renewal and claim call answered — on the first ring"
-          subtitle="Paicall voice agents qualify inbound leads, chase open quotes, remind policyholders before a lapse, take first notice of loss at 2am, and hand the complicated calls to a licensed human with the context already gathered."
+          subtitle="Atlas AI voice agents qualify inbound leads, chase open quotes, remind policyholders before a lapse, take first notice of loss at 2am, and hand the complicated calls to a licensed human with the context already gathered."
         />
 
         {/* Hero CTAs + at-a-glance strip */}
@@ -437,7 +437,7 @@ export default function IndustryInsurancePage() {
               </h2>
               <p className="font-body mt-6 text-base leading-relaxed text-hero-muted sm:text-lg">
                 Insurance is regulated differently in every market and every line of business, and we are not going to pretend a
-                product page can settle that for you. What Paicall gives you is the machinery to run these calls deliberately:
+                product page can settle that for you. What Atlas AI gives you is the machinery to run these calls deliberately:
                 you write the script, you set the guardrails, you choose which questions a licensed human has to answer, and
                 every call leaves a recording and a transcript you can go back to.
               </p>

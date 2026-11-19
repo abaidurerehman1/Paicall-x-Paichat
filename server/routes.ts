@@ -116,6 +116,8 @@ import { setupInboxRealtime } from "./inbox/realtime";
 import { startConversationMaintenance } from "./services/conversations";
 import { createApprovalRoutes, createPublicApprovalRoutes } from "./approvals/routes";
 import { createCallingRoutes, createAdminCallingRoutes } from "./calling/routes";
+import { createMonitoringRoutes, createAdminMonitoringRoutes } from "./observability/routes";
+import { startMonitoringJob } from "./observability/service";
 import { createProspectingRoutes, createPublicProspectingRoutes, createAdminProspectingRoutes } from "./prospecting/routes";
 import { startProspectMaintenance } from "./prospecting/records";
 import { startProspectSearchJobs } from "./prospecting/searches";
@@ -1911,6 +1913,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // CAL-01 / CAL-02: DNC lists, calling hours in the contact's time, consent policy, call caps
   app.use("/api/calling", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createCallingRoutes());
   app.use("/api/admin/calling", createAdminCallingRoutes());
+
+  // PLT-13: browser error reports (public, rate limited) and Admin → Monitoring
+  app.use(createMonitoringRoutes());
+  app.use("/api/admin/monitoring", createAdminMonitoringRoutes());
+  startMonitoringJob();
 
   // PRO-01: prospecting policy (allowed sources, provenance, opt-outs). Public opt-out first.
   app.use("/api/public/prospecting", createPublicProspectingRoutes());

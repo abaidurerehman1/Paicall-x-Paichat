@@ -1028,7 +1028,7 @@ export function createAuthRoutes(ctx: RouteContext): Router {
       const buffer = Buffer.from(jsonData, "utf-8");
       
       res.setHeader("Content-Type", "application/json");
-      res.setHeader("Content-Disposition", `attachment; filename="agentlabs-export-${new Date().toISOString().split("T")[0]}.json"`);
+      res.setHeader("Content-Disposition", `attachment; filename="atlas-ai-export-${new Date().toISOString().split("T")[0]}.json"`);
       res.setHeader("Content-Length", buffer.length);
       res.send(buffer);
     } catch (error: any) {

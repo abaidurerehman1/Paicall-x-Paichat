@@ -49,7 +49,7 @@ export default function SignInPage() {
     <FullScreenSignup
       headline="AI voice agents that answer, qualify and route real phone calls."
       title="Welcome back"
-      subtitle="Sign in to your Paicall workspace"
+      subtitle="Sign in to your Atlas AI workspace"
       submitLabel="Sign in"
       minPasswordLength={1}
       loading={loading}

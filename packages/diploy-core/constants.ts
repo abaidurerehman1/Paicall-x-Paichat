@@ -1,10 +1,10 @@
 export const DIPLOY_BRAND = {
-  name: 'Paicall',
+  name: 'Atlas AI',
   company: 'Paisol Technology',
   website: '',
   email: '',
   copyright: '',
-  product: 'Paicall'
+  product: 'Atlas AI'
 } as const;
 
 export const DIPLOY_VERSION = {

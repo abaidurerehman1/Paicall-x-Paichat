@@ -483,7 +483,7 @@ document.querySelectorAll('.copy-btn').forEach(function(btn) {
 
 export function registerApiDocsPage(app: Express): void {
   app.get("/api/docs", async (_req: Request, res: Response) => {
-    let appName = "Paicall";
+    let appName = "Atlas AI";
     try {
       const setting = await storage.getGlobalSetting("app_name");
       const val = setting?.value as string | undefined;

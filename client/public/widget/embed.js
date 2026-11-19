@@ -276,7 +276,7 @@
     // closes the src attribute and lets the widget owner add an onerror handler that runs
     // in the embedding site's origin — so every value below goes through escapeHtml().
     var faviconUrl = escapeHtml(iconUrl || brandingData?.favicon_url || brandingData?.logo_url);
-    var appName = escapeHtml(config.platformName || brandingData?.app_name || 'AgentLabs');
+    var appName = escapeHtml(config.platformName || brandingData?.app_name || 'Atlas AI');
     var primaryColor = config.primaryColor || '#ec4899';
     
     return '<div id="vw-widget">' +
@@ -542,7 +542,7 @@
     if (acceptBtn) acceptBtn.textContent = t('continue');
     
     var poweredBys = document.querySelectorAll('.vw-powered');
-    var appName = (config && config.platformName) ? config.platformName : (brandingData?.app_name || 'AgentLabs');
+    var appName = (config && config.platformName) ? config.platformName : (brandingData?.app_name || 'Atlas AI');
     poweredBys.forEach(function(el) {
       el.innerHTML = t('poweredBy') + ' <span class="vw-brand">' + escapeHtml(appName) + '</span>';
     });

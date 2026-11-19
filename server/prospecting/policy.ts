@@ -20,7 +20,7 @@ export const SOURCE_CATEGORIES = ["official_api", "data_partner", "licensed_feed
 export const POLICY_ROLES = ["business_owner", "legal_advisor"] as const;
 
 /** The user agent prospecting identifies itself with when it reads web pages (PRO-05). */
-export const PROSPECTING_USER_AGENT = "PaiCallProspectingBot";
+export const PROSPECTING_USER_AGENT = "AtlasAIProspectingBot";
 
 export class ProspectPolicyError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {

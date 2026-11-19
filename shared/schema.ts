@@ -6420,3 +6420,54 @@ export const contactListMembers = pgTable("contact_list_members", {
   pk: primaryKey({ columns: [table.listId, table.globalContactId] }),
   contactIdx: index("idx_contact_list_members_contact").on(table.globalContactId),
 }));
+
+/**
+ * PLT-13: errors from the server and the browser (docs/PLT-13_OBSERVABILITY.md). Grouped by
+ * fingerprint (message + first stack frame); kept 30 days. No foreign key on user_id, so an error
+ * stays readable after its user is deleted.
+ */
+export const monitoringErrorEvents = pgTable("monitoring_error_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  source: text("source").notNull(), // server | client
+  fingerprint: text("fingerprint").notNull(),
+  message: text("message").notNull(),
+  stack: text("stack"),
+  route: text("route"), // API path (server) or page URL (client)
+  method: text("method"),
+  status: integer("status"),
+  userId: varchar("user_id"),
+  correlationId: text("correlation_id"),
+  release: text("release"),
+  userAgent: text("user_agent"),
+  context: jsonb("context").$type<Record<string, unknown>>(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  groupIdx: index("idx_monitoring_error_events_group").on(table.fingerprint, table.createdAt.desc()),
+  timeIdx: index("idx_monitoring_error_events_time").on(table.createdAt),
+}));
+
+/** PLT-13: one value per metric per minute (calls, queues, deliveries, provider latency…); kept 14 days. */
+export const monitoringMetricSamples = pgTable("monitoring_metric_samples", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(),
+  value: doublePrecision("value").notNull(),
+  sampledAt: timestamp("sampled_at").notNull().defaultNow(),
+}, (table) => ({
+  nameTimeIdx: index("idx_monitoring_metric_samples_name_time").on(table.name, table.sampledAt.desc()),
+}));
+
+/** PLT-13: alert history. At most one firing alert per rule; resolved ones are kept 180 days. */
+export const monitoringAlerts = pgTable("monitoring_alerts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  rule: text("rule").notNull(),
+  status: text("status").notNull().default("firing"), // firing | resolved
+  message: text("message").notNull(),
+  value: doublePrecision("value"),
+  threshold: doublePrecision("threshold"),
+  startedAt: timestamp("started_at").notNull().defaultNow(),
+  resolvedAt: timestamp("resolved_at"),
+  notifiedAt: timestamp("notified_at"),
+}, (table) => ({
+  oneFiring: uniqueIndex("uq_monitoring_alerts_firing").on(table.rule).where(sql`status = 'firing'`),
+  timeIdx: index("idx_monitoring_alerts_started").on(table.startedAt.desc()),
+}));

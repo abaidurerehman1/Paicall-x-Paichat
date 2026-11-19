@@ -4,6 +4,7 @@ import { leads, leadStages, contacts, plivoCalls, twilioOpenaiCalls, campaigns, 
 import { eq, and, or, asc } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import OpenAI from "openai";
+import { createOpenAIClient } from "../utils/openai-client";
 
 interface CallData {
   userId: string;
@@ -191,7 +192,7 @@ export class CRMLeadService {
         return;
       }
 
-      const openai = new OpenAI({ apiKey: openaiApiKey });
+      const openai = createOpenAIClient(openaiApiKey);
       const scoreResult = await this.analyzeLeadFromTranscript(openai, transcript);
 
       if (scoreResult) {

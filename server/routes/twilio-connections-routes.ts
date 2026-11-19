@@ -6,6 +6,9 @@ import { eq, and } from "drizzle-orm";
 import { userTwilioCredentials, phoneNumbers } from "@shared/schema";
 import { getTwilioClientFromCredentials } from "../services/twilio-connector";
 import { ElevenLabsPoolService } from "../services/elevenlabs-pool";
+import { sealTwilioAuthToken, openTwilioAuthToken } from "../services/twilio-credential-secret";
+
+const UNREADABLE_TOKEN = "This Twilio account's saved auth token can no longer be read. Disconnect it and connect it again.";
 
 async function verifyTwilioCredentials(accountSid: string, authToken: string): Promise<{ ok: true; accountName: string } | { ok: false; error: string }> {
   try {
@@ -72,7 +75,7 @@ export function createTwilioConnectionsRoutes(ctx: RouteContext): Router {
         .values({
           userId: req.userId!,
           accountSid: accountSid.trim(),
-          authToken: authToken.trim(),
+          authToken: sealTwilioAuthToken(authToken.trim()),
           friendlyName: friendlyName?.trim() || verification.accountName,
         })
         .returning();
@@ -119,8 +122,12 @@ export function createTwilioConnectionsRoutes(ctx: RouteContext): Router {
       if (!credential) {
         return res.status(404).json({ error: "Connected Twilio account not found" });
       }
+      const authToken = openTwilioAuthToken(credential.authToken);
+      if (!authToken) {
+        return res.status(409).json({ error: UNREADABLE_TOKEN });
+      }
 
-      const client = getTwilioClientFromCredentials(credential.accountSid, credential.authToken);
+      const client = getTwilioClientFromCredentials(credential.accountSid, authToken);
       const twilioNumbers = await client.incomingPhoneNumbers.list({ limit: 200 });
 
       // Membership check against every SID already in this platform — realistically a few
@@ -160,6 +167,10 @@ export function createTwilioConnectionsRoutes(ctx: RouteContext): Router {
       if (!sid) {
         return res.status(400).json({ error: "sid is required" });
       }
+      const authToken = openTwilioAuthToken(credential.authToken);
+      if (!authToken) {
+        return res.status(409).json({ error: UNREADABLE_TOKEN });
+      }
 
       const [alreadyImported] = await db.select({ id: phoneNumbers.id }).from(phoneNumbers).where(eq(phoneNumbers.twilioSid, sid)).limit(1);
       if (alreadyImported) {
@@ -167,7 +178,7 @@ export function createTwilioConnectionsRoutes(ctx: RouteContext): Router {
       }
 
       // Confirm the number is actually in this Twilio account (not just any SID the client sent).
-      const client = getTwilioClientFromCredentials(credential.accountSid, credential.authToken);
+      const client = getTwilioClientFromCredentials(credential.accountSid, authToken);
       let twilioNumber;
       try {
         twilioNumber = await client.incomingPhoneNumbers(sid).fetch();
@@ -208,7 +219,7 @@ export function createTwilioConnectionsRoutes(ctx: RouteContext): Router {
           const synced = await elevenLabsService.syncPhoneNumberToElevenLabs({
             phoneNumber: twilioNumber.phoneNumber,
             twilioAccountSid: credential.accountSid,
-            twilioAuthToken: credential.authToken,
+            twilioAuthToken: authToken,
             label: dbPhoneNumber.friendlyName || twilioNumber.phoneNumber,
           });
           await db

@@ -2,7 +2,7 @@ import { PlanUsageLimits } from "@/components/billing/UsagePanels";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Users, CreditCard, Settings, BarChart, Phone, Package, Bell, ListOrdered, Loader2, ContactRound, DollarSign, RefreshCw, Server, Receipt, Mail, MessageSquare, Headphones, ShieldAlert, Brain, Power, Mic, Sparkles, Building2, ChevronLeft, ChevronRight, PhoneOff, Binoculars } from "lucide-react";
+import { Activity, Users, CreditCard, Settings, BarChart, Phone, Package, Bell, ListOrdered, Loader2, ContactRound, DollarSign, RefreshCw, Server, Receipt, Mail, MessageSquare, Headphones, ShieldAlert, Brain, Power, Mic, Sparkles, Building2, ChevronLeft, ChevronRight, PhoneOff, Binoculars } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -13,6 +13,7 @@ import { AdminUserTeams } from "@/components/team/AdminUserTeams";
 import { AdminIntegrations } from "@/components/admin/AdminIntegrations";
 import { AdminCallingRules } from "@/components/admin/AdminCallingRules";
 import { AdminProspecting } from "@/components/admin/AdminProspecting";
+import { AdminMonitoring } from "@/components/admin/AdminMonitoring";
 import { TeamAuth } from "@/lib/team-auth";
 import UserManagement from "@/components/admin/UserManagement";
 import PlanManagement from "@/components/admin/PlanManagement";
@@ -504,6 +505,10 @@ export default function AdminDashboard() {
               <Binoculars className="h-4 w-4 mr-1 md:mr-2" />
               Prospecting
             </TabsTrigger>
+            <TabsTrigger value="monitoring" className="text-xs md:text-sm whitespace-nowrap" data-testid="tab-monitoring">
+              <Activity className="h-4 w-4 mr-1 md:mr-2" />
+              Monitoring
+            </TabsTrigger>
             <TabsTrigger value="settings" className="text-xs md:text-sm whitespace-nowrap" data-testid="tab-settings">
               <Settings className="h-4 w-4 mr-1 md:mr-2" />
               Settings
@@ -612,6 +617,10 @@ export default function AdminDashboard() {
 
         <TabsContent value="prospecting" className="space-y-4">
           <AdminProspecting />
+        </TabsContent>
+
+        <TabsContent value="monitoring" className="space-y-4">
+          <AdminMonitoring />
         </TabsContent>
 
         <TabsContent value="settings" className="space-y-4">

@@ -64,7 +64,7 @@ describe("robots.txt", () => {
     "Allow: /private/press/",
     "Disallow: /*.pdf$",
     "",
-    "User-agent: PaiCallProspectingBot",
+    "User-agent: AtlasAIProspectingBot",
     "User-agent: OtherBot",
     "Disallow: /team",
     "# comment",
@@ -72,8 +72,8 @@ describe("robots.txt", () => {
   const groups = parseRobots(txt);
 
   it("uses the group for our agent when there is one", () => {
-    expect(robotsAllows(groups, "PaiCallProspectingBot", "/team/jane")).toBe(false);
-    expect(robotsAllows(groups, "PaiCallProspectingBot", "/private/x")).toBe(true); // only the named group applies
+    expect(robotsAllows(groups, "AtlasAIProspectingBot", "/team/jane")).toBe(false);
+    expect(robotsAllows(groups, "AtlasAIProspectingBot", "/private/x")).toBe(true); // only the named group applies
   });
 
   it("falls back to *, longest rule wins, Allow wins ties, wildcards and $", () => {

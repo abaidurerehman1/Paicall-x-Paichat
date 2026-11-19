@@ -15,6 +15,7 @@ import { precheckRecipient } from "../messaging-compliance/precheck";
 import { GuestMessageError, sendGuestMessage } from "../holiday-homes/guest-messages";
 import crypto from "crypto";
 import OpenAI from "openai";
+import { createOpenAIClient } from "../utils/openai-client";
 import pg from "pg";
 import { pool } from "../db";
 import { emailService } from "../services/email-service";
@@ -301,7 +302,7 @@ export async function panel(userId: string, conversationId: string) {
 async function openAiClient(): Promise<OpenAI | null> {
   const { rows } = await pool.query(`SELECT api_key FROM openai_credentials WHERE is_active = true ORDER BY created_at LIMIT 1`).catch(() => ({ rows: [] as any[] }));
   const key = rows[0]?.api_key || process.env.OPENAI_API_KEY;
-  return key ? new OpenAI({ apiKey: key }) : null;
+  return key ? createOpenAIClient(key) : null;
 }
 
 export async function suggest(userId: string, conversationId: string) {

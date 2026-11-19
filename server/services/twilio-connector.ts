@@ -5,6 +5,7 @@ import { ExternalServiceError } from "../utils/errors";
 import { db } from "../db";
 import { phoneNumbers, userTwilioCredentials } from "@shared/schema";
 import { eq, and } from "drizzle-orm";
+import { openTwilioAuthToken } from "./twilio-credential-secret";
 
 /**
  * Resolve Twilio Account SID + Auth Token.
@@ -133,7 +134,11 @@ export async function resolveTwilioCredentialsForPhoneNumberId(phoneNumberId: st
       .from(userTwilioCredentials)
       .where(and(eq(userTwilioCredentials.id, row.twilioCredentialId), eq(userTwilioCredentials.isActive, true)))
       .limit(1);
-    if (cred) return cred;
+    if (cred) {
+      const authToken = openTwilioAuthToken(cred.authToken);
+      if (authToken) return { accountSid: cred.accountSid, authToken };
+      console.error(`[Twilio] Connected account ${row.twilioCredentialId} has an unreadable auth token (encryption key changed?); reconnect it.`);
+    }
   }
 
   return resolveTwilioCredentials();

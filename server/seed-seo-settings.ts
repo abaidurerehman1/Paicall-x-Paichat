@@ -208,7 +208,7 @@ Sitemap: {{site_url}}/sitemap.xml`,
   {
     key: "seo_canonical_url",
     value: "",
-    description: "Canonical URL base (e.g., https://paicall.paisolsolutions.com)",
+    description: "Canonical URL base (e.g., https://app.example.com)",
   },
   {
     key: "seo_default_language",

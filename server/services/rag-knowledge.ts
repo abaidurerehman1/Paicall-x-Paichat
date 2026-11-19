@@ -16,6 +16,7 @@
  */
 
 import OpenAI from "openai";
+import { createOpenAIClient } from "../utils/openai-client";
 import { db, pool } from "../db";
 import { 
   knowledgeBase, 
@@ -79,7 +80,7 @@ async function getOpenAIClient(): Promise<OpenAI> {
   
   // Recreate client if API key changed
   if (!openaiClient || lastApiKey !== apiKey) {
-    openaiClient = new OpenAI({ apiKey });
+    openaiClient = createOpenAIClient(apiKey);
     lastApiKey = apiKey;
   }
   

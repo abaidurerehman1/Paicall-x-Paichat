@@ -13,6 +13,7 @@
  */
 
 import OpenAI from "openai";
+import { createOpenAIClient } from "../../../utils/openai-client";
 import { db } from "../../../db";
 import { openaiCredentials, plivoCalls, agents } from "@shared/schema";
 import { eq, and } from "drizzle-orm";
@@ -176,7 +177,7 @@ export class CallSummarizationService {
     transcript: string,
     agentContext: string
   ): Promise<SummarizationResult> {
-    const openai = new OpenAI({ apiKey });
+    const openai = createOpenAIClient(apiKey);
 
     const systemPrompt = `You are an expert call analyst. Analyze the following call transcript and provide a comprehensive assessment.
 

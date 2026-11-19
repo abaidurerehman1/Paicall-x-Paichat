@@ -1,0 +1,15 @@
+# /etc/logrotate.d/atlas-ai — adjust the path to your install. systemd appends to these files
+# (StandardOutput=append:), so copytruncate keeps the open file working without a restart.
+/opt/atlas-ai/logs/*.log {
+    su root root
+    daily
+    rotate 14
+    maxsize 50M
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+    dateext
+    dateformat -%Y%m%d
+}

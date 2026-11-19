@@ -176,7 +176,7 @@ const stackSurfaces = [
   {
     icon: Server,
     title: "MCP server",
-    body: "Expose Paicall to your own AI tooling over MCP when you would rather drive the platform from an agent you already run.",
+    body: "Expose Atlas AI to your own AI tooling over MCP when you would rather drive the platform from an agent you already run.",
   },
   {
     icon: Workflow,
@@ -199,7 +199,7 @@ const dataFlow = [
   {
     step: "01",
     title: "Something happens in your store",
-    body: "A checkout is abandoned, a delivery fails, an order is marked delivered. You send that event to Paicall over the API, or drop the contacts into a list.",
+    body: "A checkout is abandoned, a delivery fails, an order is marked delivered. You send that event to Atlas AI over the API, or drop the contacts into a list.",
   },
   {
     step: "02",
@@ -234,7 +234,7 @@ const telephonyFacts = [
 export default function IndustryEcommercePage() {
   return (
     <MarketingPageShell
-      title="AI Voice Agents for E-Commerce & Online Retail | Paicall"
+      title="AI Voice Agents for E-Commerce & Online Retail | Atlas AI"
       description="AI voice agents for online stores: order-status calls, abandoned-cart recovery, failed-delivery follow-up, returns intake, CSAT surveys, and VIP win-back campaigns."
       keywords={[
         "AI voice agent ecommerce",
@@ -250,7 +250,7 @@ export default function IndustryEcommercePage() {
         <MarketingPageHero
           eyebrow="For e-commerce"
           title="The post-purchase phone line, fully staffed"
-          subtitle="Paicall voice agents answer order-status calls, chase abandoned carts, rescue failed deliveries, take returns, and run win-back campaigns — looking up the real order and writing the outcome back while the customer is still on the line."
+          subtitle="Atlas AI voice agents answer order-status calls, chase abandoned carts, rescue failed deliveries, take returns, and run win-back campaigns — looking up the real order and writing the outcome back while the customer is still on the line."
         />
 
         {/* Hero CTA + highlight strip */}
@@ -520,7 +520,7 @@ export default function IndustryEcommercePage() {
                 <h3 className="font-heading text-base text-hero-foreground">Calling customers is your call to make</h3>
                 <p className="font-body mt-2 text-base leading-relaxed text-hero-muted">
                   Outbound rules differ by country — consent, do-not-call lists, permitted calling hours, and what you
-                  must disclose. Paicall gives you the controls to build campaigns that respect them; deciding which
+                  must disclose. Atlas AI gives you the controls to build campaigns that respect them; deciding which
                   customers you may call, and when, stays with you. This page describes product capabilities, not legal
                   advice.
                 </p>
@@ -662,7 +662,7 @@ export default function IndustryEcommercePage() {
               <h2 className="font-heading mt-4 text-xl text-hero-foreground">No retail case studies here yet</h2>
               <p className="font-body mx-auto mt-3 max-w-xl text-base leading-relaxed text-hero-muted">
                 You will not find a recovered-revenue percentage or a logo wall on this page, because we are not going
-                to invent one. We are writing our first e-commerce stories with the stores running Paicall now — if
+                to invent one. We are writing our first e-commerce stories with the stores running Atlas AI now — if
                 you&rsquo;d like yours to be one of them, tell us what you are building.
               </p>
               <Button

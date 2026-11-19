@@ -535,7 +535,7 @@ export default function BrandingSettings() {
               <Input
                 value={formData.app_name}
                 onChange={(e) => setFormData({ ...formData, app_name: e.target.value })}
-                placeholder="Paicall"
+                placeholder="Atlas AI"
                 data-testid="input-app-name"
               />
             </div>

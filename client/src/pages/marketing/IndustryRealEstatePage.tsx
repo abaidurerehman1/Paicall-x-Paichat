@@ -69,7 +69,7 @@ const timeline = [
     step: "01",
     title: "The enquiry lands",
     body:
-      "A lead submits a form on your site, replies to a listing, or calls a number that rings out. Your system fires a webhook into Paicall, or the lead is added to a campaign contact list.",
+      "A lead submits a form on your site, replies to a listing, or calls a number that rings out. Your system fires a webhook into Atlas AI, or the lead is added to a campaign contact list.",
   },
   {
     step: "02",
@@ -202,8 +202,8 @@ const channels = [
 export default function IndustryRealEstatePage() {
   return (
     <MarketingPageShell
-      title="AI Voice Agents for Real Estate | Paicall"
-      description="Call every property enquiry back in moments. Paicall's AI voice agents qualify leads, book viewings, take tenant maintenance calls, and reactivate dormant lists."
+      title="AI Voice Agents for Real Estate | Atlas AI"
+      description="Call every property enquiry back in moments. Atlas AI's AI voice agents qualify leads, book viewings, take tenant maintenance calls, and reactivate dormant lists."
       keywords={[
         "real estate ai voice agent",
         "speed to lead callback",
@@ -218,7 +218,7 @@ export default function IndustryRealEstatePage() {
         <MarketingPageHero
           eyebrow="For real estate"
           title="Every enquiry called back while the lead is still warm"
-          subtitle="Paicall runs AI voice agents that answer property enquiries, qualify buyers and tenants, book viewings, and work your dormant list — on your own phone numbers, around the clock."
+          subtitle="Atlas AI runs AI voice agents that answer property enquiries, qualify buyers and tenants, book viewings, and work your dormant list — on your own phone numbers, around the clock."
         />
 
         {/* ---------- Use cases ---------- */}
@@ -408,7 +408,7 @@ export default function IndustryRealEstatePage() {
                   A phone line without an agent
                 </p>
                 <p className="font-body text-xs font-semibold uppercase tracking-[0.16em] text-brand-teal">
-                  With a Paicall voice agent
+                  With an Atlas AI voice agent
                 </p>
               </div>
               {comparison.map((row) => (

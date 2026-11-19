@@ -1,12 +1,12 @@
 {
   "name": "@diploy/core",
   "version": "1.0.0",
-  "description": "Core utilities for Paicall",
+  "description": "Core utilities for Atlas AI",
   "main": "index.ts",
   "types": "index.ts",
   "license": "MIT",
   "keywords": [
-    "paicall",
+    "atlas-ai",
     "ai-calling",
     "elevenlabs"
   ]

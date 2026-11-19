@@ -310,7 +310,7 @@ async function webhook(input: ActionInput): Promise<ActionOutcome> {
     trigger: input.ctx.trigger,
     sentAt: new Date().toISOString(),
   });
-  const headers: Record<string, string> = { "Content-Type": "application/json", "User-Agent": "Paicall-Automations/1.0" };
+  const headers: Record<string, string> = { "Content-Type": "application/json", "User-Agent": "AtlasAI-Automations/1.0" };
   if (input.config.secret) headers["X-Signature"] = `sha256=${crypto.createHmac("sha256", input.config.secret).update(payload).digest("hex")}`;
   try {
     const res = await fetch(url, { method: "POST", headers, body: payload, redirect: "manual", signal: AbortSignal.timeout(10_000) });

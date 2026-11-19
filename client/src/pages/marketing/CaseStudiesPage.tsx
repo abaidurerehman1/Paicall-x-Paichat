@@ -204,10 +204,10 @@ const measurables = [
 export default function CaseStudiesPage() {
   return (
     <MarketingPageShell
-      title="Case Studies | Paicall AI Voice Agents"
+      title="Case Studies | Atlas AI Voice Agents"
       description="We haven't published customer case studies yet, and we won't invent them. Here's what we will publish, plus clearly-labelled example scenarios for AI voice agents."
       keywords={[
-        "Paicall case studies",
+        "Atlas AI case studies",
         "AI voice agent case studies",
         "voice AI customer stories",
         "AI receptionist examples",
@@ -219,7 +219,7 @@ export default function CaseStudiesPage() {
         <MarketingPageHero
           eyebrow="Case studies"
           title="No customer stories here yet — and none invented"
-          subtitle="Paicall is early. Rather than dress up a stock photo as a happy customer, we’ve left this page honest: what we will publish when we have it, and clearly-labelled examples of what a voice agent can be set up to do."
+          subtitle="Atlas AI is early. Rather than dress up a stock photo as a happy customer, we’ve left this page honest: what we will publish when we have it, and clearly-labelled examples of what a voice agent can be set up to do."
         />
 
         {/* Empty state + be-our-first CTA */}
@@ -244,7 +244,7 @@ export default function CaseStudiesPage() {
 
                 <p className="font-body mt-4 text-base leading-relaxed text-hero-muted sm:text-lg">
                   Plenty of software marketing fills this gap with anonymous logos and invented percentages. We&rsquo;d
-                  rather you see the gap. If you&rsquo;re weighing Paicall up, judge it on the product: build an agent,
+                  rather you see the gap. If you&rsquo;re weighing Atlas AI up, judge it on the product: build an agent,
                   call it yourself from the Voice Playground, and decide from there.
                 </p>
 
@@ -267,7 +267,7 @@ export default function CaseStudiesPage() {
                 </div>
                 <h3 className="font-heading mt-5 text-xl text-hero-foreground">Be the first story on this page</h3>
                 <p className="font-body mt-3 text-base leading-relaxed text-hero-muted">
-                  If you&rsquo;re running voice agents on Paicall, or about to, we&rsquo;d like to write it up properly
+                  If you&rsquo;re running voice agents on Atlas AI, or about to, we&rsquo;d like to write it up properly
                   &mdash; with your team, on your terms, and nothing published without your approval.
                 </p>
 
@@ -355,8 +355,8 @@ export default function CaseStudiesPage() {
                 <Info className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" aria-hidden="true" />
                 <p className="font-body text-base leading-relaxed text-hero-muted">
                   <span className="text-hero-foreground">Read this first:</span> none of the six cards below is a
-                  customer. They are invented, unattributed scenarios written by us to show what a Paicall agent can be
-                  configured to do. No business named or implied here uses Paicall, and no outcome, saving, or result is
+                  customer. They are invented, unattributed scenarios written by us to show what an Atlas AI agent can be
+                  configured to do. No business named or implied here uses Atlas AI, and no outcome, saving, or result is
                   being claimed.
                 </p>
               </div>

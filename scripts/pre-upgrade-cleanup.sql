@@ -1,8 +1,8 @@
 -- ============================================================
--- AgentLabs Pre-Upgrade Cleanup Script
+-- Atlas AI Pre-Upgrade Cleanup Script
 -- 
 -- Run this BEFORE "npm run db:migrate" when upgrading from older
--- versions of AgentLabs (drizzle-kit push is no longer used).
+-- versions of Atlas AI (drizzle-kit push is no longer used).
 --
 -- This script safely removes deprecated schema elements using
 -- IF EXISTS so it is safe to run even if they don't exist.

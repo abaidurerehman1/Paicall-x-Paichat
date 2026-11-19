@@ -3037,6 +3037,9 @@
       "updateFailed": "Kunde inte uppdatera SMTP-inställningar",
       "testSuccess": "Anslutningstest lyckades! E-postutskick fungerar.",
       "testFailed": "Anslutningstest misslyckades",
+      "testEmailAddress": "E-postadress för test",
+      "testEmailPlaceholder": "Ange en e-postadress som ska få testet",
+      "testEmailRequired": "Ange en e-postadress att skicka testet till.",
       "missingFields": "Missing required fields"
     },
     "seo": {

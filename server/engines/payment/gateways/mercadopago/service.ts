@@ -9,6 +9,7 @@ import crypto from "crypto";
 import { storage } from "../../../../storage";
 import { PaymentError } from "../../../../utils/errors";
 import { GLOBAL_SETTINGS_KEYS, getCurrencySymbol } from "../../types";
+import { isValidMercadoPagoSignature } from "./signature";
 
 let mercadoPagoClient: MercadoPagoConfig | null = null;
 
@@ -340,57 +341,23 @@ export async function fetchMercadoPagoPayment(paymentId: string | number): Promi
   return await payment.get({ id: String(paymentId) });
 }
 
-export async function verifyMercadoPagoWebhookSignature(
-  body: string,
-  xSignature: string,
-  xRequestId: string
-): Promise<boolean> {
-  const webhookSecret = await getSetting(GLOBAL_SETTINGS_KEYS.MERCADOPAGO_WEBHOOK_SECRET);
-  if (!webhookSecret) {
+/**
+ * Checks a webhook's x-signature against the configured webhook secret. `dataId` is the
+ * notification's data.id (query string first, else body) — it is part of the signed text.
+ */
+export async function verifyMercadoPagoWebhookSignature(input: {
+  signatureHeader: string | undefined;
+  requestId: string | undefined;
+  dataId: string | undefined;
+}): Promise<boolean> {
+  const secret = await getSetting(GLOBAL_SETTINGS_KEYS.MERCADOPAGO_WEBHOOK_SECRET);
+  if (!secret) {
     console.warn("⚠️ [MercadoPago] Webhook secret not configured - rejecting");
     return false;
   }
-  
-  if (!xSignature || !xRequestId) {
-    console.warn("⚠️ [MercadoPago] Missing webhook signature headers");
-    return false;
-  }
-  
-  try {
-    const parts = xSignature.split(",");
-    let ts = "";
-    let hash = "";
-    
-    for (const part of parts) {
-      const [key, value] = part.split("=");
-      if (key.trim() === "ts") ts = value.trim();
-      if (key.trim() === "v1") hash = value.trim();
-    }
-    
-    const manifest = `id:;request-id:${xRequestId};ts:${ts};`;
-    const calculatedHash = crypto
-      .createHmac("sha256", webhookSecret)
-      .update(manifest)
-      .digest("hex");
-    
-    let verified = false;
-    try {
-      const a = Buffer.from(calculatedHash, "hex");
-      const b = Buffer.from(hash, "hex");
-      verified = a.length === b.length && a.length > 0 && crypto.timingSafeEqual(a, b);
-    } catch {
-      verified = false;
-    }
-    if (verified) {
-      console.log("✅ [MercadoPago] Webhook signature verified");
-    } else {
-      console.warn("⚠️ [MercadoPago] Webhook signature verification failed");
-    }
-    return verified;
-  } catch (error) {
-    console.error("❌ [MercadoPago] Webhook signature verification failed:", error);
-    return false;
-  }
+  const verified = isValidMercadoPagoSignature({ secret, ...input });
+  if (!verified) console.warn("⚠️ [MercadoPago] Webhook signature verification failed");
+  return verified;
 }
 
 export async function getMercadoPagoConfig(): Promise<{

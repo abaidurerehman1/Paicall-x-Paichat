@@ -142,20 +142,20 @@ function CodeBlock({ label, language, code }: { label: string; language: string;
 
 const AUTH_SNIPPET = `# Every request carries your API key.
 # Preferred: an Authorization header.
-curl -X POST https://<your-paicall-domain>/mcp \\
+curl -X POST https://<your-domain>/mcp \\
   -H "Authorization: Bearer agl_1a2b3c4d_<secret>"
 
 # Also accepted, for clients that cannot set Authorization:
-curl -X POST https://<your-paicall-domain>/mcp \\
+curl -X POST https://<your-domain>/mcp \\
   -H "x-api-key: agl_1a2b3c4d_<secret>"`;
 
 const CLIENT_CONFIG_SNIPPET = `{
   "mcpServers": {
-    "paicall": {
+    "atlas-ai": {
       "command": "npx",
       "args": [
         "-y", "mcp-remote",
-        "https://<your-paicall-domain>/mcp",
+        "https://<your-domain>/mcp",
         "--header",
         "Authorization: Bearer agl_1a2b3c4d_<secret>"
       ]
@@ -360,7 +360,7 @@ const CONVENTIONS = [
   {
     icon: Globe,
     title: "One endpoint",
-    body: "Everything is served from your own Paicall installation at /mcp — POST to send messages, GET to open the event stream, DELETE to end the session.",
+    body: "Everything is served from your own Atlas AI installation at /mcp — POST to send messages, GET to open the event stream, DELETE to end the session.",
   },
   {
     icon: Zap,
@@ -412,10 +412,10 @@ const STATUS_CODES = [
 export default function ApiReferencePage() {
   return (
     <MarketingPageShell
-      title="API Reference — Paicall API"
-      description="An overview of the Paicall API: scoped API keys, the hosted MCP server at /mcp, and tools for agents, campaigns, calls, flows, phone numbers, knowledge base, CRM, webhooks and forms."
+      title="API Reference — Atlas AI API"
+      description="An overview of the Atlas AI API: scoped API keys, the hosted MCP server at /mcp, and tools for agents, campaigns, calls, flows, phone numbers, knowledge base, CRM, webhooks and forms."
       keywords={[
-        "Paicall API reference",
+        "Atlas AI API reference",
         "voice agent API",
         "AI calling API",
         "MCP server",
@@ -427,7 +427,7 @@ export default function ApiReferencePage() {
       <div data-testid="page-api-reference">
         <MarketingPageHero
           eyebrow="API Reference"
-          title="The Paicall API, at a glance"
+          title="The Atlas AI API, at a glance"
           subtitle="Mint a scoped API key and point any MCP-compatible client at your instance: create agents, launch campaigns, pull transcripts, and wire events into your own stack."
         />
 
@@ -465,7 +465,7 @@ export default function ApiReferencePage() {
                 <BookOpen className="mt-0.5 h-5 w-5 shrink-0 text-brand-teal" aria-hidden="true" />
                 <p className="font-body text-base leading-relaxed text-hero-muted">
                   <span className="font-semibold text-hero-foreground">This page is an overview of the API surface.</span>{" "}
-                  The full, always-current reference — every tool, parameter and scope — is served by your own Paicall
+                  The full, always-current reference — every tool, parameter and scope — is served by your own Atlas AI
                   instance and stays in step with the version you are running.
                 </p>
               </div>
@@ -863,7 +863,7 @@ export default function ApiReferencePage() {
               </div>
 
               <p className="font-body mt-6 text-sm text-hero-muted">
-                Already running Paicall?{" "}
+                Already running Atlas AI?{" "}
                 <a
                   href="/api/docs"
                   className="font-medium text-blue-300 underline decoration-blue-400/40 underline-offset-4 transition-colors hover:text-blue-200"

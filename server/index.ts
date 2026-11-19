@@ -26,6 +26,8 @@ import { preloadJwtExpiry } from "./middleware/auth";
 import { storage } from "./storage";
 import { initializeMigrationEngine } from "./engines/elevenlabs-migration";
 import { correlationIdMiddleware } from "./middleware/correlation-id";
+import { errorCaptureMiddleware } from "./observability/errors";
+import { installProviderTiming } from "./observability/provider-latency";
 import { legacyRedirectPath, withQuery } from "@shared/legacy-routes";
 import { emailService } from "./services/email-service";
 import { initializeDirectories } from "./utils/init-directories";
@@ -339,8 +341,12 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 
 // Correlation ID middleware for distributed request tracing
 app.use(correlationIdMiddleware);
+// PLT-13: every 5xx answer is recorded in Admin → Monitoring, with the user and correlation id.
+app.use(errorCaptureMiddleware());
 // IND-06: each request runs in a usage context (whose workspace an AI call is for); AI tokens are metered.
 app.use(usageContextMiddleware);
+// PLT-13: provider latency is timed under the AI meter, so calls it refuses are not counted.
+installProviderTiming();
 installAiMeter();
 
 // Simple health check endpoint for deployment
@@ -454,6 +460,14 @@ app.use((req, res, next) => {
   // Preload JWT expiry settings from database
   await preloadJwtExpiry(storage);
 
+  // Encrypt users' Twilio auth tokens still stored in plain text (one-time per row; non-blocking)
+  import("./services/twilio-credential-secret").then(async ({ encryptPlainTwilioAuthTokens }) => {
+    const converted = await encryptPlainTwilioAuthTokens();
+    if (converted > 0) console.log(`🔐 [Startup] Encrypted ${converted} stored Twilio auth token(s)`);
+  }).catch(err => {
+    console.warn("[Startup] Twilio auth token encryption failed (non-fatal):", err);
+  });
+
   // Resync SIP agents' transfer tools on startup (non-blocking)
   resyncSipAgentTransferTools().catch(err => {
     console.warn("[Startup] SIP transfer resync failed (non-fatal):", err);
@@ -488,7 +502,8 @@ app.use((req, res, next) => {
       : (err.message || "Internal Server Error");
     
     const correlationId = req.correlationId;
-    const errorResponse: any = { 
+    res.locals.monitoringError = err; // PLT-13: the real message and stack for Admin → Monitoring
+    const errorResponse: any = {
       success: false,
       error: message, 
       message 

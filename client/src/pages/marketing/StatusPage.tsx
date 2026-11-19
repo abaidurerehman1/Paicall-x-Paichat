@@ -42,7 +42,7 @@ type StatusPresentation = {
 const PRESENTATION: Record<CheckState, StatusPresentation> = {
   checking: {
     headline: "Checking…",
-    body: "Your browser is requesting the Paicall API right now. This usually takes well under a second.",
+    body: "Your browser is requesting the Atlas AI API right now. This usually takes well under a second.",
     dotClass: "bg-slate-300",
     pingClass: "bg-slate-400/40",
     cardClass: "border-white/10 bg-slate-900/40",
@@ -51,7 +51,7 @@ const PRESENTATION: Record<CheckState, StatusPresentation> = {
   },
   operational: {
     headline: "All systems operational",
-    body: "The Paicall API answered this check successfully. See the scope note below for exactly what that does and does not cover.",
+    body: "The Atlas AI API answered this check successfully. See the scope note below for exactly what that does and does not cover.",
     dotClass: "bg-emerald-400",
     pingClass: "bg-emerald-400/40",
     cardClass: "border-emerald-400/25 bg-emerald-500/[0.07]",
@@ -60,7 +60,7 @@ const PRESENTATION: Record<CheckState, StatusPresentation> = {
   },
   issue: {
     headline: "We're investigating an issue",
-    body: "This browser could not get a healthy response from the Paicall API. Because the check runs from your device, a VPN, corporate proxy, ad blocker, or captive-portal Wi-Fi can also cause it — but if the rest of the internet works for you, treat this as a real problem and tell us.",
+    body: "This browser could not get a healthy response from the Atlas AI API. Because the check runs from your device, a VPN, corporate proxy, ad blocker, or captive-portal Wi-Fi can also cause it — but if the rest of the internet works for you, treat this as a real problem and tell us.",
     dotClass: "bg-amber-400",
     pingClass: "bg-amber-400/40",
     cardClass: "border-amber-400/30 bg-amber-500/[0.07]",
@@ -110,7 +110,7 @@ const COMPONENTS: ComponentScope[] = [
 const HOW_IT_WORKS = [
   {
     title: "Your browser calls the health endpoint",
-    body: "The request originates from your device on this page load — not from a monitoring network in another region. What you see is your own path to Paicall.",
+    body: "The request originates from your device on this page load — not from a monitoring network in another region. What you see is your own path to Atlas AI.",
   },
   {
     title: "We wait up to eight seconds",
@@ -246,10 +246,10 @@ export default function StatusPage() {
 
   return (
     <MarketingPageShell
-      title="Paicall Status — Live API Health Check"
-      description="A live, honest status check for the Paicall AI voice-agent platform. The API health endpoint is measured in your browser on every page load, with no invented uptime figures."
+      title="Atlas AI Status — Live API Health Check"
+      description="A live, honest status check for the Atlas AI voice-agent platform. The API health endpoint is measured in your browser on every page load, with no invented uptime figures."
       keywords={[
-        "Paicall status",
+        "Atlas AI status",
         "AI voice agent uptime",
         "voice API status",
         "system health",
@@ -259,7 +259,7 @@ export default function StatusPage() {
       <MarketingPageHero
         eyebrow="System status"
         title="Live status, measured — not decorated"
-        subtitle="This page runs a real health check against the Paicall API from your own browser every time you open it. No stock uptime percentage, no rows of green ticks we haven't verified."
+        subtitle="This page runs a real health check against the Atlas AI API from your own browser every time you open it. No stock uptime percentage, no rows of green ticks we haven't verified."
       />
 
       <div data-testid="page-status">

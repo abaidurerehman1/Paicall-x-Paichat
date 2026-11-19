@@ -1,0 +1,4 @@
+# Local run output and tools: never committed
+.tools/
+shots/
+*.log

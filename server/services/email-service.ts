@@ -6,6 +6,7 @@ import { Resend } from "resend";
 import { storage } from "../storage";
 import { logger } from "../utils/logger";
 import type { EmailTemplate } from "@shared/schema";
+import { isSendOnlyResendKeyError } from "./resend-key";
 
 const SOURCE = "EmailService";
 const DEFAULT_COMPANY_NAME = "";
@@ -1994,6 +1995,11 @@ export class EmailService {
     if (this.useResendApi && this.resendClient) {
       try {
         const { error } = await this.resendClient.domains.list();
+        if (error && isSendOnlyResendKeyError(error)) {
+          // A "Sending access" key may not list domains, but it is valid and can send.
+          logger.info("Resend API key verified (sending-only key)", undefined, SOURCE);
+          return true;
+        }
         if (error) {
           logger.error("Resend API verification failed", error, SOURCE);
           return false;

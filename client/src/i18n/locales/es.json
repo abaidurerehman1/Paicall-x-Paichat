@@ -3037,6 +3037,9 @@
       "updateFailed": "Error al actualizar la configuración SMTP",
       "testSuccess": "¡Prueba de conexión exitosa! El envío de correos funciona.",
       "testFailed": "Prueba de conexión fallida",
+      "testEmailAddress": "Correo de prueba",
+      "testEmailPlaceholder": "Introduce un correo para recibir la prueba",
+      "testEmailRequired": "Introduce una dirección de correo para enviar la prueba.",
       "missingFields": "Missing required fields"
     },
     "seo": {

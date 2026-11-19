@@ -158,7 +158,7 @@ async function fetchIcal(raw: string): Promise<string> {
     await assertPublicUrl(url);
     const res = await fetch(url, {
       redirect: "manual", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      headers: { Accept: "text/calendar, text/plain;q=0.9, */*;q=0.1", "User-Agent": "Paicall-Calendar/1.0" },
+      headers: { Accept: "text/calendar, text/plain;q=0.9, */*;q=0.1", "User-Agent": "AtlasAI-Calendar/1.0" },
     });
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
       url = new URL(res.headers.get("location")!, url).toString();

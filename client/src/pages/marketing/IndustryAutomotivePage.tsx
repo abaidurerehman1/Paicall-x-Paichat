@@ -229,8 +229,8 @@ const included = [
 export default function IndustryAutomotivePage() {
   return (
     <MarketingPageShell
-      title="AI Voice Agents for Dealerships and Service Centres | Paicall"
-      description="Paicall's AI voice agents answer the service line, book test drives, qualify sales leads, run service-due reminder campaigns, and cover the phones after hours."
+      title="AI Voice Agents for Dealerships and Service Centres | Atlas AI"
+      description="Atlas AI's AI voice agents answer the service line, book test drives, qualify sales leads, run service-due reminder campaigns, and cover the phones after hours."
       keywords={[
         "automotive ai voice agent",
         "dealership ai receptionist",
@@ -245,7 +245,7 @@ export default function IndustryAutomotivePage() {
         <MarketingPageHero
           eyebrow="For automotive"
           title="The dealership phone line that never goes to voicemail"
-          subtitle="Paicall runs AI voice agents for showrooms, service centres, and parts desks — booking services, scheduling test drives, qualifying enquiries, and working your reminder lists on the numbers you already own."
+          subtitle="Atlas AI runs AI voice agents for showrooms, service centres, and parts desks — booking services, scheduling test drives, qualifying enquiries, and working your reminder lists on the numbers you already own."
         />
 
         {/* ---------- Use cases ---------- */}
@@ -505,7 +505,7 @@ export default function IndustryAutomotivePage() {
                   A phone line without an agent
                 </p>
                 <p className="font-body text-xs font-semibold uppercase tracking-[0.16em] text-brand-teal">
-                  With a Paicall voice agent
+                  With an Atlas AI voice agent
                 </p>
               </div>
               {comparison.map((row) => (

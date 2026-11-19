@@ -252,10 +252,10 @@ const DEVELOPER_ITEMS: DocItem[] = [
 export default function DocumentationPage() {
   return (
     <MarketingPageShell
-      title="Documentation — Paicall AI Voice Agent Platform"
-      description="The Paicall docs hub: get started, learn the core concepts, connect Twilio, Plivo or SIP, ship voice, SMS, WhatsApp and email channels, and build on the REST API."
+      title="Documentation — Atlas AI Voice Agent Platform"
+      description="The Atlas AI docs hub: get started, learn the core concepts, connect Twilio, Plivo or SIP, ship voice, SMS, WhatsApp and email channels, and build on the REST API."
       keywords={[
-        "Paicall documentation",
+        "Atlas AI documentation",
         "AI voice agent docs",
         "voice agent API",
         "Twilio voice agent setup",

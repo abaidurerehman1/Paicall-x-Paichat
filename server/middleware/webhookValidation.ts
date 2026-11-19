@@ -244,7 +244,12 @@ export async function validateTwilioWebhook(
     const authTokenValue = resolved?.authToken;
 
     if (!authTokenValue || typeof authTokenValue !== "string") {
-      console.warn("[Twilio Webhook] No auth token configured, skipping signature verification");
+      // Without a token the request cannot be proven to come from Twilio. In production that
+      // must fail closed; local development keeps working without Twilio credentials.
+      if (process.env.NODE_ENV === "production") {
+        throw new WebhookValidationError("twilio", "No Twilio auth token configured to verify the webhook");
+      }
+      console.warn("[Twilio Webhook] No auth token configured, skipping signature verification (development only)");
       return next();
     }
 

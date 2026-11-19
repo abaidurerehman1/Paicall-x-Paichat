@@ -1,5 +1,6 @@
 "use strict";
 import OpenAI from "openai";
+import { createOpenAIClient } from "../utils/openai-client";
 import { storage } from "../storage";
 import { db } from "../db";
 import { openaiCredentials } from "@shared/schema";
@@ -28,7 +29,7 @@ async function getOpenAIClient(): Promise<OpenAI | null> {
       .limit(1);
     
     if (credential?.apiKey) {
-      return new OpenAI({ apiKey: credential.apiKey });
+      return createOpenAIClient(credential.apiKey);
     }
   } catch (err) {
     console.warn("[AI Violation Detection] Could not fetch OpenAI credential from database:", err);
@@ -36,7 +37,7 @@ async function getOpenAIClient(): Promise<OpenAI | null> {
   
   // Fall back to environment variable
   if (process.env.OPENAI_API_KEY) {
-    return new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+    return createOpenAIClient(process.env.OPENAI_API_KEY);
   }
   
   return null;

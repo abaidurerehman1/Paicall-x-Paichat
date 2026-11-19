@@ -59,7 +59,7 @@ const routingRows: Array<{ situation: string; destination: string; href: string;
     note: "Failed calls, number imports, webhooks that stopped firing, credit questions.",
   },
   {
-    situation: "You're wiring Paicall into your own product or stack",
+    situation: "You're wiring Atlas AI into your own product or stack",
     destination: "API reference",
     href: "/api-reference",
     note: "REST endpoints, webhook payloads, and the MCP server.",
@@ -136,14 +136,14 @@ export default function ContactPage() {
 
   return (
     <MarketingPageShell
-      title="Contact Paicall — Sales, Support, Docs and API"
-      description="Reach the Paicall team. Talk to sales about AI voice agents, email support about your account, or jump straight into the documentation and API reference."
+      title="Contact Atlas AI — Sales, Support, Docs and API"
+      description="Reach the Atlas AI team. Talk to sales about AI voice agents, email support about your account, or jump straight into the documentation and API reference."
       keywords={[
-        "contact Paicall",
+        "contact Atlas AI",
         "AI voice agent support",
         "voice agent sales",
-        "Paicall documentation",
-        "Paicall API reference",
+        "Atlas AI documentation",
+        "Atlas AI API reference",
         "voice AI contact",
       ]}
     >
@@ -151,7 +151,7 @@ export default function ContactPage() {
         <MarketingPageHero
           eyebrow="Contact"
           title="Tell us what you're trying to do"
-          subtitle="Four ways in, depending on whether you're evaluating Paicall, running it in production, or building on top of it. Pick the one that matches your question and you'll skip a round trip."
+          subtitle="Four ways in, depending on whether you're evaluating Atlas AI, running it in production, or building on top of it. Pick the one that matches your question and you'll skip a round trip."
         />
 
         {/* Channels */}
@@ -268,7 +268,7 @@ export default function ContactPage() {
                 <p className="font-body mt-3 text-base text-hero-muted">
                   For developers: REST endpoints, authentication, webhook payloads for call events and
                   transcripts, the function-calling contract agents use mid-call, and the MCP server for
-                  driving Paicall from your own tooling.
+                  driving Atlas AI from your own tooling.
                 </p>
                 <p className="font-body mt-4 text-sm text-hero-muted/80">
                   Read this before asking us whether something is possible — usually the endpoint answers it.
@@ -442,7 +442,7 @@ export default function ContactPage() {
               <p className="font-body text-base text-hero-muted">
                 <span className="text-hero-foreground">Case studies are still being written.</span>{" "}
                 We'd rather show none than invent one, so there's no logo wall on this page yet. If you're
-                building something with Paicall you'd be happy to talk about publicly, tell sales — we'd
+                building something with Atlas AI you'd be happy to talk about publicly, tell sales — we'd
                 like to be the ones writing it up.
               </p>
             </div>

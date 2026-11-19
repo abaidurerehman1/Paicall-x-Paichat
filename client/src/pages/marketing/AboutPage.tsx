@@ -146,10 +146,10 @@ const howWeTalk = [
 export default function AboutPage() {
   return (
     <MarketingPageShell
-      title="About Paicall — Voice AI That Finishes the Call"
-      description="Paicall builds AI voice agents that answer and place real phone calls and complete the task on the call. Read our mission, our principles, and how we build."
+      title="About Atlas AI — Voice AI That Finishes the Call"
+      description="Atlas AI builds AI voice agents that answer and place real phone calls and complete the task on the call. Read our mission, our principles, and how we build."
       keywords={[
-        "about Paicall",
+        "about Atlas AI",
         "AI voice agent company",
         "voice AI mission",
         "conversational AI platform",
@@ -157,7 +157,7 @@ export default function AboutPage() {
       ]}
     >
       <MarketingPageHero
-        eyebrow="About Paicall"
+        eyebrow="About Atlas AI"
         title="A phone call should end with the thing actually done"
         subtitle="We build AI voice agents that answer and place real calls — and finish the task on the call, instead of routing a customer through a menu and hoping somebody calls them back."
       />
@@ -251,7 +251,7 @@ export default function AboutPage() {
                 One platform, aimed squarely at the phone
               </h2>
               <p className="font-body mt-5 text-base leading-relaxed text-hero-muted sm:text-lg">
-                Paicall is a voice-agent platform. You describe how the conversation should go, connect a number, and the
+                Atlas AI is a voice-agent platform. You describe how the conversation should go, connect a number, and the
                 agent handles calls in both directions — with the tools, knowledge, and records a real business needs
                 around it.
               </p>
@@ -364,7 +364,7 @@ export default function AboutPage() {
                   <p className="font-body text-base leading-relaxed text-hero-muted">
                     You will not find customer logos, testimonials, or headline numbers here yet. We will publish results
                     when we have real, permissioned customer data to publish — until then an empty space is more honest
-                    than a placeholder. If you are building something with Paicall and want to be the first story we
+                    than a placeholder. If you are building something with Atlas AI and want to be the first story we
                     tell, we would like to hear from you.
                   </p>
                 </div>

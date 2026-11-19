@@ -3330,6 +3330,9 @@
       "updateFailed": "SMTP सेटिंग्स अपडेट करने में विफल",
       "testSuccess": "कनेक्शन परीक्षण सफल! ईमेल भेजना काम कर रहा है।",
       "testFailed": "कनेक्शन परीक्षण विफल",
+      "testEmailAddress": "टेस्ट ईमेल पता",
+      "testEmailPlaceholder": "टेस्ट पाने के लिए ईमेल दर्ज करें",
+      "testEmailRequired": "टेस्ट भेजने के लिए एक ईमेल पता दर्ज करें।",
       "missingFields": "Missing required fields"
     },
     "seo": {
