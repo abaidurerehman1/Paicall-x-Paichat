@@ -86,7 +86,7 @@ export function ResearchPanel({ searchId }: { searchId?: string }) {
                 {["queued", "running"].includes(j.status) && <Button size="sm" variant="destructive" className="ml-auto" onClick={() => stop.mutate(j.id)} data-testid={`button-stop-research-${j.id}`}><StopCircle className="mr-1 h-4 w-4" />Stop</Button>}
               </div>
               {j.error && <div className="text-xs text-destructive">{j.error}</div>}
-              {!!j.progress.skipped?.length && <details className="text-xs text-muted-foreground"><summary>{j.progress.skipped.length} page(s) not read</summary>{j.progress.skipped.slice(0, 20).map((s, i) => <div key={i}>{s.url}: {s.reason}</div>)}</details>}
+              {!!j.progress.skipped?.length && <details className="text-xs text-muted-foreground"><summary>{j.progress.skipped.length} skipped</summary>{j.progress.skipped.slice(0, 20).map((s, i) => <div key={i}>{s.url}: {s.reason}</div>)}</details>}
             </div>
           ))}
         </Card>
