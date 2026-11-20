@@ -1,0 +1,95 @@
+import { describe, expect, it, vi } from "vitest";
+
+// PRO-04: Google Places results must be inside the area asked for, and names are fetched live (never stored).
+vi.mock("../db", () => ({ db: {}, pool: { query: vi.fn(async () => ({ rows: [] })) } }));
+
+import { addressMatchesArea, normalizeCriteria } from "@shared/prospecting";
+import { googlePlaces, placeName } from "../prospecting/connectors/google-places";
+
+describe("area matching", () => {
+  it("Gulberg 3 means Gulberg 3 (written III, 3 or -III), not Gulberg 2 or DHA", () => {
+    expect(addressMatchesArea("Gulberg 3, Lahore", "Main Boulevard, Gulberg III, Lahore, 54660, Pakistan")).toBe(true);
+    expect(addressMatchesArea("Lahore Gulberg 3", "12 MM Alam Rd, Gulberg-III, Lahore")).toBe(true);
+    expect(addressMatchesArea("gulberg iii", "Block C3 Gulberg 3, Lahore")).toBe(true);
+    // Real Google listing: III typed with the letter L; "Block L" itself stays a letter.
+    expect(addressMatchesArea("Gulberg 3", "58 L, Near Kalma Chowk Flyover, Block L Gulberg lll, Lahore, 54660")).toBe(true);
+    expect(addressMatchesArea("Block L", "Block L Gulberg lll, Lahore")).toBe(true);
+    expect(addressMatchesArea("Gulberg 3", "Block P Gulberg ll, Lahore")).toBe(false);
+    expect(addressMatchesArea("Gulberg 3, Lahore", "Block T Gulberg 2, Lahore, 54650, Pakistan")).toBe(false);
+    expect(addressMatchesArea("Gulberg 3, Lahore", "Phase 5 DHA, Lahore")).toBe(false);
+  });
+
+  it("a number stays with its word: a house number 3 does not make an address Gulberg 3", () => {
+    expect(addressMatchesArea("Gulberg 3", "House 3, Gulberg 2, Lahore")).toBe(false);
+  });
+
+  it("Phase V equals Phase 5, and every word of the area must be there", () => {
+    expect(addressMatchesArea("DHA Phase 5, Lahore", "Sector C, DHA Phase V, Lahore")).toBe(true);
+    expect(addressMatchesArea("DHA Phase 5, Lahore", "DHA Phase 5, Karachi")).toBe(false);
+  });
+
+  it("a wider area matches all of it; filler words and country codes are not required", () => {
+    expect(addressMatchesArea("Gulberg", "Gulberg 2, Lahore")).toBe(true);
+    expect(addressMatchesArea("near Gulberg 3 PK", "Gulberg III, Lahore, Pakistan")).toBe(true);
+    expect(addressMatchesArea("Dubai Marina, AE", "Marina Walk, Dubai Marina, Dubai, United Arab Emirates")).toBe(true);
+    expect(addressMatchesArea("", "anything")).toBe(true);
+  });
+
+  it("ignores case, accents and punctuation", () => {
+    expect(addressMatchesArea("São Paulo", "Av. Paulista, SAO PAULO - SP, Brazil")).toBe(true);
+  });
+});
+
+describe("Google Places search", () => {
+  const place = (id: string, address: string) => ({
+    id, location: { latitude: 31.5, longitude: 74.3 }, formattedAddress: address,
+    addressComponents: [{ longText: address.split(",")[0], shortText: address.split(",")[0] }],
+  });
+
+  async function runSearch(locations: string[], places: any[]) {
+    const bodies: any[] = [];
+    const ctx: any = {
+      userId: "u", apiKey: "k", config: {}, limit: 60, meter: {},
+      source: { key: "google_places", name: "Google Places" },
+      criteria: normalizeCriteria({ category: "hotel", locations, country: "PK" }),
+      request: vi.fn(async (_url: string, init: any) => {
+        bodies.push({ mask: init.headers["X-Goog-FieldMask"], body: JSON.parse(init.body) });
+        return new Response(JSON.stringify({ places }), { status: 200 });
+      }),
+    };
+    const found: any[] = [];
+    for await (const page of googlePlaces.search(ctx)) found.push(...page);
+    return { found, bodies };
+  }
+
+  it("keeps only places inside the area, and stores no address or name", async () => {
+    const { found, bodies } = await runSearch(["Gulberg 3, Lahore"], [
+      place("in-1", "Gulberg III, Lahore, Pakistan"),
+      place("out-2", "Block T Gulberg 2, Lahore, 54650, Pakistan"),
+      place("out-dha", "DHA Phase 5, Lahore, Pakistan"),
+      place("in-2", "MM Alam Road, Gulberg 3, Lahore"),
+    ]);
+    expect(found.map((p) => p.sourceRecordId)).toEqual(["in-1", "in-2"]);
+    expect(Object.keys(found[0].fields).sort()).toEqual(["lat", "lng", "place_id"]); // nothing else is kept
+    expect(bodies[0].mask).toContain("places.formattedAddress");
+    expect(bodies[0].body.textQuery).toContain("Gulberg 3, Lahore");
+  });
+
+  it("without an area every place is kept", async () => {
+    const { found } = await runSearch([], [place("a", "Gulberg III, Lahore"), place("b", "DHA Phase 5, Lahore")]);
+    expect(found).toHaveLength(2);
+  });
+
+  it("fetches a place's name only, with the cheapest field mask", async () => {
+    let mask = "";
+    const ctx: any = {
+      apiKey: "k", source: { key: "google_places", name: "Google Places" },
+      request: vi.fn(async (_url: string, init: any) => {
+        mask = init.headers["X-Goog-FieldMask"];
+        return new Response(JSON.stringify({ id: "p1", displayName: { text: "Gulberg Luxury apartments" } }), { status: 200 });
+      }),
+    };
+    expect(await placeName(ctx, "p1")).toBe("Gulberg Luxury apartments");
+    expect(mask).toBe("id,displayName");
+  });
+});

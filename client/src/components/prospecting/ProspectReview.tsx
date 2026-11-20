@@ -95,6 +95,16 @@ export function ProspectReview({ searchId, openProspectId }: { searchId?: string
   const { data, isLoading } = useQuery<{ data: ProspectRow[]; total: number; pageSize: number; statusCounts: Record<string, number> }>({ queryKey: [url], staleTime: 0 });
   const rows = data?.data ?? [];
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  // Google places are stored with a placeholder name (Google's terms): show their real names live, for this page only.
+  const placeRowIds = useMemo(() => rows.filter((r) => r.fields.place_id).map((r) => r.id), [rows]);
+  const { data: liveNameData } = useQuery<{ data: Record<string, string> }>({
+    queryKey: ["/api/prospecting/prospects/live-names", placeRowIds],
+    queryFn: async () => (await apiRequest("POST", "/api/prospecting/prospects/live-names", { ids: placeRowIds })).json(),
+    enabled: placeRowIds.length > 0,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const liveNames = liveNameData?.data ?? {};
 
   const bulk = useMutation({
     mutationFn: async ({ to, all }: { to: string; all: boolean }) => {
@@ -195,7 +205,10 @@ export function ProspectReview({ searchId, openProspectId }: { searchId?: string
                 return (
                   <TableRow key={p.id} className="cursor-pointer" data-testid={`row-prospect-${p.id}`} onClick={() => setOpenId(p.id)}>
                     <TableCell onClick={(e) => e.stopPropagation()}><Checkbox checked={selected.has(p.id)} onCheckedChange={(v) => { const s = new Set(selected); if (v) s.add(p.id); else s.delete(p.id); setSelected(s); }} data-testid={`select-${p.id}`} /></TableCell>
-                    <TableCell className="font-medium">{p.displayName}{f.title && <div className="text-xs text-muted-foreground">{f.name ? `${f.name}, ` : ""}{f.title}</div>}</TableCell>
+                    <TableCell className="font-medium">
+                      {liveNames[p.id] ?? p.displayName}
+                      {liveNames[p.id] && <div className="text-xs font-normal text-muted-foreground" data-testid={`live-name-${p.id}`}>Google Maps</div>}
+                      {f.title &&<div className="text-xs text-muted-foreground">{f.name ? `${f.name}, ` : ""}{f.title}</div>}</TableCell>
                     <TableCell><Badge variant={STATUS_VARIANT[p.status] ?? "outline"} data-testid={`status-${p.id}`}>{p.statusLabel}</Badge></TableCell>
                     <TableCell className="text-sm">{[f.area, f.city !== f.area ? f.city : null, f.country].filter(Boolean).join(", ") || (f.place_id ? <span className="text-xs text-muted-foreground">Google place</span> : "—")}</TableCell>
                     <TableCell className="text-sm">{details || "—"}</TableCell>
@@ -253,7 +266,7 @@ export function ProspectDialog({ id, onClose }: { id: string; onClose: () => voi
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto" data-testid="prospect-dialog">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">{p?.displayName ?? "Prospect"} {p && <Badge variant={STATUS_VARIANT[p.status] ?? "outline"} data-testid="prospect-status">{p.statusLabel}</Badge>}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">{live?.name ?? p?.displayName ?? "Prospect"} {p &&<Badge variant={STATUS_VARIANT[p.status] ?? "outline"} data-testid="prospect-status">{p.statusLabel}</Badge>}</DialogTitle>
           <DialogDescription>{p ? `From ${p.sourceName} · captured ${when(p.capturedAt)}${p.searches.length ? ` · search: ${p.searches.map((s) => s.name).join(", ")}` : ""}` : ""}</DialogDescription>
         </DialogHeader>
         {isLoading || !p ? <Loader2 className="h-5 w-5 animate-spin" /> : (

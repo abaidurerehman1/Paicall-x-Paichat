@@ -1,14 +1,16 @@
 /**
  * PRO-04: Google Maps Platform, Places API (New). Businesses by category and area.
  *
- * The policy (PRO-01) only lets us keep the place ID and, for 30 days, the location; so the search asks Google for
- * nothing else (field mask "places.id,places.location", the cheapest request). Name, address, phone and website are
- * fetched live when someone looks at the prospect (placeDetails) and are never stored. To contact a business, its
- * email or phone comes from another source (Find emails with the B2B provider, or typed in by the user).
+ * The policy (PRO-01) only lets us keep the place ID and, for 30 days, the location. The search also asks for the
+ * address, used only while the search runs to drop places outside the area that was asked for (a text query treats
+ * the area as a hint, so "Gulberg 3" also returns Gulberg 2 and DHA); it is not stored, and it is in the same price
+ * tier as the location already requested. Name, address, phone and website are fetched live when someone looks at
+ * the prospect (placeDetails, placeName) and are never stored. To contact a business, its email or phone comes from
+ * another source (Find emails with the B2B provider, or typed in by the user).
  *
  * Docs: https://developers.google.com/maps/documentation/places/web-service/text-search
  */
-import { businessQuery } from "@shared/prospecting";
+import { addressMatchesArea, businessQuery } from "@shared/prospecting";
 import type { Source } from "../policy";
 import type { CaptureInput } from "../records";
 import { baseUrl, failOn, type Connector, type ConnectorContext } from "./http";
@@ -31,12 +33,16 @@ export const googlePlaces: Connector = {
       do {
         const res = await ctx.request(`${base()}/v1/places:searchText`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-Goog-Api-Key": ctx.apiKey ?? "", "X-Goog-FieldMask": "places.id,places.location,nextPageToken" },
+          headers: {
+            "Content-Type": "application/json", "X-Goog-Api-Key": ctx.apiKey ?? "",
+            "X-Goog-FieldMask": "places.id,places.location,places.formattedAddress,places.addressComponents,nextPageToken",
+          },
           body: JSON.stringify({ textQuery, pageSize: 20, ...(pageToken ? { pageToken } : {}), ...(c.country ? { regionCode: c.country.toLowerCase() } : {}) }),
         });
         await failOn(res, ctx.source.name);
         const j: any = await res.json();
-        const page: CaptureInput[] = (Array.isArray(j.places) ? j.places : []).filter((p: any) => typeof p?.id === "string").map((p: any) => ({
+        const inArea = (p: any) => !area || addressMatchesArea(area, placeAddressText(p));
+        const page: CaptureInput[] = (Array.isArray(j.places) ? j.places : []).filter((p: any) => typeof p?.id === "string" && inArea(p)).map((p: any) => ({
           sourceKey: ctx.source.key, sourceRecordId: p.id, sourceUrl: placeUrl(p.id), kind: "company" as const,
           fields: {
             place_id: p.id,
@@ -52,6 +58,27 @@ export const googlePlaces: Connector = {
     }
   },
 };
+
+/** All the place's address text: the formatted address and every component's name (sublocality, neighbourhood …). */
+function placeAddressText(p: any): string {
+  const parts: string[] = [];
+  if (typeof p?.formattedAddress === "string") parts.push(p.formattedAddress);
+  for (const c of Array.isArray(p?.addressComponents) ? p.addressComponents : []) {
+    if (typeof c?.longText === "string") parts.push(c.longText);
+    if (typeof c?.shortText === "string") parts.push(c.shortText);
+  }
+  return parts.join(", ");
+}
+
+/** A place's name only, live (shown in the prospect list, never stored). */
+export async function placeName(ctx: Pick<ConnectorContext, "request" | "apiKey" | "source">, placeId: string): Promise<string | null> {
+  const res = await ctx.request(`${base()}/v1/places/${encodeURIComponent(placeId)}`, {
+    headers: { "X-Goog-Api-Key": ctx.apiKey ?? "", "X-Goog-FieldMask": "id,displayName" },
+  });
+  await failOn(res, ctx.source.name);
+  const p: any = await res.json();
+  return typeof p?.displayName?.text === "string" ? p.displayName.text : null;
+}
 
 /** Live details of a place (shown, never stored). */
 export async function placeDetails(ctx: Pick<ConnectorContext, "request" | "apiKey" | "source">, placeId: string) {

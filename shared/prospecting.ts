@@ -220,6 +220,45 @@ export function describeCriteria(c: ProspectCriteria): string {
   return parts.join(" · ");
 }
 
+// ── Area matching (PRO-04) ───────────────────────────────────────────────────────────
+
+const ROMAN: Record<string, string> = {
+  i: "1", ii: "2", iii: "3", iv: "4", v: "5", vi: "6", vii: "7", viii: "8", ix: "9", x: "10", xi: "11", xii: "12",
+};
+const AREA_FILLER = new Set(["in", "near", "the", "of", "and", "area", "town", "city"]);
+
+/** Lower-case words and numbers, accents removed, "Gulberg-III" / "gulberg3" → ["gulberg", "3"], "3rd" → "3". */
+function areaTokens(text: string): string[] {
+  return text
+    .toLowerCase()
+    .normalize("NFKD").replace(/[̀-ͯ]/g, "")
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+    .flatMap((t) => t.match(/[a-z]+|\d+/g) ?? [])
+    // Listings often type Roman numerals with the letter L ("Gulberg lll"); a single "l" stays a letter (Block L).
+    .map((t) => (/^[il]{2,3}$/.test(t) ? t.replace(/l/g, "i") : t))
+    .map((t) => ROMAN[t] ?? t)
+    .filter((t, i, all) => !(/^(st|nd|rd|th)$/.test(t) && /^\d+$/.test(all[i - 1] ?? "")));
+}
+
+/**
+ * Whether a place's address is inside the area the user typed. Every word of the area must be in the address,
+ * and a number stays with the word before it, so "Gulberg 3" matches "Gulberg III, Lahore" but not
+ * "Gulberg 2, Lahore" (and not an address that merely has a house number 3). "Phase V" equals "Phase 5".
+ * Filler words and two-letter codes ("PK", "AE") are not required. An area with nothing left to check matches.
+ */
+export function addressMatchesArea(area: string, address: string): boolean {
+  const phrases: string[][] = [];
+  for (const t of areaTokens(area)) {
+    if (AREA_FILLER.has(t) || /^[a-z]{1,2}$/.test(t)) continue;
+    if (/^\d+$/.test(t) && phrases.length) phrases[phrases.length - 1].push(t);
+    else phrases.push([t]);
+  }
+  if (!phrases.length) return true;
+  const haystack = ` ${areaTokens(address).join(" ")} `;
+  return phrases.every((p) => haystack.includes(` ${p.join(" ")} `));
+}
+
 /** The text query for a business directory (Places, Hunter Discover): "restaurants in Dubai Marina, AE". */
 export function businessQuery(c: ProspectCriteria): string {
   const what = c.category || c.keywords.join(" ") || (c.propertyType ? `${c.propertyType} real estate agencies` : "businesses");
