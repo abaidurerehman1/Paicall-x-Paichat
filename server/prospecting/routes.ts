@@ -11,6 +11,7 @@
  *   GET PUT DELETE /prospects/:id          details, history and next action; PUT edits fields (source "typed in by you")
  *   POST         /prospects/:id/enrich     find a business email (B2B provider)
  *   GET          /prospects/:id/live       a Google place's live details (not stored)
+ *   POST         /prospects/live-names     { ids } → { [id]: name } for Google places, live (not stored; max 50)
  *   POST         /prospects/import         CSV / Excel of the workspace's own list (field "file")
  *   POST         /briefs/interpret         { brief } → criteria, offer, sources (nothing saved)
  *   GET POST     /searches                 POST { name?, brief?, criteria, sourceKeys, intent?, run? }
@@ -48,7 +49,7 @@ import {
 } from "./records";
 import {
   cancelSearch, createCampaignFromDraft, createSearch, deleteSearch, enrichProspect, generateDraft, getSearch, importIntoSearch, interpretBrief,
-  listSearches, liveDetails, runSearch, searchableSources, updateDraft, updateSearch,
+  listSearches, liveDetails, liveNames, runSearch, searchableSources, updateDraft, updateSearch,
 } from "./searches";
 import { creditBalance, usageReport } from "./metering";
 import { createResearchJob, decideFindings, getResearchJob, listFindings, listResearchJobs, stopResearchJob } from "./research";
@@ -166,6 +167,7 @@ export function createProspectingRoutes(): Router {
   // PRO-04: enrichment and live details
   router.post("/prospects/:id/enrich", wrap(async (req, res) => res.json({ success: true, data: await enrichProspect(userIdOf(req), req.params.id) })));
   router.get("/prospects/:id/live", wrap(async (req, res) => res.json({ success: true, data: await liveDetails(userIdOf(req), req.params.id) })));
+  router.post("/prospects/live-names", wrap(async (req, res) => res.json({ success: true, data: await liveNames(userIdOf(req), req.body?.ids) })));
 
   // PRO-03: the brief; PRO-02: searches
   router.post("/briefs/interpret", wrap(async (req, res) => res.json({ success: true, data: await interpretBrief(userIdOf(req), req.body?.brief) })));
