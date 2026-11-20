@@ -2,7 +2,7 @@
  * PRO-03: a search from a brief in plain words. The AI's reading is shown as editable criteria, with the sources that
  * fit (only allowed and connected ones can be ticked, the others say why), before anything is saved or searched.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { Loader2, Sparkles } from "lucide-react";
@@ -17,7 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
-import { PROPERTY_TYPES, TARGETS, type BriefIntent, type ProspectCriteria, type SourceChoice } from "@shared/prospecting";
+import { PROPERTY_TYPES, TARGETS, parseAreas, type BriefIntent, type ProspectCriteria, type SourceChoice } from "@shared/prospecting";
 import { refreshProspects } from "./ProspectReview";
 
 const TARGET_LABEL: Record<string, string> = { property_owners: "Property owners (listings)", businesses: "Businesses", companies: "Companies", people: "People at companies" };
@@ -28,6 +28,12 @@ const numOrNull = (v: string) => (v.trim() === "" ? null : Number(v));
 /** The criteria as a form (also used to edit a saved search). */
 export function CriteriaForm({ value, onChange }: { value: ProspectCriteria; onChange: (c: ProspectCriteria) => void }) {
   const set = (patch: Partial<ProspectCriteria>) => onChange({ ...value, ...patch });
+  // The areas as typed, so a separator being typed is not removed; it follows the criteria when they change elsewhere.
+  const [areasText, setAreasText] = useState(() => value.locations.join("; "));
+  useEffect(() => {
+    if (parseAreas(areasText).join(";") !== value.locations.join(";")) setAreasText(value.locations.join("; "));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value.locations]);
   const property = value.target === "property_owners";
   return (
     <div className="grid gap-3 sm:grid-cols-3" data-testid="criteria-form">
@@ -37,8 +43,9 @@ export function CriteriaForm({ value, onChange }: { value: ProspectCriteria; onC
           <SelectContent>{TARGETS.map((t) => <SelectItem key={t} value={t}>{TARGET_LABEL[t]}</SelectItem>)}</SelectContent>
         </Select>
       </div>
-      <div className="space-y-1 sm:col-span-2"><Label>Locations (comma separated)</Label>
-        <Input value={value.locations.join(", ")} onChange={(e) => set({ locations: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} data-testid="criteria-locations" /></div>
+      <div className="space-y-1 sm:col-span-2"><Label>Locations (separate several with ;)</Label>
+        <Input value={areasText} placeholder="Gulberg 3, Lahore; DHA Phase 5, Lahore" data-testid="criteria-locations"
+          onChange={(e) => { setAreasText(e.target.value); set({ locations: parseAreas(e.target.value) }); }} /></div>
       <div className="space-y-1"><Label>Country (2 letters)</Label>
         <Input maxLength={2} value={value.country ?? ""} onChange={(e) => set({ country: e.target.value.toUpperCase() || null })} data-testid="criteria-country" /></div>
       {property ? (

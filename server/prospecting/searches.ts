@@ -15,7 +15,7 @@
 import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import {
-  chooseSources, describeCriteria, draftSteps, fallbackDraft, normalizeCriteria, normalizeDraft, parseBriefRules,
+  chooseSources, describeCriteria, draftSteps, fallbackDraft, joinAreasWithCity, normalizeCriteria, normalizeDraft, parseBriefRules,
   type BriefIntent, type ProspectCriteria, type ProspectDraft,
 } from "@shared/prospecting";
 import { assertSourceUse, getSource, ProspectPolicyError, sourceApiKey } from "./policy";
@@ -104,12 +104,12 @@ async function validSourceKeys(raw: unknown): Promise<string[]> {
 // ── PRO-03: the brief ────────────────────────────────────────────────────────────────
 
 const BRIEF_SYSTEM = `You turn a sales prospecting brief into search criteria. Answer JSON only with exactly these keys:
-{"target":"property_owners|businesses|companies|people","locations":["area or city names as written"],"country":"ISO-2 code or null",
+{"target":"property_owners|businesses|companies|people","locations":["each place complete, area with its city as written, e.g. \"Gulberg 3, Lahore\""],"country":"ISO-2 code or null",
 "propertyType":"apartment|villa|townhouse|penthouse|office|shop|warehouse|land|house|duplex|hotel apartment or null","bedroomsMin":number|null,"bedroomsMax":number|null,
 "listingType":"rent|sale|null","priceMin":number|null,"priceMax":number|null,"currency":"ISO-4217 or null","category":"business category (e.g. dentists) or null",
 "keywords":["extra words that must match"],"limit":number|null,"offer":"what the user wants to offer them, in the user's words, or null","objective":"the campaign goal in one sentence, or null"}
 Rules: property listings (apartments, villas…) mean target property_owners; "1-bedroom" means bedroomsMin=bedroomsMax=1; studio means 0;
-"for rent" → rent, "for sale" → sale; prices as plain numbers (2M → 2000000); never invent values that are not in the brief (use null).`;
+"for rent" → rent, "for sale" → sale; never split an area from its city ("Gulberg 3, Lahore" is one location, not two); prices as plain numbers (2M → 2000000); never invent values that are not in the brief (use null).`;
 
 /** The brief → criteria (editable before saving), the offer, and the sources that fit. */
 export async function interpretBrief(userId: string, brief: unknown) {
@@ -122,6 +122,7 @@ export async function interpretBrief(userId: string, brief: unknown) {
   try {
     const j = await aiJson(BRIEF_SYSTEM, text, { model: BRIEF_MODEL(), maxTokens: 500, temperature: 0, timeoutMs: 30_000 });
     const ai = normalizeCriteria({ ...j, limit: j.limit ?? rules.criteria.limit });
+    ai.locations = joinAreasWithCity(ai.locations); // in case it still split "Gulberg 3, Lahore"
     // The AI's reading, completed by the rules where it left something out.
     const empty = (v: unknown) => v === null || v === undefined || (Array.isArray(v) && !v.length);
     criteria = Object.fromEntries(Object.entries(ai).map(([k, v]) => [k, empty(v) ? (rules.criteria as any)[k] : v])) as ProspectCriteria;

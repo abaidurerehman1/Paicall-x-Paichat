@@ -30,7 +30,7 @@ describe("PRO-03 brief → criteria (rules)", () => {
   });
 
   it("normalises criteria from the AI or the form", () => {
-    const c = normalizeCriteria({ target: "x", locations: "Marina, JLT", country: "ae", bedroomsMin: 3, bedroomsMax: 1, priceMin: "2M", limit: 9999, currency: "aed" });
+    const c = normalizeCriteria({ target: "x", locations: "Marina; JLT", country: "ae", bedroomsMin: 3, bedroomsMax: 1, priceMin: "2M", limit: 9999, currency: "aed" });
     expect(c).toMatchObject({ target: "businesses", locations: ["Marina", "JLT"], country: "AE", bedroomsMin: 1, bedroomsMax: 3, priceMin: 2_000_000, limit: 500, currency: "AED" });
     expect(parseAmount("1.5 million")).toBe(1_500_000);
     expect(parseAmount("AED 120,000")).toBe(120_000);

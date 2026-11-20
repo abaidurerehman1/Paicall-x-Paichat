@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 // PRO-04: Google Places results must be inside the area asked for, and names are fetched live (never stored).
 vi.mock("../db", () => ({ db: {}, pool: { query: vi.fn(async () => ({ rows: [] })) } }));
 
-import { addressMatchesArea, normalizeCriteria } from "@shared/prospecting";
+import { addressMatchesArea, joinAreasWithCity, normalizeCriteria, parseAreas } from "@shared/prospecting";
 import { googlePlaces, placeName } from "../prospecting/connectors/google-places";
 
 describe("area matching", () => {
@@ -37,6 +37,27 @@ describe("area matching", () => {
 
   it("ignores case, accents and punctuation", () => {
     expect(addressMatchesArea("São Paulo", "Av. Paulista, SAO PAULO - SP, Brazil")).toBe(true);
+  });
+});
+
+describe("a location is one place", () => {
+  it("a comma stays inside the place; ; or new lines separate places", () => {
+    expect(parseAreas("Gulberg 3, Lahore")).toEqual(["Gulberg 3, Lahore"]);
+    expect(parseAreas("Gulberg 3, Lahore; DHA Phase 5, Lahore\n Dubai Marina ;")).toEqual(["Gulberg 3, Lahore", "DHA Phase 5, Lahore", "Dubai Marina"]);
+    expect(normalizeCriteria({ locations: "Gulberg 3, Lahore" }).locations).toEqual(["Gulberg 3, Lahore"]);
+  });
+
+  it("an area split from its city gets the city back, so the whole city is not searched", () => {
+    expect(joinAreasWithCity(["Gulberg 3", "Lahore"])).toEqual(["Gulberg 3, Lahore"]);
+    expect(joinAreasWithCity(["Gulberg 3", "DHA Phase 5, Lahore", "lahore"])).toEqual(["Gulberg 3, lahore", "DHA Phase 5, Lahore"]);
+    expect(joinAreasWithCity(["Business Bay", "Dubai"])).toEqual(["Business Bay, Dubai"]);
+  });
+
+  it("cities on their own, or two cities with areas, stay as they are", () => {
+    expect(joinAreasWithCity(["Dubai", "Abu Dhabi"])).toEqual(["Dubai", "Abu Dhabi"]);
+    expect(joinAreasWithCity(["Lahore"])).toEqual(["Lahore"]);
+    expect(joinAreasWithCity(["Gulberg 3", "Lahore", "Karachi"])).toEqual(["Gulberg 3", "Lahore", "Karachi"]);
+    expect(joinAreasWithCity(["Gulberg 3, Lahore"])).toEqual(["Gulberg 3, Lahore"]);
   });
 });
 
