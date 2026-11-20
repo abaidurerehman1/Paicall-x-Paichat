@@ -4,7 +4,7 @@
  * rows or everything matching the filters); export; merge duplicates. A row opens the prospect: every value with its
  * source and date, edit, Find emails, Google's live details, the full outreach history and the next action.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Download, ExternalLink, GitMerge, Loader2, MailSearch, MapPin, Pencil, Search, Trash2, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -25,7 +25,7 @@ import { useConfirm } from "@/components/ui/confirm";
 export type ProspectRow = {
   id: string; kind: string; displayName: string; sourceKey: string; sourceName: string; sourceUrl: string | null; capturedAt: string;
   status: ProspectStatus; statusLabel: string; score: number | null; fields: Record<string, string>; reachable: boolean; dataPoints: number;
-  nextAction: string;
+  nextAction: string; nameFromGoogle: boolean;
 };
 type DataPoint = { id: string; field: string; value: string; sourceName: string; sourceUrl: string | null; capturedAt: string; expiresAt: string | null };
 type HistoryItem = { at: string; kind: "event" | "step" | "message"; type: string; detail: Record<string, any> };
@@ -64,6 +64,35 @@ function historyText(h: HistoryItem): string {
   return `${dir === "inbound" ? "Reply" : "Sent"} by ${channel}${h.detail.status ? ` · ${h.detail.status}` : ""}: ${String(h.detail.body ?? "").slice(0, 200)}`;
 }
 
+/**
+ * Names of Google places fetched in this session. Google's terms let us show them, not store them, and each one is a
+ * paid lookup: they are fetched only when the user asks, and kept in memory until the page is reloaded, so the same
+ * name is never paid for twice (not after a refresh, an approve or a page change).
+ */
+const googleNames = (() => {
+  const names = new Map<string, string>();
+  const listeners = new Set<() => void>();
+  let version = 0;
+  return {
+    get: (id: string) => names.get(id),
+    add(found: Record<string, string>) {
+      for (const [id, name] of Object.entries(found)) names.set(id, name);
+      version++;
+      listeners.forEach((l) => l());
+    },
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
+    version: () => version,
+  };
+})();
+
+function useGoogleName() {
+  useSyncExternalStore(googleNames.subscribe, googleNames.version);
+  return googleNames.get;
+}
+
 export const refreshProspects = () => queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("/api/prospecting/") });
 
 type Filters = Record<string, string>;
@@ -95,16 +124,22 @@ export function ProspectReview({ searchId, openProspectId }: { searchId?: string
   const { data, isLoading } = useQuery<{ data: ProspectRow[]; total: number; pageSize: number; statusCounts: Record<string, number> }>({ queryKey: [url], staleTime: 0 });
   const rows = data?.data ?? [];
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
-  // Google places are stored with a placeholder name (Google's terms): show their real names live, for this page only.
-  const placeRowIds = useMemo(() => rows.filter((r) => r.fields.place_id).map((r) => r.id), [rows]);
-  const { data: liveNameData } = useQuery<{ data: Record<string, string> }>({
-    queryKey: ["/api/prospecting/prospects/live-names", placeRowIds],
-    queryFn: async () => (await apiRequest("POST", "/api/prospecting/prospects/live-names", { ids: placeRowIds })).json(),
-    enabled: placeRowIds.length > 0,
-    staleTime: 5 * 60_000,
-    retry: false,
+  // Google places keep a placeholder name (Google's terms); their real names are a paid lookup, made only on request.
+  const googleName = useGoogleName();
+  const nameOf = (p: ProspectRow) => googleName(p.id) ?? p.displayName;
+  const unnamed = rows.filter((r) => r.nameFromGoogle && !googleName(r.id)).map((r) => r.id);
+  const { data: sourcesData } = useQuery<{ data: Array<{ key: string; creditsPerCall: number }> }>({ queryKey: ["/api/prospecting/sources"], enabled: unnamed.length > 0 });
+  const perLookup = sourcesData?.data.find((s) => s.key === "google_places")?.creditsPerCall ?? 0;
+  const lookupCost = Math.ceil(unnamed.length * perLookup);
+  const showNames = useMutation({
+    mutationFn: async (ids: string[]) => (await apiRequest("POST", "/api/prospecting/prospects/live-names", { ids })).json() as Promise<{ data: Record<string, string> }>,
+    onSuccess: (r, ids) => {
+      googleNames.add(r.data);
+      const missed = ids.length - Object.keys(r.data).length;
+      if (missed > 0) toast({ title: `${missed} name${missed === 1 ? "" : "s"} couldn't be loaded from Google` });
+    },
+    onError: (e) => toast({ title: "Names not loaded", description: errText(e), variant: "destructive" }),
   });
-  const liveNames = liveNameData?.data ?? {};
 
   const bulk = useMutation({
     mutationFn: async ({ to, all }: { to: string; all: boolean }) => {
@@ -118,6 +153,14 @@ export function ProspectReview({ searchId, openProspectId }: { searchId?: string
     },
     onError: (e) => toast({ title: "Not changed", description: errText(e), variant: "destructive" }),
   });
+  const remove = useMutation({
+    mutationFn: async (id: string) => (await apiRequest("DELETE", `/api/prospecting/prospects/${id}`)).json(),
+    onSuccess: (_r, id) => { setSelected((s) => { const n = new Set(s); n.delete(id); return n; }); refreshProspects(); toast({ title: "Prospect deleted" }); },
+    onError: (e) => toast({ title: "Not deleted", description: errText(e), variant: "destructive" }),
+  });
+  const askRemove = async (id: string, name: string) => {
+    if (await confirm({ title: `Delete "${name}" and all its data?`, confirmLabel: "Delete", destructive: true })) remove.mutate(id);
+  };
   const merge = useMutation({
     mutationFn: async () => {
       const ids = rows.filter((r) => selected.has(r.id)).sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).map((r) => r.id);
@@ -176,6 +219,13 @@ export function ProspectReview({ searchId, openProspectId }: { searchId?: string
         <Button size="sm" variant="outline" disabled={!n || bulk.isPending} onClick={() => bulk.mutate({ to: "reviewed", all: false })} data-testid="button-bulk-reviewed">Mark reviewed</Button>
         <Button size="sm" variant="outline" disabled={n < 2 || merge.isPending} onClick={async () => (await confirm({ title: `Merge ${n} prospects into one?`, confirmLabel: "Merge" })) && merge.mutate()} data-testid="button-merge"><GitMerge className="mr-1 h-4 w-4" />Merge</Button>
         <span className="flex-1" />
+        {unnamed.length > 0 && (
+          <Button size="sm" variant="outline" disabled={showNames.isPending} onClick={() => showNames.mutate(unnamed)} data-testid="button-show-names"
+            title="Google's terms don't let us store these names: each is looked up live from Google Maps, once per session">
+            {showNames.isPending ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <MapPin className="mr-1 h-4 w-4" />}
+            Show names ({lookupCost > 0 ? `${lookupCost} credit${lookupCost === 1 ? "" : "s"}` : `${unnamed.length}`})
+          </Button>
+        )}
         <Button size="sm" variant="ghost" disabled={!data?.total || bulk.isPending}
           onClick={async () => (await confirm({ title: `Approve all ${data?.total} prospects matching the filters?`, description: "Ones already in outreach stay as they are.", confirmLabel: "Approve all" })) && bulk.mutate({ to: "approved", all: true })} data-testid="button-approve-all">
           Approve all {data?.total ?? 0}
@@ -195,7 +245,7 @@ export function ProspectReview({ searchId, openProspectId }: { searchId?: string
             <TableHeader>
               <TableRow>
                 <TableHead className="w-8"><Checkbox checked={allOnPage} onCheckedChange={(v) => setSelected(v ? new Set([...selected, ...rows.map((r) => r.id)]) : new Set([...selected].filter((id) => !rows.some((r) => r.id === id))))} data-testid="select-all" /></TableHead>
-                <TableHead>Prospect</TableHead><TableHead>Status</TableHead><TableHead>Location</TableHead><TableHead>Details</TableHead><TableHead>Contact</TableHead><TableHead>Source</TableHead><TableHead>Next action</TableHead>
+                <TableHead>Prospect</TableHead><TableHead>Status</TableHead><TableHead>Location</TableHead><TableHead>Details</TableHead><TableHead>Contact</TableHead><TableHead>Source</TableHead><TableHead>Next action</TableHead><TableHead className="w-10"><span className="sr-only">Delete</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -206,8 +256,8 @@ export function ProspectReview({ searchId, openProspectId }: { searchId?: string
                   <TableRow key={p.id} className="cursor-pointer" data-testid={`row-prospect-${p.id}`} onClick={() => setOpenId(p.id)}>
                     <TableCell onClick={(e) => e.stopPropagation()}><Checkbox checked={selected.has(p.id)} onCheckedChange={(v) => { const s = new Set(selected); if (v) s.add(p.id); else s.delete(p.id); setSelected(s); }} data-testid={`select-${p.id}`} /></TableCell>
                     <TableCell className="font-medium">
-                      {liveNames[p.id] ?? p.displayName}
-                      {liveNames[p.id] && <div className="text-xs font-normal text-muted-foreground" data-testid={`live-name-${p.id}`}>Google Maps</div>}
+                      {nameOf(p)}
+                      {googleName(p.id) && <div className="text-xs font-normal text-muted-foreground" data-testid={`live-name-${p.id}`}>Google Maps</div>}
                       {f.title &&<div className="text-xs text-muted-foreground">{f.name ? `${f.name}, ` : ""}{f.title}</div>}</TableCell>
                     <TableCell><Badge variant={STATUS_VARIANT[p.status] ?? "outline"} data-testid={`status-${p.id}`}>{p.statusLabel}</Badge></TableCell>
                     <TableCell className="text-sm">{[f.area, f.city !== f.area ? f.city : null, f.country].filter(Boolean).join(", ") || (f.place_id ? <span className="text-xs text-muted-foreground">Google place</span> : "—")}</TableCell>
@@ -215,6 +265,10 @@ export function ProspectReview({ searchId, openProspectId }: { searchId?: string
                     <TableCell className="text-xs">{f.email && <div>{f.email}</div>}{f.phone && <div>{f.phone}</div>}{!p.reachable && <span className="text-muted-foreground">None yet</span>}</TableCell>
                     <TableCell className="text-xs">{p.sourceName}{p.sourceUrl && <div className="max-w-[220px] truncate text-muted-foreground" title={p.sourceUrl}>{p.sourceUrl}</div>}<div className="text-muted-foreground">{when(p.capturedAt)}</div></TableCell>
                     <TableCell className="text-xs max-w-[220px]">{p.nextAction}</TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                      <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive" aria-label={`Delete ${nameOf(p)}`} title="Delete prospect"
+                        disabled={remove.isPending} onClick={() => askRemove(p.id, nameOf(p))} data-testid={`button-delete-prospect-${p.id}`}><Trash2 className="h-4 w-4" /></Button>
+                    </TableCell>
                   </TableRow>
                 );
               })}
@@ -246,6 +300,7 @@ export function ProspectDialog({ id, onClose }: { id: string; onClose: () => voi
   const p = data?.data;
   const [editing, setEditing] = useState<Record<string, string> | null>(null);
   const [live, setLive] = useState<Live | null>(null);
+  const googleName = useGoogleName();
 
   const done = (title: string) => () => { refreshProspects(); toast({ title }); };
   const fail = (title: string) => (e: unknown) => toast({ title, description: errText(e), variant: "destructive" });
@@ -259,14 +314,14 @@ export function ProspectDialog({ id, onClose }: { id: string; onClose: () => voi
     onSuccess: (r) => { refreshProspects(); toast({ title: r.data.found ? "Email found" : "Nothing found", description: r.data.message }); },
     onError: fail("Find emails failed"),
   });
-  const loadLive = useMutation({ mutationFn: async () => (await apiRequest("GET", `${key}/live`)).json(), onSuccess: (r) => setLive(r.data), onError: fail("Couldn't load from Google") });
+  const loadLive = useMutation({ mutationFn: async () => (await apiRequest("GET", `${key}/live`)).json(), onSuccess: (r) => { setLive(r.data); if (r.data.name) googleNames.add({ [id]: r.data.name }); }, onError: fail("Couldn't load from Google") });
   const remove = useMutation({ mutationFn: async () => (await apiRequest("DELETE", key)).json(), onSuccess: () => { refreshProspects(); onClose(); }, onError: fail("Not deleted") });
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto" data-testid="prospect-dialog">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">{live?.name ?? p?.displayName ?? "Prospect"} {p &&<Badge variant={STATUS_VARIANT[p.status] ?? "outline"} data-testid="prospect-status">{p.statusLabel}</Badge>}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">{live?.name ?? googleName(id) ?? p?.displayName ?? "Prospect"} {p &&<Badge variant={STATUS_VARIANT[p.status] ?? "outline"} data-testid="prospect-status">{p.statusLabel}</Badge>}</DialogTitle>
           <DialogDescription>{p ? `From ${p.sourceName} · captured ${when(p.capturedAt)}${p.searches.length ? ` · search: ${p.searches.map((s) => s.name).join(", ")}` : ""}` : ""}</DialogDescription>
         </DialogHeader>
         {isLoading || !p ? <Loader2 className="h-5 w-5 animate-spin" /> : (

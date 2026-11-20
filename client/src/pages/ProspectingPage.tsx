@@ -24,6 +24,7 @@ import { EmptyState } from "@/components/layout/EmptyState";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText, uploadCsv } from "@/components/calling/api";
+import { useConfirm } from "@/components/ui/confirm";
 import { ProspectReview, refreshProspects } from "@/components/prospecting/ProspectReview";
 import { EXAMPLE_BRIEF, NewSearchDialog } from "@/components/prospecting/NewSearch";
 import { SEARCH_STATUS } from "./ProspectSearchPage";
@@ -112,12 +113,23 @@ function ProspectsTab() {
 type SearchRow = { id: string; name: string; description: string; status: string; total: number; counts: Record<string, number>; createdAt: string; error: string | null };
 
 function SearchesTab() {
+  const confirm = useConfirm();
+  const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const { data, isLoading } = useQuery<{ data: SearchRow[] }>({
     queryKey: ["/api/prospecting/searches"], staleTime: 0,
     refetchInterval: (q) => ((q.state.data as any)?.data?.some((s: SearchRow) => ["queued", "running"].includes(s.status)) ? 3000 : false),
   });
   const rows = data?.data ?? [];
+  const remove = useMutation({
+    mutationFn: async (id: string) => (await apiRequest("DELETE", `/api/prospecting/searches/${id}`)).json(),
+    onSuccess: () => { refreshProspects(); toast({ title: "Search deleted" }); },
+    onError: (e) => toast({ title: "Not deleted", description: errText(e), variant: "destructive" }),
+  });
+  const askRemove = async (s: SearchRow) => {
+    const ok = await confirm({ title: `Delete the search "${s.name}"?`, description: "Its prospects stay in All prospects.", confirmLabel: "Delete", destructive: true });
+    if (ok) remove.mutate(s.id);
+  };
   return (
     <Card className="p-4 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -134,7 +146,7 @@ function SearchesTab() {
       ) : (
         <div className="overflow-x-auto">
           <Table>
-            <TableHeader><TableRow><TableHead>Search</TableHead><TableHead>Status</TableHead><TableHead>Prospects</TableHead><TableHead>Approved</TableHead><TableHead>Contacted</TableHead><TableHead>Created</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Search</TableHead><TableHead>Status</TableHead><TableHead>Prospects</TableHead><TableHead>Approved</TableHead><TableHead>Contacted</TableHead><TableHead>Created</TableHead><TableHead className="w-10"><span className="sr-only">Delete</span></TableHead></TableRow></TableHeader>
             <TableBody>
               {rows.map((s) => (
                 <TableRow key={s.id} data-testid={`row-search-${s.id}`}>
@@ -144,6 +156,10 @@ function SearchesTab() {
                   <TableCell>{s.counts.approved ?? 0}</TableCell>
                   <TableCell>{["contacted", "replied", "interested", "meeting_booked", "won", "lost"].reduce((a, k) => a + (s.counts[k] ?? 0), 0)}</TableCell>
                   <TableCell className="text-sm whitespace-nowrap">{when(s.createdAt)}</TableCell>
+                  <TableCell>
+                    <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive" aria-label={`Delete ${s.name}`} title="Delete search"
+                      disabled={remove.isPending} onClick={() => askRemove(s)} data-testid={`button-delete-search-${s.id}`}><Trash2 className="h-4 w-4" /></Button>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

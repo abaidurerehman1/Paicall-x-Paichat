@@ -5,6 +5,9 @@ vi.mock("../db", () => ({ db: {}, pool: { query: vi.fn(async () => ({ rows: [] }
 
 import { addressMatchesArea, joinAreasWithCity, normalizeCriteria, parseAreas } from "@shared/prospecting";
 import { googlePlaces, placeName } from "../prospecting/connectors/google-places";
+import { isPlaceholderName, PLACEHOLDER_NAME_SQL } from "../prospecting/records";
+import { liveNames } from "../prospecting/searches";
+import { pool } from "../db";
 
 describe("area matching", () => {
   it("Gulberg 3 means Gulberg 3 (written III, 3 or -III), not Gulberg 2 or DHA", () => {
@@ -112,5 +115,25 @@ describe("Google Places search", () => {
     };
     expect(await placeName(ctx, "p1")).toBe("Gulberg Luxury apartments");
     expect(mask).toBe("id,displayName");
+  });
+});
+
+describe("Google names in the list (a paid lookup each)", () => {
+  it("only a placeholder name needs Google; a name from Hunter, web research or typed in does not", () => {
+    expect(isPlaceholderName("Google Places record ChIJ123")).toBe(true);
+    expect(isPlaceholderName("Ghar47")).toBe(false);
+    expect(isPlaceholderName("Records Hotel")).toBe(false);
+  });
+
+  it("looks up only Google places that still have the placeholder name, and nothing when none do", async () => {
+    const query = vi.mocked(pool.query);
+    query.mockClear();
+    const id = "11111111-1111-1111-1111-111111111111";
+    expect(await liveNames("u", [id, "not-an-id"])).toEqual({});
+    expect(query).toHaveBeenCalledTimes(1);
+    const sql = (query.mock.calls[0][0] as any).text as string;
+    expect(sql).toContain("fields ? 'place_id'");
+    expect(sql).toContain(PLACEHOLDER_NAME_SQL);
+    expect((query.mock.calls[0][0] as any).values).toEqual(["u", [id]]);
   });
 });
