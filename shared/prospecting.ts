@@ -88,6 +88,33 @@ export function parseAmount(raw: string): number | null {
   return Math.round(base * mult);
 }
 
+/**
+ * Each location is one place, written with its city if the user gave one ("Gulberg 3, Lahore"), so a comma belongs
+ * to the place; several places are separated with ";" or new lines.
+ */
+export function parseAreas(text: string): string[] {
+  return text.split(/[;\n]/).map((x) => x.trim()).filter(Boolean);
+}
+
+/** Cities, as opposed to the areas inside them. */
+const CITIES = new Set([
+  "dubai", "abu dhabi", "sharjah", "ajman", "ras al khaimah", "riyadh", "jeddah", "doha", "london", "manchester", "birmingham",
+  "edinburgh", "new york", "los angeles", "miami", "karachi", "lahore", "islamabad", "rawalpindi", "faisalabad", "multan", "peshawar",
+]);
+
+/**
+ * An area split from its city ("Gulberg 3", "Lahore") would also search the whole city, so with exactly one city
+ * among areas the city goes back onto each area: ["Gulberg 3, Lahore"]. Places that are all cities stay as they are.
+ */
+export function joinAreasWithCity(locations: string[]): string[] {
+  const isCity = (l: string) => CITIES.has(l.trim().toLowerCase());
+  const cities = locations.filter(isCity);
+  if (cities.length !== 1 || cities.length === locations.length) return locations;
+  const city = cities[0];
+  return locations.filter((l) => !isCity(l))
+    .map((l) => (l.toLowerCase().includes(city.toLowerCase()) ? l : `${l}, ${city}`));
+}
+
 export function normalizeCriteria(raw: any): ProspectCriteria {
   const r = raw && typeof raw === "object" ? raw : {};
   const list = (v: unknown, max: number) =>
@@ -104,7 +131,7 @@ export function normalizeCriteria(raw: any): ProspectCriteria {
   const listingType = r.listingType === "rent" || r.listingType === "sale" ? r.listingType : null;
   const limit = Math.max(1, Math.min(MAX_LIMIT, Math.round(Number(r.limit) || DEFAULT_LIMIT)));
   return {
-    target, locations: list(r.locations, 10), country, propertyType, bedroomsMin, bedroomsMax, listingType,
+    target, locations: list(typeof r.locations === "string" ? parseAreas(r.locations) : r.locations, 10), country, propertyType, bedroomsMin, bedroomsMax, listingType,
     priceMin, priceMax, currency: /^[A-Za-z]{3}$/.test(str(r.currency)) ? str(r.currency).toUpperCase() : null,
     category: str(r.category, 100) || null, keywords: list(r.keywords, 10), limit,
   };
@@ -204,7 +231,7 @@ export function parseBriefRules(brief: string): { criteria: ProspectCriteria; in
 export function describeCriteria(c: ProspectCriteria): string {
   const parts: string[] = [c.target === "property_owners" ? "Property owners" : c.target === "companies" ? "Companies" : c.target === "people" ? "People" : "Businesses"];
   if (c.category) parts.push(c.category);
-  if (c.locations.length) parts.push(`${c.locations.join(", ")}${c.country ? ` (${c.country})` : ""}`);
+  if (c.locations.length) parts.push(`${c.locations.join("; ")}${c.country ? ` (${c.country})` : ""}`);
   else if (c.country) parts.push(c.country);
   if (c.propertyType) parts.push(c.propertyType);
   if (c.bedroomsMin !== null || c.bedroomsMax !== null) {
