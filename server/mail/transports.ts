@@ -30,9 +30,15 @@ const devBase = (name: string, fallback: string) => (process.env.NODE_ENV !== "p
 const newMessageId = (from: string) => `<${crypto.randomUUID()}@${from.split("@")[1] || "mail.local"}>`;
 const MAX_PER_CHECK = 50;
 
+/**
+ * nodemailer's composer, by its file: the production build runs as an ES module, where Node doesn't resolve a
+ * directory ("nodemailer/lib/mail-composer") and every reply from a connected mailbox failed.
+ */
+export const MAIL_COMPOSER_MODULE = "nodemailer/lib/mail-composer/index.js";
+
 /** RFC 822 bytes for a reply (nodemailer's composer: encoding, threading headers, our Message-ID). */
 async function compose(m: OutgoingMail, messageId: string): Promise<Buffer> {
-  const MailComposer = (await import("nodemailer/lib/mail-composer")).default as any;
+  const MailComposer = (await import(MAIL_COMPOSER_MODULE)).default as any;
   const mail = new MailComposer({
     from: m.fromName ? { name: m.fromName, address: m.from } : m.from, to: m.to, subject: m.subject, text: m.text, html: m.html, messageId,
     ...(m.inReplyTo ? { inReplyTo: m.inReplyTo } : {}), ...(m.references ? { references: m.references } : {}),
