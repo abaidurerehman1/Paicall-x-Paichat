@@ -1,6 +1,7 @@
 /**
  * One place that reaches a person on a channel, with the platform's rules applied every time:
- *   email     CMP-02 consent / suppression; the workspace's own sending domain (CMP-01) when it has one
+ *   email     CMP-02 consent / suppression; the workspace's own sending domain (CMP-01) when it has one; replies go
+ *             to the workspace's connected mailbox (Reply-To), where the Inbox reads them and CMP-05 links them
  *   sms       CMP-02 consent / suppression; "Reply STOP" on marketing texts; Twilio
  *   whatsapp  CMP-02 consent / suppression; an approved template (first contact needs one, Meta's rule)
  *   call      CAL-01/02 DNC, consent, frequency cap and the person's local calling hours; a campaign's agent
@@ -43,6 +44,17 @@ async function allowance(userId: string, category: Category): Promise<OutreachRe
   return q.ok ? null : { status: "deferred", detail: q.detail, retryAt: q.retryAt };
 }
 
+/**
+ * Where replies to outreach email should go: the workspace's connected mailbox (Inbox → Email), which the Inbox
+ * reads, so a reply reaches the conversation and its campaign (CMP-05 / PRO-07). A working one first, then the
+ * oldest. None connected: no Reply-To (replies go to the sender address).
+ */
+export async function replyToAddress(userId: string): Promise<string | null> {
+  const { rows } = await pool.query(
+    `SELECT address FROM mailboxes WHERE user_id = $1 ORDER BY (last_error IS NULL) DESC, created_at LIMIT 1`, [userId]);
+  return rows[0]?.address ?? null;
+}
+
 export async function sendEmailTo(userId: string, m: {
   to: string | null; subject: string; html: string; text: string; category: Category; reference: string; providerRef: string; metadata: Meta;
 }): Promise<OutreachResult> {
@@ -51,6 +63,7 @@ export async function sendEmailTo(userId: string, m: {
   if (!check.allowed) return { status: "skipped", detail: `Not sent: ${check.detail}` };
   const capped = await allowance(userId, m.category);
   if (capped) return capped;
+  const replyTo = await replyToAddress(userId);
   const record = (providerMessageId: string) => recordMessage({
     userId, channel: "email", threadKey: m.to!, direction: "outbound", senderType: "ai", kind: "email",
     body: `${m.subject}\n\n${m.text}`, provider: "automation", providerMessageId, deliveryStatus: "sent", metadata: m.metadata, contact: { email: m.to! },
@@ -58,7 +71,7 @@ export async function sendEmailTo(userId: string, m: {
 
   // CMP-01: from the workspace's own verified domain on the bulk stream when it has one.
   if (await sendingDomainFor(userId)) {
-    const r = await sendBulkEmail(userId, { to: m.to, subject: m.subject, html: m.html, text: m.text, category: m.category, reference: m.reference });
+    const r = await sendBulkEmail(userId, { to: m.to, subject: m.subject, html: m.html, text: m.text, category: m.category, reference: m.reference, replyTo });
     if (r.status === "blocked") return { status: "skipped", detail: `Not sent: ${r.detail}` };
     if (r.status === "throttled") return { status: "deferred", detail: "Sending limit reached – sending later", retryAt: new Date(Date.now() + r.retryAfterSeconds * 1000) };
     if (r.status === "failed") return { status: "retry", detail: `Email not sent: ${r.error}` };
@@ -67,7 +80,7 @@ export async function sendEmailTo(userId: string, m: {
   }
   // No sending domain yet: the platform sender, still with the unsubscribe link for marketing.
   const out = m.category === "marketing" ? withUnsubscribe({ html: m.html, text: m.text }, unsubscribeUrl(userId, check.address), null) : { html: m.html, text: m.text };
-  const res = await emailService.sendEmail(m.to, m.subject, out.html, undefined, { text: out.text });
+  const res = await emailService.sendEmail(m.to, m.subject, out.html, undefined, { text: out.text, ...(replyTo ? { replyTo } : {}) });
   if (!res.success) {
     return /not configured|not enabled/i.test(res.error ?? "")
       ? { status: "failed", detail: `Email is not set up: ${res.error}` }
