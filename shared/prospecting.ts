@@ -498,11 +498,32 @@ export interface ProspectDraft {
 export const DEFAULT_DAILY_CAP = 50;
 export const MAX_DAILY_CAP = 1000;
 
+/** "objectionHandling" / "opt_out" → "Objection handling" / "Opt out". */
+const sectionLabel = (key: string) => {
+  const words = key.replace(/[_-]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim().toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/**
+ * Text from an AI answer that should be text but sometimes comes structured: a list becomes numbered lines, an
+ * object ({ opening, value, … }) numbered "Section: text" lines, so a call script never shows as "[object Object]".
+ */
+export function draftText(v: unknown): string {
+  if (v === null || v === undefined) return "";
+  if (typeof v !== "object") return String(v).trim();
+  const parts: Array<[string | null, string]> = Array.isArray(v)
+    ? v.map((x) => [null, draftText(x)])
+    : Object.entries(v as Record<string, unknown>).map(([k, x]) => [sectionLabel(k), draftText(x)]);
+  return parts.filter(([, t]) => t)
+    .map(([label, t], i) => (label ? `${i + 1}. ${label}: ${t}` : /^\d+[.)]\s/.test(t) ? t : `${i + 1}. ${t}`))
+    .join("\n");
+}
+
 export function normalizeDraft(raw: any, base?: ProspectDraft): ProspectDraft {
   const r = raw && typeof raw === "object" ? raw : {};
   const b = base ?? fallbackDraft(normalizeCriteria({}), { offer: null, objective: null }, "");
   const pick = (v: unknown, d: string, max: number) => (v === undefined ? d : str(v, max) || d);
-  const text = (v: unknown, d: string, max: number) => (v === undefined ? d : String(v ?? "").trim().slice(0, max) || d);
+  const text = (v: unknown, d: string, max: number) => (v === undefined ? d : draftText(v).slice(0, max) || d);
   const channels = Array.isArray(r.channels) ? [...new Set(r.channels.filter((c: unknown) => (CHANNELS as readonly unknown[]).includes(c)))] as Channel[] : b.channels;
   const cap = r.dailyCap === undefined ? b.dailyCap : Math.max(1, Math.min(MAX_DAILY_CAP, Math.round(Number(r.dailyCap) || b.dailyCap)));
   const m = r.messages ?? {};

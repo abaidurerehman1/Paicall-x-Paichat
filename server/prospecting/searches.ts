@@ -432,7 +432,8 @@ const DRAFT_SYSTEM = `You prepare a B2B outreach campaign for a business. Answer
 Write in the brand voice given. Personalise with tokens exactly like {{contact.firstName|there}}, {{contact.company|your business}}, {{contact.customFields.area|your area}},
 {{contact.customFields.property_type|property}}, and start the first email with {{contact.customFields.intro}} on its own line (a personal opening written per prospect).
 One call to action (a short meeting). No spam phrases, no ALL CAPS, at most one exclamation mark, no link shorteners, no unsubscribe line (added automatically).
-Never invent prices, discounts, guarantees or facts that are not in the brief.`;
+Never invent prices, discounts, guarantees or facts that are not in the brief.
+Every value is plain text (a JSON string), never an object or a list: the script is one text with numbered lines.`;
 
 /** Whether WhatsApp is set up with an approved template (else the follow-up goes by SMS). */
 async function hasApprovedWhatsAppTemplate(userId: string) {
