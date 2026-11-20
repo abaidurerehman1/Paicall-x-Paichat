@@ -8,6 +8,8 @@ import { DefinitionError, settingsSchema, triggerSchema, validateGraph } from ".
 import { enrollMany, loadVersion, query } from "./engine";
 import { scheduleNext } from "./dispatcher";
 
+export const AUTOMATION_NAME_MAX = 120;
+
 export class AutomationError extends Error {
   constructor(public status: number, message: string, public nodeId?: string) {
     super(message);
@@ -63,7 +65,7 @@ function draftParts(input: any) {
   const out: Record<string, unknown> = {};
   if (input.name !== undefined) {
     const name = String(input.name ?? "").trim();
-    if (!name || name.length > 120) throw new AutomationError(400, "Name is required (up to 120 characters)");
+    if (!name || name.length > AUTOMATION_NAME_MAX) throw new AutomationError(400, `Name is required (up to ${AUTOMATION_NAME_MAX} characters)`);
     out.name = name;
   }
   if (input.description !== undefined) out.description = input.description ? String(input.description).slice(0, 1000) : null;

@@ -28,7 +28,7 @@ import { sendEmailTo, sendSmsTo, sendWhatsAppTemplateTo } from "../outreach/chan
 import { emailHtml } from "../automations/actions";
 import { enrollMany, loadContact, loadVersion } from "../automations/engine";
 import { renderTemplate } from "../automations/logic";
-import { activateAutomation, AutomationError, createAutomation, pauseAutomation, updateAutomation } from "../automations/service";
+import { activateAutomation, AUTOMATION_NAME_MAX, AutomationError, createAutomation, pauseAutomation, updateAutomation } from "../automations/service";
 import { guard, registerExecutor, registerOutcomeListener, type ExecutableRequest } from "../approvals/service";
 import { contentOf, quotaStatus } from "../messaging-limits/service";
 import {
@@ -62,6 +62,9 @@ async function row(userId: string, id: string) {
   if (!rows[0]) throw new CampaignError(404, "Campaign not found");
   return rows[0];
 }
+
+/** The automation behind a campaign: "Campaign: <name>", cut to fit the automation name limit (a long name failed the launch). */
+export const automationNameFor = (campaignName: string) => `Campaign: ${campaignName}`.slice(0, AUTOMATION_NAME_MAX).trim();
 
 const asInput = (r: any): CampaignInput => ({ name: r.name, objective: r.objective, offer: r.offer, audience: r.audience, steps: r.steps, settings: r.settings });
 
@@ -388,7 +391,7 @@ export async function launch(userId: string, id: string, raw: { scheduleAt?: unk
   const c = await checks(userId, id);
   if (!c.ok) throw new CampaignError(400, "Fix the checks before launching", c.checks.filter((x) => !x.ok && x.blocking));
   const compiled = compileCampaign(asInput(r));
-  const body = { name: `Campaign: ${r.name}`.slice(0, 200), description: "Built by the campaign builder; edit the campaign rather than this automation.", ...compiled };
+  const body = { name: automationNameFor(r.name), description: "Built by the campaign builder; edit the campaign rather than this automation.", ...compiled };
   let automationId = r.automation_id as string | null;
   try {
     if (automationId) await updateAutomation(userId, automationId, body);
