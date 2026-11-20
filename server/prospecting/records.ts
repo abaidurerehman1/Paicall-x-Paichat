@@ -28,6 +28,13 @@ export const PROSPECT_FIELDS = [
   "listing_id", "listing_url", "property_type", "bedrooms", "listing_type", "price", "currency", "area",
 ] as const;
 
+/**
+ * A prospect stored without a name it may keep (a Google place: Google's terms) is named "<source> record <id>";
+ * a name from a source that may be kept (Hunter, web research, typed in) replaces it.
+ */
+export const PLACEHOLDER_NAME_SQL = "display_name LIKE '% record%'";
+export const isPlaceholderName = (displayName: string) => displayName.includes(" record");
+
 export class ProspectSuppressedError extends ProspectPolicyError {
   constructor(hint: string, scope: "workspace" | "platform") {
     super(409, "suppressed", `${hint} opted out of prospecting${scope === "platform" ? " (platform-wide)" : ""} and can't be added`);
@@ -159,7 +166,7 @@ export async function captureProspect(userId: string, input: CaptureInput, opts:
     } else {
       await utcQuery(client,
         `UPDATE prospects SET dedupe_keys = ARRAY(SELECT DISTINCT unnest(dedupe_keys || $2::text[])),
-           display_name = CASE WHEN display_name LIKE '% record%' AND $3::text IS NOT NULL THEN $3 ELSE display_name END
+           display_name = CASE WHEN ${PLACEHOLDER_NAME_SQL} AND $3::text IS NOT NULL THEN $3 ELSE display_name END
          WHERE id = $1`, [prospectId, keys, name ?? null]);
     }
     for (const [field, value, expiresAt] of stored) {
@@ -322,6 +329,8 @@ function listRow(r: any) {
     id: r.id, kind: r.kind, displayName: r.display_name, sourceKey: r.source_key, sourceName: r.source_name, sourceUrl: r.source_url,
     capturedAt: r.captured_at, status: r.status, statusLabel: STATUS_LABEL[r.status as ProspectStatus] ?? r.status, score: r.score,
     fields, reachable, dataPoints: r.data_points, contactId: r.contact_id, nextAction: nextAction(r.status, reachable, run),
+    // Its real name can only be shown live from Google (a lookup that costs a call), until a name it may keep arrives.
+    nameFromGoogle: !!fields.place_id && isPlaceholderName(r.display_name ?? ""),
   };
 }
 

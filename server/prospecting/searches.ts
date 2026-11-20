@@ -19,7 +19,7 @@ import {
   type BriefIntent, type ProspectCriteria, type ProspectDraft,
 } from "@shared/prospecting";
 import { assertSourceUse, getSource, ProspectPolicyError, sourceApiKey } from "./policy";
-import { captureProspect, ProspectSuppressedError, importProspectFile } from "./records";
+import { captureProspect, ProspectSuppressedError, importProspectFile, PLACEHOLDER_NAME_SQL } from "./records";
 import { Meter } from "./metering";
 import { connectorFor, sourceAvailability } from "./connectors";
 import { meteredRequest, type ConnectorContext } from "./connectors/http";
@@ -362,15 +362,16 @@ const LIVE_NAMES_MAX = 50;
 const LIVE_NAMES_PARALLEL = 5;
 
 /**
- * The real names of Google Places prospects, live, for the list (Google's terms: shown, not stored — the stored
- * name is a placeholder with the place ID). Other prospects are skipped. A name that can't be fetched is left
- * out, so the list keeps the placeholder instead of failing.
+ * The real names of Google Places prospects, live, when the user asks for them in the list (Google's terms: shown,
+ * not stored — the stored name is a placeholder with the place ID). Each is a paid lookup, so prospects that already
+ * have a name they may keep (from Hunter, web research or typed in) and other prospects are skipped. A name that
+ * can't be fetched is left out, so the list keeps the placeholder instead of failing.
  */
 export async function liveNames(userId: string, ids: unknown): Promise<Record<string, string>> {
   const wanted = (Array.isArray(ids) ? ids : []).filter((id): id is string => typeof id === "string" && ID.test(id)).slice(0, LIVE_NAMES_MAX);
   if (!wanted.length) return {};
   const { rows } = await utcQuery(pool,
-    `SELECT id, fields->>'place_id' AS place_id FROM prospects WHERE user_id = $1 AND id = ANY($2::varchar[]) AND fields ? 'place_id'`,
+    `SELECT id, fields->>'place_id' AS place_id FROM prospects WHERE user_id = $1 AND id = ANY($2::varchar[]) AND fields ? 'place_id' AND ${PLACEHOLDER_NAME_SQL}`,
     [userId, wanted]);
   if (!rows.length) return {};
   const ctx = await liveContext(userId, "google_places", "details");

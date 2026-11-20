@@ -16,6 +16,9 @@
  *   Review        facts at or above the job's confidence (80) are added to the prospect at once, each with its page as
  *                 the source URL; lower ones wait in the review queue (accept / reject).
  *   Stop          Stop takes effect at once: the job is marked stopped and the page being read is aborted.
+ *   Opt-outs      an opted-out site is never read (typed in: refused at the start; a prospect's: left out; one that
+ *                 opts out while the job runs: skipped), and a fact that is itself opted out (an email or phone) is
+ *                 never kept, not even for review.
  */
 import dns from "dns/promises";
 import http from "http";
@@ -29,10 +32,11 @@ import {
   type Finding, type Page,
 } from "@shared/web-research";
 import { assertSourceUse, blockedDomains, ProspectPolicyError, PROSPECTING_USER_AGENT, type Source } from "./policy";
-import { matchingDomain } from "./identity";
+import { identifiersOfField, matchHashesOf, matchingDomain } from "./identity";
 import { captureProspect, ProspectSuppressedError } from "./records";
 import { Meter } from "./metering";
 import { aiJson, AiUnavailableError } from "./ai";
+import { findSuppression } from "./suppression";
 
 const SOURCE_KEY = "company_websites";
 const ID = /^[0-9a-f-]{36}$/i;
@@ -127,6 +131,14 @@ export async function getResearchJob(userId: string, id: string) {
   return view(rows[0]);
 }
 
+/** The opt-out covering a value of this field (a website, an email, a phone) for this workspace, if any. */
+function optOutOf(userId: string, field: string, value: string) {
+  return findSuppression(userId, matchHashesOf(identifiersOfField(field, value)));
+}
+
+const optedOutMessage = (domain: string, scope: "workspace" | "platform") =>
+  `${domain} opted out of prospecting${scope === "platform" ? " (platform-wide)" : ""}`;
+
 /**
  * Starts research on prospects' own websites (prospectIds) and / or typed-in domains. Only these sites (the
  * allow-list) are read. Fails at once when web research isn't allowed or a site is on the blocked list.
@@ -145,6 +157,13 @@ export async function createResearchJob(userId: string, raw: any) {
   for (const v of (Array.isArray(raw?.domains) ? raw.domains : String(raw?.domains ?? "").split(/[\s,]+/)).slice(0, MAX_SITES)) {
     const d = siteDomain(String(v ?? ""));
     if (d && !targets.some((t) => t.domain === d)) targets.push({ domain: d, prospectId: null });
+  }
+  // Opted-out sites are never read: one typed in is refused, a prospect's is left out.
+  for (const t of [...targets]) {
+    const out = await optOutOf(userId, "website", t.domain);
+    if (!out) continue;
+    if (!t.prospectId) throw new ProspectPolicyError(409, "suppressed", `${optedOutMessage(t.domain, out.scope)}: it can't be researched`);
+    targets.splice(targets.indexOf(t), 1);
   }
   if (!targets.length) throw new ProspectPolicyError(400, "no_sites", "Choose prospects that have a website, or enter websites to research");
   if (targets.length > MAX_SITES) throw new ProspectPolicyError(400, "too_many", `At most ${MAX_SITES} websites per job`);
@@ -289,10 +308,19 @@ async function executeResearchJobFor(job: any) {
     meter = new Meter(job.user_id, source, "research", job.search_id);
     for (const target of job.targets as Array<{ domain: string; prospectId: string | null }>) {
       if (controller.signal.aborted || (await stopped(job.id))) break;
+      const siteOptOut = await optOutOf(job.user_id, "website", target.domain); // it may have opted out since the job started
+      if (siteOptOut) {
+        progress.skipped.push({ url: target.domain, reason: optedOutMessage(target.domain, siteOptOut.scope) });
+        progress.done++;
+        await save();
+        continue;
+      }
       const pages = await readSite(job, target, source, meter, controller.signal, progress);
       if (controller.signal.aborted) break;
       if (pages.length) {
-        const findings = await extract(pages, target.domain);
+        // An opted-out email or phone is never kept, not even for review.
+        const findings: Finding[] = [];
+        for (const f of await extract(pages, target.domain)) if (!(await optOutOf(job.user_id, f.field, f.value))) findings.push(f);
         progress.found += findings.length;
         let prospectId = target.prospectId;
         if (!prospectId) {
@@ -309,9 +337,9 @@ async function executeResearchJobFor(job: any) {
             progress.skipped.push({ url: pages[0].url, reason: e.message });
           }
         }
-        for (const f of findings) {
-          const auto = !!prospectId && f.confidence >= job.min_confidence;
-          const status = auto ? await apply(job.user_id, prospectId!, f, source) : "pending";
+        // Without a prospect (it couldn't be created) the facts have nowhere to go, so none wait for review.
+        for (const f of prospectId ? findings : []) {
+          const status = f.confidence >= job.min_confidence ? await apply(job.user_id, prospectId!, f, source) : "pending";
           if (status === "added") progress.added++;
           if (status === "pending") progress.toReview++;
           await storeFinding(job, prospectId, target.domain, f, status);
