@@ -168,7 +168,8 @@ try {
   // ══ Anomaly checks ══
   await rec(TA, { type: "invoice", direction: "cost", supplierId: SUPPLIER, propertyId: VILLA, amount: 250, taxRate: 0, category: "consumables", description: "Filters", recordDate: TODAY, reference: "F-1" });
   const DUP = (await rec(TA, { type: "invoice", direction: "cost", supplierId: SUPPLIER, propertyId: VILLA, amount: 250, taxRate: 0, category: "consumables", description: "Filters", recordDate: TODAY, reference: "F-2" })).d.data.id;
-  await rec(TA, { type: "invoice", direction: "income", propertyId: VILLA, amount: 800, taxRate: 0, category: "service_income", description: "Late checkout fee", recordDate: daysAgo(20), dueDate: daysAgo(5) });
+  // Dated 40 days back: always before this month (the owner statement below counts this month only), still overdue.
+  await rec(TA, { type: "invoice", direction: "income", propertyId: VILLA, amount: 800, taxRate: 0, category: "service_income", description: "Late checkout fee", recordDate: daysAgo(40), dueDate: daysAgo(5) });
   await approvedCost(TA, T45, 300, "Duct cleaning");   // the job was finished 10 days ago, no invoice yet
   r = await call("POST", "/api/finance/checks/budgets", TA, { propertyId: VILLA, category: "maintenance", monthlyAmount: 100 });
   ok(r.s === 201, "a monthly maintenance budget for the villa", r.d);
