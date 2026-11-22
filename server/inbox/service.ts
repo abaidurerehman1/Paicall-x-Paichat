@@ -278,7 +278,8 @@ export async function panel(userId: string, conversationId: string) {
   const [contact, lead, bookings, tasks, convs] = await Promise.all([
     query(`SELECT id, display_name, first_name, last_name, company, primary_phone, primary_email, tags, consent, created_at, last_activity_at FROM global_contacts WHERE id = $1 AND user_id = $2`, [gc, userId]),
     query(`SELECT id, stage, source_type, lead_score, ai_summary, ai_next_action, created_at FROM leads WHERE global_contact_id = $1 AND user_id = $2 ORDER BY created_at DESC LIMIT 1`, [gc, userId]),
-    query(`SELECT id, appointment_date, appointment_time, service_name, status FROM appointments WHERE global_contact_id = $1 AND user_id = $2 ORDER BY appointment_date DESC, appointment_time DESC LIMIT 5`, [gc, userId]),
+    // The day and time as written (a DATE column would otherwise arrive as a UTC timestamp).
+    query(`SELECT id, to_char(appointment_date, 'YYYY-MM-DD') AS date, to_char(appointment_time, 'HH24:MI') AS time, service_name, status FROM appointments WHERE global_contact_id = $1 AND user_id = $2 ORDER BY appointment_date DESC, appointment_time DESC LIMIT 5`, [gc, userId]),
     query(`SELECT id, number, title, status, due_at FROM tasks
            WHERE contact_id = $1 AND user_id = $2 AND status IN ('pending', 'accepted', 'in_progress', 'delayed', 'blocked')
            ORDER BY due_at ASC NULLS LAST, number DESC LIMIT 10`, [gc, userId]),
@@ -291,7 +292,7 @@ export async function panel(userId: string, conversationId: string) {
       company: c.company, phone: c.primary_phone, email: c.primary_email, tags: c.tags ?? [], consent: c.consent ?? {}, since: c.created_at, lastActivityAt: c.last_activity_at,
     } : null,
     lead: lead.rows[0] ? { id: lead.rows[0].id, stage: lead.rows[0].stage, source: lead.rows[0].source_type, score: lead.rows[0].lead_score, summary: lead.rows[0].ai_summary, nextAction: lead.rows[0].ai_next_action } : null,
-    bookings: bookings.rows.map((b) => ({ id: b.id, date: b.appointment_date, time: b.appointment_time, service: b.service_name, status: b.status })),
+    bookings: bookings.rows.map((b) => ({ id: b.id, date: b.date, time: b.time, service: b.service_name, status: b.status })),
     tasks: tasks.rows.map((t) => ({ id: t.id, number: t.number, title: t.title, status: t.status, dueAt: t.due_at })),
     conversations: convs.rows.map((x) => ({ id: x.id, channel: x.channel, status: x.status, lastMessageAt: x.last_message_at, preview: x.last_message_preview })),
   };
