@@ -18,6 +18,13 @@ type Panel = {
 };
 type TimelineEvent = { id: string; at: string; channel: string; title: string; detail?: string | null; status?: string | null };
 
+/** "2026-08-31" → "31 Aug 2026" in the viewer's language; the day as booked, never shifted by time zones. */
+export function bookingDay(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  if (!y || !m || !d) return date;
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(undefined, { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return <div className="space-y-1.5"><h4 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</h4>{children}</div>;
 }
@@ -59,7 +66,7 @@ export function ContactPanel({ conversationId, onOpen, onClose }: { conversation
 
           <Section title="Bookings">
             {p.bookings.length ? p.bookings.map((b) => (
-              <div key={b.id} className="flex items-center gap-2 text-sm"><CalendarCheck className="h-3.5 w-3.5 text-muted-foreground" />{b.date} {String(b.time).slice(0, 5)}{b.service ? ` · ${b.service}` : ""}{b.status && <Badge variant="outline" className="ml-auto">{b.status}</Badge>}</div>
+              <div key={b.id} className="flex items-center gap-2 text-sm"><CalendarCheck className="h-3.5 w-3.5 text-muted-foreground" />{bookingDay(b.date)}, {b.time}{b.service ? ` · ${b.service}` : ""}{b.status && <Badge variant="outline" className="ml-auto">{b.status}</Badge>}</div>
             )) : <p className="text-sm text-muted-foreground">None</p>}
           </Section>
 

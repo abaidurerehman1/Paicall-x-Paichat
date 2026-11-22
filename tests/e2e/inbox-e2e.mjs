@@ -32,6 +32,7 @@ const WEB = one(`SELECT id FROM conversations WHERE user_id = '${A}' AND channel
 const RANIA = one(`SELECT gc_resolve('${A}', '+971501114455', 'rania@example.com', NULL, NULL, 'Rania Saleh', NULL, 'manual', false)`);
 sql(`INSERT INTO leads (user_id, source_type, first_name, last_name, phone, stage, global_contact_id) VALUES ('${A}', 'api', 'Rania', 'Saleh', '+971501114455', 'qualified', '${RANIA}')`);
 sql(`INSERT INTO tasks (user_id, number, type, title, source, created_by_type, contact_id) VALUES ('${A}', 880001, 'follow_up', 'Send Rania the brochure', 'manual', 'user', '${RANIA}')`);
+sql(`INSERT INTO appointments (id, user_id, contact_name, contact_phone, appointment_date, appointment_time, duration, service_name, status, global_contact_id) VALUES (gen_random_uuid(), '${A}', 'Rania Saleh', '+971501114455', '2026-08-31', '09:00', 30, 'Viewing', 'scheduled', '${RANIA}')`);
 const thread = (channel, sourceType, sourceId, gc, name, address, body) => {
   const id = one(`SELECT conv_upsert('${A}', '${channel}', '${sourceType}', '${sourceId}', ${gc ? `'${gc}'` : "NULL"}, '${name}', ${address ? `'${address}'` : "NULL"}, NULL, NULL, now()::timestamp)`);
   if (body) sql(`SELECT conv_add_message('${id}', '${A}', 'inbound', 'customer', NULL, '${channel === "call" ? "call" : "text"}', '${body}', '[]'::jsonb, NULL, NULL, NULL, NULL, NULL, '{}'::jsonb, 'e2e_message', gen_random_uuid()::text, now()::timestamp)`);
@@ -95,6 +96,8 @@ try {
   r = await call("GET", `/api/conversations/${SMS}/panel`, TA);
   ok(r.s === 200 && r.d.data.contact?.name === "Rania Saleh" && r.d.data.lead?.stage === "qualified" && r.d.data.tasks.some((t) => t.title === "Send Rania the brochure"),
     "the side panel shows the contact, her lead stage and her open task", r.d.data);
+  const booking = r.d.data?.bookings?.[0];
+  ok(booking?.date === "2026-08-31" && booking?.time === "09:00", "her booking shows the day and time as booked (not a UTC timestamp)", r.d.data?.bookings);
 
   // ══ Status, snooze ══
   r = await call("POST", `/api/conversations/${MAIL}/snooze`, TA, { until: new Date(Date.now() - 60000).toISOString() });
