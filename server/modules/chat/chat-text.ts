@@ -97,6 +97,30 @@ Human team members of the business also replied in this conversation; their mess
 export const NO_CONTEXT_REPLY =
   "I don't have information about that in my knowledge base. Please ask something related to your uploaded documents.";
 
+/**
+ * What a customer sees on WhatsApp, SMS, Messenger, Instagram or email when the AI has no answer: the internal
+ * wording above ("…your uploaded documents") is never sent to them.
+ */
+export const CUSTOMER_NO_ANSWER_REPLY =
+  "Thanks for your message! I don't have the details on that right now. Could you tell me a little more about what you're looking for, or would you like one of our team to get back to you?";
+
+/** The AI had no answer (either wording: the customer one is what earlier replies were stored as). */
+export const isNoAnswerReply = (text: unknown): boolean => text === NO_CONTEXT_REPLY || text === CUSTOMER_NO_ANSWER_REPLY;
+
+/** The text to send a customer: the internal "no answer" wording replaced by the customer one. */
+export const forCustomer = (text: string): string => (isNoAnswerReply(text) ? CUSTOMER_NO_ANSWER_REPLY : text);
+
+/** How many of the latest replies (rows oldest first) were "no answer" in a row, for the low-confidence handover. */
+export function noAnswerStreak(rows: Array<{ direction: string; body: unknown }>): number {
+  let misses = 0;
+  for (let k = rows.length - 1; k >= 0; k--) {
+    if (rows[k].direction !== "outbound") continue;
+    if (!isNoAnswerReply(rows[k].body)) break;
+    misses++;
+  }
+  return misses;
+}
+
 export const DOCS_ONLY_SYSTEM_PROMPT =
   "You are a helpful assistant for this business. Answer only using the business details and documents in your knowledge base. If the answer is not there, say you do not have that information. Do not invent facts.";
 

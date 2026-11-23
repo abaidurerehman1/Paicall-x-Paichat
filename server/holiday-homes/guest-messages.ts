@@ -17,7 +17,7 @@ import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import { recordMessage } from "../services/conversations";
 import { runChat } from "../modules/chat/chat-engine";
-import { NO_CONTEXT_REPLY } from "../modules/chat/chat-text";
+import { forCustomer, isNoAnswerReply, noAnswerStreak } from "../modules/chat/chat-text";
 import { detectHandover } from "../handover/detect";
 import { getHandoverSettings, isAiPaused, startHandover } from "../handover/service";
 import { propertyKnowledge } from "./properties";
@@ -216,19 +216,13 @@ async function answer(userId: string, conversationId: string, chatbotId: string,
   const result: any = await runChat({ chatbotId, messages, trustedChannel: true, stream: false, conversationHasStaff: hasStaff, extraContext });
   const text = String(result?.response ?? "").trim();
   if (!text) return;
-  if (text === NO_CONTEXT_REPLY) {
+  if (isNoAnswerReply(text)) {
     const handover = await getHandoverSettings(userId);
-    if (handover.enabled && handover.onLowConfidence) {
-      let misses = 0;
-      for (let i = rows.length - 1; i >= 0; i--) {
-        if (rows[i].direction === "outbound") { if (rows[i].body === NO_CONTEXT_REPLY) misses++; else break; }
-      }
-      if (misses + 1 >= handover.lowConfidenceAfter) {
-        await sendGuestMessage(userId, conversationId, handover.message, { senderType: "system", metadata: { source: "handover", event: "started", reason: "low_confidence" } })
-          .catch((e) => console.warn("[Guest messages] handover notice not sent:", e?.message ?? e));
-        await startHandover({ userId, conversationId, reason: "low_confidence", detail: "The AI could not answer" });
-        return;
-      }
+    if (handover.enabled && handover.onLowConfidence && noAnswerStreak(rows) + 1 >= handover.lowConfidenceAfter) {
+      await sendGuestMessage(userId, conversationId, handover.message, { senderType: "system", metadata: { source: "handover", event: "started", reason: "low_confidence" } })
+        .catch((e) => console.warn("[Guest messages] handover notice not sent:", e?.message ?? e));
+      await startHandover({ userId, conversationId, reason: "low_confidence", detail: "The AI could not answer" });
+      return;
     }
   }
   // Staff may have taken over while the AI was thinking.
@@ -236,8 +230,8 @@ async function answer(userId: string, conversationId: string, chatbotId: string,
   if (isAiPaused(fresh[0])) return;
   // HHO-05 approval mode: the host checks the AI's reply before the guest sees it.
   if (settings.concierge.enabled && settings.concierge.approvalMode) {
-    await holdReply(userId, conversationId, reservationId, text);
+    await holdReply(userId, conversationId, reservationId, forCustomer(text));
     return;
   }
-  await sendGuestMessage(userId, conversationId, text, { senderType: "ai", metadata: { source: "ai", chatbotId } });
+  await sendGuestMessage(userId, conversationId, forCustomer(text), { senderType: "ai", metadata: { source: "ai", chatbotId } });
 }
