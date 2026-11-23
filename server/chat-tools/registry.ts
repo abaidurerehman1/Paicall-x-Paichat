@@ -121,6 +121,9 @@ async function createLead(ctx: ToolContext, a: Record<string, any>): Promise<Too
     name: str(a.name, 100), phone, email, company: str(a.company, 200), message: str(a.message, 2000), product: str(a.interest, 100),
     budget: str(a.budget, 40), channel: ctx.channel,
   };
+  // On Messenger / Instagram (and a website chat already linked to someone) the conversation has a contact without
+  // this phone / email: it goes on that contact first, so the lead is that person's, not a new separate contact.
+  await addToConversationContact(ctx, { phone: ctx.contactPhone ? null : phone, email });
   // One lead per conversation: later calls update it (and phone / email dedupe still applies).
   const r = await ingestLead(ctx.userId, source, raw, {
     conversationId: ctx.conversationId, ...(ctx.conversationId ? { externalRef: `chat_conversation:${ctx.conversationId}` } : {}),
@@ -131,6 +134,22 @@ async function createLead(ctx: ToolContext, a: Record<string, any>): Promise<Too
       [ctx.conversationId, ctx.userId, r.contactId]);
   }
   return { ok: true, message: r.created ? "Saved their details; the team will follow up." : "Updated their details.", data: { leadId: r.leadId, created: r.created } };
+}
+
+/** The phone / email a person gave in a chat, on the contact the conversation already belongs to (if any). */
+async function addToConversationContact(ctx: ToolContext, given: { phone: string | null; email: string | null }) {
+  if (!ctx.conversationId || (!given.phone && !given.email)) return;
+  const { rows } = await utcQuery(pool, `SELECT global_contact_id FROM conversations WHERE id = $1 AND user_id = $2`, [ctx.conversationId, ctx.userId]);
+  const contactId: string | null = rows[0]?.global_contact_id ?? null;
+  if (!contactId) return;
+  const { addIdentity, GlobalContactError } = await import("../services/global-contacts");
+  for (const [type, value] of [["phone", given.phone], ["email", given.email]] as const) {
+    if (!value) continue;
+    // Already on this contact, or someone else's (left to the lead's phone / email matching, as before): not an error.
+    await addIdentity(ctx.userId, contactId, { type, value }, ctx.channel).catch((e) => {
+      if (!(e instanceof GlobalContactError)) throw e;
+    });
+  }
 }
 
 async function lookupBooking(ctx: ToolContext, a: Record<string, any>): Promise<ToolOutcome> {

@@ -304,8 +304,11 @@ export async function updateContact(userId: string, id: string, input: any) {
   return getContact(userId, row.id);
 }
 
-/** Add a phone / email. If it already belongs to another contact, answer 409 with that contact so the UI can offer a merge. */
-export async function addIdentity(userId: string, id: string, input: { type?: unknown; value?: unknown }) {
+/**
+ * Add a phone / email. If it already belongs to another contact, answer 409 with that contact so the UI can offer a
+ * merge. `source` records where it came from: typed in by a person ("manual"), or the channel a customer gave it on.
+ */
+export async function addIdentity(userId: string, id: string, input: { type?: unknown; value?: unknown }, source = "manual") {
   const row = await getOwned(userId, id);
   if (row.merged_into_id) throw new GlobalContactError(409, "This contact was merged into another one");
   const type = String(input?.type || "");
@@ -328,8 +331,8 @@ export async function addIdentity(userId: string, id: string, input: { type?: un
   }
   await pool.query(
     `INSERT INTO global_contact_identities (contact_id, user_id, type, value, match_key, is_primary, source)
-     VALUES ($1, $2, $3, $4, $5, NOT EXISTS (SELECT 1 FROM global_contact_identities WHERE contact_id = $1 AND type = $3), 'manual')`,
-    [row.id, userId, type, k[0].value, k[0].key],
+     VALUES ($1, $2, $3, $4, $5, NOT EXISTS (SELECT 1 FROM global_contact_identities WHERE contact_id = $1 AND type = $3), $6)`,
+    [row.id, userId, type, k[0].value, k[0].key, source],
   );
   await refreshPrimary(row.id);
   return getContact(userId, row.id);
