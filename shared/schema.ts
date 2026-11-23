@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { pgTable, text, varchar, integer, timestamp, boolean, jsonb, decimal, doublePrecision, serial, date, time, unique, uniqueIndex, index, uuid, check, real, primaryKey, vector, foreignKey, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
+import { NEW_LEADS_COLUMN, NEW_LEADS_LABEL, NEW_LEADS_COLOR } from "./crm-board";
 
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -4592,6 +4593,22 @@ export const AI_CATEGORY_PRIORITY: AILeadCategory[] = [
   AI_LEAD_CATEGORIES.HOT,
   AI_LEAD_CATEGORIES.WARM,
 ];
+
+// The CRM board's columns: New (leads not categorised yet, see shared/crm-board.ts), then the AI categories.
+export { NEW_LEADS_COLUMN };
+export type BoardColumn = AILeadCategory | typeof NEW_LEADS_COLUMN;
+export const BOARD_COLUMNS: BoardColumn[] = [NEW_LEADS_COLUMN, ...AI_CATEGORY_PRIORITY];
+
+/** A board column from a request (a category, or "new"); anything else null. */
+export function boardColumnOf(value: unknown): BoardColumn | null {
+  return (BOARD_COLUMNS as unknown[]).includes(value) ? (value as BoardColumn) : null;
+}
+
+/** The category a lead gets in this column: "new" clears it. */
+export const categoryOfColumn = (column: BoardColumn): AILeadCategory | null => (column === NEW_LEADS_COLUMN ? null : column);
+
+export const boardColumnLabel = (column: BoardColumn): string => (column === NEW_LEADS_COLUMN ? NEW_LEADS_LABEL : AI_CATEGORY_LABELS[column]);
+export const boardColumnColor = (column: BoardColumn): string => (column === NEW_LEADS_COLUMN ? NEW_LEADS_COLOR : AI_CATEGORY_COLORS[column]);
 
 // Auto-categorization function - determines the AI category for a lead
 export function determineAICategory(lead: {

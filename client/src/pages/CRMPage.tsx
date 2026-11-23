@@ -28,8 +28,9 @@ import {
   TrendingUp, TrendingDown, Minus, Clock, Flame, UserX, PhoneMissed,
   ClipboardCheck, UserCheck, ArrowDownUp, PhoneCall, Zap, Palette, Check,
   History, Tag, Trash2, BarChart3, Square, CheckSquare, X, Megaphone, PhoneIncoming,
-  GripVertical, Settings, EyeOff, Eye, SlidersHorizontal
+  GripVertical, Settings, EyeOff, Eye, SlidersHorizontal, Inbox
 } from "lucide-react";
+import { NEW_LEADS_COLUMN, NEW_LEADS_LABEL, NEW_LEADS_COLOR } from "@shared/crm-board";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
@@ -118,8 +119,9 @@ interface IncomingConnection {
   phoneNumberId: string;
 }
 
-// AI Lead Categories - only show qualified prospects
+// The board's columns: New (leads not categorised yet, e.g. from email, Messenger or lead ads), then the AI categories
 const AI_CATEGORIES = [
+  { id: NEW_LEADS_COLUMN, label: NEW_LEADS_LABEL, color: NEW_LEADS_COLOR, icon: Inbox },
   { id: "appointment_booked", label: "Appointment Booked", color: "#10B981", icon: Calendar },
   { id: "form_submitted", label: "Form Submitted", color: "#3B82F6", icon: ClipboardCheck },
   { id: "call_transfer", label: "Call Transfer", color: "#8B5CF6", icon: PhoneForwarded },
@@ -1390,8 +1392,10 @@ export default function CRMPage() {
 
   // Compute ordered categories based on preferences (excluding hidden ones)
   const orderedCategories = useMemo(() => {
-    const defaultOrder = AI_CATEGORIES.map(c => c.id);
-    const order = categoryPreferences?.columnOrder || defaultOrder;
+    const defaultOrder: string[] = AI_CATEGORIES.map(c => c.id);
+    const saved = categoryPreferences?.columnOrder || defaultOrder;
+    // New is always on the board, first unless the user moved it (orders saved before it existed don't have it).
+    const order = saved.includes(NEW_LEADS_COLUMN) ? saved : [NEW_LEADS_COLUMN, ...saved];
     const hiddenCategories = categoryPreferences?.hiddenCategories ?? [];
 
     return order
@@ -1537,7 +1541,7 @@ export default function CRMPage() {
 
         // Add the lead to the target category
         if (movedLead && newData.columns[aiCategory]) {
-          const updatedLead = { ...movedLead, aiCategory };
+          const updatedLead = { ...movedLead, aiCategory: aiCategory === NEW_LEADS_COLUMN ? null : aiCategory };
           newData.columns[aiCategory] = {
             ...newData.columns[aiCategory],
             leads: [updatedLead, ...newData.columns[aiCategory].leads],
@@ -1920,7 +1924,7 @@ export default function CRMPage() {
     // set aiCategoryFilter but this memo never applied it, so the List view kept showing
     // every lead and only the Kanban column's border highlight actually responded.
     if (aiCategoryFilter !== "all") {
-      result = result.filter(lead => lead.aiCategory === aiCategoryFilter);
+      result = result.filter(lead => (lead.aiCategory ?? NEW_LEADS_COLUMN) === aiCategoryFilter);
     }
 
     // Channel (same rule as the server, server/storage/crm-storage.ts channelConditions): calls match the campaign /
@@ -2092,7 +2096,7 @@ export default function CRMPage() {
           />
 
           {/* Stats Cards Row - Lead Counts by Category */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
             {/* All Leads Card */}
             <Card
               className={`cursor-pointer transition-all hover-elevate ${aiCategoryFilter === "all" ? "ring-2 ring-primary bg-primary/5" : "bg-card/50"}`}

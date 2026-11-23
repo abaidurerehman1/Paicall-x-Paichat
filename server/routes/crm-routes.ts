@@ -9,7 +9,7 @@
 import { Router, Request, Response } from "express";
 import { isLeadChannel, type LeadChannel } from "@shared/inbound";
 import { CRMStorage, DEFAULT_STAGES } from "../storage/crm-storage";
-import { insertLeadSchema, insertLeadStageSchema, insertLeadNoteSchema, AI_LEAD_CATEGORIES, AI_CATEGORY_LABELS, AI_CATEGORY_COLORS, AI_CATEGORY_PRIORITY, determineAICategory, type AILeadCategory } from "@shared/schema";
+import { insertLeadSchema, insertLeadStageSchema, insertLeadNoteSchema, AI_CATEGORY_LABELS, AI_CATEGORY_COLORS, AI_CATEGORY_PRIORITY, determineAICategory, type AILeadCategory, BOARD_COLUMNS, NEW_LEADS_COLUMN, boardColumnOf, boardColumnLabel, boardColumnColor, categoryOfColumn } from "@shared/schema";
 import { z } from "zod";
 import { createRateLimiter } from "../middleware/rateLimiter";
 // Team Management - uses adapter for optional plugin loading
@@ -349,7 +349,7 @@ router.get("/leads/categorized", requireAuth, async (req: AuthRequest, res: Resp
     const prefs = await CRMStorage.getCategoryPreferences(req.userId!);
 
     const result = await CRMStorage.getPaginatedLeadsByCategory(req.userId!, {
-      aiCategory: aiCategory as AILeadCategory | undefined,
+      aiCategory: boardColumnOf(aiCategory) ?? undefined,
       sourceType: channelOf(sourceType),
       sourceId: sourceId === "all" ? undefined : sourceId as string | undefined,
       search: search as string | undefined,
@@ -385,19 +385,21 @@ router.get("/leads/category-counts", requireAuth, async (req: AuthRequest, res: 
     };
     // "All Leads" is every lead in the list, not the sum of the categories: a lead no call has categorised yet
     // (website chat, a form, an import) is in the list and must be counted.
-    const [counts, total] = await Promise.all([
+    const [categorized, total, uncategorized] = await Promise.all([
       CRMStorage.getLeadCountsByCategory(req.userId!, { ...scope, hiddenCategories: prefs?.hiddenCategories ?? [] }),
       CRMStorage.countAllLeads(req.userId!, scope),
+      CRMStorage.countAllLeads(req.userId!, { ...scope, uncategorizedOnly: true }),
     ]);
+    const counts = { [NEW_LEADS_COLUMN]: uncategorized, ...categorized };
 
     res.json({
       counts,
       total,
-      categories: AI_CATEGORY_PRIORITY.map(cat => ({
-        id: cat,
-        label: AI_CATEGORY_LABELS[cat],
-        color: AI_CATEGORY_COLORS[cat],
-        count: counts[cat],
+      categories: BOARD_COLUMNS.map(column => ({
+        id: column,
+        label: boardColumnLabel(column),
+        color: boardColumnColor(column),
+        count: counts[column],
       })),
     });
   } catch (error: any) {
@@ -421,9 +423,9 @@ router.get("/leads/ai-kanban", requireAuth, async (req: AuthRequest, res: Respon
     const hideLeadsWithoutPhone = prefs?.hideLeadsWithoutPhone ?? false;
     const hiddenCategories = prefs?.hiddenCategories ?? [];
 
-    // Fetch leads for each category in parallel
+    // Fetch leads for each column in parallel: New (not categorised yet), then the AI categories
     const categoryResults = await Promise.all(
-      AI_CATEGORY_PRIORITY.map(async (category) => {
+      BOARD_COLUMNS.map(async (category) => {
         const result = await CRMStorage.getLeadsByAICategory(req.userId!, category, {
           sourceType: channelOf(sourceType),
           sourceId: sourceId === "all" ? undefined : sourceId as string | undefined,
@@ -438,8 +440,8 @@ router.get("/leads/ai-kanban", requireAuth, async (req: AuthRequest, res: Respon
 
         return {
           category,
-          label: AI_CATEGORY_LABELS[category],
-          color: AI_CATEGORY_COLORS[category],
+          label: boardColumnLabel(category),
+          color: boardColumnColor(category),
           leads: enrichedLeads,
           total: result.total,
           hasMore: result.hasMore,
@@ -455,7 +457,7 @@ router.get("/leads/ai-kanban", requireAuth, async (req: AuthRequest, res: Respon
         hasMore: result.hasMore,
       };
       return acc;
-    }, {} as Record<AILeadCategory, { leads: any[]; total: number; hasMore: boolean }>);
+    }, {} as Record<string, { leads: any[]; total: number; hasMore: boolean }>);
 
     res.json({
       categories: categoryResults.map(r => ({
@@ -477,16 +479,15 @@ router.get("/leads/ai-kanban", requireAuth, async (req: AuthRequest, res: Respon
  */
 router.get("/leads/ai-kanban/:category", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
-    const { category } = req.params;
     const { sourceType, sourceId, limit, offset } = req.query;
-
-    if (!Object.values(AI_LEAD_CATEGORIES).includes(category as AILeadCategory)) {
+    const category = boardColumnOf(req.params.category);
+    if (!category) {
       return res.status(400).json({ error: "Invalid category" });
     }
 
     const result = await CRMStorage.getLeadsByAICategory(
       req.userId!,
-      category as AILeadCategory,
+      category,
       {
         sourceType: channelOf(sourceType),
         sourceId: sourceId === "all" ? undefined : sourceId as string | undefined,
@@ -511,9 +512,9 @@ router.get("/leads/ai-kanban/:category", requireAuth, async (req: AuthRequest, r
 router.patch("/leads/:id/ai-category", requireAuth, async (req: AuthRequest, res: Response) => {
   try {
     const { id } = req.params;
-    const { aiCategory } = req.body;
-
-    if (!aiCategory || !Object.values(AI_LEAD_CATEGORIES).includes(aiCategory)) {
+    // A category, or "new" (back to the board's New column: no category).
+    const column = boardColumnOf(req.body?.aiCategory);
+    if (!column) {
       return res.status(400).json({ error: "Invalid AI category" });
     }
 
@@ -522,7 +523,7 @@ router.patch("/leads/:id/ai-category", requireAuth, async (req: AuthRequest, res
       return res.status(404).json({ error: "Lead not found" });
     }
 
-    const updatedLead = await CRMStorage.updateLead(id, req.userId!, { aiCategory });
+    const updatedLead = await CRMStorage.updateLead(id, req.userId!, { aiCategory: categoryOfColumn(column) });
 
     // Log activity
     await CRMStorage.createActivity({
@@ -530,7 +531,7 @@ router.patch("/leads/:id/ai-category", requireAuth, async (req: AuthRequest, res
       userId: req.userId!,
       activityType: "stage_change",
       title: "Category Changed",
-      description: `Lead moved to ${aiCategory.replace(/_/g, " ")}`,
+      description: `Lead moved to ${boardColumnLabel(column)}`,
     });
 
     res.json(updatedLead);
@@ -724,7 +725,8 @@ router.post("/leads/bulk/ai-category", requireAuth, bulkActionRateLimiter, async
       return res.status(400).json({ error: `Too many leads in one request (max ${MAX_BULK_IDS})` });
     }
 
-    if (!Object.values(AI_LEAD_CATEGORIES).includes(aiCategory)) {
+    const column = boardColumnOf(aiCategory);
+    if (!column) {
       return res.status(400).json({ error: "Invalid AI category" });
     }
 
@@ -732,13 +734,13 @@ router.post("/leads/bulk/ai-category", requireAuth, bulkActionRateLimiter, async
     for (const id of dedupeLeadIds(ids)) {
       const lead = await CRMStorage.getLeadById(id, req.userId!);
       if (lead) {
-        await CRMStorage.updateLead(id, req.userId!, { aiCategory });
+        await CRMStorage.updateLead(id, req.userId!, { aiCategory: categoryOfColumn(column) });
         await CRMStorage.createActivity({
           leadId: id,
           userId: req.userId!,
           activityType: "stage_change",
           title: "Category Changed",
-          description: `Lead moved to ${aiCategory.replace(/_/g, " ")}`,
+          description: `Lead moved to ${boardColumnLabel(column)}`,
         });
         updated++;
       }

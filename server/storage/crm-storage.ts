@@ -7,9 +7,9 @@
  */
 
 import { db } from "../db";
-import { leads, leadStages, leadNotes, leadActivities, campaigns, incomingConnections, calls, plivoCalls, twilioOpenaiCalls, users, AI_LEAD_CATEGORIES, type AILeadCategory, crmCategoryPreferences } from "@shared/schema";
+import { leads, leadStages, leadNotes, leadActivities, campaigns, incomingConnections, calls, plivoCalls, twilioOpenaiCalls, users, AI_LEAD_CATEGORIES, type AILeadCategory, NEW_LEADS_COLUMN, type BoardColumn, crmCategoryPreferences } from "@shared/schema";
 import type { Lead, InsertLead, LeadStage, InsertLeadStage, LeadNote, InsertLeadNote, LeadActivity, InsertLeadActivity, CrmCategoryPreferences } from "@shared/schema";
-import { eq, and, desc, asc, sql, ilike, or, inArray, notInArray, gte, lte, count, isNotNull, type SQL } from "drizzle-orm";
+import { eq, and, desc, asc, sql, ilike, or, inArray, notInArray, gte, lte, count, isNotNull, isNull, type SQL } from "drizzle-orm";
 import type { LeadChannel } from "@shared/inbound";
 
 // Default stages with colors (created per user on first access)
@@ -312,9 +312,11 @@ export class CRMStorage {
    */
   static async countAllLeads(
     userId: string,
-    options: { sourceType?: LeadChannel; sourceId?: string; hideLeadsWithoutPhone?: boolean } = {},
+    options: { sourceType?: LeadChannel; sourceId?: string; hideLeadsWithoutPhone?: boolean; uncategorizedOnly?: boolean } = {},
   ): Promise<number> {
     const conditions = [...this.buildLeadsConditions(userId, { hideLeadsWithoutPhone: options.hideLeadsWithoutPhone }), ...channelConditions(options.sourceType, options.sourceId)];
+    // The board's "New" column: leads no call or qualification has categorised yet.
+    if (options.uncategorizedOnly) conditions.push(isNull(leads.aiCategory));
     const [row] = await db.select({ count: count() }).from(leads).where(and(...conditions));
     return row?.count || 0;
   }
@@ -400,13 +402,14 @@ export class CRMStorage {
 
   /**
    * Get paginated leads filtered by AI category
-   * Only returns leads that have been categorized (not null aiCategory)
+   * Only returns leads that have been categorized (not null aiCategory), or with aiCategory "new" only the ones that
+   * haven't been (the board's New column).
    * Now also respects user's filter preferences (hideLeadsWithoutPhone, hiddenCategories)
    */
   static async getPaginatedLeadsByCategory(
     userId: string,
     options: {
-      aiCategory?: AILeadCategory;
+      aiCategory?: BoardColumn;
       sourceType?: LeadChannel;
       sourceId?: string;
       search?: string;
@@ -420,12 +423,13 @@ export class CRMStorage {
     const limit = options.limit || 50;
     const offset = options.offset || 0;
 
+    const uncategorized = options.aiCategory === NEW_LEADS_COLUMN;
     const conditions = [
       eq(leads.userId, userId),
-      isNotNull(leads.aiCategory), // Only categorized leads
+      uncategorized ? isNull(leads.aiCategory) : isNotNull(leads.aiCategory),
     ];
 
-    if (options.aiCategory) {
+    if (options.aiCategory && !uncategorized) {
       conditions.push(eq(leads.aiCategory, options.aiCategory));
     }
 
@@ -437,7 +441,7 @@ export class CRMStorage {
       }
       // When fetching all categories (no specific aiCategory), exclude hidden ones
       if (!options.aiCategory) {
-        conditions.push(notInArray(leads.aiCategory, options.hiddenCategories as AILeadCategory[]));
+        conditions.push(notInArray(leads.aiCategory, options.hiddenCategories.filter((c) => c !== NEW_LEADS_COLUMN) as AILeadCategory[]));
       }
     }
 
@@ -526,9 +530,10 @@ export class CRMStorage {
       conditions.push(sql`LOWER(TRIM(${leads.phone})) != 'unknown'`);
     }
 
-    // Exclude hidden categories from the query for efficiency
-    if (options?.hiddenCategories && options.hiddenCategories.length > 0) {
-      conditions.push(notInArray(leads.aiCategory, options.hiddenCategories as AILeadCategory[]));
+    // Exclude hidden categories from the query for efficiency ("new" is a board column, not a stored category)
+    const hidden = (options?.hiddenCategories ?? []).filter((c) => c !== NEW_LEADS_COLUMN);
+    if (hidden.length > 0) {
+      conditions.push(notInArray(leads.aiCategory, hidden as AILeadCategory[]));
     }
 
     conditions.push(...channelConditions(options?.sourceType, options?.sourceId));
@@ -567,7 +572,7 @@ export class CRMStorage {
    */
   static async getLeadsByAICategory(
     userId: string,
-    category: AILeadCategory,
+    category: BoardColumn,
     options?: {
       sourceType?: LeadChannel;
       sourceId?: string;
