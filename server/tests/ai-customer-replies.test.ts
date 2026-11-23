@@ -64,6 +64,16 @@ describe("(a) what the AI reads from an email", () => {
   });
 });
 
+describe("formatting on plain-text channels", () => {
+  it("Messenger gets the answer without Markdown markers", async () => {
+    h.stored = [{ direction: "inbound", sender_type: "contact", body: "What do you offer?" }];
+    h.reply = "We offer:\n1. **Short Stays** in *Dubai*\n2. **Property Management**";
+    h.sent = [];
+    await answerNow(input("messenger"));
+    expect(h.sent[0].text).toBe("We offer:\n1. Short Stays in Dubai\n2. Property Management");
+  });
+});
+
 describe("(b) when the AI has no answer", () => {
   beforeEach(() => { h.sent = []; h.handedOver = []; });
 

@@ -16,6 +16,7 @@ import { detectHandover } from "../handover/detect";
 import { getHandoverSettings, isAiPaused, startHandover } from "../handover/service";
 import { answerSources } from "@shared/knowledge";
 import { withoutSubject } from "@shared/mail";
+import { formatReply } from "@shared/chat-format";
 
 export type AnswerChannel = "sms" | "messenger" | "instagram" | "email";
 
@@ -103,7 +104,8 @@ async function answerFor(i: AnswerInput) {
   if (isAiPaused(await conversation(i.conversationId))) return;
   // AGT-04: the knowledge documents the answer came from (shown in the Inbox); a "no answer" has none.
   const sources = noAnswer ? [] : answerSources(result?.sources);
-  await i.send(forCustomer(text), "ai", { source: "ai", chatbotId: i.chatbotId, ...(sources.length ? { sources } : {}) });
+  // These channels show plain text: no Markdown markers ("**", "###") reach the customer.
+  await i.send(formatReply(forCustomer(text), "plain"), "ai", { source: "ai", chatbotId: i.chatbotId, ...(sources.length ? { sources } : {}) });
 }
 
 async function handOver(i: AnswerInput, hit: { reason: any; detail: string }, notice: string) {

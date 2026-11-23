@@ -19,6 +19,7 @@ import { pool } from "../db";
 import { importPlugin } from "../utils/plugin-import";
 import { runChat } from "../modules/chat/chat-engine";
 import { forCustomer, getOpenAIBaseUrl, getOpenAIKey, isNoAnswerReply, noAnswerStreak } from "../modules/chat/chat-text";
+import { formatReply } from "@shared/chat-format";
 import { detectHandover } from "../handover/detect";
 import { getHandoverSettings, isAiPaused, startHandover } from "../handover/service";
 import { addDnc } from "../calling/dnc";
@@ -36,6 +37,9 @@ const STOP = /^\s*(stop|stop all|unsubscribe|cancel|end|quit|opt[\s-]?out)\s*[.!
 const START = /^\s*(start|unstop|subscribe|opt[\s-]?in)\s*[.!]*\s*$/i;
 const MEDIA_TYPES = new Set(["image", "audio", "video", "document", "sticker"]);
 const DEBOUNCE_MS = Number(process.env.WHATSAPP_AI_DEBOUNCE_MS) || 1200;
+/** How the AI writes on WhatsApp (the other channels have theirs); any Markdown it still uses is converted on sending. */
+const WHATSAPP_STYLE =
+  "You are replying on WhatsApp: friendly and short (2–5 sentences, or a short list). No Markdown: for bold use *one asterisk on each side*, no headings or tables, and write links as plain URLs.";
 export const MEDIA_ROOT = path.join(process.cwd(), "data", "whatsapp-media");
 
 const plugin = async () => {
@@ -177,7 +181,8 @@ async function answer(e: InboundEvent) {
 
   // INB-06: the AI asks the lead's open qualification questions.
   const { qualificationPrompt } = await import("../inbound/qualification");
-  const instructions = await qualificationPrompt(e.userId, conv.global_contact_id ?? null).catch(() => null);
+  const qualify = await qualificationPrompt(e.userId, conv.global_contact_id ?? null).catch(() => null);
+  const instructions = [WHATSAPP_STYLE, qualify].filter(Boolean).join("\n\n");
   const result: any = await runChat({
     chatbotId: ai.chatbotId!, messages, trustedChannel: true, stream: false, conversationHasStaff: hasStaff, instructions,
     // CHT-06: the chatbot's actions, with the number they wrote from as their verified phone.
@@ -202,7 +207,8 @@ async function answer(e: InboundEvent) {
   // AGT-04: the knowledge documents the answer came from (shown in the Inbox); a "no answer" has none.
   const { answerSources } = await import("@shared/knowledge");
   const sources = noAnswer ? [] : answerSources(result?.sources);
-  await sendAndStore(e, forCustomer(text), "agent", { source: "ai", chatbotId: ai.chatbotId, ...(sources.length ? { sources } : {}) });
+  // WhatsApp shows its own formatting (*bold*), not Markdown ("**bold**").
+  await sendAndStore(e, formatReply(forCustomer(text), "whatsapp"), "agent", { source: "ai", chatbotId: ai.chatbotId, ...(sources.length ? { sources } : {}) });
 }
 
 async function handOver(e: InboundEvent, conversationId: string, hit: { reason: any; detail: string }, notice: string) {
