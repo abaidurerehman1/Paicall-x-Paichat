@@ -112,6 +112,8 @@ export interface IntegrationProvider {
   sync?(ctx: ProviderContext, mode: "full" | "incremental", cursor: Record<string, unknown> | null): Promise<SyncResult>;
   /** Minutes between scheduled syncs (default 15). */
   syncIntervalMinutes?: number;
+  /** Seconds between scheduled syncs, for providers that must feel live (mailboxes); wins over the minutes. */
+  syncIntervalSeconds?: number;
 
   /** Optional: after (re)connecting, e.g. register webhooks at the provider. Failures are logged, not fatal. */
   onConnected?(ctx: ProviderContext): Promise<void>;
