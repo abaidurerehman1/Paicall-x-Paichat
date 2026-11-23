@@ -5,7 +5,9 @@
  *
  *   start    a fenced context (./chrome.ts) on the provider's sign-in page; one window per account, a few per server;
  *            closed after 10 minutes
- *   frames   the page as JPEG frames (Chrome's screencast) to the owner's socket (./realtime.ts)
+ *   frames   the page as JPEG frames (Chrome's screencast) to the owner's socket (./realtime.ts): scaled down, at most
+ *            10 a second (Chrome makes the next one only after the last is acknowledged), so a small server and a
+ *            slow connection keep up
  *   input    clicks, typing, a few keys and scrolling from the owner, applied to the page
  *   finish   provider.identify(): signed in → the session is stored (connectWithBrowserSession); not yet → keep going
  *   cancel   closes the window; nothing is stored
@@ -18,6 +20,9 @@ import { openSessionContext, VIEWPORT } from "./chrome";
 
 const SESSION_TTL_MS = 10 * 60_000;
 const MAX_WINDOWS = 3;
+/** The live picture: smaller than the page and compressed (clicks are fractions, so the size doesn't matter). */
+const SCREENCAST = { format: "jpeg", quality: 55, maxWidth: 1024, maxHeight: 640, everyNthFrame: 1 } as const;
+const MIN_FRAME_MS = 100;
 const KEYS = new Set(["Enter", "Tab", "Backspace", "Delete", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"]);
 
 export type LiveMessage =
@@ -92,9 +97,15 @@ export async function startLiveLogin(userId: string, providerId: string): Promis
     s.timer.unref?.();
     notify = (host) => emit(s, { type: "notice", message: `Only ${p.name}'s own pages open here (${host} was not opened).` });
     sessions.set(s.id, s);
+    let lastAck = 0;
     cdp.on("Page.screencastFrame", (f: any) => {
       emit(s, { type: "frame", data: f.data, width: f.metadata?.deviceWidth ?? VIEWPORT.width, height: f.metadata?.deviceHeight ?? VIEWPORT.height });
-      cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
+      // Acknowledging asks Chrome for the next frame: spaced out, so busy pages (animations) don't flood the socket.
+      const wait = Math.max(0, lastAck + MIN_FRAME_MS - Date.now());
+      setTimeout(() => {
+        lastAck = Date.now();
+        cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
+      }, wait);
     });
     // Pop-ups (e.g. "Continue with Google") would open where the owner can't see them.
     context.on("page", (popup) => {
@@ -103,7 +114,7 @@ export async function startLiveLogin(userId: string, providerId: string): Promis
       emit(s, { type: "notice", message: "Pop-up windows can't be shown here: sign in with your email or phone instead." });
     });
     page.on("close", () => void close(s, "error"));
-    await cdp.send("Page.startScreencast", { format: "jpeg", quality: 70, maxWidth: VIEWPORT.width, maxHeight: VIEWPORT.height, everyNthFrame: 1 });
+    await cdp.send("Page.startScreencast", SCREENCAST);
     await page.goto(auth.loginUrl, { waitUntil: "domcontentloaded", timeout: 30_000 }).catch(() => {
       emit(s, { type: "notice", message: "The sign-in page is slow to load; it may still appear." });
     });
