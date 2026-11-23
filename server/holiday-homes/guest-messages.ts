@@ -18,6 +18,7 @@ import { utcQuery } from "../utils/utc-query";
 import { recordMessage } from "../services/conversations";
 import { runChat } from "../modules/chat/chat-engine";
 import { forCustomer, isNoAnswerReply, noAnswerStreak } from "../modules/chat/chat-text";
+import { formatReply } from "@shared/chat-format";
 import { detectHandover } from "../handover/detect";
 import { getHandoverSettings, isAiPaused, startHandover } from "../handover/service";
 import { propertyKnowledge } from "./properties";
@@ -225,13 +226,15 @@ async function answer(userId: string, conversationId: string, chatbotId: string,
       return;
     }
   }
+  // Booking platforms show plain text: no Markdown markers reach the guest.
+  const guestText = formatReply(forCustomer(text), "plain");
   // Staff may have taken over while the AI was thinking.
   const { rows: fresh } = await utcQuery(pool, `SELECT handled_by FROM conversations WHERE id = $1`, [conversationId]);
   if (isAiPaused(fresh[0])) return;
   // HHO-05 approval mode: the host checks the AI's reply before the guest sees it.
   if (settings.concierge.enabled && settings.concierge.approvalMode) {
-    await holdReply(userId, conversationId, reservationId, forCustomer(text));
+    await holdReply(userId, conversationId, reservationId, guestText);
     return;
   }
-  await sendGuestMessage(userId, conversationId, forCustomer(text), { senderType: "ai", metadata: { source: "ai", chatbotId } });
+  await sendGuestMessage(userId, conversationId, guestText, { senderType: "ai", metadata: { source: "ai", chatbotId } });
 }

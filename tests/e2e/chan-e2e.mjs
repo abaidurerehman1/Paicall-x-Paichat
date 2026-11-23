@@ -68,6 +68,23 @@ try {
   ok(ids(r.d) === wa.data.leadId, "the WhatsApp channel filter shows the WhatsApp lead", r.d);
   r = await call("GET", "/api/inbound/sources", TA);
   ok(["WhatsApp", "SMS", "Messenger & Instagram"].every((n) => r.d.data?.some((s) => s.name === n)), "Lead intake → Sources lists the three channels", r.d.data?.map((s) => s.name));
+
+  // The board's New column: leads no call or qualification has categorised yet
+  const FRESH = one(`INSERT INTO leads (user_id, source_type, source_label, first_name, email, phone, stage) VALUES ('${A}', 'email_inbox', 'Email inbox', 'Nadia', 'nadia@example.com', '', 'new') RETURNING id`);
+  const onBoard = async () => (await call("GET", "/api/crm/leads/ai-kanban", TA)).d;
+  let board = await onBoard();
+  ok(board.categories?.[0]?.id === "new" && board.columns?.new?.leads?.some((l) => l.id === FRESH), "an uncategorised lead is in the New column, the board's first", board.categories?.map((c) => c.id));
+  r = await call("GET", "/api/crm/leads/category-counts", TA);
+  ok(r.d.counts?.new >= 1 && r.d.categories?.[0]?.id === "new", "the counts include New", r.d.counts);
+  r = await call("GET", "/api/crm/leads/categorized?aiCategory=new", TA);
+  ok(r.d.leads?.some((l) => l.id === FRESH) && r.d.leads.every((l) => l.aiCategory === null), "filtering by New lists only uncategorised leads", r.d.leads?.length);
+  r = await call("PATCH", `/api/crm/leads/${FRESH}/ai-category`, TA, { aiCategory: "hot" });
+  board = await onBoard();
+  ok(r.s === 200 && board.columns.hot.leads.some((l) => l.id === FRESH) && !board.columns.new.leads.some((l) => l.id === FRESH), "dragged to Hot, it leaves New", r.d);
+  r = await call("PATCH", `/api/crm/leads/${FRESH}/ai-category`, TA, { aiCategory: "new" });
+  ok(r.s === 200 && one(`SELECT coalesce(ai_category, 'none') FROM leads WHERE id = '${FRESH}'`) === "none", "dragged back to New, it has no category again", r.d);
+  r = await call("PATCH", `/api/crm/leads/${FRESH}/ai-category`, TA, { aiCategory: "bogus" });
+  ok(r.s === 400, "an unknown column is refused", r.d);
 } catch (e) {
   crashed(e);
 } finally {
