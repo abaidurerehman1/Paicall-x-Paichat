@@ -43,6 +43,25 @@ export interface CredentialsAuth {
   revoke?(accessToken: string, fields: Record<string, string>): Promise<boolean>;
 }
 
+/**
+ * For a provider whose website we use on the owner's behalf (no API): the owner signs in on the provider's own site in
+ * a live browser window inside the app (./browser), and the signed-in session (cookies, local storage) is stored
+ * encrypted as the connection's token. The owner completes every sign-in step and check themselves; nothing is
+ * bypassed. These providers are off until the platform admin switches them on.
+ */
+export interface BrowserSessionAuth {
+  /** Where the live window opens. */
+  loginUrl: string;
+  /** The window only goes to these sites (and their subdomains); other pages are refused. */
+  allowedHosts: string[];
+  /** Shown above the live window. */
+  instructions?: string;
+  /** In the signed-in window, or a session's page: which account is this? null = not signed in. */
+  identify(page: import("playwright-core").Page): Promise<{ externalAccountId: string; label: string } | null>;
+  /** Optional: after identify() said "not signed in", what the owner should know (signed out, or a check to complete). */
+  signedOutReason?(page: import("playwright-core").Page): string;
+}
+
 /** What the framework gives an adapter while it runs. */
 export interface ProviderContext {
   connectionId: string;
@@ -98,9 +117,10 @@ export interface IntegrationProvider {
   category: ProviderCategory;
   /** Help text for the admin registering the OAuth app (redirect URL is shown by the UI). */
   setupHint?: string;
-  /** Exactly one of oauth / credentials. */
+  /** Exactly one of oauth / credentials / browserSession. */
   oauth?: OAuth2Config;
   credentials?: CredentialsAuth;
+  browserSession?: BrowserSessionAuth;
 
   /**
    * Called right after connecting: who is this account? `callback` holds the OAuth redirect's other query parameters

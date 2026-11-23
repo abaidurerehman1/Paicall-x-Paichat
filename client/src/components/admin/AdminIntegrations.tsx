@@ -16,8 +16,8 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
 type P = {
-  id: string; name: string; description: string; category: string; auth?: "oauth" | "credentials"; setupHint: string | null; redirectUri: string;
-  enabled: boolean; clientId: string | null; hasClientSecret: boolean; credentialsFrom: "admin" | "env" | null;
+  id: string; name: string; description: string; category: string; auth?: "oauth" | "credentials" | "browser"; setupHint: string | null; redirectUri: string;
+  enabled: boolean; configured: boolean; clientId: string | null; hasClientSecret: boolean; credentialsFrom: "admin" | "env" | null;
   connections: { connected: number; broken: number };
 };
 const KEY = "/api/admin/integrations";
@@ -27,7 +27,7 @@ function ProviderForm({ p }: { p: P }) {
   const [clientId, setClientId] = useState(p.clientId ?? "");
   const [secret, setSecret] = useState("");
   const [enabled, setEnabled] = useState(p.enabled);
-  const oauth = p.auth !== "credentials";
+  const oauth = p.auth !== "credentials" && p.auth !== "browser";
   const save = useMutation({
     mutationFn: async () => (await apiRequest("PATCH", `${KEY}/${p.id}`, oauth ? { enabled, clientId, ...(secret ? { clientSecret: secret } : {}) } : { enabled })).json(),
     onSuccess: () => {
@@ -37,7 +37,7 @@ function ProviderForm({ p }: { p: P }) {
     },
     onError: (e) => toast({ title: "Could not save", description: e instanceof Error ? e.message : "Error", variant: "destructive" }),
   });
-  const configured = !oauth || Boolean(p.clientId && p.hasClientSecret);
+  const configured = p.auth === "browser" ? p.configured : !oauth || Boolean(p.clientId && p.hasClientSecret);
   return (
     <DataCard
       icon={Plug}
@@ -47,7 +47,13 @@ function ProviderForm({ p }: { p: P }) {
     >
       <div className="space-y-4" data-testid={`admin-integration-${p.id}`}>
         {p.setupHint && <p className="text-sm text-muted-foreground">{p.setupHint}</p>}
-        {!oauth && <p className="text-sm text-muted-foreground">Each account connects with its own {p.name} API key. Nothing to set up here.</p>}
+        {p.auth === "credentials" && <p className="text-sm text-muted-foreground">Each account connects with its own {p.name} API key. Nothing to set up here.</p>}
+        {p.auth === "browser" && (
+          <p className="text-sm text-muted-foreground">
+            Each account signs in to {p.name} in a live window; the session is stored encrypted.{" "}
+            {p.configured ? "Chrome is installed on this server." : "Chrome is not installed on this server yet (or set BROWSER_EXECUTABLE_PATH)."}
+          </p>
+        )}
         {oauth && <>
         <div className="space-y-1">
           <Label className="text-xs text-muted-foreground">Redirect URI (add this to the provider's OAuth app)</Label>

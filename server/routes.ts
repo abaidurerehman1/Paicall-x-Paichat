@@ -113,6 +113,7 @@ import { createConversationsRoutes } from "./routes/conversations-routes";
 import { createInboxRoutes } from "./inbox/routes";
 import { createWhatsAppRoutes } from "./whatsapp/routes";
 import { setupInboxRealtime } from "./inbox/realtime";
+import { setupLiveLoginRealtime } from "./integrations/browser/realtime";
 import { startConversationMaintenance } from "./services/conversations";
 import { createApprovalRoutes, createPublicApprovalRoutes } from "./approvals/routes";
 import { createCallingRoutes, createAdminCallingRoutes } from "./calling/routes";
@@ -1898,6 +1899,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // CHT-05: unified inbox (reply, notes, snooze, panel, AI suggestion, canned replies) + realtime socket
   app.use("/api/conversations", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createInboxRoutes(), createConversationsRoutes());
   setupInboxRealtime(httpServer);
+  setupLiveLoginRealtime(httpServer);
   // CAL-10: listen to / take over live calls from the browser
   setupLiveCallRealtime(httpServer);
 

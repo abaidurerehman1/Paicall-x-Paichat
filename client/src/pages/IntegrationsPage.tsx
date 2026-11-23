@@ -18,6 +18,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { CrmSyncDialog } from "@/components/integrations/CrmSyncDialog";
 import { FinanceSyncDialog } from "@/components/integrations/FinanceSyncDialog";
+import { LiveLoginDialog } from "@/components/integrations/LiveLoginDialog";
 
 type Conn = {
   id: string;
@@ -32,7 +33,7 @@ type Conn = {
 type CredentialField = { key: string; label: string; secret: boolean; placeholder: string | null; help: string | null };
 type Provider = {
   id: string; name: string; description: string; category: string; available: boolean; connections: Conn[];
-  auth?: "oauth" | "credentials"; credentialFields?: CredentialField[]; instructions?: string | null;
+  auth?: "oauth" | "credentials" | "browser"; credentialFields?: CredentialField[]; instructions?: string | null;
 };
 type Log = { id: string; level: string; event: string; message: string; createdAt: string };
 
@@ -56,6 +57,7 @@ export default function IntegrationsPage() {
   const [financeFor, setFinanceFor] = useState<Conn | null>(null);
   const [disconnecting, setDisconnecting] = useState<{ provider: Provider; conn: Conn } | null>(null);
   const [credentialsFor, setCredentialsFor] = useState<Provider | null>(null);
+  const [liveLoginFor, setLiveLoginFor] = useState<Provider | null>(null);
 
   // Result of the OAuth round trip (?result=connected|error&provider=…&message=…)
   useEffect(() => {
@@ -68,7 +70,8 @@ export default function IntegrationsPage() {
     queryClient.invalidateQueries({ queryKey: [KEY] });
   }, [search]);
 
-  const startConnect = (p: Provider) => (p.auth === "credentials" ? setCredentialsFor(p) : connect.mutate(p.id));
+  const startConnect = (p: Provider) =>
+    p.auth === "credentials" ? setCredentialsFor(p) : p.auth === "browser" ? setLiveLoginFor(p) : connect.mutate(p.id);
   const connect = useMutation({
     mutationFn: async (provider: string) => (await apiRequest("POST", `${KEY}/${provider}/connect`)).json(),
     onSuccess: (r: { data: { authorizeUrl: string } }) => {
@@ -182,6 +185,7 @@ export default function IntegrationsPage() {
       {crmFor && <CrmSyncDialog connectionId={crmFor.id} onClose={() => setCrmFor(null)} />}
       {financeFor && <FinanceSyncDialog connectionId={financeFor.id} onClose={() => setFinanceFor(null)} />}
       {credentialsFor && <CredentialsDialog provider={credentialsFor} onClose={() => setCredentialsFor(null)} />}
+      {liveLoginFor && <LiveLoginDialog provider={liveLoginFor} onClose={() => setLiveLoginFor(null)} />}
       <Dialog open={Boolean(disconnecting)} onOpenChange={(o) => !o && setDisconnecting(null)}>
         <DialogContent>
           <DialogHeader>

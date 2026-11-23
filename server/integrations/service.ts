@@ -17,6 +17,7 @@ import { NotificationService } from "../services/notification-service";
 import { decrypt, encrypt, pkceChallenge, randomToken } from "./crypto";
 import { getProvider, listProviders } from "./registry";
 import { ConnectionBrokenError, CredentialsRejectedError, type IntegrationProvider, type ProviderContext } from "./types";
+import { browserAvailable } from "./browser/chrome";
 
 export class IntegrationError extends Error {
   constructor(public status: number, message: string, public code?: string) {
@@ -53,6 +54,8 @@ export function callbackUrl(): string {
   return `${getDomain().replace(/\/+$/, "")}/api/integrations/oauth/callback`;
 }
 
+const authOf = (p: IntegrationProvider) => (p.oauth ? "oauth" as const : p.browserSession ? "browser" as const : "credentials" as const);
+
 function requireProvider(id: string): IntegrationProvider {
   const p = getProvider(id);
   if (!p) throw new IntegrationError(404, "Unknown integration");
@@ -79,6 +82,9 @@ async function providerSettingsRow(providerId: string) {
 /** Client id/secret: admin settings first, then env vars. */
 export async function platformCredentials(p: IntegrationProvider) {
   const row = await providerSettingsRow(p.id);
+  // Browser-session providers act on a website for the owner: off until the platform admin switches them on, and
+  // only usable with a Chrome on this server.
+  if (p.browserSession) return { enabled: row?.enabled === true, clientId: null, clientSecret: null, configured: browserAvailable() };
   // Credential providers need nothing from the platform admin: each owner brings their own key.
   if (!p.oauth) return { enabled: row ? row.enabled !== false : true, clientId: null, clientSecret: null, configured: true };
   const clientId = row?.client_id || process.env[p.oauth.clientIdEnv] || null;
@@ -101,10 +107,11 @@ export async function adminListProviders() {
         name: p.name,
         description: p.description,
         category: p.category,
-        auth: p.oauth ? "oauth" : "credentials",
+        auth: authOf(p),
         setupHint: p.setupHint ?? null,
         redirectUri: callbackUrl(),
         enabled: creds.enabled,
+        configured: creds.configured,
         clientId: creds.clientId,
         hasClientSecret: Boolean(creds.clientSecret),
         credentialsFrom: row?.client_id ? "admin" : creds.clientId ? "env" : null,
@@ -146,7 +153,7 @@ export async function writeLog(c: { id: string | null; user_id: string; provider
 
 export async function startConnect(userId: string, providerId: string): Promise<{ authorizeUrl: string }> {
   const p = requireProvider(providerId);
-  if (!p.oauth) throw new IntegrationError(400, `${p.name} connects with an account id and API key`, "USE_CREDENTIALS");
+  if (!p.oauth) throw new IntegrationError(400, p.browserSession ? `${p.name} connects by signing in in the live window` : `${p.name} connects with an account id and API key`, p.browserSession ? "USE_BROWSER" : "USE_CREDENTIALS");
   const oauth = p.oauth;
   const creds = await platformCredentials(p);
   if (!creds.enabled) throw new IntegrationError(403, `${p.name} is switched off by the platform admin`, "PROVIDER_DISABLED");
@@ -315,6 +322,30 @@ export async function connectWithCredentials(userId: string, providerId: string,
   return connRowOut(rows[0]);
 }
 
+/**
+ * Stores a browser-session connection (types.ts BrowserSessionAuth) after the owner signed in in the live window:
+ * the session (cookies, local storage) encrypted as the token; signing in again replaces it.
+ */
+export async function connectWithBrowserSession(userId: string, providerId: string, session: { storageState: string; account: { externalAccountId: string; label: string } }) {
+  const p = requireProvider(providerId);
+  if (!p.browserSession) throw new IntegrationError(400, `${p.name} doesn't connect with a browser session`, "NOT_BROWSER");
+  if (!(await platformCredentials(p)).enabled) throw new IntegrationError(403, `${p.name} is switched off by the platform admin`, "PROVIDER_DISABLED");
+  const { rows } = await utcQuery(pool,
+    `INSERT INTO integration_connections (user_id, provider, external_account_id, account_label, scopes, access_token_enc, refresh_token_enc,
+                                          token_expires_at, status, last_error, consecutive_failures, next_sync_at, connected_at)
+     VALUES ($1, $2, $3, $4, '{}', $5, NULL, NULL, 'connected', NULL, 0, now(), now())
+     ON CONFLICT (user_id, provider, external_account_id) DO UPDATE SET
+       account_label = EXCLUDED.account_label, access_token_enc = EXCLUDED.access_token_enc, refresh_token_enc = NULL,
+       token_expires_at = NULL, status = 'connected', last_error = NULL, consecutive_failures = 0,
+       next_sync_at = now(), connected_at = now(), updated_at = now()
+     RETURNING *`,
+    [userId, p.id, session.account.externalAccountId, session.account.label, encrypt(session.storageState)],
+  );
+  await writeLog(rows[0], "info", "connected", `Signed in as ${session.account.label}`);
+  await afterConnected(p, rows[0].id);
+  return connRowOut(rows[0]);
+}
+
 // ── Tokens ───────────────────────────────────────────────────────────────────────────
 
 async function loadConn(id: string): Promise<ConnRow | null> {
@@ -341,6 +372,11 @@ export async function getAccessToken(connectionId: string, force = false): Promi
 async function refreshAccessToken(c: ConnRow): Promise<string> {
   const p = requireProvider(c.provider);
   if (p.credentials) return renewWithCredentials(p, c);
+  if (p.browserSession) {
+    // A browser session has no expiry of its own; when the site signs it out, only the owner can sign in again.
+    await markBroken(c, "The signed-in session ended. Reconnect and sign in again.");
+    throw new ConnectionBrokenError("Session ended");
+  }
   const refresh = decrypt(c.refresh_token_enc);
   if (!refresh) {
     await markBroken(c, "The access token expired and there is no refresh token. Reconnect the account.");
@@ -536,9 +572,9 @@ export async function listForUser(userId: string) {
         name: p.name,
         description: p.description,
         category: p.category,
-        auth: p.oauth ? ("oauth" as const) : ("credentials" as const),
+        auth: authOf(p),
         credentialFields: p.credentials?.fields.map((f) => ({ key: f.key, label: f.label, secret: Boolean(f.secret), placeholder: f.placeholder ?? null, help: f.help ?? null })) ?? [],
-        instructions: p.credentials?.instructions ?? null,
+        instructions: p.credentials?.instructions ?? p.browserSession?.instructions ?? null,
         available: creds.enabled && creds.configured,
         connections: rows.filter((r) => r.provider === p.id).map(connRowOut),
       };

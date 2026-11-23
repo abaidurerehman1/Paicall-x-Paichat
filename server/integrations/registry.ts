@@ -10,11 +10,16 @@ import { gmailMailbox, imapMailbox, microsoftMailbox } from "./providers/mail-pr
 import { hubspot } from "./providers/hubspot";
 import { googleSheets, quickbooks, xero } from "./providers/accounting";
 import { createTestProvider } from "./providers/test-provider";
+import { airbnbSession } from "./providers/airbnb-session";
+import { createTestBrowserProvider } from "./providers/test-browser-provider";
 
-const providers: IntegrationProvider[] = [googleCalendar, microsoftCalendar, hostaway, metaLeadAds, gmailMailbox, microsoftMailbox, imapMailbox, hubspot, xero, quickbooks, googleSheets];
+const providers: IntegrationProvider[] = [googleCalendar, microsoftCalendar, hostaway, metaLeadAds, gmailMailbox, microsoftMailbox, imapMailbox, hubspot, xero, quickbooks, googleSheets, airbnbSession];
 
 if (process.env.INTEGRATIONS_TEST_PROVIDER_URL && process.env.NODE_ENV !== "production") {
   providers.push(createTestProvider(process.env.INTEGRATIONS_TEST_PROVIDER_URL.replace(/\/+$/, "")));
+}
+if (process.env.BROWSER_TEST_PROVIDER_URL && process.env.NODE_ENV !== "production") {
+  providers.push(createTestBrowserProvider(process.env.BROWSER_TEST_PROVIDER_URL.replace(/\/+$/, "")));
 }
 
 export function listProviders(): IntegrationProvider[] {

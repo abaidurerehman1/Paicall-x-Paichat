@@ -1,0 +1,161 @@
+/**
+ * One Chrome for browser-session integrations (types.ts BrowserSessionAuth), started on first use and closed when no
+ * window has been open for a while. A normal browser: no fingerprint changes and nothing that hides automation.
+ *
+ *   BROWSER_EXECUTABLE_PATH  Chrome / Chromium to use (else the usual install locations are tried)
+ *   BROWSER_HEADLESS         "false" to run with a display (on a server: under Xvfb); default headless
+ *
+ * Every page of a session is fenced: it only navigates to the provider's own sites, and requests to this server's
+ * network (localhost, private and link-local addresses) are refused, so the window can't be used to reach them.
+ */
+import fs from "fs";
+import net from "net";
+import os from "os";
+import path from "path";
+import type { Browser, BrowserContext } from "playwright-core";
+
+const IDLE_CLOSE_MS = 5 * 60_000;
+export const VIEWPORT = { width: 1280, height: 800 } as const;
+
+function candidates(): string[] {
+  // Playwright's download folders (Windows, Linux): a development convenience; servers set BROWSER_EXECUTABLE_PATH.
+  const playwrightCaches = [path.join(os.homedir(), "AppData", "Local", "ms-playwright"), path.join(os.homedir(), ".cache", "ms-playwright")];
+  const build = (d: string) => Number(d.slice("chromium-".length)) || 0;
+  const fromCache = playwrightCaches.flatMap((dir) => {
+    try {
+      return fs.readdirSync(dir).filter((d) => d.startsWith("chromium-")).sort((a, b) => build(b) - build(a))
+        .flatMap((d) => [path.join(dir, d, "chrome-win64", "chrome.exe"), path.join(dir, d, "chrome-linux", "chrome"), path.join(dir, d, "chrome-linux64", "chrome")]);
+    } catch {
+      return [];
+    }
+  });
+  return [
+    process.env.BROWSER_EXECUTABLE_PATH ?? "",
+    "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser",
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+    ...fromCache,
+  ].filter(Boolean);
+}
+
+/** The Chrome to start, or null when none is installed. */
+export function chromePath(): string | null {
+  return candidates().find((p) => fs.existsSync(p)) ?? null;
+}
+
+export const browserAvailable = () => chromePath() !== null;
+
+let browser: Promise<Browser> | null = null;
+let open = 0;
+let idleTimer: NodeJS.Timeout | null = null;
+
+async function getBrowser(): Promise<Browser> {
+  if (!browser) {
+    const executablePath = chromePath();
+    if (!executablePath) throw new Error("No Chrome is installed on this server (set BROWSER_EXECUTABLE_PATH)");
+    const { chromium } = await import("playwright-core");
+    browser = chromium.launch({ executablePath, headless: process.env.BROWSER_HEADLESS !== "false" })
+      .then((b) => { b.on("disconnected", () => { browser = null; }); return b; })
+      .catch((e) => { browser = null; throw e; });
+  }
+  return browser;
+}
+
+function scheduleIdleClose() {
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = null;
+  if (open > 0) return;
+  idleTimer = setTimeout(() => {
+    const b = browser;
+    browser = null;
+    if (open === 0) void b?.then((x) => x.close()).catch(() => {});
+  }, IDLE_CLOSE_MS);
+  idleTimer.unref?.();
+}
+
+/** On shutdown: close the browser now (open windows and checks end with it). */
+export async function closeBrowser() {
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = null;
+  const b = browser;
+  browser = null;
+  await b?.then((x) => x.close()).catch(() => {});
+}
+
+/** A site is allowed when it is one of the hosts or a subdomain of one. */
+export function hostAllowed(hostname: string, allowed: string[]): boolean {
+  const h = hostname.toLowerCase().replace(/\.$/, "");
+  return allowed.some((a) => h === a || h.endsWith(`.${a}`));
+}
+
+/** localhost and private / link-local / unique-local addresses: never reachable from a session's page. */
+export function isInternalHost(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal")) return true;
+  if (net.isIPv4(h)) {
+    const [a, b] = h.split(".").map(Number);
+    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  }
+  if (net.isIPv6(h)) return h === "::1" || h === "::" || /^f[cd]/.test(h) || /^fe[89ab]/.test(h) || h.startsWith("::ffff:");
+  return false;
+}
+
+/**
+ * A browser context for one session (the stored cookies and local storage, if any), fenced to the provider's sites.
+ * Close it when done; the browser itself closes after a while with nothing open.
+ */
+export async function openSessionContext(opts: {
+  allowedHosts: string[];
+  storageState?: string | null;
+  locale?: string;
+  timezoneId?: string;
+  /** A page outside the allowed sites was refused (the tab stays where it was). */
+  onBlockedPage?: (host: string) => void;
+}): Promise<BrowserContext> {
+  const b = await getBrowser();
+  const context = await b.newContext({
+    viewport: VIEWPORT,
+    locale: opts.locale ?? "en-US",
+    ...(opts.timezoneId ? { timezoneId: opts.timezoneId } : {}),
+    ...(opts.storageState ? { storageState: JSON.parse(opts.storageState) } : {}),
+  });
+  open++;
+  if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+  context.on("close", () => { open = Math.max(0, open - 1); scheduleIdleClose(); });
+  await context.route("**/*", (route) => {
+    const req = route.request();
+    let url: URL;
+    try { url = new URL(req.url()); } catch { return route.abort(); }
+    if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
+    if (!/^(https?|wss?):$/.test(url.protocol)) return route.abort();
+    const allowed = hostAllowed(url.hostname, opts.allowedHosts);
+    const page = req.isNavigationRequest() && isMainFrame(req);
+    // Internal addresses: never, except a test provider's own local site outside production.
+    // Pages (not their images, scripts …) stay on the provider's own sites.
+    const refused = (isInternalHost(url.hostname) && !(allowed && process.env.NODE_ENV !== "production")) || (page && !allowed);
+    if (!refused) return route.continue();
+    if (!page) return route.abort("blockedbyclient");
+    // A refused page answers "204 No Content": the tab stays on the page it was on (an abort would show an error page).
+    opts.onBlockedPage?.(url.hostname);
+    return route.fulfill({ status: 204, body: "" });
+  });
+  return context;
+}
+
+function isMainFrame(req: import("playwright-core").Request): boolean {
+  try {
+    const frame = req.frame();
+    return frame === frame.page().mainFrame();
+  } catch {
+    return false; // service worker requests have no frame
+  }
+}
+
+/** Runs fn with a fenced context and always closes it. */
+export async function withSessionContext<T>(opts: Parameters<typeof openSessionContext>[0], fn: (context: BrowserContext) => Promise<T>): Promise<T> {
+  const context = await openSessionContext(opts);
+  try {
+    return await fn(context);
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
