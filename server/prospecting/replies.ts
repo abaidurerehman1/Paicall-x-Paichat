@@ -23,6 +23,7 @@ import {
 } from "@shared/prospect-replies";
 import { addEvent } from "./records";
 import { aiJson } from "./ai";
+import { replySubject } from "@shared/mail";
 
 export const ANSWER_ACTION = "prospect.reply";
 
@@ -41,7 +42,7 @@ export async function saveReplyPolicy(userId: string, raw: unknown) {
 interface Ctx {
   userId: string; prospect: { id: string; status: string; display_name: string; fields: Record<string, string>; search_id: string | null };
   contact: { id: string; first_name: string | null; display_name: string | null; primary_email: string | null; primary_phone: string | null; timezone: string | null };
-  channel: string; conversationId: string | null; text: string; replyId: string; subject: string | null;
+  channel: string; conversationId: string | null; text: string; replyId: string; /** The subject an email answer goes out with ("Re: …"). */ subject: string;
 }
 
 const link = (c: Ctx) => (c.prospect.search_id ? `/app/prospecting/searches/${c.prospect.search_id}?prospect=${c.prospect.id}` : "/app/prospecting?tab=prospects");
@@ -59,7 +60,7 @@ async function send(c: Ctx, text: string, purpose: string): Promise<{ ok: boolea
     const { sendEmailTo } = await import("../outreach/channels");
     const html = `<div style="font-family:Arial,sans-serif;line-height:1.5">${text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>")}</div>`;
     const r = await sendEmailTo(c.userId, {
-      to: c.contact.primary_email, subject: c.subject ? (/^re:/i.test(c.subject) ? c.subject : `Re: ${c.subject}`) : "Re: your reply", html, text,
+      to: c.contact.primary_email, subject: c.subject, html, text,
       category: "transactional", reference: `prospect-reply:${c.replyId}`, providerRef: `prospect-reply:${c.replyId}:${purpose}`, metadata: meta,
     });
     return { ok: r.status === "sent", detail: r.detail };
@@ -187,6 +188,20 @@ export async function answerFromKnowledge(userId: string, question: string, firs
   }
 }
 
+/**
+ * The subject of an email answer, so it stays in the same thread: "Re: " + the person's own reply's subject (e.g.
+ * "Re: Transform Your Hotel Operations"), else our last email's, else "Re: your message".
+ */
+export async function answerSubject(userId: string, contactId: string, replyMessageId: string): Promise<string> {
+  const { rows } = await utcQuery(pool,
+    `SELECT coalesce(
+       (SELECT metadata ->> 'subject' FROM conversation_messages WHERE id = $3 AND user_id = $1),
+       (SELECT o.metadata ->> 'subject' FROM conversation_messages o JOIN conversations c ON c.id = o.conversation_id
+         WHERE c.user_id = $1 AND c.global_contact_id = $2 AND o.direction = 'outbound' AND o.metadata ? 'subject'
+         ORDER BY o.occurred_at DESC LIMIT 1)) AS subject`, [userId, contactId, replyMessageId]);
+  return replySubject(rows[0]?.subject);
+}
+
 // ── Entry (from the CMP-05 reply job) ────────────────────────────────────────────────
 
 export async function onProspectReply(r: { id: string; user_id: string; global_contact_id: string | null; conversation_id: string | null; channel: string; message_id: string }, intent: string, text: string): Promise<string[]> {
@@ -200,12 +215,9 @@ export async function onProspectReply(r: { id: string; user_id: string; global_c
   if (!prospect) return [];
   const { rows: cr } = await utcQuery(pool,
     `SELECT id, first_name, display_name, primary_email, primary_phone, timezone FROM global_contacts WHERE id = $1`, [r.global_contact_id]);
-  const { rows: last } = await utcQuery(pool,
-    `SELECT o.metadata ->> 'subject' AS subject FROM conversation_messages o JOIN conversations c ON c.id = o.conversation_id
-     WHERE c.user_id = $1 AND c.global_contact_id = $2 AND o.direction = 'outbound' ORDER BY o.occurred_at DESC LIMIT 1`, [r.user_id, r.global_contact_id]);
   const c: Ctx = {
     userId: r.user_id, prospect, contact: cr[0], channel: r.channel, conversationId: r.conversation_id, text, replyId: r.id,
-    subject: last[0]?.subject ?? null,
+    subject: await answerSubject(r.user_id, r.global_contact_id, r.message_id),
   };
   const policy = await getReplyPolicy(r.user_id);
   const done: string[] = [];
@@ -295,7 +307,10 @@ export async function executeApprovedAnswer(payload: { replyId?: string; answer?
     [r.user_id, r.global_contact_id]);
   if (!p[0]) return { ok: false, error: "The prospect opted out or was removed" };
   const { rows: cr } = await utcQuery(pool, `SELECT id, first_name, display_name, primary_email, primary_phone, timezone FROM global_contacts WHERE id = $1`, [r.global_contact_id]);
-  const c: Ctx = { userId: r.user_id, prospect: p[0], contact: cr[0], channel: r.channel, conversationId: r.conversation_id, text: r.body ?? "", replyId: r.id, subject: null };
+  const c: Ctx = {
+    userId: r.user_id, prospect: p[0], contact: cr[0], channel: r.channel, conversationId: r.conversation_id, text: r.body ?? "", replyId: r.id,
+    subject: await answerSubject(r.user_id, r.global_contact_id, r.message_id),
+  };
   const result = await answerNow(c, await getReplyPolicy(r.user_id), payload.answer);
   return { ok: true, result: { sent: result } };
 }

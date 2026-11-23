@@ -1,7 +1,7 @@
 /**
  * PLT-08: scheduled sync for integration connections.
  *
- * Every 30 s: refresh tokens expiring within 10 minutes, then claim connections whose sync is
+ * Every 10 s: refresh tokens expiring within 10 minutes, then claim connections whose sync is
  * due (service.claimDueConnections, safe with several app instances) and run them:
  *   - on BullMQ ("integration-sync" queue) when ENABLE_BULLMQ=true and Redis is up;
  *   - otherwise in this process, at most 3 at a time.
@@ -11,7 +11,8 @@
  */
 import { claimDueConnections, connectionsNeedingRefresh, getAccessToken, runSync } from "./service";
 
-const TICK_MS = 30_000;
+// Short enough for mailboxes, which are checked every 20 s (a connection only runs when its own sync is due).
+const TICK_MS = 10_000;
 const LOCAL_CONCURRENCY = 3;
 const QUEUE_NAME = "integration-sync";
 

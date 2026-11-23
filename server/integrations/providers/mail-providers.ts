@@ -1,6 +1,6 @@
 /**
  * INB-12: mailboxes as integrations (PLT-08) — Gmail, Microsoft 365 / Outlook and any IMAP / SMTP mailbox. Each
- * sync (every minute) reads new mail into the Inbox (server/mail/service.ts); replies go out through the same mailbox.
+ * sync (every 20 seconds) reads new mail into the Inbox (server/mail/service.ts); replies go out through the same mailbox.
  *
  * Admin setup:
  *   Gmail      the Google OAuth client (GOOGLE_OAUTH_CLIENT_ID / SECRET) with the Gmail API enabled and the
@@ -10,6 +10,9 @@
  */
 import { CredentialsRejectedError, type IntegrationProvider, type SyncResult } from "../types";
 import { gmailTransport, imapLoginTest, imapTransport, microsoftTransport, type ImapFields } from "../../mail/transports";
+
+/** New mail reaches the Inbox within about this many seconds (each check reads only what's new). */
+const MAIL_CHECK_SECONDS = 20;
 
 const devBase = (name: string, fallback: string) => (process.env.NODE_ENV !== "production" && process.env[name]) || fallback;
 
@@ -36,7 +39,7 @@ export const gmailMailbox: IntegrationProvider = {
     clientIdEnv: "GOOGLE_OAUTH_CLIENT_ID",
     clientSecretEnv: "GOOGLE_OAUTH_CLIENT_SECRET",
   },
-  syncIntervalMinutes: 1,
+  syncIntervalSeconds: MAIL_CHECK_SECONDS,
   async getAccountInfo(ctx) {
     const res = await ctx.authorizedFetch(`${devBase("GMAIL_API_BASE", "https://gmail.googleapis.com")}/gmail/v1/users/me/profile`);
     const data: any = await res.json().catch(() => ({}));
@@ -62,7 +65,7 @@ export const microsoftMailbox: IntegrationProvider = {
     clientIdEnv: "MS_OAUTH_CLIENT_ID",
     clientSecretEnv: "MS_OAUTH_CLIENT_SECRET",
   },
-  syncIntervalMinutes: 1,
+  syncIntervalSeconds: MAIL_CHECK_SECONDS,
   async getAccountInfo(ctx) {
     const res = await ctx.authorizedFetch(`${devBase("MS_GRAPH_API_BASE", "https://graph.microsoft.com/v1.0")}/me?$select=id,mail,userPrincipalName`);
     const data: any = await res.json().catch(() => ({}));
@@ -102,7 +105,7 @@ export const imapMailbox: IntegrationProvider = {
       return { accessToken: "imap-login-ok", expiresIn: 365 * 86400, account: { externalAccountId: f.email.toLowerCase(), label: f.email.toLowerCase() } };
     },
   },
-  syncIntervalMinutes: 1,
+  syncIntervalSeconds: MAIL_CHECK_SECONDS,
   async getAccountInfo(ctx) {
     return { externalAccountId: ctx.externalAccountId, label: ctx.externalAccountId };
   },

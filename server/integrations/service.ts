@@ -454,7 +454,7 @@ export async function runSync(connectionId: string, requested?: "full" | "increm
   const p = getProvider(c.provider);
   if (!p?.sync) return { ok: true, message: "Nothing to sync" };
   const mode = requested ?? (c.sync_cursor ? "incremental" : "full");
-  const interval = (p.syncIntervalMinutes ?? 15) * 60_000;
+  const interval = p.syncIntervalSeconds ? p.syncIntervalSeconds * 1000 : (p.syncIntervalMinutes ?? 15) * 60_000;
   try {
     const result = await p.sync(buildContext(c), mode, mode === "full" ? null : c.sync_cursor);
     await utcQuery(pool, 

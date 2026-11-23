@@ -66,7 +66,7 @@ export async function sendEmailTo(userId: string, m: {
   const replyTo = await replyToAddress(userId);
   const record = (providerMessageId: string) => recordMessage({
     userId, channel: "email", threadKey: m.to!, direction: "outbound", senderType: "ai", kind: "email",
-    body: `${m.subject}\n\n${m.text}`, provider: "automation", providerMessageId, deliveryStatus: "sent", metadata: m.metadata, contact: { email: m.to! },
+    body: `${m.subject}\n\n${m.text}`, provider: "automation", providerMessageId, deliveryStatus: "sent", metadata: { ...m.metadata, subject: m.subject }, contact: { email: m.to! },
   }).catch((e) => console.warn("[Outreach] could not record email in conversations:", e.message));
 
   // CMP-01: from the workspace's own verified domain on the bulk stream when it has one.
