@@ -65,6 +65,9 @@ export async function gracefulShutdown(signal: string, exitCode: number = 0): Pr
     console.log("   [2/4] Stopping background schedulers...");
     CampaignScheduler.stopBackgroundScheduler();
     stopPhoneBillingCron();
+    // Browser sign-in windows and session checks (integrations/browser): close the server's Chrome with them.
+    await import("../integrations/browser/live-login").then((m) => m.closeAllLiveLogins()).catch(() => {});
+    await import("../integrations/browser/chrome").then((m) => m.closeBrowser()).catch(() => {});
     console.log("   ✓ Schedulers stopped");
 
     // Step 3: Wait for pending operations (brief delay)

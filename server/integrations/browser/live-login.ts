@@ -1,0 +1,179 @@
+/**
+ * The live sign-in window for browser-session providers (types.ts BrowserSessionAuth). The owner signs in on the
+ * provider's own site, in a real browser on this server shown inside the app; they complete every step themselves
+ * (password, codes, checks). Nothing is typed or clicked for them.
+ *
+ *   start    a fenced context (./chrome.ts) on the provider's sign-in page; one window per account, a few per server;
+ *            closed after 10 minutes
+ *   frames   the page as JPEG frames (Chrome's screencast) to the owner's socket (./realtime.ts)
+ *   input    clicks, typing, a few keys and scrolling from the owner, applied to the page
+ *   finish   provider.identify(): signed in → the session is stored (connectWithBrowserSession); not yet → keep going
+ *   cancel   closes the window; nothing is stored
+ */
+import crypto from "crypto";
+import type { BrowserContext, CDPSession, Page } from "playwright-core";
+import { getProvider } from "../registry";
+import { connectWithBrowserSession, IntegrationError, platformCredentials } from "../service";
+import { openSessionContext, VIEWPORT } from "./chrome";
+
+const SESSION_TTL_MS = 10 * 60_000;
+const MAX_WINDOWS = 3;
+const KEYS = new Set(["Enter", "Tab", "Backspace", "Delete", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"]);
+
+export type LiveMessage =
+  | { type: "frame"; data: string; width: number; height: number }
+  | { type: "notice"; message: string }
+  | { type: "closed"; reason: "finished" | "cancelled" | "timeout" | "error" };
+
+export type LiveInput =
+  | { type: "click"; x: number; y: number } // fractions of the frame, 0..1
+  | { type: "type"; text: string }
+  | { type: "key"; key: string }
+  | { type: "scroll"; dy: number };
+
+interface LiveSession {
+  id: string;
+  userId: string;
+  providerId: string;
+  context: BrowserContext;
+  page: Page;
+  cdp: CDPSession;
+  listeners: Set<(m: LiveMessage) => void>;
+  lastFrame: Extract<LiveMessage, { type: "frame" }> | null;
+  timer: NodeJS.Timeout;
+  busy: Promise<unknown>;
+  /** While finish() opens its own check tab (not a pop-up to close). */
+  checking: boolean;
+}
+
+const sessions = new Map<string, LiveSession>();
+
+function emit(s: LiveSession, m: LiveMessage) {
+  if (m.type === "frame") s.lastFrame = m;
+  for (const l of s.listeners) {
+    try { l(m); } catch { /* a closed socket */ }
+  }
+}
+
+async function close(s: LiveSession, reason: Extract<LiveMessage, { type: "closed" }>["reason"]) {
+  if (!sessions.delete(s.id)) return;
+  clearTimeout(s.timer);
+  emit(s, { type: "closed", reason });
+  s.listeners.clear();
+  await s.context.close().catch(() => {});
+}
+
+function owned(sessionId: string, userId: string): LiveSession {
+  const s = sessions.get(sessionId);
+  if (!s || s.userId !== userId) throw new IntegrationError(404, "This sign-in window has closed. Start again.", "LIVE_LOGIN_GONE");
+  return s;
+}
+
+/** Opens the provider's sign-in page in a new live window (closing this account's previous one). */
+export async function startLiveLogin(userId: string, providerId: string): Promise<{ sessionId: string; width: number; height: number; instructions: string | null }> {
+  const p = getProvider(providerId);
+  if (!p?.browserSession) throw new IntegrationError(404, "Unknown provider", "UNKNOWN_PROVIDER");
+  const creds = await platformCredentials(p);
+  if (!creds.enabled) throw new IntegrationError(403, `${p.name} is switched off by the platform admin`, "PROVIDER_DISABLED");
+  if (!creds.configured) throw new IntegrationError(503, "The browser for signing in isn't installed on this server", "BROWSER_MISSING");
+  for (const s of [...sessions.values()]) if (s.userId === userId) await close(s, "cancelled");
+  if (sessions.size >= MAX_WINDOWS) throw new IntegrationError(429, "Too many sign-in windows are open right now. Try again in a few minutes.", "LIVE_LOGIN_BUSY");
+
+  const auth = p.browserSession;
+  let notify = (_host: string) => {};
+  const context = await openSessionContext({ allowedHosts: auth.allowedHosts, onBlockedPage: (host) => notify(host) });
+  try {
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    const s: LiveSession = {
+      id: crypto.randomUUID(), userId, providerId, context, page, cdp, listeners: new Set(), lastFrame: null, busy: Promise.resolve(), checking: false,
+      timer: setTimeout(() => void close(s, "timeout"), SESSION_TTL_MS),
+    };
+    s.timer.unref?.();
+    notify = (host) => emit(s, { type: "notice", message: `Only ${p.name}'s own pages open here (${host} was not opened).` });
+    sessions.set(s.id, s);
+    cdp.on("Page.screencastFrame", (f: any) => {
+      emit(s, { type: "frame", data: f.data, width: f.metadata?.deviceWidth ?? VIEWPORT.width, height: f.metadata?.deviceHeight ?? VIEWPORT.height });
+      cdp.send("Page.screencastFrameAck", { sessionId: f.sessionId }).catch(() => {});
+    });
+    // Pop-ups (e.g. "Continue with Google") would open where the owner can't see them.
+    context.on("page", (popup) => {
+      if (popup === page || s.checking) return;
+      void popup.close().catch(() => {});
+      emit(s, { type: "notice", message: "Pop-up windows can't be shown here: sign in with your email or phone instead." });
+    });
+    page.on("close", () => void close(s, "error"));
+    await cdp.send("Page.startScreencast", { format: "jpeg", quality: 70, maxWidth: VIEWPORT.width, maxHeight: VIEWPORT.height, everyNthFrame: 1 });
+    await page.goto(auth.loginUrl, { waitUntil: "domcontentloaded", timeout: 30_000 }).catch(() => {
+      emit(s, { type: "notice", message: "The sign-in page is slow to load; it may still appear." });
+    });
+    return { sessionId: s.id, width: VIEWPORT.width, height: VIEWPORT.height, instructions: auth.instructions ?? null };
+  } catch (e) {
+    await context.close().catch(() => {});
+    throw e;
+  }
+}
+
+/** The owner's socket listens to a window (the last frame is sent at once). Returns the unsubscribe function. */
+export function watchLiveLogin(sessionId: string, userId: string, listener: (m: LiveMessage) => void): () => void {
+  const s = owned(sessionId, userId);
+  s.listeners.add(listener);
+  if (s.lastFrame) listener(s.lastFrame);
+  return () => { s.listeners.delete(listener); };
+}
+
+/** Validates one input from the browser; null when it isn't a supported, well-formed input. */
+export function parseLiveInput(raw: unknown): LiveInput | null {
+  const m = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  if (!m) return null;
+  const frac = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1 ? v : null);
+  if (m.type === "click") {
+    const x = frac(m.x), y = frac(m.y);
+    return x === null || y === null ? null : { type: "click", x, y };
+  }
+  if (m.type === "type") return typeof m.text === "string" && m.text.length > 0 && m.text.length <= 200 ? { type: "type", text: m.text } : null;
+  if (m.type === "key") return typeof m.key === "string" && KEYS.has(m.key) ? { type: "key", key: m.key } : null;
+  if (m.type === "scroll") return typeof m.dy === "number" && Number.isFinite(m.dy) ? { type: "scroll", dy: Math.max(-2000, Math.min(2000, m.dy)) } : null;
+  return null;
+}
+
+/** Applies the owner's input to the page, one at a time in order. */
+export function applyLiveInput(sessionId: string, userId: string, input: LiveInput): Promise<void> {
+  const s = owned(sessionId, userId);
+  const run = async () => {
+    const { page } = s;
+    if (input.type === "click") await page.mouse.click(Math.round(input.x * VIEWPORT.width), Math.round(input.y * VIEWPORT.height));
+    else if (input.type === "type") await page.keyboard.type(input.text);
+    else if (input.type === "key") await page.keyboard.press(input.key);
+    else await page.mouse.wheel(0, input.dy);
+  };
+  const next = s.busy.then(run, run);
+  s.busy = next.catch(() => {});
+  return next.catch(() => {});
+}
+
+/** The owner says they've signed in: checked with the provider; when signed in, the session is stored. */
+export async function finishLiveLogin(sessionId: string, userId: string): Promise<{ connected: true; connection: unknown } | { connected: false; message: string }> {
+  const s = owned(sessionId, userId);
+  const p = getProvider(s.providerId)!;
+  await s.busy;
+  // Checked in a tab of its own, so the owner's page (perhaps half way through a code) stays as it is.
+  s.checking = true;
+  const probe = await s.context.newPage().finally(() => { s.checking = false; });
+  const account = await p.browserSession!.identify(probe).catch(() => null).finally(() => probe.close().catch(() => {}));
+  if (!account) return { connected: false, message: `You're not signed in to ${p.name} yet. Finish signing in (including any code they send), then press "I'm signed in".` };
+  const storageState = JSON.stringify(await s.context.storageState());
+  const connection = await connectWithBrowserSession(userId, s.providerId, { storageState, account });
+  await close(s, "finished");
+  return { connected: true, connection };
+}
+
+export async function cancelLiveLogin(sessionId: string, userId: string) {
+  const s = sessions.get(sessionId);
+  if (s && s.userId === userId) await close(s, "cancelled");
+}
+
+/** For shutdown and tests. */
+export async function closeAllLiveLogins() {
+  await Promise.all([...sessions.values()].map((s) => close(s, "cancelled")));
+}

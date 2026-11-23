@@ -5,6 +5,10 @@
  *   GET    /api/integrations                         catalogue + this account's connections
  *   POST   /api/integrations/:provider/connect        → { authorizeUrl } (browser goes there)
  *   POST   /api/integrations/:provider/connect-credentials  { <field>: value } for API-key providers
+ *   POST   /api/integrations/:provider/live-login     → { sessionId } live sign-in window (browser-session providers;
+ *                                                     frames and input on ws /ws/integrations/live-login)
+ *   POST   /api/integrations/live-login/:id/finish    signed in? → the connection, or { connected: false, message }
+ *   DELETE /api/integrations/live-login/:id           close the window, store nothing
  *   POST   /api/integrations/connections/:id/sync     { mode?: "full" | "incremental" }
  *   DELETE /api/integrations/connections/:id          revoke + stop syncing
  *   GET    /api/integrations/connections/:id/logs
@@ -24,6 +28,7 @@ import {
   IntegrationError, listForUser, requestSync, startConnect,
 } from "./service";
 import { cancelSyncJobs } from "./sync";
+import { cancelLiveLogin, finishLiveLogin, startLiveLogin } from "./browser/live-login";
 
 type AuthedRequest = Request & { userId?: string };
 
@@ -73,6 +78,17 @@ export function createIntegrationRoutes(auth: RequestHandler): Router {
   }));
   router.post("/:provider/connect-credentials", auth, strictRateLimiter, wrap(async (req, res) => {
     res.status(201).json({ success: true, data: await connectWithCredentials(uid(req), req.params.provider, req.body) });
+  }));
+  router.post("/:provider/live-login", auth, strictRateLimiter, wrap(async (req, res) => {
+    res.status(201).json({ success: true, data: await startLiveLogin(uid(req), req.params.provider) });
+  }));
+  router.post("/live-login/:id/finish", auth, wrap(async (req, res) => {
+    const r = await finishLiveLogin(req.params.id, uid(req));
+    res.status(r.connected ? 201 : 200).json({ success: true, data: r });
+  }));
+  router.delete("/live-login/:id", auth, wrap(async (req, res) => {
+    await cancelLiveLogin(req.params.id, uid(req));
+    res.json({ success: true });
   }));
   router.post("/connections/:id/sync", auth, wrap(async (req, res) => {
     const mode = req.body?.mode === "full" || req.body?.mode === "incremental" ? req.body.mode : undefined;
