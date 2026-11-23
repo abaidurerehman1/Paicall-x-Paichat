@@ -55,6 +55,9 @@ function DomainCard({ d }: { d: Domain }) {
   const { toast } = useToast();
   const [testTo, setTestTo] = useState("");
   const [perMinute, setPerMinute] = useState(String(d.maxPerMinute));
+  // Who campaign emails come from, e.g. "Atlas AI" <hello@domain>: any name works once the domain is verified.
+  const [fromName, setFromName] = useState(d.fromName ?? "");
+  const [fromLocalPart, setFromLocalPart] = useState(d.fromLocalPart);
   const refresh = () => queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(KEY) });
   const check = useMutation({
     mutationFn: async () => (await apiRequest("POST", `${KEY}/domains/${d.id}/check`)).json(),
@@ -67,7 +70,9 @@ function DomainCard({ d }: { d: Domain }) {
     onError: (e) => toast({ title: "Test not sent", description: errText(e), variant: "destructive" }),
   });
   const save = useMutation({
-    mutationFn: async () => (await apiRequest("PATCH", `${KEY}/domains/${d.id}`, { maxPerMinute: Number(perMinute) })).json(),
+    mutationFn: async () => (await apiRequest("PATCH", `${KEY}/domains/${d.id}`, {
+      maxPerMinute: Number(perMinute), fromName: fromName.trim() || null, fromLocalPart: fromLocalPart.trim(),
+    })).json(),
     onSuccess: () => { refresh(); toast({ title: "Saved" }); },
     onError: (e) => toast({ title: "Not saved", description: errText(e), variant: "destructive" }),
   });
@@ -141,7 +146,11 @@ function DomainCard({ d }: { d: Domain }) {
               <li>Keep bounces under 2% and spam complaints under 0.1%.</li>
               <li>Send steadily rather than in large bursts.</li>
             </ul>
-            <div className="flex items-end gap-2 pt-1">
+            <div className="flex flex-wrap items-end gap-2 pt-1">
+              <div className="space-y-1"><Label htmlFor={`fn-${d.id}`}>Sender name</Label><Input id={`fn-${d.id}`} className="w-40" maxLength={100} placeholder="e.g. Atlas AI" value={fromName} onChange={(e) => setFromName(e.target.value)} data-testid="input-from-name" /></div>
+              <div className="space-y-1"><Label htmlFor={`fa-${d.id}`}>Sender address</Label>
+                <div className="flex items-center gap-1"><Input id={`fa-${d.id}`} className="w-28" placeholder="hello" value={fromLocalPart} onChange={(e) => setFromLocalPart(e.target.value)} data-testid="input-from-local-part" /><span className="text-sm text-muted-foreground">@{d.domain}</span></div>
+              </div>
               <div className="space-y-1"><Label htmlFor={`pm-${d.id}`}>Most emails per minute</Label><Input id={`pm-${d.id}`} type="number" min={1} max={600} className="w-28" value={perMinute} onChange={(e) => setPerMinute(e.target.value)} data-testid="input-per-minute" /></div>
               <Button variant="outline" onClick={() => save.mutate()} disabled={save.isPending}>Save</Button>
             </div>
