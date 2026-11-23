@@ -114,6 +114,7 @@ export async function openSessionContext(opts: {
   const b = await getBrowser();
   const context = await b.newContext({
     viewport: VIEWPORT,
+    reducedMotion: "reduce", // as a user with that setting: pages skip animations (less drawing, fewer live frames)
     locale: opts.locale ?? "en-US",
     ...(opts.timezoneId ? { timezoneId: opts.timezoneId } : {}),
     ...(opts.storageState ? { storageState: JSON.parse(opts.storageState) } : {}),

@@ -16,6 +16,8 @@ const KEY = "/api/integrations";
 /** The keys the server accepts besides plain typing (server/integrations/browser/live-login.ts KEYS). */
 const KEYS = new Set(["Enter", "Tab", "Backspace", "Delete", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"]);
 const TYPE_CHUNK = 200;
+/** Keystrokes are sent together after this pause (one round trip for a word, not one per letter). */
+const TYPE_BATCH_MS = 60;
 
 type Frame = { data: string; width: number; height: number };
 type ServerMessage = { type: "frame"; data: string; width: number; height: number } | { type: "notice"; message: string } | { type: "closed"; reason: string };
@@ -42,6 +44,8 @@ export function LiveLoginDialog({ provider, onClose }: { provider: { id: string;
   const session = useRef<string | null>(null);
   const done = useRef(false); // finished or closed: nothing left to cancel
   const screen = useRef<HTMLDivElement | null>(null);
+  const typed = useRef("");
+  const typedTimer = useRef<number | null>(null);
 
   // Open the window, then its socket; close both when the dialog goes away.
   useEffect(() => {
@@ -75,6 +79,7 @@ export function LiveLoginDialog({ provider, onClose }: { provider: { id: string;
     })();
     return () => {
       alive = false;
+      if (typedTimer.current) window.clearTimeout(typedTimer.current);
       socket.current?.close();
       if (session.current && !done.current) apiRequest("DELETE", `${KEY}/live-login/${session.current}`).catch(() => {});
     };
@@ -85,21 +90,36 @@ export function LiveLoginDialog({ provider, onClose }: { provider: { id: string;
     socket.current.send(JSON.stringify(m));
     if (m.type !== "scroll") setNotice(null); // the owner is acting on the last notice
   };
-  const typeText = (text: string) => {
+  /** Sends the keystrokes typed so far; called before any other input so everything arrives in order. */
+  const flushTyped = () => {
+    if (typedTimer.current) window.clearTimeout(typedTimer.current);
+    typedTimer.current = null;
+    const text = typed.current;
+    typed.current = "";
     for (let i = 0; i < text.length; i += TYPE_CHUNK) send({ type: "type", text: text.slice(i, i + TYPE_CHUNK) });
+  };
+  const typeText = (text: string) => {
+    typed.current += text;
+    typedTimer.current ??= window.setTimeout(flushTyped, TYPE_BATCH_MS);
   };
 
   const onClick = (e: MouseEvent<HTMLImageElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const clamp = (v: number) => Math.min(1, Math.max(0, v));
+    flushTyped();
     send({ type: "click", x: clamp((e.clientX - r.left) / r.width), y: clamp((e.clientY - r.top) / r.height) });
     screen.current?.focus();
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; // shortcuts stay with this page (paste arrives as onPaste)
-    if (KEYS.has(e.key)) send({ type: "key", key: e.key });
-    else if (e.key.length === 1) typeText(e.key);
-    else return;
+    if (KEYS.has(e.key)) {
+      flushTyped();
+      send({ type: "key", key: e.key });
+    } else if (e.key.length === 1) {
+      typeText(e.key);
+    } else {
+      return;
+    }
     e.preventDefault();
   };
   const onPaste = (e: ClipboardEvent<HTMLDivElement>) => {
@@ -107,10 +127,14 @@ export function LiveLoginDialog({ provider, onClose }: { provider: { id: string;
     if (text) typeText(text);
     e.preventDefault();
   };
-  const onWheel = (e: WheelEvent<HTMLDivElement>) => send({ type: "scroll", dy: Math.round(e.deltaY) });
+  const onWheel = (e: WheelEvent<HTMLDivElement>) => {
+    flushTyped();
+    send({ type: "scroll", dy: Math.round(e.deltaY) });
+  };
 
   const finish = async () => {
     if (!sessionId) return;
+    flushTyped();
     setFinishing(true);
     setNotice(null);
     try {

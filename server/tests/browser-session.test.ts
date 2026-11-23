@@ -5,6 +5,7 @@ vi.mock("../db", () => ({ db: {}, pool: { query: vi.fn(async () => ({ rows: [] }
 
 import { hostAllowed, isInternalHost } from "../integrations/browser/chrome";
 import { parseLiveInput } from "../integrations/browser/live-login";
+import { liveSender } from "../integrations/browser/realtime";
 import { AIRBNB, airbnbPageState, airbnbSession } from "../integrations/providers/airbnb-session";
 import { platformCredentials } from "../integrations/service";
 
@@ -39,6 +40,57 @@ describe("the live window's input", () => {
     for (const bad of [null, "click", { type: "click", x: 2, y: 0 }, { type: "click", x: "0.5", y: 0.5 }, { type: "type", text: "" }, { type: "type", text: "x".repeat(201) },
       { type: "key", key: "Control+A" }, { type: "key", key: "F12" }, { type: "navigate", url: "http://127.0.0.1" }, { type: "scroll", dy: Number.NaN }]) {
       expect(parseLiveInput(bad), JSON.stringify(bad)).toBeNull();
+    }
+  });
+});
+
+describe("the live picture on a slow connection", () => {
+  const frame = (n: number) => ({ type: "frame" as const, data: `f${n}`, width: 1280, height: 800 });
+  const fakeSocket = () => {
+    const sent: string[] = [];
+    const ws = { readyState: 1, bufferedAmount: 0, send: (d: string) => void sent.push(JSON.parse(d).data ?? JSON.parse(d).type), close: vi.fn() };
+    return { ws, sent };
+  };
+
+  it("sends frames straight away while the connection keeps up", () => {
+    const { ws, sent } = fakeSocket();
+    const s = liveSender(ws as never);
+    s.send(frame(1));
+    s.send(frame(2));
+    expect(sent).toEqual(["f1", "f2"]);
+  });
+
+  it("while it's busy, only the newest frame waits and is sent once it frees up", () => {
+    vi.useFakeTimers();
+    try {
+      const { ws, sent } = fakeSocket();
+      const s = liveSender(ws as never);
+      ws.bufferedAmount = 1_000_000;
+      for (let n = 1; n <= 5; n++) s.send(frame(n));
+      vi.advanceTimersByTime(200);
+      expect(sent).toEqual([]);
+      ws.bufferedAmount = 0;
+      vi.advanceTimersByTime(100);
+      expect(sent).toEqual(["f5"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("notices go at once; closing drops a waiting frame", () => {
+    vi.useFakeTimers();
+    try {
+      const { ws, sent } = fakeSocket();
+      const s = liveSender(ws as never);
+      ws.bufferedAmount = 1_000_000;
+      s.send(frame(1));
+      s.send({ type: "notice", message: "hi" });
+      s.send({ type: "closed", reason: "finished" });
+      vi.advanceTimersByTime(500);
+      expect(sent).toEqual(["notice", "closed"]);
+      expect(ws.close).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
     }
   });
 });
