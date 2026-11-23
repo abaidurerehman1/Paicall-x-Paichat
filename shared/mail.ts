@@ -63,19 +63,33 @@ export function isEnquiry(m: { from: string | null; to: string; headers: Record<
   return { ok: true };
 }
 
-/** The new part of a reply: quoted history ("On … wrote:", "> …", "-----Original Message-----", Outlook headers) cut off. */
+/** A phone mail app's automatic footer ("Get Outlook for Android", "Sent from my iPhone"): the end of what they wrote. */
+const MOBILE_SIGNATURE = /^(get outlook for (android|ios)\b|sent from my (iphone|ipad|android|samsung|galaxy|huawei|xiaomi|mobile|phone|smartphone|blackberry)\b|sent from (outlook|yahoo mail|mail) for (android|ios|windows)\b)/i;
+
+/**
+ * The new part of a reply: quoted history ("On … wrote:", "> …", "-----Original Message-----", Outlook headers, the
+ * "_____" line Outlook puts above them) and a phone app's automatic footer cut off.
+ */
 export function stripQuoted(text: string): string {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     if (/^\s*>/.test(l)) break;
+    if (/^_{8,}\s*$/.test(l.trim())) break;
+    if (MOBILE_SIGNATURE.test(l.trim())) break;
     if (/^-{2,}\s*(original message|forwarded message)\s*-{2,}/i.test(l.trim())) break;
     if (/^on .{3,200} wrote:\s*$/i.test(l.trim()) || (/^on .{3,200}$/i.test(l.trim()) && /wrote:\s*$/i.test(lines[i + 1] ?? ""))) break;
     if (/^from:\s.+/i.test(l.trim()) && /^(sent|date):\s/i.test((lines[i + 1] ?? "").trim())) break;
     out.push(l);
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim() || text.trim();
+}
+
+/** An email as stored in a conversation ("<subject>\n\n<text>") without its subject line: what the person wrote. */
+export function withoutSubject(body: string, subject: string | null | undefined): string {
+  const s = (subject ?? "").trim();
+  return s && body.startsWith(s) ? body.slice(s.length).trim() || body : body;
 }
 
 /** "Re: <subject>" without stacking prefixes. */

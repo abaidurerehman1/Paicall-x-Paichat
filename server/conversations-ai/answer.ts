@@ -11,10 +11,11 @@
  */
 import { pool } from "../db";
 import { runChat } from "../modules/chat/chat-engine";
-import { NO_CONTEXT_REPLY } from "../modules/chat/chat-text";
+import { forCustomer, isNoAnswerReply, noAnswerStreak } from "../modules/chat/chat-text";
 import { detectHandover } from "../handover/detect";
 import { getHandoverSettings, isAiPaused, startHandover } from "../handover/service";
 import { answerSources } from "@shared/knowledge";
+import { withoutSubject } from "@shared/mail";
 
 export type AnswerChannel = "sms" | "messenger" | "instagram" | "email";
 
@@ -62,13 +63,15 @@ export async function answerNow(i: AnswerInput) {
 async function answerFor(i: AnswerInput) {
   const conv = await conversation(i.conversationId);
   if (!conv || conv.user_id !== i.userId || isAiPaused(conv)) return;
-  const { rows } = await pool.query(
+  const { rows: stored } = await pool.query(
     // Arrival order (created_at), not the sender's Date header: an email's Date can be earlier than our last reply
     // (clock skew, slow delivery), which would make the new message look already answered.
-    `SELECT direction, sender_type, body FROM (
-       SELECT direction, sender_type, body, created_at, id FROM conversation_messages
+    `SELECT direction, sender_type, body, subject FROM (
+       SELECT direction, sender_type, body, metadata->>'subject' AS subject, created_at, id FROM conversation_messages
        WHERE conversation_id = $1 AND direction IN ('inbound', 'outbound') AND sender_type <> 'system' AND body IS NOT NULL
        ORDER BY created_at DESC, id DESC LIMIT 20) m ORDER BY created_at, id`, [i.conversationId]);
+  // What each person wrote: an email's subject line ("Re: …") left out, so "Hi" reads as a greeting.
+  const rows = stored.map((r) => ({ direction: r.direction as string, sender_type: r.sender_type as string, body: withoutSubject(String(r.body), r.subject) }));
   if (!rows.length || rows[rows.length - 1].direction !== "inbound") return; // already answered
   const last = String(rows[rows.length - 1].body);
 
@@ -92,18 +95,15 @@ async function answerFor(i: AnswerInput) {
   const text = String(result?.response ?? "").trim();
   if (!text) return;
 
-  if (text === NO_CONTEXT_REPLY && handover.enabled && handover.onLowConfidence) {
-    let misses = 0;
-    for (let k = rows.length - 1; k >= 0; k--) {
-      if (rows[k].direction === "outbound") { if (rows[k].body === NO_CONTEXT_REPLY) misses++; else break; }
-    }
-    if (misses + 1 >= handover.lowConfidenceAfter) return handOver(i, { reason: "low_confidence", detail: "The AI could not answer" }, handover.message);
+  const noAnswer = isNoAnswerReply(text);
+  if (noAnswer && handover.enabled && handover.onLowConfidence && noAnswerStreak(rows) + 1 >= handover.lowConfidenceAfter) {
+    return handOver(i, { reason: "low_confidence", detail: "The AI could not answer" }, handover.message);
   }
   // Staff may have taken over while the AI was thinking.
   if (isAiPaused(await conversation(i.conversationId))) return;
-  // AGT-04: the knowledge documents the answer came from (shown in the Inbox).
-  const sources = answerSources(result?.sources);
-  await i.send(text, "ai", { source: "ai", chatbotId: i.chatbotId, ...(sources.length ? { sources } : {}) });
+  // AGT-04: the knowledge documents the answer came from (shown in the Inbox); a "no answer" has none.
+  const sources = noAnswer ? [] : answerSources(result?.sources);
+  await i.send(forCustomer(text), "ai", { source: "ai", chatbotId: i.chatbotId, ...(sources.length ? { sources } : {}) });
 }
 
 async function handOver(i: AnswerInput, hit: { reason: any; detail: string }, notice: string) {

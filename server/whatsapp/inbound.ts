@@ -18,7 +18,7 @@ import path from "path";
 import { pool } from "../db";
 import { importPlugin } from "../utils/plugin-import";
 import { runChat } from "../modules/chat/chat-engine";
-import { NO_CONTEXT_REPLY, getOpenAIBaseUrl, getOpenAIKey } from "../modules/chat/chat-text";
+import { forCustomer, getOpenAIBaseUrl, getOpenAIKey, isNoAnswerReply, noAnswerStreak } from "../modules/chat/chat-text";
 import { detectHandover } from "../handover/detect";
 import { getHandoverSettings, isAiPaused, startHandover } from "../handover/service";
 import { addDnc } from "../calling/dnc";
@@ -187,27 +187,22 @@ async function answer(e: InboundEvent) {
   if (!text) return;
 
   // CHT-04 low confidence: N "could not find it" answers in a row → a person takes over instead.
-  if (text === NO_CONTEXT_REPLY) {
+  const noAnswer = isNoAnswerReply(text);
+  if (noAnswer) {
     const settings = await getHandoverSettings(e.userId);
-    if (settings.enabled && settings.onLowConfidence) {
-      let misses = 0;
-      for (let i = rows.length - 1; i >= 0; i--) {
-        if (rows[i].direction === "outbound") { if (rows[i].body === NO_CONTEXT_REPLY) misses++; else break; }
-      }
-      if (misses + 1 >= settings.lowConfidenceAfter) {
-        await handOver(e, conv.id, { reason: "low_confidence", detail: "The AI could not answer" }, settings.message);
-        return;
-      }
+    if (settings.enabled && settings.onLowConfidence && noAnswerStreak(rows) + 1 >= settings.lowConfidenceAfter) {
+      await handOver(e, conv.id, { reason: "low_confidence", detail: "The AI could not answer" }, settings.message);
+      return;
     }
   }
 
   // Staff may have taken over while the AI was thinking.
   const fresh = await unifiedConversation(e.userId, e.messagingConversationId);
   if (isAiPaused(fresh)) return;
-  // AGT-04: the knowledge documents the answer came from (shown in the Inbox).
+  // AGT-04: the knowledge documents the answer came from (shown in the Inbox); a "no answer" has none.
   const { answerSources } = await import("@shared/knowledge");
-  const sources = answerSources(result?.sources);
-  await sendAndStore(e, text, "agent", { source: "ai", chatbotId: ai.chatbotId, ...(sources.length ? { sources } : {}) });
+  const sources = noAnswer ? [] : answerSources(result?.sources);
+  await sendAndStore(e, forCustomer(text), "agent", { source: "ai", chatbotId: ai.chatbotId, ...(sources.length ? { sources } : {}) });
 }
 
 async function handOver(e: InboundEvent, conversationId: string, hit: { reason: any; detail: string }, notice: string) {
