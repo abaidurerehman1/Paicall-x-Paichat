@@ -108,8 +108,9 @@ export function createBriefingRoutes(): Router {
   router.post("/schedule/send", wrap(async (req, res) => {
     const userId = userIdOf(req);
     const s = await getBriefingSchedule(userId);
-    const out = await sendBriefing(userId, { ...s, channels: s.channels.email || s.channels.whatsapp ? s.channels : { email: true, whatsapp: false } });
-    if (!out.reached.length) throw new HttpError(400, `Not sent: ${out.errors.join("; ") || "no channel"}`);
+    if (!s.channels.email && !s.channels.whatsapp) throw new HttpError(400, "Turn on email or WhatsApp for the briefing, then save");
+    const out = await sendBriefing(userId, s);
+    if (!out.reached.length) throw new HttpError(400, out.errors.join("; "));
     res.json({ success: true, data: out });
   }));
   return router;

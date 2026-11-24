@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Loader2, Megaphone, Plus, Sparkles } from "lucide-react";
+import { Loader2, Megaphone, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,7 +18,8 @@ import { EmptyState } from "@/components/layout/EmptyState";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
-import type { BrandVoice } from "@shared/messaging-campaigns";
+import { useConfirm } from "@/components/ui/confirm";
+import { canDeleteCampaign, type BrandVoice } from "@shared/messaging-campaigns";
 
 export const CAMPAIGN_STATUS: Record<string, { label: string; variant: "default" | "secondary" | "outline" | "destructive" }> = {
   draft: { label: "Draft", variant: "outline" },
@@ -30,6 +31,44 @@ export const CAMPAIGN_STATUS: Record<string, { label: string; variant: "default"
   completed: { label: "Completed", variant: "outline" },
   cancelled: { label: "Cancelled", variant: "outline" },
 };
+
+/** Deleting a campaign, after a confirmation. Running ones are cancelled first (the server checks it too). */
+export function useDeleteCampaign(onDeleted?: () => void) {
+  const confirm = useConfirm();
+  const { toast } = useToast();
+  const del = useMutation({
+    mutationFn: async (id: string) => (await apiRequest("DELETE", `/api/messaging-campaigns/${id}`)).json(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/messaging-campaigns"] });
+      toast({ title: "Campaign deleted" });
+      onDeleted?.();
+    },
+    onError: (e) => toast({ title: "Not deleted", description: errText(e), variant: "destructive" }),
+  });
+  const ask = async (c: { id: string; name: string }) => {
+    const ok = await confirm({
+      title: `Delete "${c.name}"?`,
+      description: "The campaign, its messages and its report are removed for good. Messages already sent are not affected.",
+      confirmLabel: "Delete", cancelLabel: "Keep it", destructive: true,
+    });
+    if (ok) del.mutate(c.id);
+  };
+  return { ask, deleting: del.isPending ? del.variables : null };
+}
+
+/** The bin button: greyed out, with the reason, while the campaign may still send. */
+export function DeleteCampaignButton({ c, onAsk, busy, label }: { c: { id: string; status: string }; onAsk: () => void; busy: boolean; label?: string }) {
+  const allowed = canDeleteCampaign(c.status);
+  return (
+    <Button
+      variant="ghost" size={label ? "default" : "icon"} className="text-destructive" disabled={!allowed || busy}
+      title={allowed ? "Delete campaign" : "Cancel the campaign first"} aria-label="Delete campaign"
+      onClick={(e) => { e.stopPropagation(); onAsk(); }} data-testid={`button-delete-messaging-campaign-${c.id}`}
+    >
+      {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}{label && <span className="ml-1">{label}</span>}
+    </Button>
+  );
+}
 
 type Row = { id: string; name: string; status: string; enrolled: number; steps: Array<{ type: string }>; createdAt: string; launchedAt: string | null; reviewStatus: string | null };
 
@@ -46,6 +85,7 @@ export default function MessagingCampaignsPage() {
     onError: (e) => toast({ title: "Not created", description: errText(e), variant: "destructive" }),
   });
   const rows = data?.data ?? [];
+  const remove = useDeleteCampaign();
   return (
     <div className="space-y-6 p-6" data-testid="messaging-campaigns-page">
       <PageHeader title="Messaging campaigns" description="Email, SMS and WhatsApp sequences: pick the audience, let AI write the messages, check every detail, then launch." icon={Megaphone}
@@ -58,7 +98,7 @@ export default function MessagingCampaignsPage() {
           <EmptyState icon={Megaphone} title="No messaging campaigns yet" description="Create one to send a sequence of emails, SMS or WhatsApp messages to a list." />
         ) : (
           <table className="w-full text-sm" data-testid="messaging-campaigns-table">
-            <thead className="text-left text-xs text-muted-foreground"><tr><th className="p-3">Campaign</th><th className="p-3">Status</th><th className="p-3">Steps</th><th className="p-3 text-right">People</th><th className="p-3">Created</th></tr></thead>
+            <thead className="text-left text-xs text-muted-foreground"><tr><th className="p-3">Campaign</th><th className="p-3">Status</th><th className="p-3">Steps</th><th className="p-3 text-right">People</th><th className="p-3">Created</th><th className="p-3"><span className="sr-only">Actions</span></th></tr></thead>
             <tbody className="divide-y">
               {rows.map((c) => (
                 <tr key={c.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setLocation(`/app/messaging-campaigns/${c.id}`)} data-testid={`messaging-campaign-${c.id}`}>
@@ -67,6 +107,7 @@ export default function MessagingCampaignsPage() {
                   <td className="p-3 text-xs text-muted-foreground">{c.steps.map((s) => s.type).join(" → ")}</td>
                   <td className="p-3 text-right">{c.enrolled || "—"}</td>
                   <td className="p-3 text-xs">{new Date(c.createdAt).toLocaleDateString()}</td>
+                  <td className="p-1 text-right"><DeleteCampaignButton c={c} onAsk={() => remove.ask(c)} busy={remove.deleting === c.id} /></td>
                 </tr>
               ))}
             </tbody>

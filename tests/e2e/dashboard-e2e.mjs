@@ -84,6 +84,13 @@ try {
     r = await call("PUT", "/api/briefing/schedule", TA, body);
     ok(r.s === 400, `briefing schedule refused: ${why}`, r.d);
   }
+  // "Send now" uses the saved channels, never one that's switched off (the page saves its changes first).
+  r = await call("PUT", "/api/briefing/schedule", TA, { enabled: false, channels: { email: false, whatsapp: false } });
+  r = await call("POST", "/api/briefing/schedule/send", TA);
+  ok(r.s === 400 && /Turn on email or WhatsApp/.test(r.d.error), "Send now with email and WhatsApp both off is refused (no email by default)", r.d);
+  r = await call("PUT", "/api/briefing/schedule", TA, { enabled: false, channels: { email: false, whatsapp: true } });
+  r = await call("POST", "/api/briefing/schedule/send", TA);
+  ok(r.s === 400 && /WhatsApp: no number \(add one in Settings → Notifications\)/.test(r.d.error) && !/Email/.test(r.d.error), "Send now on WhatsApp only, with no number: says where to add it, sends no email", r.d);
   r = await call("PUT", "/api/briefing/schedule", TA, { enabled: false, time: "07:30", days: [1, 2, 3, 4, 5], channels: { email: true } });
   ok(r.s === 200 && r.d.data.time === "07:30" && r.d.data.days.length === 5 && r.d.data.enabled === false, "a weekday 07:30 schedule is saved (left off here)", r.d);
 
