@@ -52,7 +52,7 @@ async function adoptChannels(userId: string) {
      ON CONFLICT DO NOTHING`, [userId]);
 }
 
-/** Which text channels currently answer with each chatbot (the channel settings are the truth). */
+/** Each channel's main employee: which text channels answer with each chatbot by their own setting (the truth for it). */
 export async function textChannelsByChatbot(userId: string): Promise<Map<string, Set<EmployeeChannel>>> {
   const out = new Map<string, Set<EmployeeChannel>>();
   const add = (bot: string | null | undefined, ch: EmployeeChannel) => {
@@ -187,7 +187,7 @@ export async function listEmployees(userId: string) {
   await adoptChannels(userId);
   const [{ rows }, text, activity] = await Promise.all([
     utcQuery(pool, `${ROW_SQL} WHERE e.user_id = $1 ORDER BY e.status, e.name`, [userId]),
-    textChannelsByChatbot(userId),
+    answeringChannels(userId),
     lastActivity(userId),
   ]);
   return rows.map((r) => view(r, text, activity));
@@ -197,7 +197,7 @@ export async function getEmployee(userId: string, id: string) {
   if (!ID.test(id)) throw new EmployeeError(404, "AI employee not found");
   const { rows } = await utcQuery(pool, `${ROW_SQL} WHERE e.user_id = $1 AND e.id = $2`, [userId, id]);
   if (!rows[0]) throw new EmployeeError(404, "AI employee not found");
-  return view(rows[0], await textChannelsByChatbot(userId), await lastActivity(userId));
+  return view(rows[0], await answeringChannels(userId), await lastActivity(userId));
 }
 
 const inputOf = (v: EmployeeView): EmployeeInput => ({
@@ -307,6 +307,74 @@ async function setTextChannel(userId: string, channel: EmployeeChannel, chatbotI
   }
 }
 
+/** Gives what one chatbot answers as a channel's main employee to another (email: the mailboxes it answered). */
+async function handTextChannel(userId: string, channel: EmployeeChannel, from: string, to: string) {
+  if (channel === "sms" || channel === "messenger") {
+    const col = channel === "sms" ? "sms_settings" : "social_settings";
+    await utcQuery(pool, `UPDATE workspaces SET ${col} = ${col} || jsonb_build_object('chatbotId', $3::text), updated_at = now()
+      WHERE user_id = $1 AND ${col} ->> 'chatbotId' = $2`, [userId, from, to]);
+  } else if (channel === "whatsapp") {
+    await utcQuery(pool, `UPDATE messaging_whatsapp_settings SET ai_chatbot_id = $3, updated_at = now() WHERE user_id = $1 AND provider = 'meta' AND ai_chatbot_id = $2`,
+      [userId, from, to]);
+  } else if (channel === "email") {
+    await utcQuery(pool, `UPDATE mailboxes SET chatbot_id = $3, updated_at = now() WHERE user_id = $1 AND chatbot_id = $2`, [userId, from, to]);
+  }
+}
+
+/**
+ * The text channels each chatbot answers: as the channel's main employee (the channel's own setting) or ticked beside
+ * it (ai_channel_teams, Settings → Messaging) while the channel's AI is on. An employee's channel switch shows this.
+ */
+async function answeringChannels(userId: string): Promise<Map<string, Set<EmployeeChannel>>> {
+  const [mains, { rows }] = await Promise.all([
+    textChannelsByChatbot(userId),
+    pool.query(`SELECT channel, chatbot_id FROM ai_channel_teams WHERE user_id = $1`, [userId]),
+  ]);
+  const out = new Map([...mains].map(([bot, set]) => [bot, new Set(set)]));
+  const live = new Set([...mains.values()].flatMap((set) => [...set]));
+  for (const r of rows) {
+    if (!live.has(r.channel)) continue;
+    if (!out.has(r.chatbot_id)) out.set(r.chatbot_id, new Set());
+    out.get(r.chatbot_id)!.add(r.channel);
+  }
+  return out;
+}
+
+/**
+ * Switches a messaging channel on or off for an employee — the only way an employee answers a channel:
+ *   on   the first employee on a channel becomes its main one (the channel's own setting); the next ones answer beside
+ *        it, each conversation going to the one that fits (ai_channel_teams, server/conversations-ai/routing.ts)
+ *   off  the employee stops answering; the main one hands the channel to the next employee on it, or the channel's AI
+ *        is switched off when it was the only one
+ */
+async function setChannelMember(userId: string, channel: EmployeeChannel, chatbotId: string, on: boolean) {
+  const mains = [...(await textChannelsByChatbot(userId))].filter(([, set]) => set.has(channel)).map(([bot]) => bot);
+  const leaveTeam = (bot: string) => pool.query(`DELETE FROM ai_channel_teams WHERE user_id = $1 AND channel = $2 AND chatbot_id = $3`, [userId, channel, bot]);
+  if (on) {
+    if (mains.includes(chatbotId)) return;
+    if (mains.length) {
+      await pool.query(`INSERT INTO ai_channel_teams (user_id, channel, chatbot_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [userId, channel, chatbotId]);
+    } else {
+      await setTextChannel(userId, channel, chatbotId, true);
+      await leaveTeam(chatbotId);
+    }
+    return;
+  }
+  await leaveTeam(chatbotId);
+  if (!mains.includes(chatbotId)) return;
+  const { rows } = await pool.query(
+    `SELECT t.chatbot_id FROM ai_channel_teams t JOIN chat_chatbots b ON b.id = t.chatbot_id AND b.status
+     WHERE t.user_id = $1 AND t.channel = $2 AND NOT (t.chatbot_id = ANY($3::varchar[])) ORDER BY t.created_at, t.chatbot_id LIMIT 1`,
+    [userId, channel, mains]);
+  const next: string | undefined = rows[0]?.chatbot_id;
+  if (next) {
+    await handTextChannel(userId, channel, chatbotId, next);
+    await leaveTeam(next);
+  } else {
+    await setTextChannel(userId, channel, chatbotId, false);
+  }
+}
+
 async function linkKnowledge(userId: string, chatbotId: string, wanted: string[]) {
   const current: string[] = (await api(userId, "GET", `/api/chat-platform/chatbots/${chatbotId}/knowledge`))?.data ?? [];
   for (const id of wanted.filter((k) => !current.includes(k))) await api(userId, "POST", `/api/chat-platform/chatbots/${chatbotId}/knowledge/link`, { knowledge_id: id, linked: true });
@@ -365,7 +433,7 @@ async function writeChannels(userId: string, id: string, e: EmployeeInput, befor
       await linkKnowledge(userId, chatbotId, e.knowledgeIds);
       for (const ch of TEXT_CHANNELS.filter((c) => c !== "web_chat")) {
         const was = before?.channels[ch].enabled ?? false;
-        if (e.channels[ch].enabled !== was) await setTextChannel(userId, ch, chatbotId, e.channels[ch].enabled);
+        if (e.channels[ch].enabled !== was) await setChannelMember(userId, ch, chatbotId, e.channels[ch].enabled);
       }
     }
   } catch (err) {
@@ -484,7 +552,7 @@ export async function updateEmployee(userId: string, id: string, raw: unknown, o
 export async function deleteEmployee(userId: string, id: string) {
   const v = await getEmployee(userId, id);
   if (v.links.chatbotId) {
-    for (const ch of TEXT_CHANNELS.filter((c) => c !== "web_chat")) if (v.channels[ch].enabled) await setTextChannel(userId, ch, v.links.chatbotId, false);
+    for (const ch of TEXT_CHANNELS.filter((c) => c !== "web_chat")) if (v.channels[ch].enabled) await setChannelMember(userId, ch, v.links.chatbotId, false);
     await api(userId, "DELETE", `/api/chat-platform/chatbots/${v.links.chatbotId}`);
   }
   if (v.links.agentId) await api(userId, "DELETE", `/api/agents/${v.links.agentId}`);

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import i18n, { languages as staticLanguages } from "@/i18n";
+import i18n, { addTranslations, languages as staticLanguages } from "@/i18n";
 import type { PlatformLanguage } from "@shared/schema";
 
 interface DynamicLanguage {
@@ -77,7 +77,7 @@ export function DynamicLanguagesProvider({ children }: { children: React.ReactNo
       const previousHash = loadedBundlesRef.current.get(lang.code);
 
       if (previousHash !== translationsHash) {
-        i18n.addResourceBundle(lang.code, "translation", lang.translations, true, true);
+        addTranslations(lang.code, lang.translations);
         loadedBundlesRef.current.set(lang.code, translationsHash);
 
         if (previousHash === undefined) {

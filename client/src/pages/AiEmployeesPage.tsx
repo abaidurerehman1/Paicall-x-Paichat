@@ -208,9 +208,9 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
   const isFlow = employee?.links.agentType === "flow";
   const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }));
   const setCh = <K extends EmployeeChannel>(k: K, p: Partial<ChannelSettings[K]>) => setF((x) => ({ ...x, channels: { ...x.channels, [k]: { ...x.channels[k], ...p } } }));
-  // Each messaging channel is answered by one employee: the other one that answers it now, if any.
+  // The other employees that answer a messaging channel now (several share it, each conversation going to the best fit).
   const { data: all } = useQuery<{ data: Employee[] }>({ queryKey: [KEY] });
-  const answeredBy = (c: EmployeeChannel) => all?.data.find((o) => o.id !== employee?.id && o.channels[c].enabled)?.name ?? null;
+  const answeredBy = (c: EmployeeChannel) => all?.data.filter((o) => o.id !== employee?.id && o.channels[c].enabled).map((o) => o.name).join(", ") || null;
 
   // Phone: the same call settings as the Agents page.
   const callOpts = useCallSettingsOptions(f.channels.phone.provider);
@@ -436,14 +436,14 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
                     </span>
                     {owner && (
                       <span className="text-xs text-muted-foreground" data-testid={`channel-owner-${c}`}>
-                        {f.channels[c].enabled ? `Takes over from ${owner} when saved` : `Answered by ${owner}`}
+                        {f.channels[c].enabled ? `Answers together with ${owner}` : `Answered by ${owner}`}
                       </span>
                     )}
                   </label>
                 );
               })}
             </div>
-            <p className="text-xs text-muted-foreground">WhatsApp, SMS, email and Messenger answer with this employee's chat brain; the channel must be connected in Settings → Messaging. Only one employee answers each of them.</p>
+            <p className="text-xs text-muted-foreground">WhatsApp, SMS, email and Messenger answer with this employee's chat brain; the channel must be connected in Settings → Messaging. An employee answers a channel only when it is on here; when several have it on, each conversation goes to the one whose role and documents fit it.</p>
           </section>
           <label className="flex items-center gap-2"><Switch checked={f.status === "active"} onCheckedChange={(v) => set({ status: v ? "active" : "paused" })} />Active</label>
         </div>
