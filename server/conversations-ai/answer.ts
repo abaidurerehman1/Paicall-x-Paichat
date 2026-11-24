@@ -17,6 +17,8 @@ import { getHandoverSettings, isAiPaused, startHandover } from "../handover/serv
 import { answerSources } from "@shared/knowledge";
 import { withoutSubject } from "@shared/mail";
 import { formatReply } from "@shared/chat-format";
+import { aiHistory } from "./history";
+import { chatbotFor } from "./routing";
 
 export type AnswerChannel = "sms" | "messenger" | "instagram" | "email";
 
@@ -64,13 +66,13 @@ export async function answerNow(i: AnswerInput) {
 async function answerFor(i: AnswerInput) {
   const conv = await conversation(i.conversationId);
   if (!conv || conv.user_id !== i.userId || isAiPaused(conv)) return;
-  const { rows: stored } = await pool.query(
-    // Arrival order (created_at), not the sender's Date header: an email's Date can be earlier than our last reply
-    // (clock skew, slow delivery), which would make the new message look already answered.
-    `SELECT direction, sender_type, body, subject FROM (
-       SELECT direction, sender_type, body, metadata->>'subject' AS subject, created_at, id FROM conversation_messages
-       WHERE conversation_id = $1 AND direction IN ('inbound', 'outbound') AND sender_type <> 'system' AND body IS NOT NULL
-       ORDER BY created_at DESC, id DESC LIMIT 20) m ORDER BY created_at, id`, [i.conversationId]);
+  // The channel's main employee, or the employee ticked beside it that this conversation was routed to.
+  const chatbotId = await chatbotFor({
+    userId: i.userId, channel: i.channel === "instagram" ? "messenger" : i.channel, conversationId: i.conversationId, mainChatbotId: i.chatbotId,
+  });
+  // Arrival order (created_at), not the sender's Date header: an email's Date can be earlier than our last reply
+  // (clock skew, slow delivery), which would make the new message look already answered.
+  const stored = await aiHistory(i.conversationId, chatbotId, "created_at");
   // What each person wrote: an email's subject line ("Re: …") left out, so "Hi" reads as a greeting.
   const rows = stored.map((r) => ({ direction: r.direction as string, sender_type: r.sender_type as string, body: withoutSubject(String(r.body), r.subject) }));
   if (!rows.length || rows[rows.length - 1].direction !== "inbound") return; // already answered
@@ -89,7 +91,7 @@ async function answerFor(i: AnswerInput) {
   const { qualificationPrompt } = await import("../inbound/qualification");
   const qualify = await qualificationPrompt(i.userId, conv.global_contact_id ?? null).catch(() => null);
   const result: any = await runChat({
-    chatbotId: i.chatbotId, messages, trustedChannel: true, stream: false, conversationHasStaff: hasStaff,
+    chatbotId, messages, trustedChannel: true, stream: false, conversationHasStaff: hasStaff,
     instructions: [i.style, qualify].filter(Boolean).join("\n\n"),
     toolContext: { channel: i.channel, conversationId: i.conversationId, contactPhone: i.contactPhone ?? null },
   });
@@ -105,7 +107,7 @@ async function answerFor(i: AnswerInput) {
   // AGT-04: the knowledge documents the answer came from (shown in the Inbox); a "no answer" has none.
   const sources = noAnswer ? [] : answerSources(result?.sources);
   // These channels show plain text: no Markdown markers ("**", "###") reach the customer.
-  await i.send(formatReply(forCustomer(text), "plain"), "ai", { source: "ai", chatbotId: i.chatbotId, ...(sources.length ? { sources } : {}) });
+  await i.send(formatReply(forCustomer(text), "plain"), "ai", { source: "ai", chatbotId, ...(sources.length ? { sources } : {}) });
 }
 
 async function handOver(i: AnswerInput, hit: { reason: any; detail: string }, notice: string) {

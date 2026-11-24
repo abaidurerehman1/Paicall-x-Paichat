@@ -6050,6 +6050,20 @@ export const aiEmployees = pgTable("ai_employees", {
   incomingUnique: uniqueIndex("uq_ai_employees_incoming").on(table.incomingAgentId),
 }));
 
+/**
+ * AI employees that also answer a messaging channel (whatsapp | sms | email | messenger), ticked in Settings → Messaging.
+ * The channel's own setting keeps its main employee; with others ticked here, each new conversation goes to the one
+ * whose role and documents fit it (server/conversations-ai/routing.ts).
+ */
+export const aiChannelTeams = pgTable("ai_channel_teams", {
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  channel: text("channel").notNull(),
+  chatbotId: varchar("chatbot_id").notNull().references(() => chatChatbots.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.userId, table.channel, table.chatbotId] }),
+}));
+
 /** INB-11: the two-way sync with an external CRM connection (HubSpot): settings and cursors. */
 export const crmSyncStates = pgTable("crm_sync_states", {
   connectionId: varchar("connection_id").primaryKey().references(() => integrationConnections.id, { onDelete: "cascade" }),

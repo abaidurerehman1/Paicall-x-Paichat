@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { DataCard } from "@/components/layout/DataCard";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { refreshAiTeams } from "./AiTeamCard";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { REPLY_MODES, REPLY_MODE_LABEL, type ReplyMode } from "@shared/mail";
@@ -31,7 +32,7 @@ function MailboxRow({ m, bots }: { m: Mailbox; bots: Array<{ id: string; name: s
   useEffect(() => setD(m), [m]);
   const save = useMutation({
     mutationFn: async () => (await apiRequest("PATCH", `${KEY}/${m.id}`, { replyMode: d.replyMode, chatbotId: d.chatbotId, signature: d.signature ?? "", createLeads: d.createLeads })).json(),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: [KEY] }); toast({ title: "Mailbox saved" }); },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: [KEY] }); refreshAiTeams(); toast({ title: "Mailbox saved" }); },
     onError: (e) => toast({ title: "Not saved", description: errText(e), variant: "destructive" }),
   });
   return (

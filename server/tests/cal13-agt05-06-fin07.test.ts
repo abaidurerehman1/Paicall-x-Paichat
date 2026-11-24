@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { callerIdGuidance, localScore, normalizePool, numberHealth, pickNumber } from "@shared/caller-id";
-import { agentKpis, behind, daysBetween, trend, type ChatFact } from "@shared/agent-performance";
+import { agentKpis, behind, daysBetween, oncePerConversation, trend, type ChatFact } from "@shared/agent-performance";
 import { funnel, type CallFact } from "@shared/campaign-analytics";
 import { BUILT_IN_SCENARIOS, normalizeScenario, toolCheck, verdictOf } from "@shared/agent-scenarios";
 import { campaignCost, effectiveRates, normalizeCostSettings, packCreditPrice } from "@shared/campaign-costs";
@@ -93,6 +93,14 @@ describe("AGT-05 agent performance", () => {
     expect(behind("appointments", calls, chats).chats).toHaveLength(1);
     expect(behind("negative", calls, chats).calls[0].sentiment).toBe("negative");
     expect(behind("escalations", calls, chats, "chat").chats[0].channel).toBe("whatsapp");
+  });
+  it("the account's totals count a thread two employees answered once, with the earliest start and either one's result", () => {
+    const first = chat({ conversationId: "wa-1", channel: "whatsapp", startedAt: "2026-11-02T08:00:00.000Z", localDay: "2026-11-02", booked: true });
+    const second = chat({ conversationId: "wa-1", channel: "whatsapp", startedAt: "2026-11-04T09:00:00.000Z", localDay: "2026-11-04", escalated: true });
+    const once = oncePerConversation([second, chat({ conversationId: "web-1" }), first]);
+    expect(once).toHaveLength(2);
+    expect(once.find((c) => c.conversationId === "wa-1")).toMatchObject({ startedAt: first.startedAt, localDay: "2026-11-02", booked: true, escalated: true });
+    expect(agentKpis([], once)).toMatchObject({ chats: 2, appointments: 1, escalations: 1 });
   });
   it("daily trend with empty days", () => {
     const t = trend(calls, chats, "all", daysBetween("2026-11-01", "2026-11-03"));

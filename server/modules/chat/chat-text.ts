@@ -98,6 +98,19 @@ export const NO_CONTEXT_REPLY =
   "I don't have information about that in my knowledge base. Please ask something related to your uploaded documents.";
 
 /**
+ * A chatbot with no documents answering customers (WhatsApp, SMS, email, Messenger): business facts come only from
+ * what the owner gave it, never from the model's general knowledge. A missing fact is the "no answer" reply, so the
+ * customer gets the customer wording and the low-confidence handover can pass the conversation to a person.
+ */
+export const NO_KNOWLEDGE_INSTRUCTION = `
+
+NO DOCUMENTS:
+No business documents are connected to you. Facts about the business (prices, products, services, availability, opening hours, addresses, policies, bookings) come only from what this prompt gives you: your instructions and any context. Never use general knowledge or guesses for them.
+If a question needs a business fact that is not given here, reply exactly with:
+"${NO_CONTEXT_REPLY}"
+Greetings, small talk and questions about what was said in this conversation may be answered normally.`;
+
+/**
  * What a customer sees on WhatsApp, SMS, Messenger, Instagram or email when the AI has no answer: the internal
  * wording above ("…your uploaded documents") is never sent to them.
  */

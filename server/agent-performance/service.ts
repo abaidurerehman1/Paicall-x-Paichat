@@ -14,7 +14,7 @@ import { callFacts } from "../campaign-analytics/service";
 import { addDays, todayIn, zonedToUtc } from "../utils/zoned-time";
 import { localParts, type CallFact } from "@shared/campaign-analytics";
 import { CALL_RESULT_LABEL } from "@shared/campaign-dialing";
-import { agentKpis, behind, CHANNELS, daysBetween, KPI_KEYS, trend, type ChannelFilter, type ChatFact, type KpiKey } from "@shared/agent-performance";
+import { agentKpis, behind, CHANNELS, daysBetween, KPI_KEYS, oncePerConversation, trend, type ChannelFilter, type ChatFact, type KpiKey } from "@shared/agent-performance";
 
 export class PerformanceError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -37,24 +37,32 @@ export async function periodOf(userId: string, q: { from?: unknown; to?: unknown
 
 export const channelOf = (v: unknown): ChannelFilter => ((CHANNELS as readonly string[]).includes(String(v)) ? String(v) as ChannelFilter : "all");
 
-/** Conversations the chatbots answered in the period. */
+/**
+ * Conversations the chatbots answered in the period: one fact per conversation and chatbot that replied in it (a
+ * WhatsApp thread can move from one employee to another). Each employee is credited with its own work only:
+ *   booked     an appointment that chatbot made in the conversation (bookings record who made them; an older one
+ *              without that counts for each)
+ *   escalated  handed to a person in the period, after that chatbot's first reply
+ *   startedAt  that chatbot's first reply in the period
+ */
 async function chatFacts(userId: string, chatbotIds: string[], p: Period): Promise<Array<ChatFact & { chatbotId: string }>> {
   if (!chatbotIds.length) return [];
   const { rows } = await utcQuery(pool,
     `SELECT c.id, c.channel, x.bot, x.first_ai,
             nullif(btrim(coalesce(gc.display_name, concat_ws(' ', gc.first_name, gc.last_name))), '') AS contact_name,
             EXISTS (SELECT 1 FROM leads l WHERE l.conversation_id = c.id AND (l.qualification_status = 'qualified' OR l.has_appointment)) AS qualified,
-            EXISTS (SELECT 1 FROM appointments ap WHERE ap.user_id = $1 AND ap.metadata->>'conversationId' = c.id AND coalesce(ap.status, '') NOT IN ('cancelled', 'canceled')) AS booked,
-            EXISTS (SELECT 1 FROM handover_events h WHERE h.conversation_id = c.id AND h.requested_at >= $3 AND h.requested_at < $4) AS escalated
+            EXISTS (SELECT 1 FROM appointments ap WHERE ap.user_id = $1 AND ap.metadata->>'conversationId' = c.id
+                      AND coalesce(ap.metadata->>'agentId', x.bot) = x.bot AND coalesce(ap.status, '') NOT IN ('cancelled', 'canceled')) AS booked,
+            EXISTS (SELECT 1 FROM handover_events h WHERE h.conversation_id = c.id AND h.requested_at >= x.first_ai AND h.requested_at < $4) AS escalated
      FROM conversations c
      CROSS JOIN LATERAL (
-       SELECT min(m.occurred_at) AS first_ai,
-              coalesce(CASE WHEN c.agent_type = 'chatbot' THEN c.agent_id END, max(m.metadata->>'chatbotId')) AS bot
+       SELECT coalesce(m.metadata->>'chatbotId', CASE WHEN c.agent_type = 'chatbot' THEN c.agent_id END) AS bot, min(m.occurred_at) AS first_ai
        FROM conversation_messages m
        WHERE m.conversation_id = c.id AND m.sender_type = 'ai' AND m.kind <> 'call' AND m.occurred_at >= $3 AND m.occurred_at < $4
+       GROUP BY 1
      ) x
      LEFT JOIN global_contacts gc ON gc.id = c.global_contact_id
-     WHERE c.user_id = $1 AND c.channel <> 'call' AND x.first_ai IS NOT NULL AND x.bot = ANY ($2::varchar[])`,
+     WHERE c.user_id = $1 AND c.channel <> 'call' AND x.bot = ANY ($2::varchar[])`,
     [userId, chatbotIds, p.start, p.end]);
   return rows.map((r) => ({
     conversationId: r.id, chatbotId: r.bot, channel: r.channel, startedAt: new Date(r.first_ai).toISOString(), localDay: localParts(new Date(r.first_ai), p.zone).day,
@@ -90,7 +98,7 @@ export async function performance(userId: string, q: Record<string, unknown>) {
       kpis: agentKpis(f.calls, f.chats, channel),
     };
   });
-  return { period: { from: p.from, to: p.to, zone: p.zone }, channel, employees: rows, totals: agentKpis(calls, chats, channel) };
+  return { period: { from: p.from, to: p.to, zone: p.zone }, channel, employees: rows, totals: agentKpis(calls, oncePerConversation(chats), channel) };
 }
 
 export async function employeeTrend(userId: string, employeeId: string, q: Record<string, unknown>) {

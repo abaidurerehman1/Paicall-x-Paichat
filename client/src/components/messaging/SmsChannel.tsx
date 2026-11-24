@@ -21,7 +21,8 @@ type SmsNumber = { id: string; provider: "twilio" | "plivo"; phone: string; name
 type NumbersData = { numbers: SmsNumber[]; webhookUrls: { twilio: string; plivo: string }; guidance: Array<{ region: string; note: string }> };
 type Usage = { month: string; currency: string; byDirection: Array<{ direction: string; messages: number; segments: number; cost: number }>; total: { messages: number; segments: number; cost: number } };
 
-const refresh = () => queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith("/api/sms") });
+// The AI employees card shows the SMS main employee, so it reloads too.
+const refresh = () => queryClient.invalidateQueries({ predicate: (q) => /^\/api\/(sms|ai-routing)/.test(String(q.queryKey[0])) });
 
 export function SmsChannel() {
   const { toast } = useToast();

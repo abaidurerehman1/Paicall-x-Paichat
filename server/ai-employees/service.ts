@@ -53,7 +53,7 @@ async function adoptChannels(userId: string) {
 }
 
 /** Which text channels currently answer with each chatbot (the channel settings are the truth). */
-async function textChannelsByChatbot(userId: string): Promise<Map<string, Set<EmployeeChannel>>> {
+export async function textChannelsByChatbot(userId: string): Promise<Map<string, Set<EmployeeChannel>>> {
   const out = new Map<string, Set<EmployeeChannel>>();
   const add = (bot: string | null | undefined, ch: EmployeeChannel) => {
     if (!bot) return;

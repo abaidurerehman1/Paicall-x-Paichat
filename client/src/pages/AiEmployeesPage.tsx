@@ -59,7 +59,7 @@ const EMPTY: Form = {
     whatsapp: { enabled: false }, sms: { enabled: false }, email: { enabled: false }, messenger: { enabled: false },
   },
 };
-const refresh = () => queryClient.invalidateQueries({ predicate: (q) => /^\/api\/(ai-employees|agents|chat-platform\/chatbots)/.test(String(q.queryKey[0])) });
+const refresh = () => queryClient.invalidateQueries({ predicate: (q) => /^\/api\/(ai-employees|ai-routing|agents|chat-platform\/chatbots)/.test(String(q.queryKey[0])) });
 
 // ── The Phone card: the Agents page's call settings, mapped to the employee's phone channel ──────────────
 
@@ -208,6 +208,9 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
   const isFlow = employee?.links.agentType === "flow";
   const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }));
   const setCh = <K extends EmployeeChannel>(k: K, p: Partial<ChannelSettings[K]>) => setF((x) => ({ ...x, channels: { ...x.channels, [k]: { ...x.channels[k], ...p } } }));
+  // Each messaging channel is answered by one employee: the other one that answers it now, if any.
+  const { data: all } = useQuery<{ data: Employee[] }>({ queryKey: [KEY] });
+  const answeredBy = (c: EmployeeChannel) => all?.data.find((o) => o.id !== employee?.id && o.channels[c].enabled)?.name ?? null;
 
   // Phone: the same call settings as the Agents page.
   const callOpts = useCallSettingsOptions(f.channels.phone.provider);
@@ -425,9 +428,17 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
             <div className="grid gap-2 sm:grid-cols-2">
               {(["whatsapp", "sms", "email", "messenger"] as const).map((c) => {
                 const I = ICON[c];
+                const owner = answeredBy(c);
                 return (
-                  <label key={c} className="flex items-center gap-2 rounded-md border p-3" data-testid={`channel-${c}`}>
-                    <Switch checked={f.channels[c].enabled} onCheckedChange={(v) => setCh(c, { enabled: v })} data-testid={`switch-channel-${c}`} /><I className="h-4 w-4" />{EMPLOYEE_CHANNEL_LABEL[c]}
+                  <label key={c} className="flex flex-col gap-1 rounded-md border p-3" data-testid={`channel-${c}`}>
+                    <span className="flex items-center gap-2">
+                      <Switch checked={f.channels[c].enabled} onCheckedChange={(v) => setCh(c, { enabled: v })} data-testid={`switch-channel-${c}`} /><I className="h-4 w-4" />{EMPLOYEE_CHANNEL_LABEL[c]}
+                    </span>
+                    {owner && (
+                      <span className="text-xs text-muted-foreground" data-testid={`channel-owner-${c}`}>
+                        {f.channels[c].enabled ? `Takes over from ${owner} when saved` : `Answered by ${owner}`}
+                      </span>
+                    )}
                   </label>
                 );
               })}

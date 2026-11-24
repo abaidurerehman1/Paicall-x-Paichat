@@ -20,6 +20,7 @@ import {
   needsExactQuote,
   smallTalkReply,
   NO_CONTEXT_REPLY,
+  NO_KNOWLEDGE_INSTRUCTION,
   CONVERSATION_HISTORY_INSTRUCTION,
   RAG_DOCS_ONLY_INSTRUCTION,
   RAG_FACT_INSTRUCTION,
@@ -508,6 +509,8 @@ async function runChatFor({
     (hasLinkedKnowledge ? RAG_DOCS_ONLY_INSTRUCTION : bot.system_prompt || "You are a helpful assistant.") +
     (hasLinkedKnowledge && exactQuote ? RAG_FACT_INSTRUCTION : "") +
     (hasLinkedKnowledge && bot.system_prompt ? `\n\nAdditional instructions:\n${bot.system_prompt}` : "") +
+    // Customer channels (WhatsApp, SMS, email, Messenger): without documents the AI doesn't guess business facts.
+    (!hasLinkedKnowledge && trustedChannel ? NO_KNOWLEDGE_INSTRUCTION : "") +
     (conversationHasStaff ? CONVERSATION_HISTORY_INSTRUCTION : "") +
     ragContext +
     (extraContext
