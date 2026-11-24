@@ -32,7 +32,7 @@ import { activateAutomation, AUTOMATION_NAME_MAX, AutomationError, createAutomat
 import { guard, registerExecutor, registerOutcomeListener, type ExecutableRequest } from "../approvals/service";
 import { contentOf, quotaStatus } from "../messaging-limits/service";
 import {
-  CampaignInputError, compileCampaign, DEFAULT_BRAND_VOICE, MESSAGE_STEPS, normalizeBrandVoice, normalizeCampaign, unknownTokens,
+  canDeleteCampaign, CampaignInputError, compileCampaign, DEFAULT_BRAND_VOICE, MESSAGE_STEPS, normalizeBrandVoice, normalizeCampaign, unknownTokens,
   type BrandVoice, type CampaignInput, type CampaignStep,
 } from "@shared/messaging-campaigns";
 
@@ -114,8 +114,11 @@ export async function updateCampaign(userId: string, id: string, raw: unknown) {
 
 export async function deleteCampaign(userId: string, id: string) {
   const r = await row(userId, id);
-  if (!["draft", "cancelled", "completed"].includes(r.status)) throw new CampaignError(409, "Cancel the campaign before deleting it");
-  await utcQuery(pool, `DELETE FROM messaging_campaigns WHERE id = $1 AND user_id = $2`, [id, userId]);
+  if (!canDeleteCampaign(r.status)) throw new CampaignError(409, "Cancel the campaign before deleting it");
+  // The automation a launch built only ever ran this campaign: it goes too (one statement, so all or nothing).
+  await utcQuery(pool,
+    `WITH c AS (DELETE FROM messaging_campaigns WHERE id = $1 AND user_id = $2 RETURNING automation_id)
+     DELETE FROM automations WHERE id IN (SELECT automation_id FROM c) AND user_id = $2`, [id, userId]);
   return { deleted: true };
 }
 

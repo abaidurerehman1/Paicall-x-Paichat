@@ -64,6 +64,9 @@ export const DEFAULT_SETTINGS: CampaignSettings = {
 
 export const MAX_STEPS = 12;
 
+/** Only these can be deleted: a campaign that may still send is cancelled first. */
+export const canDeleteCampaign = (status: string) => ["draft", "cancelled", "completed"].includes(status);
+
 /** Tokens a message can use; {{contact.firstName|there}} gives a fallback. */
 export const TOKENS = [
   { token: "contact.firstName", label: "First name" },

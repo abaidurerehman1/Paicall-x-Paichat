@@ -9,7 +9,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "wouter";
+import { Link, useLocation, useParams } from "wouter";
 import { AlertTriangle, ArrowDown, ArrowUp, CheckCircle2, Loader2, Megaphone, Plus, Send, Trash2, Upload, Wand2, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { useLists, refreshLists } from "@/components/contacts/ContactLists";
 import { ImportWizard } from "@/components/contacts/ImportWizard";
-import { CAMPAIGN_STATUS } from "./MessagingCampaignsPage";
+import { CAMPAIGN_STATUS, DeleteCampaignButton, useDeleteCampaign } from "./MessagingCampaignsPage";
 import { ENGAGEMENT_EVENTS, MESSAGE_STEPS, STOP_RULES, TOKENS, type CampaignStep, type StepType } from "@shared/messaging-campaigns";
 import { useConfirm } from "@/components/ui/confirm";
 
@@ -94,6 +94,8 @@ function useSave(c: Campaign) {
 function StatusActions({ c }: { c: Campaign }) {
   const confirm = useConfirm();
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
+  const remove = useDeleteCampaign(() => setLocation("/app/messaging-campaigns"));
   const act = useMutation({
     mutationFn: async (path: string) => (await apiRequest("POST", `/api/messaging-campaigns/${c.id}/${path}`)).json(),
     onSuccess: () => refresh(c.id),
@@ -105,6 +107,7 @@ function StatusActions({ c }: { c: Campaign }) {
       {c.status === "running" && <Button variant="outline" onClick={() => act.mutate("pause")} data-testid="button-pause">Pause</Button>}
       {c.status === "paused" && <Button onClick={() => act.mutate("resume")} disabled={c.reviewStatus === "needs_review" || c.reviewStatus === "blocked"} data-testid="button-resume">Resume</Button>}
       {!["draft", "completed", "cancelled"].includes(c.status) && <Button variant="ghost" onClick={async () => { if (await confirm({ title: "Cancel the campaign?", description: "Nobody gets further messages.", confirmLabel: "Cancel campaign", cancelLabel: "Keep it", destructive: true })) act.mutate("cancel"); }} data-testid="button-cancel-campaign">Cancel</Button>}
+      <DeleteCampaignButton c={c} onAsk={() => remove.ask(c)} busy={remove.deleting === c.id} label="Delete" />
     </div>
   );
 }
