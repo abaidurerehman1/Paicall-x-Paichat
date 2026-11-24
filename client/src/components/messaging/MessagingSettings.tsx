@@ -18,6 +18,7 @@ import { DeleteTemplateButton, NewTemplateButton, WhatsAppAi, WhatsAppSignup, Wh
 import { SmsChannel } from "./SmsChannel";
 import { SocialChannel } from "./SocialChannel";
 import { MailboxesCard } from "./MailboxesCard";
+import { AiTeamCard } from "./AiTeamCard";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -572,6 +573,7 @@ export function MessagingSettings() {
       <SmsChannel />
       <SocialChannel />
       <MailboxesCard />
+      <AiTeamCard />
       <EmailTemplates />
     </div>
   );

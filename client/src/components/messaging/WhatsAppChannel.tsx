@@ -15,6 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { DataCard } from "@/components/layout/DataCard";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { refreshAiTeams } from "./AiTeamCard";
 import { useToast } from "@/hooks/use-toast";
 import { useConfirm } from "@/components/ui/confirm";
 
@@ -122,7 +123,7 @@ export function WhatsAppAi() {
   useEffect(() => { if (data?.data) { setEnabled(data.data.enabled); setChatbotId(data.data.chatbotId ?? ""); } }, [data?.data?.enabled, data?.data?.chatbotId]);
   const save = useMutation({
     mutationFn: async () => (await apiRequest("PUT", "/api/whatsapp/ai", { enabled, chatbotId: chatbotId || null })).json(),
-    onSuccess: () => { refreshWhatsApp(); toast({ title: enabled ? "The AI now answers WhatsApp" : "WhatsApp AI switched off" }); },
+    onSuccess: () => { refreshWhatsApp(); refreshAiTeams(); toast({ title: enabled ? "The AI now answers WhatsApp" : "WhatsApp AI switched off" }); },
     onError: (e) => toast({ title: "Not saved", description: errorMessage(e), variant: "destructive" }),
   });
   if (!data?.data?.connected) return null;

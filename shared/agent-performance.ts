@@ -41,6 +41,23 @@ export type KpiKey = (typeof KPI_KEYS)[number];
 
 const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 1000) / 10 : null);
 
+/**
+ * The account's chats with each conversation once, however many employees replied in it (a thread can move from one
+ * employee to another): its earliest start, and a result any of them reached.
+ */
+export function oncePerConversation<T extends ChatFact>(chats: T[]): T[] {
+  const by = new Map<string, T>();
+  for (const c of chats) {
+    const seen = by.get(c.conversationId);
+    if (!seen) { by.set(c.conversationId, c); continue; }
+    const first = seen.startedAt <= c.startedAt ? seen : c;
+    by.set(c.conversationId, {
+      ...first, qualified: seen.qualified || c.qualified, booked: seen.booked || c.booked, escalated: seen.escalated || c.escalated,
+    });
+  }
+  return [...by.values()];
+}
+
 /** Which facts count for a filter. */
 export function scoped(calls: CallFact[], chats: ChatFact[], channel: ChannelFilter) {
   return { calls: channel === "chat" ? [] : calls, chats: channel === "voice" ? [] : chats };

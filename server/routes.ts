@@ -176,6 +176,7 @@ import { createCampaignAnalyticsRoutes, createCampaignInsightRoutes } from "./ca
 import { startCampaignReportJob } from "./campaign-analytics/report-job";
 import { createCallerIdRoutes } from "./caller-id/routes";
 import { createAgentPerformanceRoutes } from "./agent-performance/routes";
+import { createAiRoutingRoutes } from "./conversations-ai/routes";
 import { createAgentSandboxRoutes } from "./agent-sandbox/routes";
 import { createMessagingCampaignRoutes, createMessagingReviewRoutes } from "./messaging-campaigns/routes";
 import { createEmailDesignRoutes } from "./email-designs/routes";
@@ -1983,6 +1984,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   startNumberHealthJob();
   // AGT-05: agent performance dashboard
   app.use("/api/agent-performance", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createAgentPerformanceRoutes());
+  // Several AI employees on a messaging channel, routed by topic (Settings → Messaging)
+  app.use("/api/ai-routing", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createAiRoutingRoutes());
   // AGT-06: agent test sandbox and scenarios
   app.use("/api/agent-sandbox", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createAgentSandboxRoutes());
   // CMP-03 / CMP-06 messaging campaigns · CMP-07 auto-pause and the admins' review queue

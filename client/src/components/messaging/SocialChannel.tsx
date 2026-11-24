@@ -18,7 +18,8 @@ type Settings = { aiEnabled: boolean; chatbotId: string | null };
 type Page = { id: string; pageId: string; name: string; messagingEnabled: boolean; instagram: { id: string; username: string | null } | null; lastError: string | null };
 type Overview = { connections: Array<{ id: string; label: string; status: string; needsReconnect: boolean }>; pages: Page[] };
 
-const refresh = () => queryClient.invalidateQueries({ predicate: (q) => /^\/api\/(social|meta-leads)/.test(String(q.queryKey[0])) });
+// The AI employees card shows the Messenger main employee, so it reloads too.
+const refresh = () => queryClient.invalidateQueries({ predicate: (q) => /^\/api\/(social|meta-leads|ai-routing)/.test(String(q.queryKey[0])) });
 
 export function SocialChannel() {
   const { toast } = useToast();

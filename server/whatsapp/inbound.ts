@@ -18,6 +18,8 @@ import path from "path";
 import { pool } from "../db";
 import { importPlugin } from "../utils/plugin-import";
 import { runChat } from "../modules/chat/chat-engine";
+import { aiHistory } from "../conversations-ai/history";
+import { chatbotFor } from "../conversations-ai/routing";
 import { forCustomer, getOpenAIBaseUrl, getOpenAIKey, isNoAnswerReply, noAnswerStreak } from "../modules/chat/chat-text";
 import { formatReply } from "@shared/chat-format";
 import { detectHandover } from "../handover/detect";
@@ -163,14 +165,11 @@ async function answer(e: InboundEvent) {
   const conv = await unifiedConversation(e.userId, e.messagingConversationId);
   const ai = await aiSettings(e.userId);
   if (!conv || !ai.enabled || isAiPaused(conv)) return;
+  // The main WhatsApp employee, or the employee ticked beside it that this conversation was routed to.
+  const chatbotId = await chatbotFor({ userId: e.userId, channel: "whatsapp", conversationId: conv.id, mainChatbotId: ai.chatbotId! });
 
-  const { rows } = await pool.query(
-    `SELECT direction, sender_type, body FROM (
-       SELECT direction, sender_type, body, occurred_at, id FROM conversation_messages
-       WHERE conversation_id = $1 AND direction IN ('inbound', 'outbound') AND sender_type <> 'system' AND body IS NOT NULL
-       ORDER BY occurred_at DESC, id DESC LIMIT 20) m ORDER BY occurred_at, id`,
-    [conv.id],
-  );
+  // From after the last reply another employee wrote, so a newly assigned employee doesn't repeat the previous one.
+  const rows = await aiHistory(conv.id, chatbotId, "occurred_at");
   if (!rows.length || rows[rows.length - 1].direction !== "inbound") return; // already answered (by staff or a previous run)
   // CHT-04: staff turns are labelled so the AI can answer about what the team said.
   const hasStaff = rows.some((m) => m.sender_type === "staff");
@@ -184,7 +183,7 @@ async function answer(e: InboundEvent) {
   const qualify = await qualificationPrompt(e.userId, conv.global_contact_id ?? null).catch(() => null);
   const instructions = [WHATSAPP_STYLE, qualify].filter(Boolean).join("\n\n");
   const result: any = await runChat({
-    chatbotId: ai.chatbotId!, messages, trustedChannel: true, stream: false, conversationHasStaff: hasStaff, instructions,
+    chatbotId, messages, trustedChannel: true, stream: false, conversationHasStaff: hasStaff, instructions,
     // CHT-06: the chatbot's actions, with the number they wrote from as their verified phone.
     toolContext: { channel: "whatsapp", conversationId: conv.id, contactPhone: `+${String(e.from).replace(/\D/g, "")}` },
   });
@@ -208,7 +207,7 @@ async function answer(e: InboundEvent) {
   const { answerSources } = await import("@shared/knowledge");
   const sources = noAnswer ? [] : answerSources(result?.sources);
   // WhatsApp shows its own formatting (*bold*), not Markdown ("**bold**").
-  await sendAndStore(e, formatReply(forCustomer(text), "whatsapp"), "agent", { source: "ai", chatbotId: ai.chatbotId, ...(sources.length ? { sources } : {}) });
+  await sendAndStore(e, formatReply(forCustomer(text), "whatsapp"), "agent", { source: "ai", chatbotId, ...(sources.length ? { sources } : {}) });
 }
 
 async function handOver(e: InboundEvent, conversationId: string, hit: { reason: any; detail: string }, notice: string) {
