@@ -38,7 +38,7 @@ export function AiTeamCard() {
 
   return (
     <DataCard icon={Users} title="AI employees on each channel"
-      description="Tick more employees to answer a channel together. Each new conversation goes to the employee whose role and documents fit the customer's question, and that employee keeps it. The main employee answers greetings and anything unclear.">
+      description="Tick more employees to answer a channel together (the same as switching the channel on in the employee). Each new conversation goes to the employee whose role and documents fit the customer's question, and that employee keeps it. The main employee answers greetings and anything unclear.">
       {isLoading || !r ? <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /> : (
         <div className="grid gap-3 md:grid-cols-2" data-testid="ai-teams">
           {CHANNELS.map(({ key, label }) => {

@@ -1,6 +1,7 @@
 // AI employees answering customers on WhatsApp, SMS, email and Messenger:
-//   One employee per channel  an employee made without WhatsApp leaves WhatsApp with the employee that answers it; switching
-//                             it on for another employee moves WhatsApp to that one (the first no longer shows it)
+//   The employee's switch     an employee answers a channel only when it is switched on for it: one made without WhatsApp
+//                             doesn't answer it; switched on for a second employee, both answer (the first stays main);
+//                             switched off for the main one, the other takes over; off for the last one, nobody answers
 //   A fresh start             a newly assigned employee reads the conversation from after the previous employee's last
 //                             reply (it doesn't repeat what that employee said); the same employee keeps its own replies,
 //                             and older replies that recorded no employee are kept
@@ -52,11 +53,22 @@ try {
   const OMAR = r.d.data;
   ok(r.s === 201 && waBot() === NADIA.links.chatbotId && OMAR.channels.whatsapp.enabled === false,
     "an employee made without WhatsApp leaves WhatsApp with the employee that answers it", r.d);
-  r = await call("PATCH", `/api/ai-employees/${OMAR.id}`, T, { ...employee("Omar", false), channels: { ...employee("Omar", false).channels, whatsapp: { enabled: true } } });
-  ok(r.s === 200 && waBot() === OMAR.links.chatbotId, "switching WhatsApp on for another employee moves WhatsApp to it", r.d);
-  r = await call("GET", "/api/ai-employees", T);
-  const byId = Object.fromEntries((r.d.data ?? []).map((e) => [e.id, e]));
-  ok(byId[OMAR.id]?.channels.whatsapp.enabled === true && byId[NADIA.id]?.channels.whatsapp.enabled === false, "and the first employee no longer shows it", r.d);
+  const whatsapp = (name, base, on) => call("PATCH", `/api/ai-employees/${base.id}`, T, { ...employee(name, false), channels: { ...employee(name, false).channels, whatsapp: { enabled: on } } });
+  const team = () => one(`SELECT coalesce(string_agg(chatbot_id, ','), 'none') FROM ai_channel_teams WHERE user_id = '${A}' AND channel = 'whatsapp'`);
+  const shows = async () => {
+    const list = (await call("GET", "/api/ai-employees", T)).d.data ?? [];
+    return list.filter((e) => e.channels.whatsapp.enabled).map((e) => e.name).sort().join(",") || "nobody";
+  };
+  r = await whatsapp("Omar", OMAR, true);
+  ok(r.s === 200 && waBot() === NADIA.links.chatbotId && team() === OMAR.links.chatbotId && await shows() === "Nadia,Omar",
+    "switching WhatsApp on for a second employee: both answer WhatsApp (the first stays the main one)", { wa: waBot(), team: team() });
+  r = await whatsapp("Nadia", NADIA, false);
+  ok(r.s === 200 && waBot() === OMAR.links.chatbotId && team() === "none" && await shows() === "Omar",
+    "switching it off for the main one: the other takes WhatsApp over", { wa: waBot(), team: team() });
+  r = await whatsapp("Omar", OMAR, false);
+  ok(r.s === 200 && waBot() === "off" && await shows() === "nobody", "switching it off for the last one: the AI doesn't answer WhatsApp", waBot());
+  r = await whatsapp("Omar", OMAR, true);
+  ok(r.s === 200 && waBot() === OMAR.links.chatbotId && await shows() === "Omar", "switching it on again: that employee answers", waBot());
 
   // ══ A fresh start for a newly assigned employee ══
   const OLD = NADIA.links.chatbotId, NEW = OMAR.links.chatbotId;

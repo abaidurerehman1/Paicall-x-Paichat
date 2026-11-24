@@ -1,5 +1,5 @@
 // In the browser — AI Employees → New employee: WhatsApp shows which employee answers it now ("Answered by Nadia");
-// switching it on says it takes over from that employee when saved; that employee's own form shows no note.
+// switching it on says it answers together with that employee; that employee's own form shows no note.
 import { B, browserSession, call, crashed, dropUsers, finish, login, makeUser, ok, sql } from "../lib.mjs";
 
 const EMAIL = "e2e-uiempown@local.test", PW = "UiEmpOwn!x12";
@@ -24,7 +24,7 @@ try {
   ok((await note.innerText()).trim() === "Answered by Nadia", "a new employee's form says who answers WhatsApp now");
   ok(await page.getByTestId("channel-owner-sms").count() === 0, "a channel nobody answers has no note");
   await page.getByTestId("switch-channel-whatsapp").click();
-  ok((await note.innerText()).trim() === "Takes over from Nadia when saved", "switching it on says it takes over from Nadia");
+  ok((await note.innerText()).trim() === "Answers together with Nadia", "switching it on says it answers together with Nadia");
   await page.keyboard.press("Escape");
 
   await page.getByTestId("button-edit-employee").first().click();

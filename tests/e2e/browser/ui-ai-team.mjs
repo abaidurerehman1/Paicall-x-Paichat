@@ -30,6 +30,8 @@ try {
   await box.click();
   await page.getByText("Saved").first().waitFor({ timeout: 10000 });
   ok(one(`SELECT string_agg(channel || ':' || chatbot_id, ',') FROM ai_channel_teams WHERE user_id = '${U}'`) === `messenger:${SALES}`, "ticking saves it");
+  const sales = ((await call("GET", "/api/ai-employees", T)).d.data ?? []).find((e) => e.links.chatbotId === SALES);
+  ok(sales?.channels.messenger.enabled === true, "and the employee shows Messenger switched on (the same setting)", sales?.channels);
   await page.reload();
   await page.getByTestId(`checkbox-ai-team-messenger-${SALES}`).waitFor({ timeout: 20000 });
   ok(await page.getByTestId(`checkbox-ai-team-messenger-${SALES}`).getAttribute("data-state") === "checked", "and it stays ticked after a reload");
