@@ -71,6 +71,8 @@ fi
 free_pct="$(df --output=pcent / | tail -1 | tr -dc '0-9')"; free_pct=$((100 - free_pct))
 check disk "disk almost full" "$([ "$free_pct" -ge "$MIN_FREE_PCT" ] && echo 1 || echo 0)" "Free disk space on / is ${free_pct}%."
 
-last_ok="$(grep ' OK ' "$APP_DIR/logs/backup.log" 2>/dev/null | tail -n1 | cut -d' ' -f1)"
+# The newest "OK" line in backup.log and its rotated copies (logrotate empties backup.log every night,
+# before that night's backup). Restore-test lines ("RESTORE-TEST OK") are not backups.
+last_ok="$(zcat -f "$APP_DIR"/logs/backup.log* 2>/dev/null | grep -E '^[^ ]+ OK ' | sort | tail -n1 | cut -d' ' -f1)"
 age_h=999; [ -n "$last_ok" ] && age_h=$(( ($(date -u +%s) - $(date -u -d "$last_ok" +%s)) / 3600 ))
 check backup "nightly backup missing" "$([ "$age_h" -le "$BACKUP_MAX_AGE_HOURS" ] && echo 1 || echo 0)" "Last successful backup: ${last_ok:-never} (${age_h}h ago). See logs/backup.log."
