@@ -83,12 +83,25 @@ function ScheduleCard() {
     onSuccess: () => { setDraft(null); queryClient.invalidateQueries({ queryKey: ["/api/briefing/schedule"] }); toast({ title: "Briefing schedule saved" }); },
     onError: (e) => toast({ title: "Not saved", description: errText(e), variant: "destructive" }),
   });
+  // Sends exactly what's on screen: unsaved changes are saved first (the server sends with the saved settings).
   const sendNow = useMutation({
-    mutationFn: async () => (await apiRequest("POST", "/api/briefing/schedule/send")).json(),
-    onSuccess: (r) => toast({ title: "Briefing sent", description: `By ${r.data.reached.join(" and ")}` }),
+    mutationFn: async () => {
+      if (draft) {
+        await apiRequest("PUT", "/api/briefing/schedule", draft);
+        setDraft(null);
+        queryClient.invalidateQueries({ queryKey: ["/api/briefing/schedule"] });
+      }
+      return (await apiRequest("POST", "/api/briefing/schedule/send")).json() as Promise<{ data: { reached: string[]; errors: string[] } }>;
+    },
+    onSuccess: (r) => {
+      const by = r.data.reached.map((c) => (c === "email" ? "email" : "WhatsApp")).join(" and ");
+      const failed = r.data.errors.length ? ` Not sent: ${r.data.errors.join("; ")}` : "";
+      toast({ title: "Briefing sent", description: `By ${by}.${failed}`, ...(failed ? { variant: "destructive" as const } : {}) });
+    },
     onError: (e) => toast({ title: "Not sent", description: errText(e), variant: "destructive" }),
   });
   if (!s) return null;
+  const noChannel = !s.channels.email && !s.channels.whatsapp;
   return (
     <Card className="space-y-3 p-4" data-testid="briefing-schedule">
       <div className="flex items-center gap-2"><CalendarClock className="h-4 w-4" /><h2 className="font-semibold">Morning briefing</h2></div>
@@ -111,7 +124,10 @@ function ScheduleCard() {
       </div>
       <p className="text-xs text-muted-foreground">Sent to the alert email / phone in Settings → Notifications (or your account email and approvals WhatsApp number).</p>
       <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={() => sendNow.mutate()} disabled={sendNow.isPending} data-testid="button-briefing-send"><Send className="h-4 w-4 mr-2" />Send now</Button>
+        <Button variant="outline" onClick={() => sendNow.mutate()} disabled={sendNow.isPending || save.isPending || noChannel}
+          title={noChannel ? "Turn on email or WhatsApp" : undefined} data-testid="button-briefing-send">
+          {sendNow.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Send className="h-4 w-4 mr-2" />}{draft ? "Save & send now" : "Send now"}
+        </Button>
         <Button onClick={() => save.mutate()} disabled={!draft || save.isPending} data-testid="button-briefing-save">Save</Button>
       </div>
     </Card>

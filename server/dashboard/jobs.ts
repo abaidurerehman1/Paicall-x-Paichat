@@ -51,24 +51,24 @@ export async function sendBriefing(userId: string, schedule?: BriefingSchedule) 
   const errors: string[] = [];
   if (s.channels.email) {
     const to = alerts.alertEmail || user?.email;
-    if (!to) errors.push("email: no address");
+    if (!to) errors.push("Email: no address (add one in Settings → Notifications)");
     else {
       const res = await emailService.sendEmail(to, `Your briefing for ${b.date}`,
         `<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto"><pre style="font-family:inherit;white-space:pre-wrap;line-height:1.5">${esc(text)}</pre></div>`,
         undefined, { text });
-      if (res.success) reached.push("email"); else errors.push(`email: ${res.error ?? "not sent"}`);
+      if (res.success) reached.push("email"); else errors.push(`Email: ${res.error ?? "not sent"}`);
     }
   }
   if (s.channels.whatsapp) {
     const to = alerts.alertPhone || user?.approval_whatsapp;
-    if (!to) errors.push("whatsapp: no number");
+    if (!to) errors.push("WhatsApp: no number (add one in Settings → Notifications)");
     else {
       try {
         const { metaWhatsAppService } = await importPlugin("plugins/messaging/services/meta-whatsapp.service.ts");
         await metaWhatsAppService.sendText(userId, to, text.slice(0, 4000));
         reached.push("whatsapp");
       } catch (e: any) {
-        errors.push(`whatsapp: ${e?.message ?? e}`);
+        errors.push(`WhatsApp: ${e?.message ?? e}`);
       }
     }
   }
