@@ -6,7 +6,8 @@
 //                             reply (it doesn't repeat what that employee said); the same employee keeps its own replies,
 //                             and older replies that recorded no employee are kept
 //   No documents              an employee without documents is told not to guess business facts; its "no answer" reaches
-//                             the customer in the customer wording. The dashboard preview keeps the old behaviour.
+//                             the customer in the customer wording. It stays in its role and never presents the customer memory as
+//                             what it offers; Test chat and website chat follow the same rule.
 //   Performance               in a thread two employees answered, each is credited with its own chat, bookings and
 //                             hand-offs; the account's totals count the thread once
 //   Several on a channel      employees ticked beside the main one (Settings → Messaging): a greeting is answered by the
@@ -91,12 +92,15 @@ try {
   const a = runHelper("ai-answer", ["answer", A, CONV, NEW]);
   const req = a.request;
   ok(req && !/900 AED/.test(said(req)) && /And cleaning\?/.test(said(req)), "the AI is not shown the previous employee's answer", a);
-  ok(/NO DOCUMENTS:/.test(req?.messages?.[0]?.content ?? ""), "an employee without documents is told not to guess business facts", req?.messages?.[0]?.content);
+  const rules = req?.messages?.[0]?.content ?? "";
+  ok(/NO DOCUMENTS:/.test(rules), "an employee without documents is told not to guess business facts", rules);
+  ok(/Stay within the role/.test(rules) && /writing code/.test(rules) && /never from the returning-customer memory or earlier messages/.test(rules),
+    "it stays in its role (no code or general questions) and never presents the customer memory as what it offers", rules);
   ok(a.sent?.length === 1 && /I don't have the details on that right now/.test(a.sent[0].text) && a.sent[0].meta?.chatbotId === NEW,
     "its \"no answer\" reaches the customer in the customer wording", a);
 
   r = await call("POST", "/api/chat-platform/chat", T, { chatbot_id: NEW, messages: [{ role: "user", content: "How much is cleaning?" }], stream: false });
-  ok(r.s === 200 && r.d.response === "Hello!" && preview && !/NO DOCUMENTS:/.test(preview.messages?.[0]?.content ?? ""), "the dashboard preview keeps the old behaviour", r.d);
+  ok(r.s === 200 && preview && /NO DOCUMENTS:/.test(preview.messages?.[0]?.content ?? ""), "Test chat (and website chat) follows the same rule, so it shows what customers get", r.d);
 
   // ══ Performance: each employee is credited with its own work in a thread they shared ══
   // A WhatsApp thread: Nadia answers and books (2 days ago), the customer is handed to a person, then WhatsApp moves to

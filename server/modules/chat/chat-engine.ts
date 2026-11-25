@@ -509,8 +509,9 @@ async function runChatFor({
     (hasLinkedKnowledge ? RAG_DOCS_ONLY_INSTRUCTION : bot.system_prompt || "You are a helpful assistant.") +
     (hasLinkedKnowledge && exactQuote ? RAG_FACT_INSTRUCTION : "") +
     (hasLinkedKnowledge && bot.system_prompt ? `\n\nAdditional instructions:\n${bot.system_prompt}` : "") +
-    // Customer channels (WhatsApp, SMS, email, Messenger): without documents the AI doesn't guess business facts.
-    (!hasLinkedKnowledge && trustedChannel ? NO_KNOWLEDGE_INSTRUCTION : "") +
+    // Without documents, on every channel (the preview too, so it shows what customers get): the employee stays in its
+    // role and takes business facts only from its instructions.
+    (!hasLinkedKnowledge ? NO_KNOWLEDGE_INSTRUCTION : "") +
     (conversationHasStaff ? CONVERSATION_HISTORY_INSTRUCTION : "") +
     ragContext +
     (extraContext

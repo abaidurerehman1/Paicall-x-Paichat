@@ -98,17 +98,22 @@ export const NO_CONTEXT_REPLY =
   "I don't have information about that in my knowledge base. Please ask something related to your uploaded documents.";
 
 /**
- * A chatbot with no documents answering customers (WhatsApp, SMS, email, Messenger): business facts come only from
- * what the owner gave it, never from the model's general knowledge. A missing fact is the "no answer" reply, so the
- * customer gets the customer wording and the low-confidence handover can pass the conversation to a person.
+ * A chatbot with no documents (any channel: website chat and its preview, WhatsApp, SMS, email, Messenger) knows only
+ * its instructions. It stays in its role, and business facts come only from those instructions (and a booking's
+ * details when the conversation is about one), never from general knowledge, guesses or the customer memory: memory
+ * describes the customer and what was said before, possibly by another employee with other documents. A missing fact
+ * or an unrelated request gets the "no answer" reply, so customers see the customer wording and the low-confidence
+ * handover can pass the conversation to a person.
  */
 export const NO_KNOWLEDGE_INSTRUCTION = `
 
 NO DOCUMENTS:
-No business documents are connected to you. Facts about the business (prices, products, services, availability, opening hours, addresses, policies, bookings) come only from what this prompt gives you: your instructions and any context. Never use general knowledge or guesses for them.
-If a question needs a business fact that is not given here, reply exactly with:
+No business documents are connected to you: you know only what your instructions above say.
+- Stay within the role and purpose of your instructions. Don't take on unrelated tasks (writing code, essays or homework, general-knowledge, news or advice questions).
+- Facts about the business (what it offers, prices, availability, opening hours, addresses, policies) come only from your instructions, or from the booking context when one is given. Never from general knowledge or guesses, and never from the returning-customer memory or earlier messages: they describe the customer and what was said before (possibly by another employee with other information), not what you offer. You may greet the customer by name, but never offer, describe or suggest anything from them.
+- When a question needs something your instructions don't give, or is outside your role, reply exactly with:
 "${NO_CONTEXT_REPLY}"
-Greetings, small talk and questions about what was said in this conversation may be answered normally.`;
+- Greetings, small talk, and questions about this conversation or the customer's own details may be answered normally.`;
 
 /**
  * What a customer sees on WhatsApp, SMS, Messenger, Instagram or email when the AI has no answer: the internal
