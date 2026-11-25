@@ -18,6 +18,7 @@ import { getOrCreateWorkspace } from "../services/workspace";
 import { recordMessage } from "../services/conversations";
 import { graph, MetaTokenError, pageToken, syncPageSubscription, tokenFailed } from "../meta-leads/service";
 import { scheduleAnswer } from "../conversations-ai/answer";
+import { INSTAGRAM_MESSAGES_OFF, isInstagramAccessError } from "@shared/instagram-messaging";
 
 export type Platform = "messenger" | "instagram";
 
@@ -172,6 +173,11 @@ export async function sendSocial(userId: string, pageRowId: string, platform: Pl
       throw new SocialError(409, "Facebook access expired or was revoked. Reconnect Facebook in Integrations.");
     }
     const msg = e instanceof Error ? e.message : String(e);
+    if (platform === "instagram" && isInstagramAccessError(msg)) {
+      // Shown on the page in Settings → Messaging until "Check again" (or reconnecting) clears it.
+      await utcQuery(pool, `UPDATE meta_lead_pages SET last_error = $2 WHERE id = $1`, [page.id, INSTAGRAM_MESSAGES_OFF]);
+      throw new SocialError(409, INSTAGRAM_MESSAGES_OFF);
+    }
     if (/outside of allowed window|\(#10\)|24 hour/i.test(msg)) {
       throw new SocialError(409, `${platform === "messenger" ? "Messenger" : "Instagram"} only allows replies within 24 hours of the person's last message.`);
     }
