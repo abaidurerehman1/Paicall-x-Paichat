@@ -48,7 +48,7 @@ type Form = Omit<Source, "industries" | "regions" | "domains" | "fieldRetention"
   industries: string; regions: string; domains: string; fieldRetention: string; isNew: boolean;
   apiKey: string; removeKey: boolean; feedUrl: string; feedFormat: string; itemsPath: string; authHeader: string; mapping: string;
 };
-const CONNECTED = ["google_places", "companies_house", "hunter"];
+const CONNECTED = ["google_places", "companies_house", "apify"];
 const list = (s: string) => s.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
 const toForm = (s: Source): Form => ({
   ...s, industries: s.industries.join(", "), regions: s.regions.join(", "), domains: s.domains.join(", "),

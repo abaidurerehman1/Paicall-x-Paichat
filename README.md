@@ -22,7 +22,7 @@ finance — in one multi-tenant web app.
 | Chat and messaging | Website widget, WhatsApp Cloud API, Messenger, Instagram, SMS, email; one inbox with AI suggestions and handover | `docs/CHT-*`, `docs/PLT-06_*` |
 | Leads | Web forms, ad leads (Meta, LinkedIn), qualification, routing, alerts, follow-ups | `docs/INB-*` |
 | Campaigns | Email / SMS / WhatsApp campaigns with AI copy, approval, consent, tracking, reports | `docs/CMP-*` |
-| Prospecting | Approved sources (Google Places, Companies House, Hunter), research with source records, review and outreach | `docs/PRO-*` |
+| Prospecting | Approved sources (Google Places, Companies House, Apify), research with source records, review and outreach | `docs/PRO-*` |
 | Appointments | Availability, Google / Microsoft calendar sync, reminders, guest manage links | `docs/INB-06-08-09-10_*` |
 | Team operations | Tasks, field staff app, dispatch, reminders and escalation, performance reports | `docs/OPS-*` |
 | Holiday homes | Properties and reservations (Hostaway or iCal), guest messaging, cleaning, maintenance, suppliers, quotes | `docs/HHO-*` |

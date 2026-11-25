@@ -45,6 +45,7 @@ start_test_server() {
     DEV_FALLBACK_PLAN=pro SANDBOX_REGRESSION_DELAY_MS=1500 MONITORING_JOB_MS=600000 \
     PMS_AI_DEBOUNCE_MS=300 WHATSAPP_AI_DEBOUNCE_MS=300 TURNSTILE_VERIFY_URL=http://localhost:7814/turnstile INBOUND_JOB_MS=500 ROUTING_JOB_MS=1500 \
     BROWSER_EXECUTABLE_PATH="${E2E_CHROME:-}" BROWSER_TEST_PROVIDER_URL=http://localhost:7815 \
+    APIFY_API_BASE=http://localhost:7819 APIFY_API_TOKEN=e2e-apify-token \
     ${EXTRA_ENV} nohup npx tsx server/index.ts > "$LOG" 2>&1 &) >/dev/null 2>&1 </dev/null
   sleep 5
   wait_up

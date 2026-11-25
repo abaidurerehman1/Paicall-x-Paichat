@@ -4,7 +4,7 @@
 |---|---|---|
 | PRO-02 | Prospects are kept apart from customers. They are grouped by search brief and de-duplicated, and reviewed before any outreach: filters, bulk approve / reject, edit, merge, export, and each prospect's history and next action | **CRM → Prospecting → Searches / Prospects**, and each search's page |
 | PRO-03 | A brief in plain words becomes criteria you can edit, then the sources that fit, then a draft campaign: a tailored agent and script, a proposal, the sequence's messages, channels and a daily volume | **New search**, and the search's **Campaign** tab |
-| PRO-04 | Connectors to the allowed sources (Google Places, Companies House, Hunter as the B2B provider, licensed property feeds, your own CSV / Excel). Each provider's limits are respected, and usage is metered and charged in credits per workspace | Searches, **Find emails**, **Details from Google**, the **Usage** tab · Admin → Prospecting |
+| PRO-04 | Connectors to the allowed sources (Google Places, Companies House, Apify as the B2B provider, licensed property feeds, your own CSV / Excel). Each provider's limits are respected, and usage is metered and charged in credits per workspace | Searches, **Find emails**, **Details from Google**, the **Usage** tab · Admin → Prospecting |
 | PRO-06 | Multi-channel sequences for approved prospects: Day 0 email → Day 1 WhatsApp / SMS → Day 3 AI call → Day 7 email. Personalised, with a daily cap and Stop. They stop automatically on a reply, an opt-out or a booked meeting | **Create the campaign** (the CMP-03 builder) |
 
 ## PRO-02: the prospect database and the review screen
@@ -36,7 +36,7 @@ The values are added to the existing prospect (with their own source and date) a
 **A prospect** (click a row):
 - every value with its source, link and capture date (and expiry);
 - **Edit**: new values are kept with source *Typed in by you*, the user and the date; the old ones stay;
-- **Find emails** (Hunter);
+- **Find emails** (Apify);
 - **Details from Google** for a place (shown live, not stored);
 - the campaigns it is in;
 - **the full history** in one timeline: found, more details, status changes, edits, merges, sequence steps, every message sent and every reply.
@@ -68,7 +68,7 @@ The values are added to the existing prospect (with their own source and date) a
 |---|---|---|---|
 | **Google Places** (`google_places`) | Places API (New) Text Search, one query per area (≤ 60 places each). The request asks only for `places.id,places.location` | Place ID; location for 30 days (Google's terms, PRO-01). Name, address, phone and website are shown live (**Details from Google**, metered) and never stored | Allowed |
 | **Companies House** (`companies_house`) | Advanced company search: active companies by area and industry (SIC codes chosen from the category, e.g. property → 68100, 68209, 68310, 68320) | Name, number, address, city, SIC | Allowed |
-| **Hunter** (`hunter`), the B2B provider | *Discover* finds companies by industry and area, with their domain. *Domain Search* (**Find emails**) adds the best business contact (a named person with a role, otherwise the general address) to a company | Email, name, role, phone, website | Under review: needs a DPA, then an admin allows it |
+| **Apify** (`apify`), the B2B provider (replaced Hunter on 25 Nov 2026) | The *Google Maps Scraper* finds businesses by category and area, with the emails on their websites (one run per area, capped in time and cost). The *Contact Details Scraper* (**Find emails**) reads a company's own website and adds its best email (a person's address on the company's domain first) and a phone when missing. Only starting a run is billed; following it and reading results are free; a run that doesn't end in time is aborted | Company, email, phone, website, address, city, country, industry | Under review until an admin allows it (lawful basis for outreach confirmed) |
 | **Licensed property feed** (`property_feed`, or any source of type *Licensed feed*) | A partner's JSON / CSV feed or API, read once per search (kept 10 minutes) and filtered by area, type, bedrooms, rent / sale and price. Each listing becomes a prospect (owner / agent) with its listing ID | Listing fields, owner contact | Under review: needs a data agreement |
 | **Your own lists** (`user_import`) | CSV or Excel (.xlsx), into a search or the general list. Columns are recognised by name (owner, mobile, community, beds, purpose, asking price, reference …) | Everything | Allowed |
 | **Typed in by you** (`manual_entry`) | Edits on a prospect | Everything | Allowed |
@@ -83,7 +83,7 @@ The values are added to the existing prospect (with their own source and date) a
 - Each workspace's calls, new prospects, credits and the provider's cost go to `prospect_usage`, per search, source and action (search / enrich / details / import).
 - Credits are taken from the workspace's balance as the search goes (`credit_transactions`, type `usage`, "Prospecting: <source>").
 - Prices per source, in Admin → Prospecting: credits per API call, credits per new prospect, provider cost per call.
-  - Defaults: Google Places 1 credit per call ($0.035); Hunter 1 credit per call ($0.05); the others free.
+  - Defaults: Google Places 1 credit per call ($0.035); Apify 1 credit per run + 0.1 per prospect added (about $0.01 per run); the others free.
 - A search stops before calling a paid source when the balance can't cover it ("Not enough credits").
 - Users see **Prospecting → Usage** (per source and month, and the balance) and each search's Usage tab. Admins see usage per workspace with the provider cost.
 
@@ -92,7 +92,7 @@ The values are added to the existing prospect (with their own source and date) a
 - the **API key** (stored encrypted with `INTEGRATIONS_ENCRYPTION_KEY`; never shown again; can be removed);
 - for licensed feeds: the URL, format, where the list is in the JSON, the key header and the field mapping (`{"listing_id": "ref", "area": "community.name", "phone": "owner.phone"}`).
 
-Env fallbacks for the keys: `GOOGLE_PLACES_API_KEY`, `COMPANIES_HOUSE_API_KEY`, `HUNTER_API_KEY`.
+Env fallbacks for the keys: `GOOGLE_PLACES_API_KEY`, `COMPANIES_HOUSE_API_KEY`, `APIFY_API_TOKEN`.
 
 ## PRO-06: outreach sequences
 
@@ -141,14 +141,14 @@ A prospect campaign is a CMP-03 messaging campaign whose audience is the **appro
 | `prospects.fields / dedupe_keys / score / contact_id / status_changed_at / updated_at` | Current values (for filters), de-duplication keys, completeness, the linked contact |
 | `prospect_sources.credits_per_call / credits_per_result / cost_per_call_usd / api_key_enc / connector_config` | Connector settings and price |
 | `messaging_campaigns.prospect_search_id / daily_cap` | Prospect campaigns |
-| New source rows | `manual_entry` (allowed); `hunter` and `property_feed` (under review). **The matrix changed, so the PRO-01 sign-off must be recorded again.** |
+| New source rows | `manual_entry` (allowed); `hunter` (replaced by `apify` in migration 0070) and `property_feed` (under review). **The matrix changed, so the PRO-01 sign-off must be recorded again.** |
 
 ## Settings (env, all optional)
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `GOOGLE_PLACES_API_KEY` · `COMPANIES_HOUSE_API_KEY` · `HUNTER_API_KEY` | — | Provider keys when not set in Admin |
-| `GOOGLE_PLACES_API_BASE` · `COMPANIES_HOUSE_API_BASE` · `HUNTER_API_BASE` | the providers' URLs | Tests / proxies |
+| `GOOGLE_PLACES_API_KEY` · `COMPANIES_HOUSE_API_KEY` · `APIFY_API_TOKEN` | — | Provider keys when not set in Admin |
+| `GOOGLE_PLACES_API_BASE` · `COMPANIES_HOUSE_API_BASE` · `APIFY_API_BASE` | the providers' URLs | Tests / proxies |
 | `PROSPECT_BRIEF_MODEL` · `PROSPECT_INTRO_MODEL` · `CAMPAIGN_COPY_MODEL` | gpt-4o-mini | Brief reading, opening lines, the draft |
 | `PROSPECT_SEARCH_JOB_MS` | 3 s | Search job interval (searches survive a restart) |
 
@@ -166,7 +166,7 @@ A prospect campaign is a CMP-03 messaging campaign whose audience is the **appro
 | `shared/prospecting.ts` | Statuses, criteria, brief rules, source choice, SIC codes, de-duplication keys, listing filter, feed mapping, next action, the draft and its sequence |
 | `server/prospecting/records.ts` | Capture with de-duplication; filters, status, edit, merge, export, history |
 | `server/prospecting/searches.ts` | Brief, searches, the job, enrich, live details, draft, campaign |
-| `server/prospecting/connectors/` | `http.ts` (metered requests, retries), `google-places.ts`, `companies-house.ts`, `hunter.ts`, `property-feed.ts`, `index.ts` |
+| `server/prospecting/connectors/` | `http.ts` (metered requests, retries), `google-places.ts`, `companies-house.ts`, `apify.ts`, `property-feed.ts`, `index.ts` |
 | `server/prospecting/metering.ts` | Limits, credits, usage |
 | `server/prospecting/outreach.ts` | Enrolment with the daily cap, preview, reply / booking / opt-out handling |
 | `server/prospecting/suppression.ts` | Opt-outs now stop outreach first; outreach opt-outs keep an empty "Opted out" record |
@@ -180,7 +180,7 @@ A prospect campaign is a CMP-03 messaging campaign whose audience is the **appro
 - **End to end** (53 checks, mock AI, providers and email):
   - the brief by AI and by rules;
   - search, de-duplication, re-run, filters, bulk and filtered approve, edit, history, export, import;
-  - Places (429 retry, IDs only, live details), Companies House (SIC), Hunter (Discover and Find emails), day quota, credits and no credits, admin usage, merge;
+  - Places (429 retry, IDs only, live details), Companies House (SIC), Apify (business search and Find emails), day quota, credits and no credits, admin usage, merge;
   - the draft, campaign, checks, preview, approval;
   - daily cap, suppression skip, personalisation, the next day, reply stop and notification, unsubscribe opt-out, Stop.
 - **Browser:** 18 checks.

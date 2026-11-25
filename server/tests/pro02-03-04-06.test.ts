@@ -41,7 +41,7 @@ describe("PRO-03 / PRO-04 source choice", () => {
   const sources: SourceOption[] = [
     { key: "google_places", name: "Google Places", status: "allowed", category: "official_api", regions: [], configured: true },
     { key: "companies_house", name: "Companies House", status: "allowed", category: "public_registry", regions: ["GB"], configured: true },
-    { key: "hunter", name: "Hunter", status: "under_review", category: "data_partner", regions: [], configured: true },
+    { key: "apify", name: "Apify", status: "under_review", category: "data_partner", regions: [], configured: true },
     { key: "property_feed", name: "Listings feed", status: "allowed", category: "licensed_feed", regions: [], configured: false },
     { key: "user_import", name: "Your own lists", status: "allowed", category: "user_export", regions: [], configured: true },
   ];
@@ -54,7 +54,7 @@ describe("PRO-03 / PRO-04 source choice", () => {
   });
   it("never recommends a source under review, and respects regions", () => {
     const out = chooseSources(normalizeCriteria({ target: "companies", country: "AE", category: "software" }), sources);
-    expect(out.find((s) => s.key === "hunter")).toMatchObject({ available: false, recommended: false });
+    expect(out.find((s) => s.key === "apify")).toMatchObject({ available: false, recommended: false });
     expect(out.find((s) => s.key === "companies_house")).toMatchObject({ available: false });
     expect(out[0]).toMatchObject({ key: "google_places", available: true });
   });

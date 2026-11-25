@@ -52,7 +52,7 @@ export function sourceRow(r: any): Source {
 
 /** Env fallbacks for the platform's provider keys (Admin → Prospecting wins). */
 export const SOURCE_KEY_ENV: Record<string, string> = {
-  google_places: "GOOGLE_PLACES_API_KEY", companies_house: "COMPANIES_HOUSE_API_KEY", hunter: "HUNTER_API_KEY",
+  google_places: "GOOGLE_PLACES_API_KEY", companies_house: "COMPANIES_HOUSE_API_KEY", apify: "APIFY_API_TOKEN",
 };
 
 /** The source's API key: the admin's (stored encrypted) or the env variable. */
@@ -62,15 +62,24 @@ export async function sourceApiKey(key: string): Promise<string | null> {
   return stored || (SOURCE_KEY_ENV[key] ? process.env[SOURCE_KEY_ENV[key]]?.trim() || null : null);
 }
 
+/**
+ * Providers no longer used (Hunter: replaced by Apify, migration 0070). Their row stays only because the prospects
+ * found with them point at it; they are never listed, offered, used or edited.
+ */
+export const RETIRED_SOURCES = ["hunter"];
+export const isRetiredSource = (key: string) => RETIRED_SOURCES.includes(key);
+
 export async function listSources(opts: { allowedOnly: boolean }): Promise<Source[]> {
   const { rows } = await utcQuery(pool,
-    `SELECT * FROM prospect_sources ${opts.allowedOnly ? "WHERE status = 'allowed'" : ""}
+    `SELECT * FROM prospect_sources WHERE key <> ALL($1::text[]) ${opts.allowedOnly ? "AND status = 'allowed'" : ""}
      ORDER BY CASE status WHEN 'allowed' THEN 0 WHEN 'under_review' THEN 1 ELSE 2 END, name`,
+    [RETIRED_SOURCES],
   );
   return rows.map(sourceRow);
 }
 
 export async function getSource(key: string): Promise<Source | null> {
+  if (isRetiredSource(key)) return null;
   const { rows } = await utcQuery(pool, `SELECT * FROM prospect_sources WHERE key = $1`, [key]);
   return rows[0] ? sourceRow(rows[0]) : null;
 }

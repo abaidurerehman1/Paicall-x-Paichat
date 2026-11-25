@@ -528,7 +528,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     title: "Prospecting (finding new customers)",
     keywords: ["prospecting", "prospect", "prospects", "find leads", "lead search", "web research", "owners", "find emails", "outreach", "brief"],
     where: { label: "CRM → Prospecting", link: "/app/prospecting" },
-    summary: "Find new prospects from approved sources (Google Places, Companies House, Hunter, imports), research their websites, review them, and run an outreach campaign that handles replies and books meetings.",
+    summary: "Find new prospects from approved sources (Google Places, Companies House, Apify, imports), research their websites, review them, and run an outreach campaign that handles replies and books meetings.",
     steps: [
       "New search: type a brief (\"1-bed apartment owners in Business Bay, for rent\") → \"Read my brief\" → check the values → Save and search.",
       "Review: duplicates are merged; filter, bulk-approve, edit, merge or export.",
