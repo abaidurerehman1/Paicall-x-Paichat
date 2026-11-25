@@ -32,6 +32,7 @@ async function asBroken<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 const version = () => process.env.INSTAGRAM_GRAPH_VERSION?.trim() || "v27.0";
+const ACCOUNTS_EVERY_MS = 30 * 60_000;
 
 export const instagramLogin: IntegrationProvider = {
   id: "instagram_login",
@@ -52,7 +53,8 @@ export const instagramLogin: IntegrationProvider = {
     requiredEnv: ["META_INSTAGRAM_CONFIG_ID"],
     pkce: false,
   },
-  syncIntervalMinutes: 10,
+  // Every minute: DMs the webhook missed (one request per account). The account list and subscriptions: every 30 min.
+  syncIntervalSeconds: 60,
 
   async getAccountInfo(ctx) {
     const { clientBusiness, sharedAccounts } = await import("../../instagram/service");
@@ -78,20 +80,27 @@ export const instagramLogin: IntegrationProvider = {
   },
 
   /**
-   * Keeps the shared accounts (and their subscriptions) current, and takes in DMs the webhook didn't deliver (Meta
-   * documents missed notifications for accounts whose linked Page wasn't shared).
+   * Every minute: takes in DMs the webhook didn't deliver (Meta documents missed notifications for accounts whose
+   * linked Page wasn't shared). Every 30 minutes (and on a full sync): the shared accounts and their subscriptions.
+   * A minute that found nothing isn't logged.
    */
-  async sync(ctx): Promise<SyncResult> {
+  async sync(ctx, mode, cursor): Promise<SyncResult> {
     const [{ saveAccounts, missedMessages }, { handleMessagingEntry }] = await Promise.all([import("../../instagram/service"), import("../../social/service")]);
     return asBroken(async () => {
       const token = await ctx.getAccessToken();
-      const accounts = await saveAccounts({ connectionId: ctx.connectionId, userId: ctx.userId }, token);
+      const accountsAt = Date.parse(String(cursor?.accountsAt ?? ""));
+      const refreshAccounts = mode === "full" || !(Date.now() - accountsAt < ACCOUNTS_EVERY_MS);
+      const accounts = refreshAccounts ? (await saveAccounts({ connectionId: ctx.connectionId, userId: ctx.userId }, token)).length : 0;
       let caughtUp = 0;
       for (const m of await missedMessages(ctx.connectionId, token)) {
         caughtUp += await handleMessagingEntry("instagram", { id: m.igUserId, messaging: m.events });
       }
       if (caughtUp) await ctx.log("info", "messages.catch_up", `${caughtUp} DM(s) the webhook had not delivered were added`);
-      return { cursor: { at: new Date().toISOString() }, stats: { accounts: accounts.length, messagesCaughtUp: caughtUp } };
+      return {
+        cursor: { accountsAt: refreshAccounts ? new Date().toISOString() : cursor?.accountsAt },
+        stats: { ...(refreshAccounts ? { accounts } : {}), messagesCaughtUp: caughtUp },
+        quiet: !refreshAccounts && !caughtUp,
+      };
     });
   },
 };
