@@ -86,7 +86,7 @@ export async function startLiveLogin(userId: string, providerId: string): Promis
 
   const auth = p.browserSession;
   let notify = (_host: string) => {};
-  const context = await openSessionContext({ allowedHosts: auth.allowedHosts, onBlockedPage: (host) => notify(host) });
+  const context = await openSessionContext({ allowedHosts: auth.allowedHosts, proxyId: auth.proxyId, onBlockedPage: (host) => notify(host) });
   try {
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);

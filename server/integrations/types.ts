@@ -62,6 +62,8 @@ export interface BrowserSessionAuth {
   loginUrl: string;
   /** The window only goes to these sites (and their subdomains); other pages are refused. */
   allowedHosts: string[];
+  /** Optional Webshare proxy id for authorized testing; when absent the session connects directly. */
+  proxyId?: string;
   /** Shown above the live window. */
   instructions?: string;
   /** In the signed-in window, or a session's page: which account is this? null = not signed in. */

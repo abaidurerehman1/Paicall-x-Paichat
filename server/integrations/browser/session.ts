@@ -10,9 +10,9 @@ import { withSessionContext } from "./chrome";
 
 const DEFAULT_SIGNED_OUT = "The site signed this session out. Reconnect and sign in again.";
 
-export async function withBrowserSession<T>(ctx: ProviderContext, auth: BrowserSessionAuth, work: (page: Page) => Promise<T>): Promise<T> {
+export async function withBrowserSession<T>(ctx: ProviderContext, auth: BrowserSessionAuth, work: (page: Page) => Promise<T>, proxyId?: string | number): Promise<T> {
   const storageState = await ctx.getAccessToken();
-  return withSessionContext({ allowedHosts: auth.allowedHosts, storageState }, async (context) => {
+  return withSessionContext({ allowedHosts: auth.allowedHosts, storageState, proxyId: proxyId ?? auth.proxyId }, async (context) => {
     const page = await context.newPage();
     const account = await auth.identify(page);
     if (!account) throw new ConnectionBrokenError(auth.signedOutReason?.(page) ?? DEFAULT_SIGNED_OUT);
