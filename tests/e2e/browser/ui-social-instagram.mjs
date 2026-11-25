@@ -4,6 +4,8 @@
 //   Messages off    a page whose Instagram refused messages shows why, with the steps already open
 //   Check again     the pages are read again from Facebook (no reconnecting): the newly linked @account appears and the
 //                   message error clears
+//   Instagram Login "Connect Instagram" (no Facebook Page); back from Instagram it says so and tidies the address; the
+//                   account shows with its DMs switch and how to allow messages when Instagram refused them
 // Fakes: Meta Graph (7811, as the test server is set up). Nothing is sent to Meta.
 import http from "http";
 import { B, browserSession, crashed, dropUsers, finish, makeUser, ok, one, runHelper, sql } from "../lib.mjs";
@@ -76,6 +78,24 @@ try {
     && one(`SELECT coalesce(last_error, 'none') FROM meta_lead_pages WHERE user_id = '${U}' AND page_id = 'pg-rentals'`) === "none",
     "and the message error clears (Facebook answered for the page again)");
   ok(await page.getByTestId("button-social-recheck").isVisible(), "Check again stays available above the pages");
+
+  // ══ Instagram Login (no Facebook Page) ══
+  const direct = page.getByTestId("instagram-direct");
+  ok((await page.getByTestId("button-instagram-connect").innerText()).includes("Connect Instagram") && /no Facebook Page or linking needed/.test(await direct.innerText()),
+    "Connect Instagram is offered: no Facebook Page or linking needed");
+  const IG_CONN = one(`INSERT INTO integration_connections (user_id, provider, external_account_id, account_label, status, access_token_enc, token_expires_at)
+    VALUES ('${U}', 'instagram_login', '17841400000000009', '@palmvillas (Instagram)', 'connected', '${token("ig-long")}', now() + interval '50 days') RETURNING id`);
+  sql(`INSERT INTO instagram_accounts (user_id, connection_id, ig_user_id, username, subscribed, last_error) VALUES ('${U}', '${IG_CONN}', '17841400000000009', 'palmvillas', true, '${MESSAGES_OFF.replace(/'/g, "''")}')`);
+  // Back from Instagram's login page.
+  await page.goto(`${B}/app/settings?tab=messaging&provider=instagram_login&result=connected`);
+  const acct = page.getByTestId("instagram-account-17841400000000009");
+  await acct.waitFor({ timeout: 20000 });
+  await page.getByText("Instagram connected").first().waitFor({ timeout: 10000 });
+  ok(!/provider=|result=/.test(page.url()) && page.url().includes("tab=messaging"), "returning from Instagram says it's connected, and the address is tidied", page.url());
+  ok((await acct.innerText()).includes("@palmvillas") && await page.getByTestId("switch-instagram-account-17841400000000009").getAttribute("data-state") === "checked",
+    "the account shows with its DMs on");
+  ok(/Allow access to messages/.test(await page.getByTestId("instagram-account-error-17841400000000009").innerText()), "and says how to allow messages when Instagram refused them");
+  ok((await page.getByTestId("button-instagram-connect").innerText()).includes("Connect another"), "another account can be connected");
 
   ok(errors.length === 0, "no page errors", errors);
 } catch (e) {

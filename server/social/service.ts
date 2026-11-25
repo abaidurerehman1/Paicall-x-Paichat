@@ -3,7 +3,9 @@
  * connection (INB-03 pages and their page tokens).
  *
  *   Switch on      per page (Settings → Messaging → Messenger & Instagram); the page's webhook subscription gets
- *                  `messages`. Instagram DMs arrive for the Instagram account linked to the page.
+ *                  `messages`. Instagram DMs arrive for the Instagram account linked to the page — or, without a
+ *                  page, for an account connected with "Connect Instagram" (Unified Login, server/instagram/service.ts), which then
+ *                  takes that account's DMs instead of the page.
  *   Incoming       Meta posts to /api/webhooks/messaging/meta (object "page" = Messenger, "instagram" = Instagram).
  *                  Each sender is a contact, matched by their Messenger / Instagram id (a contact identity), with
  *                  their profile name; the message goes into the unified Inbox.
@@ -80,22 +82,65 @@ export async function setPageMessaging(userId: string, pageRowId: string, enable
   return { enabled };
 }
 
+// ── Where a conversation is received and answered ────────────────────────────────────
+
+/**
+ * A Facebook Page (Messenger, and the Instagram account linked to it) or an Instagram account connected with
+ * "Connect Instagram" (Unified Login). Each inbound message keeps it in its metadata, so replies leave from the same place.
+ */
+type Via = { kind: "page"; row: any } | { kind: "instagram"; row: any };
+/** How a stored message names its Via: { pageRowId } or { igAccountRowId }. */
+export type ViaRef = { pageRowId: string } | { igAccountRowId: string };
+
+const viaMetadata = (via: Via) => via.kind === "page"
+  ? { pageRowId: via.row.id, pageId: via.row.page_id }
+  : { igAccountRowId: via.row.id, igUserId: via.row.ig_user_id };
+const viaRef = (via: Via): ViaRef => (via.kind === "page" ? { pageRowId: via.row.id } : { igAccountRowId: via.row.id });
+
+/**
+ * Who receives a DM sent to a Page ID (Messenger) or an Instagram account ID. An Instagram account connected with
+ * "Connect Instagram" takes its DMs; the same account linked to one of that workspace's Pages doesn't take them too.
+ */
+async function receiversFor(platform: Platform, accountId: string): Promise<Via[]> {
+  const { rows: pages } = await utcQuery(pool,
+    `SELECT p.*, c.status AS connection_status FROM meta_lead_pages p JOIN integration_connections c ON c.id = p.connection_id
+     WHERE p.messaging_enabled AND c.status <> 'disconnected' AND ${platform === "messenger" ? "p.page_id" : "p.ig_account_id"} = $1`, [accountId]);
+  if (platform === "messenger") return pages.map((row) => ({ kind: "page" as const, row }));
+  const { accountsReceiving } = await import("../instagram/service");
+  const direct = await accountsReceiving(accountId);
+  const directUsers = new Set(direct.map((a: any) => a.user_id));
+  return [
+    ...direct.map((row: any) => ({ kind: "instagram" as const, row })),
+    ...pages.filter((p) => !directUsers.has(p.user_id)).map((row) => ({ kind: "page" as const, row })),
+  ];
+}
+
 // ── Contacts ─────────────────────────────────────────────────────────────────────────
 
+/** A sender's profile as the Page (Facebook Graph) or the Instagram connection (the business's token) can read it. */
+async function senderProfileVia(via: Via, platform: Platform, senderId: string): Promise<{ name: string | null; username: string | null } | null> {
+  if (via.kind === "instagram") {
+    const { senderProfile } = await import("../instagram/service");
+    return senderProfile(via.row, senderId);
+  }
+  try {
+    const p = await graph(senderId, pageToken(via.row), { params: { fields: platform === "messenger" ? "first_name,last_name" : "name,username" } });
+    return { name: (platform === "messenger" ? [p.first_name, p.last_name].filter(Boolean).join(" ") : p.name || p.username) || null, username: p.username ?? null };
+  } catch {
+    return null; // profile not readable: the contact gets a generic name
+  }
+}
+
 /** The contact behind a Messenger / Instagram id (created with their profile name the first time). */
-async function contactFor(userId: string, platform: Platform, senderId: string, token: string): Promise<{ id: string; name: string | null }> {
+async function contactFor(userId: string, platform: Platform, senderId: string, via: Via): Promise<{ id: string; name: string | null }> {
   const type = platform === "messenger" ? "facebook" : "instagram";
   const { rows } = await utcQuery(pool,
     `SELECT i.contact_id, g.display_name FROM global_contact_identities i JOIN global_contacts g ON g.id = i.contact_id
      WHERE i.user_id = $1 AND i.type = $2 AND i.match_key = $3 LIMIT 1`, [userId, type, senderId]).catch(() => ({ rows: [] as any[] }));
   if (rows[0]) return { id: rows[0].contact_id, name: rows[0].display_name ?? null };
-  let name: string | null = null;
-  let handle: string | null = null;
-  try {
-    const p = await graph(senderId, token, { params: { fields: platform === "messenger" ? "first_name,last_name" : "name,username" } });
-    name = (platform === "messenger" ? [p.first_name, p.last_name].filter(Boolean).join(" ") : p.name || p.username) || null;
-    handle = p.username ? `@${p.username}` : null;
-  } catch { /* profile not readable: the contact gets a generic name */ }
+  const profile = await senderProfileVia(via, platform, senderId);
+  const name = profile?.name ?? null;
+  const handle = profile?.username ? `@${profile.username}` : null;
   const label = name ?? (platform === "messenger" ? "Messenger user" : "Instagram user");
   const { rows: made } = await utcQuery(pool, `SELECT gc_resolve($1, NULL, NULL, NULL, NULL, $2, NULL, $3, true) AS id`, [userId, label, platform]);
   const id = made[0].id as string;
@@ -116,19 +161,17 @@ export async function handleMessagingEntry(object: "page" | "instagram", entry: 
   let n = 0;
   for (const ev of Array.isArray(entry?.messaging) ? entry.messaging : []) {
     const msg = ev?.message;
-    if (!msg || msg.is_echo || !ev.sender?.id || !msg.mid) continue; // our own replies come back as echoes
+    // Our own replies come back as echoes; is_self marks a test message to the account itself.
+    if (!msg || msg.is_echo || msg.is_self || !ev.sender?.id || !msg.mid) continue;
     const body = String(msg.text ?? "").trim() || describeAttachments(msg.attachments);
     if (!body) continue;
     const accountId = String(ev.recipient?.id ?? entry?.id ?? "");
-    const { rows: pages } = await utcQuery(pool,
-      `SELECT p.*, c.status AS connection_status FROM meta_lead_pages p JOIN integration_connections c ON c.id = p.connection_id
-       WHERE p.messaging_enabled AND c.status <> 'disconnected' AND ${platform === "messenger" ? "p.page_id" : "p.ig_account_id"} = $1`, [accountId]);
-    for (const page of pages) {
+    for (const via of await receiversFor(platform, accountId)) {
       try {
-        await takeIn(page, platform, String(ev.sender.id), String(msg.mid), body, ev.timestamp ? new Date(Number(ev.timestamp)) : new Date());
+        await takeIn(via, platform, String(ev.sender.id), String(msg.mid), body, ev.timestamp ? new Date(Number(ev.timestamp)) : new Date());
         n++;
       } catch (e: any) {
-        if (e instanceof MetaTokenError) await tokenFailed(page.connection_id, page.id, e);
+        if (via.kind === "page" && e instanceof MetaTokenError) await tokenFailed(via.row.connection_id, via.row.id, e);
         else console.error(`[${platform}] message not taken in:`, e?.message ?? e);
       }
     }
@@ -136,37 +179,60 @@ export async function handleMessagingEntry(object: "page" | "instagram", entry: 
   return n;
 }
 
-async function takeIn(page: any, platform: Platform, senderId: string, mid: string, body: string, at: Date) {
-  const userId = page.user_id as string;
-  const contact = await contactFor(userId, platform, senderId, pageToken(page));
+async function takeIn(via: Via, platform: Platform, senderId: string, mid: string, body: string, at: Date) {
+  const userId = via.row.user_id as string;
+  const contact = await contactFor(userId, platform, senderId, via);
   const recorded = await recordMessage({
     userId, channel: platform, threadKey: senderId, direction: "inbound", senderType: "contact", body, occurredAt: at,
     provider: "meta", providerMessageId: mid, deliveryStatus: "received", contactId: contact.id, contact: { name: contact.name },
-    metadata: { pageRowId: page.id, pageId: page.page_id, platform },
+    metadata: { ...viaMetadata(via), platform },
   });
   const s = await getSocialSettings(userId);
   if (!s.aiEnabled || !s.chatbotId) return;
   scheduleAnswer({
     userId, conversationId: recorded.conversationId, chatbotId: s.chatbotId, channel: platform, style: STYLE[platform], debounceMs: DEBOUNCE_MS,
-    send: (text, kind, meta) => sendSocial(userId, page.id, platform, senderId, text, { senderType: kind, metadata: meta }),
+    send: (text, kind, meta) => sendSocial(userId, viaRef(via), platform, senderId, text, { senderType: kind, metadata: meta }),
   });
 }
 
 // ── Sending ──────────────────────────────────────────────────────────────────────────
 
-/** Sends a DM from the page and records it in the conversation. */
-export async function sendSocial(userId: string, pageRowId: string, platform: Platform, recipientId: string, text: string,
+/** Sends a DM from the page or the Instagram account and records it in the conversation. */
+export async function sendSocial(userId: string, via: ViaRef, platform: Platform, recipientId: string, text: string,
   opts: { senderType: "ai" | "staff" | "system"; senderId?: string | null; metadata?: Record<string, unknown> }) {
+  const body = text.length > MAX_TEXT[platform] ? `${text.slice(0, MAX_TEXT[platform] - 1)}…` : text;
+  const messageId = "igAccountRowId" in via
+    ? await sendFromInstagramAccount(userId, via.igAccountRowId, recipientId, body)
+    : await sendFromPage(userId, via.pageRowId, platform, recipientId, body);
+  await recordMessage({
+    userId, channel: platform, threadKey: recipientId, direction: "outbound", senderType: opts.senderType, senderId: opts.senderId ?? null, body,
+    provider: "meta", providerMessageId: messageId, deliveryStatus: "sent",
+    metadata: { ...(opts.metadata ?? {}), ...via, platform },
+  });
+}
+
+/** "Connect Instagram": from the account, with the business's token. */
+async function sendFromInstagramAccount(userId: string, accountRowId: string, recipientId: string, text: string): Promise<string> {
+  const { InstagramError, sendDirect } = await import("../instagram/service");
+  try {
+    return await sendDirect(accountRowId, userId, recipientId, text);
+  } catch (e) {
+    if (e instanceof InstagramError) throw new SocialError(e.status, e.message);
+    throw e;
+  }
+}
+
+/** A Facebook Page (Messenger, or its linked Instagram account): the Graph API with the page token. */
+async function sendFromPage(userId: string, pageRowId: string, platform: Platform, recipientId: string, text: string): Promise<string> {
   const { rows } = await utcQuery(pool, `SELECT * FROM meta_lead_pages WHERE id = $1 AND user_id = $2`, [pageRowId, userId]);
   const page = rows[0];
   if (!page) throw new SocialError(404, "The page is no longer connected");
-  const body = text.length > MAX_TEXT[platform] ? `${text.slice(0, MAX_TEXT[platform] - 1)}…` : text;
-  let sent: any;
   try {
-    sent = await graph(`${page.page_id}/messages`, pageToken(page), {
+    const sent = await graph(`${page.page_id}/messages`, pageToken(page), {
       method: "POST",
-      params: { recipient: JSON.stringify({ id: recipientId }), messaging_type: "RESPONSE", message: JSON.stringify({ text: body }) },
+      params: { recipient: JSON.stringify({ id: recipientId }), messaging_type: "RESPONSE", message: JSON.stringify({ text }) },
     });
+    return String(sent?.message_id ?? `${Date.now()}`);
   } catch (e) {
     if (e instanceof MetaTokenError) {
       await tokenFailed(page.connection_id, page.id, e);
@@ -183,19 +249,16 @@ export async function sendSocial(userId: string, pageRowId: string, platform: Pl
     }
     throw new SocialError(502, msg);
   }
-  await recordMessage({
-    userId, channel: platform, threadKey: recipientId, direction: "outbound", senderType: opts.senderType, senderId: opts.senderId ?? null, body,
-    provider: "meta", providerMessageId: String(sent?.message_id ?? `${Date.now()}`), deliveryStatus: "sent",
-    metadata: { ...(opts.metadata ?? {}), pageRowId: page.id, platform },
-  });
 }
 
-/** Inbox reply on a Messenger / Instagram conversation: from the page the person wrote to. */
+/** Inbox reply on a Messenger / Instagram conversation: from the page or Instagram account the person wrote to. */
 export async function replySocial(userId: string, conv: { id: string; channel: string; source_id: string }, text: string, staff: { senderId: string | null; metadata: Record<string, unknown> }) {
   const platform = conv.channel as Platform;
   const { rows } = await utcQuery(pool,
-    `SELECT metadata->>'pageRowId' AS page FROM conversation_messages WHERE conversation_id = $1 AND direction = 'inbound' AND metadata ? 'pageRowId'
+    `SELECT metadata->>'pageRowId' AS page, metadata->>'igAccountRowId' AS ig FROM conversation_messages
+     WHERE conversation_id = $1 AND direction = 'inbound' AND (metadata ? 'pageRowId' OR metadata ? 'igAccountRowId')
      ORDER BY created_at DESC LIMIT 1`, [conv.id]);
-  if (!rows[0]?.page) throw new SocialError(409, "This conversation's page is not connected");
-  await sendSocial(userId, rows[0].page, platform, conv.source_id, text, { senderType: "staff", senderId: staff.senderId, metadata: staff.metadata });
+  const via: ViaRef | null = rows[0]?.ig ? { igAccountRowId: rows[0].ig } : rows[0]?.page ? { pageRowId: rows[0].page } : null;
+  if (!via) throw new SocialError(409, "This conversation's page or Instagram account is not connected");
+  await sendSocial(userId, via, platform, conv.source_id, text, { senderType: "staff", senderId: staff.senderId, metadata: staff.metadata });
 }

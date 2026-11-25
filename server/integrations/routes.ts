@@ -55,7 +55,8 @@ export function createIntegrationRoutes(auth: RequestHandler): Router {
     if (r.provider) q.set("provider", r.provider);
     q.set("result", r.ok ? "connected" : "error");
     if (!r.ok && r.message) q.set("message", r.message.slice(0, 300));
-    res.redirect(302, `/app/integrations?${q.toString()}`);
+    const back = (r.provider && getProvider(r.provider)?.returnPath) || "/app/integrations";
+    res.redirect(302, `${back}${back.includes("?") ? "&" : "?"}${q.toString()}`);
   }));
 
   router.post("/webhooks/:provider", wrap(async (req, res) => {

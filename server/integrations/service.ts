@@ -89,7 +89,8 @@ export async function platformCredentials(p: IntegrationProvider) {
   if (!p.oauth) return { enabled: row ? row.enabled !== false : true, clientId: null, clientSecret: null, configured: true };
   const clientId = row?.client_id || process.env[p.oauth.clientIdEnv] || null;
   const clientSecret = decrypt(row?.client_secret_enc) || process.env[p.oauth.clientSecretEnv] || null;
-  return { enabled: row ? row.enabled !== false : true, clientId, clientSecret, configured: Boolean(clientId && clientSecret) };
+  const othersSet = (p.oauth.requiredEnv ?? []).every((name) => !!process.env[name]?.trim());
+  return { enabled: row ? row.enabled !== false : true, clientId, clientSecret, configured: Boolean(clientId && clientSecret && othersSet) };
 }
 
 export async function adminListProviders() {
@@ -165,15 +166,15 @@ export async function startConnect(userId: string, providerId: string): Promise<
     `INSERT INTO integration_oauth_states (state, user_id, provider, code_verifier, expires_at) VALUES ($1, $2, $3, $4, $5)`,
     [state, userId, p.id, verifier, new Date(Date.now() + STATE_TTL_MS)],
   );
+  const extra = typeof oauth.authorizeParams === "function" ? oauth.authorizeParams() : oauth.authorizeParams ?? {};
   const q = new URLSearchParams({
     response_type: "code",
     client_id: creds.clientId!,
     redirect_uri: callbackUrl(),
-    scope: oauth.scopes.join(" "),
+    ...(oauth.scopes.length ? { scope: oauth.scopes.join(" ") } : {}),
     state,
-    code_challenge: pkceChallenge(verifier),
-    code_challenge_method: "S256",
-    ...(oauth.authorizeParams ?? {}),
+    ...(oauth.pkce === false ? {} : { code_challenge: pkceChallenge(verifier), code_challenge_method: "S256" }),
+    ...extra,
   });
   return { authorizeUrl: `${oauth.authorizeUrl}?${q.toString()}` };
 }
@@ -220,7 +221,9 @@ export async function handleCallback(query: { state?: unknown; code?: unknown; e
   if (typeof query.code !== "string" || !query.code) return { ok: false, provider: p.id, message: "Missing authorization code" };
 
   try {
-    const tok = await tokenRequest(p, { grant_type: "authorization_code", code: query.code, redirect_uri: callbackUrl(), code_verifier: st.code_verifier });
+    const tok = await tokenRequest(p, {
+      grant_type: "authorization_code", code: query.code, redirect_uri: callbackUrl(), ...(p.oauth!.pkce === false ? {} : { code_verifier: st.code_verifier }),
+    });
     const expiresAt = tok.expires_in ? new Date(Date.now() + tok.expires_in * 1000) : null;
     // Ask the provider who this is, using the fresh token.
     const tempCtx: ProviderContext = {

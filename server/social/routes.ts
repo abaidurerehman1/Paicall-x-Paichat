@@ -2,6 +2,8 @@
  * CHT-03 API (/api/social, team permission: Conversations):
  *   GET PUT  /settings               AI replies on Messenger / Instagram (chatbot)
  *   PUT      /pages/:id/messaging    { enabled } — a page's Messenger + Instagram DMs on / off
+ *   GET      /instagram-accounts     accounts connected with Instagram Login
+ *   PUT      /instagram-accounts/:id/messaging  { enabled } — that account's DMs on / off
  * Pages come from GET /api/meta-leads (the Facebook & Instagram connection). Webhook: /api/webhooks/messaging/meta.
  */
 import { Router, type Request, type Response } from "express";
@@ -26,6 +28,22 @@ export function createSocialRoutes(): Router {
     if (!ID.test(req.params.id)) throw new SocialError(404, "Page not found");
     if (typeof req.body?.enabled !== "boolean") throw new SocialError(400, "enabled: true or false");
     res.json({ success: true, data: await setPageMessaging(userIdOf(req), req.params.id, req.body.enabled) });
+  }));
+  // Instagram accounts connected with Instagram Login (no Facebook Page).
+  router.get("/instagram-accounts", wrap(async (req, res) => {
+    const { listAccounts } = await import("../instagram/service");
+    res.json({ success: true, data: await listAccounts(userIdOf(req)) });
+  }));
+  router.put("/instagram-accounts/:id/messaging", wrap(async (req, res) => {
+    if (!ID.test(req.params.id)) throw new SocialError(404, "Instagram account not found");
+    if (typeof req.body?.enabled !== "boolean") throw new SocialError(400, "enabled: true or false");
+    const { InstagramError, setAccountMessaging } = await import("../instagram/service");
+    try {
+      res.json({ success: true, data: await setAccountMessaging(userIdOf(req), req.params.id, req.body.enabled) });
+    } catch (e) {
+      if (e instanceof InstagramError) throw new SocialError(e.status, e.message);
+      throw e;
+    }
   }));
   return router;
 }
