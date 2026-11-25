@@ -108,10 +108,19 @@ describe("Airbnb sign-in pages", () => {
     expect(airbnbPageState("https://www.airbnb.com/account-settings")).toBe("error");
     expect(airbnbPageState("https://www.airbnb.com/account-settings", { status: 200, signedInMarker: false })).toBe("error");
     expect(airbnbPageState("https://www.airbnb.com/account-settings", { status: 404, signedInMarker: true })).toBe("error");
+    expect(airbnbPageState("https://www.airbnb.com/account-settings", { status: 404, signInForm: false })).toBe("error");
+    expect(airbnbPageState("https://www.airbnb.com/rooms/123", { status: 200, signInForm: false })).toBe("error");
     expect(airbnbPageState("https://www.airbnb.com/", proof)).toBe("error");
     expect(airbnbPageState("https://www.airbnb.com/rooms/123", proof)).toBe("error");
     expect(airbnbPageState("https://airbnb.com.evil.example/account-settings", proof)).toBe("error");
     expect(airbnbPageState("not a url")).toBe("error");
+  });
+
+  it("doesn't depend on the unconfirmed marker alone: the account page without a sign-in form is signed in", () => {
+    // The marker's selectors aren't confirmed on Airbnb's live page (they vary by country and change): its absence
+    // alone mustn't fail every check, but a sign-in form on the account page means signed out.
+    expect(airbnbPageState("https://www.airbnb.ae/account-settings", { status: 200, signedInMarker: false, signInForm: false })).toBe("signed_in");
+    expect(airbnbPageState("https://www.airbnb.com/account-settings", { status: 200, signedInMarker: false, signInForm: true })).toBe("signed_out");
   });
 
   it("still tells signed out, Airbnb's checks and the account page apart", () => {
@@ -129,14 +138,21 @@ describe("Airbnb sign-in pages", () => {
 });
 
 describe("Airbnb session check failures", () => {
-  const fakePage = (o: { url?: string; status?: number; gotoError?: boolean; marker?: boolean }) => ({
+  const fakePage = (o: { url?: string; status?: number; gotoError?: boolean; marker?: boolean; signInForm?: boolean; inspectFails?: boolean }) => ({
     url: () => o.url ?? "https://www.airbnb.com/account-settings",
     goto: vi.fn(async () => {
       if (o.gotoError) throw new Error("net::ERR_TIMED_OUT");
       return { status: () => o.status ?? 200 };
     }),
     waitForLoadState: vi.fn(async () => {}),
-    locator: vi.fn(() => ({ first: () => ({ isVisible: vi.fn(async () => o.marker ?? false) }) })),
+    locator: vi.fn((selector: string) => ({
+      first: () => ({
+        isVisible: vi.fn(async () => {
+          if (o.inspectFails) throw new Error("Execution context was destroyed");
+          return selector === AIRBNB.signedInSelector ? o.marker ?? false : o.signInForm ?? false;
+        }),
+      }),
+    })),
   }) as unknown as Page;
 
   const identify = airbnbSession.browserSession!.identify;
@@ -149,8 +165,18 @@ describe("Airbnb session check failures", () => {
     await expect(identify(fakePage({ status: 404 }))).rejects.toBeInstanceOf(AirbnbSessionCheckError);
   });
 
-  it("returns an account only with a visible signed-in marker", async () => {
-    await expect(identify(fakePage({ marker: true }))).resolves.toEqual({ externalAccountId: "airbnb-host", label: "Airbnb host account" });
+  it("returns the account with the signed-in marker, or on the account page with no sign-in form", async () => {
+    const account = { externalAccountId: "airbnb-host", label: "Airbnb host account" };
+    await expect(identify(fakePage({ marker: true }))).resolves.toEqual(account);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(identify(fakePage({ marker: false, signInForm: false }))).resolves.toEqual(account);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("without the expected signed-in marker"));
+    warn.mockRestore();
+  });
+
+  it("a sign-in form on the account page is signed out; a page that couldn't be inspected is a check error", async () => {
+    await expect(identify(fakePage({ marker: false, signInForm: true }))).resolves.toBeNull();
+    await expect(identify(fakePage({ inspectFails: true }))).rejects.toBeInstanceOf(AirbnbSessionCheckError);
   });
 
   it("returns null only for signed-out or verification pages", async () => {

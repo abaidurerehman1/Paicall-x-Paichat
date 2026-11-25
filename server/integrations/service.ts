@@ -487,7 +487,25 @@ export async function markConnectionBroken(connectionId: string, message: string
 
 // ── Sync (called by sync.ts) ─────────────────────────────────────────────────────────
 
-export async function runSync(connectionId: string, requested?: "full" | "incremental"): Promise<{ ok: boolean; message: string }> {
+type SyncOutcome = { ok: boolean; message: string };
+/** The sync running for each connection (in this process). */
+const syncing = new Map<string, Promise<SyncOutcome>>();
+
+/**
+ * Runs a connection's sync, one at a time per connection: a sync asked for while another runs (the scheduler's and a
+ * manual one) waits for it, then runs with what it stored. Two at once would both start from the same stored state —
+ * e.g. a browser session's cookies, which the first run may renew and the site may stop accepting.
+ */
+export function runSync(connectionId: string, requested?: "full" | "incremental"): Promise<SyncOutcome> {
+  const before = syncing.get(connectionId);
+  const run = (before ? before.catch(() => undefined) : Promise.resolve()).then(() => runSyncNow(connectionId, requested));
+  syncing.set(connectionId, run);
+  return run.finally(() => {
+    if (syncing.get(connectionId) === run) syncing.delete(connectionId);
+  });
+}
+
+async function runSyncNow(connectionId: string, requested?: "full" | "incremental"): Promise<SyncOutcome> {
   const c = await loadConn(connectionId);
   if (!c || c.status === "disconnected") return { ok: false, message: "Not connected" };
   const p = getProvider(c.provider);

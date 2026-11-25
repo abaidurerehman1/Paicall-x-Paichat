@@ -25,6 +25,8 @@ export const AIRBNB = {
   signedInSelector:
     '[data-testid="account-settings"], [data-testid="personal-info"], [data-automation="account-settings"], ' +
     'main h1:has-text("Account settings"), main h1:has-text("Personal info")',
+  /** A sign-in form on the page: the session isn't signed in, whatever the address says. */
+  signInFormSelector: 'input[type="password"], form[action*="login"], [data-testid="login-pane"], [data-testid="auth-modal"]',
   /** Airbnb's own sites (country versions included): the live window and sessions stay on these. */
   hosts: ["airbnb.com", "airbnb.ae", "airbnb.co.uk", "airbnb.ca", "airbnb.com.au", "airbnb.co.in", "airbnb.de", "airbnb.fr", "airbnb.es", "airbnb.it", "airbnb.com.sa"],
 } as const;
@@ -36,9 +38,11 @@ export type AirbnbPageEvidence = {
   status?: number | null;
   /** Whether AIRBNB.signedInSelector was visible on the page after it settled. */
   signedInMarker?: boolean;
+  /** Whether a sign-in form (AIRBNB.signInFormSelector) was on the page. Absent = not looked at. */
+  signInForm?: boolean;
 };
 
-/** Raised when the check itself fails (navigation, timeout, HTTP error, no positive marker): retry, not signed out. */
+/** Raised when the check itself fails (navigation, timeout, HTTP error, nothing proving the page): retry, not signed out. */
 export class AirbnbSessionCheckError extends Error {
   constructor(message: string) {
     super(message);
@@ -50,8 +54,10 @@ const ACCOUNT_SETTINGS_PATH = /^\/account-settings(?:\/|$)/;
 
 /**
  * Classifies where a request for the signed-in-only page ended up. A URL alone is never enough: the page must be on
- * an Airbnb host, inside /account-settings, have a non-error response and show a known signed-in-only marker. Anything
- * else (404, challenge, unrelated page, bad URL) is not treated as a healthy session.
+ * an Airbnb host, inside /account-settings, with a non-error response, and either show a known signed-in-only marker
+ * or have been checked and show no sign-in form. The marker's selectors haven't been confirmed on Airbnb's live page
+ * (wording and markup change by country and over time), so its absence alone doesn't fail the check — a sign-in form
+ * does (signed out). Anything else (404, challenge, unrelated page, bad URL, nothing looked at) is a check error.
  */
 export function airbnbPageState(url: string, evidence: AirbnbPageEvidence = {}): AirbnbPageState {
   let u: URL;
@@ -63,7 +69,9 @@ export function airbnbPageState(url: string, evidence: AirbnbPageEvidence = {}):
   if (/^\/(login|signup_login|authenticate|signup|sign_in)(\/|$)/.test(p)) return "signed_out";
   if (evidence.status != null && (evidence.status < 200 || evidence.status >= 300)) return "error";
   if (!ACCOUNT_SETTINGS_PATH.test(p)) return "error";
-  return evidence.signedInMarker === true ? "signed_in" : "error";
+  if (evidence.signInForm === true) return "signed_out";
+  if (evidence.signedInMarker === true || evidence.signInForm === false) return "signed_in";
+  return "error";
 }
 
 /** Opens the signed-in-only page and classifies the final page, including navigation and check failures. */
@@ -76,13 +84,16 @@ export async function checkAirbnbSession(page: Page): Promise<AirbnbPageState> {
     throw new AirbnbSessionCheckError(`Could not open Airbnb's account check: ${reason}`);
   }
   await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {}); // Airbnb may redirect after loading
-  let signedInMarker = false;
-  try {
-    signedInMarker = await page.locator(AIRBNB.signedInSelector).first().isVisible({ timeout: 5_000 });
-  } catch {
-    // A page that changed while being inspected has not positively proved it is the account page.
+  // A page that changed while being inspected proves nothing either way (undefined: not looked at).
+  const visible = (selector: string) => page.locator(selector).first().isVisible({ timeout: 5_000 }).catch(() => undefined);
+  const signedInMarker = await visible(AIRBNB.signedInSelector);
+  const signInForm = signedInMarker ? false : await visible(AIRBNB.signInFormSelector);
+  const state = airbnbPageState(page.url(), { status: response?.status() ?? null, signedInMarker, signInForm });
+  if (state === "signed_in" && !signedInMarker) {
+    // Kept so the marker can be corrected from Airbnb's real page; the session itself is fine.
+    console.warn("[Airbnb] account page loaded without the expected signed-in marker; check AIRBNB.signedInSelector");
   }
-  return airbnbPageState(page.url(), { status: response?.status() ?? null, signedInMarker });
+  return state;
 }
 
 export const airbnbSession: IntegrationProvider = {
