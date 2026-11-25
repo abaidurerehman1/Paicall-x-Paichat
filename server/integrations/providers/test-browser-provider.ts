@@ -1,7 +1,8 @@
 /**
  * Tests only (never in production): a browser-session provider for a fake website (tests/e2e/browser-session-e2e.mjs),
  * so the live sign-in window, stored sessions, checks and sign-out handling are tested end to end without a real site.
- * Its /account page shows `data-account="<id>"` when signed in and sends signed-out visitors to /login.
+ * Its /account page shows `data-account="<id>"` when signed in and sends signed-out visitors to /login. The fake site
+ * can also make the check fail (500) or make the sync's work fail (`data-work-fail`) to test those error paths.
  */
 import type { IntegrationProvider } from "../types";
 import { withBrowserSession } from "../browser/session";
@@ -18,7 +19,8 @@ export function createTestBrowserProvider(baseUrl: string): IntegrationProvider 
       allowedHosts: [host],
       instructions: "Sign in to the test site.",
       async identify(page) {
-        await page.goto(`${baseUrl}/account`, { waitUntil: "domcontentloaded" });
+        const res = await page.goto(`${baseUrl}/account`, { waitUntil: "domcontentloaded" });
+        if (!res || res.status() >= 500) throw new Error(`The test site's account check failed (${res?.status() ?? "no response"})`);
         const id = await page.locator("[data-account]").first().getAttribute("data-account", { timeout: 2_000 }).catch(() => null);
         return id ? { externalAccountId: id, label: `Test account ${id}` } : null;
       },
@@ -30,7 +32,9 @@ export function createTestBrowserProvider(baseUrl: string): IntegrationProvider 
       return { externalAccountId: ctx.externalAccountId, label: `Test account ${ctx.externalAccountId}` };
     },
     async sync(ctx) {
-      await withBrowserSession(ctx, provider.browserSession!, async () => undefined);
+      await withBrowserSession(ctx, provider.browserSession!, async (page) => {
+        if (await page.locator("[data-work-fail]").count()) throw new Error("The fake sync failed on purpose");
+      });
       return { stats: { sessionChecks: 1 } };
     },
     syncIntervalMinutes: 360,

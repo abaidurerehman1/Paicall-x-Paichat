@@ -4,6 +4,8 @@
 //   /login    an email box filling the window's top-left (0–640 × 0–80 px); "host@test" + Enter signs in (cookie sid).
 //             Lower down (y 400–500 px) a link to the outside address; the page also asks it for a picture.
 //   /account  signed in: <div data-account="host-42">; signed out: → /login; mode "verify": → /verify
+//             mode "check_error": 500; mode "fail_work": also renders <div data-work-fail>. Each successful check
+//             renews the sid cookie so tests can tell whether a renewed session was stored.
 import http from "node:http";
 
 export const SITE_PORT = 7815, OUTSIDE_PORT = 7816;
@@ -18,7 +20,7 @@ export async function startFakeSignInSite() {
 
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, `http://localhost:${SITE_PORT}`);
-    const html = (body) => { res.writeHead(200, { "content-type": "text/html" }); res.end(page(body)); };
+    const html = (body, headers = {}) => { res.writeHead(200, { "content-type": "text/html", ...headers }); res.end(page(body)); };
     const go = (to, headers = {}) => { res.writeHead(302, { location: to, ...headers }); res.end(); };
     if (url.pathname === "/login" && req.method === "POST") {
       let raw = "";
@@ -39,11 +41,17 @@ export async function startFakeSignInSite() {
       );
     }
     if (url.pathname === "/account") {
-      const account = site.sessions.get(cookieOf(req));
+      const oldSid = cookieOf(req);
+      const account = site.sessions.get(oldSid);
       if (!account) return go("/login");
       site.accountChecks++;
+      if (site.mode === "check_error") { res.writeHead(500); res.end("check failed"); return; }
       if (site.mode === "verify") return go("/verify");
-      return html(`<div data-account="${account}">Signed in as ${account}</div>`);
+      const sid = `sid-${Math.random().toString(36).slice(2)}`;
+      site.sessions.delete(oldSid);
+      site.sessions.set(sid, account);
+      const workFail = site.mode === "fail_work" ? `<div data-work-fail></div>` : "";
+      return html(`<div data-account="${account}">Signed in as ${account}</div>${workFail}`, { "set-cookie": `sid=${sid}; Path=/; HttpOnly` });
     }
     if (url.pathname === "/verify") return html(`<p>Confirm it's you</p>`);
     res.writeHead(404);

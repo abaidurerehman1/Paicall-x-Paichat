@@ -1,3 +1,4 @@
+import type { Page } from "playwright-core";
 import { describe, expect, it, vi } from "vitest";
 
 // Browser-session integrations: the fence around the server's browser, the live window's input, Airbnb's sign-in pages.
@@ -6,7 +7,7 @@ vi.mock("../db", () => ({ db: {}, pool: { query: vi.fn(async () => ({ rows: [] }
 import { hostAllowed, isInternalHost } from "../integrations/browser/chrome";
 import { parseLiveInput } from "../integrations/browser/live-login";
 import { liveSender } from "../integrations/browser/realtime";
-import { AIRBNB, airbnbPageState, airbnbSession } from "../integrations/providers/airbnb-session";
+import { AIRBNB, AirbnbSessionCheckError, airbnbPageState, airbnbSession } from "../integrations/providers/airbnb-session";
 import { platformCredentials } from "../integrations/service";
 
 describe("the browser's fence", () => {
@@ -96,18 +97,64 @@ describe("the live picture on a slow connection", () => {
 });
 
 describe("Airbnb sign-in pages", () => {
-  it("tells signed in, signed out and Airbnb's checks apart", () => {
-    expect(airbnbPageState("https://www.airbnb.com/account-settings")).toBe("signed_in");
-    expect(airbnbPageState("https://www.airbnb.ae/account-settings/personal-info")).toBe("signed_in");
+  const proof = { status: 200, signedInMarker: true };
+
+  it("only calls the account page signed in when it has positive proof", () => {
+    expect(airbnbPageState("https://www.airbnb.com/account-settings", proof)).toBe("signed_in");
+    expect(airbnbPageState("https://www.airbnb.ae/account-settings/personal-info", proof)).toBe("signed_in");
+  });
+
+  it("never marks an arbitrary, error or foreign page as signed in", () => {
+    expect(airbnbPageState("https://www.airbnb.com/account-settings")).toBe("error");
+    expect(airbnbPageState("https://www.airbnb.com/account-settings", { status: 200, signedInMarker: false })).toBe("error");
+    expect(airbnbPageState("https://www.airbnb.com/account-settings", { status: 404, signedInMarker: true })).toBe("error");
+    expect(airbnbPageState("https://www.airbnb.com/", proof)).toBe("error");
+    expect(airbnbPageState("https://www.airbnb.com/rooms/123", proof)).toBe("error");
+    expect(airbnbPageState("https://airbnb.com.evil.example/account-settings", proof)).toBe("error");
+    expect(airbnbPageState("not a url")).toBe("error");
+  });
+
+  it("still tells signed out, Airbnb's checks and the account page apart", () => {
     expect(airbnbPageState("https://www.airbnb.com/login?redirect_url=%2Faccount-settings")).toBe("signed_out");
     expect(airbnbPageState("https://www.airbnb.com/signup_login")).toBe("signed_out");
     expect(airbnbPageState("https://www.airbnb.com/airlock?al_id=123")).toBe("verification");
-    expect(airbnbPageState("not a url")).toBe("signed_out");
+    expect(airbnbPageState("https://www.airbnb.com/verify-email")).toBe("verification");
   });
 
   it("is a browser-session provider that is off until the platform admin switches it on", async () => {
     expect(airbnbSession.browserSession?.loginUrl).toBe(AIRBNB.loginUrl);
     expect(airbnbSession.oauth ?? airbnbSession.credentials).toBeUndefined();
     expect((await platformCredentials(airbnbSession)).enabled).toBe(false);
+  });
+});
+
+describe("Airbnb session check failures", () => {
+  const fakePage = (o: { url?: string; status?: number; gotoError?: boolean; marker?: boolean }) => ({
+    url: () => o.url ?? "https://www.airbnb.com/account-settings",
+    goto: vi.fn(async () => {
+      if (o.gotoError) throw new Error("net::ERR_TIMED_OUT");
+      return { status: () => o.status ?? 200 };
+    }),
+    waitForLoadState: vi.fn(async () => {}),
+    locator: vi.fn(() => ({ first: () => ({ isVisible: vi.fn(async () => o.marker ?? false) }) })),
+  }) as unknown as Page;
+
+  const identify = airbnbSession.browserSession!.identify;
+
+  it("classifies a navigation timeout as a check error, not signed out", async () => {
+    await expect(identify(fakePage({ gotoError: true }))).rejects.toBeInstanceOf(AirbnbSessionCheckError);
+  });
+
+  it("classifies an HTTP error page as a check error, not signed out", async () => {
+    await expect(identify(fakePage({ status: 404 }))).rejects.toBeInstanceOf(AirbnbSessionCheckError);
+  });
+
+  it("returns an account only with a visible signed-in marker", async () => {
+    await expect(identify(fakePage({ marker: true }))).resolves.toEqual({ externalAccountId: "airbnb-host", label: "Airbnb host account" });
+  });
+
+  it("returns null only for signed-out or verification pages", async () => {
+    await expect(identify(fakePage({ url: "https://www.airbnb.com/login" }))).resolves.toBeNull();
+    await expect(identify(fakePage({ url: "https://www.airbnb.com/airlock" }))).resolves.toBeNull();
   });
 });

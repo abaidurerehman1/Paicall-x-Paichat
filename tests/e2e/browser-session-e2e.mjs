@@ -1,9 +1,10 @@
 // Browser-session integrations end to end (the way Airbnb connects), against a fake website on this machine:
 //   switched off until the admin enables it · the live sign-in window (frames, clicks, typing, keys over the socket)
 //   · only the owner can watch or finish their window · "I'm signed in" too early is refused without disturbing the
-//   page · the browser can't leave the site's own hosts (this machine's other addresses are refused) · the session is
-//   stored encrypted · a check uses the stored cookies · signed out / "confirm it's you" → Needs attention + notice
-//   · reconnecting fixes the same connection · cancel · disconnect. Airbnb itself is never opened.
+//   page · a failed sign-in check is reported as a check failure, not "not signed in" · the browser can't leave the
+//   site's own hosts (this machine's other addresses are refused) · the session is stored encrypted · a check uses the
+//   stored cookies · renewed cookies are kept even when the check's work fails · signed out / "confirm it's you" →
+//   Needs attention + notice · reconnecting fixes the same connection · cancel · disconnect. Airbnb itself is never opened.
 // Needs Chrome (run.sh passes E2E_CHROME as BROWSER_EXECUTABLE_PATH) and the test server's BROWSER_TEST_PROVIDER_URL.
 import { WebSocket } from "ws";
 import { EMAIL_BOX, OUTSIDE_LINK, startFakeSignInSite } from "./helpers/fake-signin-site.mjs";
@@ -96,6 +97,14 @@ try {
   w1.send({ type: "key", key: "Enter" });
   await until(() => site.sessions.size > 0, 15000);
   ok(site.sessions.size === 1, "clicking, typing and Enter in the window sign in on the site");
+
+  site.mode = "check_error";
+  r = await call("POST", `${I}/live-login/${S1}/finish`, TA);
+  ok(r.s === 200 && r.d.data?.connected === false && /couldn't check/i.test(r.d.data.message ?? "") && !/not signed in/i.test(r.d.data.message ?? ""),
+    "a failed sign-in check is reported as a check failure, not 'not signed in'", r.d);
+  ok(!w1.closed, "and the window stays open to retry");
+  site.mode = "normal";
+
   r = await call("POST", `${I}/live-login/${S1}/finish`, TA);
   ok(r.s === 201 && r.d.data?.connected === true, "\"I'm signed in\" connects the account", r.d);
   await until(() => w1.closed, 5000);
@@ -125,6 +134,17 @@ try {
   ok(r.s === 201 && r.d.data?.connected === true, "reconnecting in the window works", r.d);
   ok(connOf()[0] === CONN && connOf()[1] === "connected", "the same connection is healthy again", connOf());
   ok(one(`SELECT count(*) FROM integration_connections WHERE user_id = '${A}' AND provider = 'test_browser'`) === "1", "no duplicate connection");
+
+  // ══ Renewed cookies survive a failed check ══
+  const beforeFailedWork = one(`SELECT access_token_enc FROM integration_connections WHERE id = '${CONN}'`);
+  site.mode = "fail_work"; // identify() succeeds and renews the cookie; the check's work then throws
+  r = await call("POST", `${I}/connections/${CONN}/sync`, TA, { mode: "incremental" });
+  ok(r.s !== 200, "a check whose work fails is reported as a failed sync", r.d);
+  ok(one(`SELECT access_token_enc FROM integration_connections WHERE id = '${CONN}'`) !== beforeFailedWork,
+    "the renewed cookies are stored even though the check failed", r.d);
+  site.mode = "normal";
+  r = await call("POST", `${I}/connections/${CONN}/sync`, TA, { mode: "incremental" });
+  ok(r.s === 200 && r.d.data?.ok !== false, "and the next normal check succeeds", r.d);
 
   site.mode = "verify"; // the site asks to confirm it's them
   r = await call("POST", `${I}/connections/${CONN}/sync`, TA, { mode: "incremental" });
