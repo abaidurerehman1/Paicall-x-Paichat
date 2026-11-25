@@ -9,7 +9,8 @@
 //                explained on the account
 //   Switch       DMs off unsubscribes the account (a Facebook Page linked to the same account, if on, takes them);
 //                on subscribes again
-//   Catch-up     a DM the webhook didn't deliver is taken in by the sync, once
+//   Catch-up     a DM the webhook didn't deliver is taken in by the sync (every minute), once; a minute that finds
+//                nothing isn't logged and doesn't re-read the accounts (every 30 minutes, or a full sync)
 //   Access       access removed by the business asks to connect again
 //   Messenger    unchanged: a Page's DM arrives through the Page, the reply leaves through it
 //   Disconnect   unsubscribes and removes the accounts
@@ -145,8 +146,16 @@ try {
   r = await call("POST", `/api/integrations/connections/${CONN}/sync`, T, {});
   ok(r.s === 200 && inbound("mid-missed") === `1|${ACC}|` && inbound("mid-1").startsWith("1|") && inbound("mid-ours").startsWith("0|") && inbound("mid-old").startsWith("0|"),
     "the sync takes in a DM the webhook didn't deliver (not ones already in, our own, or older than a day)", { s: r.s, d: r.d, missed: inbound("mid-missed") });
+  const logsBefore = one(`SELECT count(*) FROM integration_logs WHERE connection_id = '${CONN}'`);
+  const listedBefore = calls.filter((c) => c.path === "/me/assigned_instagram_accounts").length;
   r = await call("POST", `/api/integrations/connections/${CONN}/sync`, T, {});
   ok(r.s === 200 && inbound("mid-missed").startsWith("1|"), "and only once", inbound("mid-missed"));
+  ok(one(`SELECT count(*) FROM integration_logs WHERE connection_id = '${CONN}'`) === logsBefore
+    && calls.filter((c) => c.path === "/me/assigned_instagram_accounts").length === listedBefore,
+  "a minute's sync that finds nothing isn't logged, and doesn't re-read the accounts (that's every 30 minutes)");
+  ok(one(`SELECT next_sync_at < now() + interval '70 seconds' FROM integration_connections WHERE id = '${CONN}'`) === "t", "the next check is within a minute");
+  r = await call("POST", `/api/integrations/connections/${CONN}/sync`, T, { mode: "full" });
+  ok(r.s === 200 && calls.filter((c) => c.path === "/me/assigned_instagram_accounts").length === listedBefore + 1, "a full sync re-reads the accounts", r.d);
 
   // ══ Messenger is unchanged ══
   const fbBody = JSON.stringify({ object: "page", entry: [{ id: "pg-1", time: Date.now(), messaging: [{ sender: { id: "PSID-omar" }, recipient: { id: "pg-1" }, timestamp: Date.now(), message: { mid: "fb-mid-1", text: "Hello on Messenger" } }] }] });

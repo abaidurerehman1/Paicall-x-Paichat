@@ -503,7 +503,9 @@ export async function runSync(connectionId: string, requested?: "full" | "increm
        WHERE id = $1 AND status <> 'disconnected'`,
       [c.id, result.cursor === undefined ? c.sync_cursor : result.cursor ? JSON.stringify(result.cursor) : null, new Date(Date.now() + interval)],
     );
-    await writeLog(c, "info", `sync.${mode}`, `Sync finished${result.stats ? `: ${Object.entries(result.stats).map(([k, v]) => `${v} ${k}`).join(", ")}` : ""}`, result.stats);
+    if (!result.quiet) {
+      await writeLog(c, "info", `sync.${mode}`, `Sync finished${result.stats ? `: ${Object.entries(result.stats).map(([k, v]) => `${v} ${k}`).join(", ")}` : ""}`, result.stats);
+    }
     return { ok: true, message: "Synced" };
   } catch (e: any) {
     const failures = c.consecutive_failures + 1;

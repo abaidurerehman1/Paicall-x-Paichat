@@ -87,6 +87,8 @@ export interface SyncResult {
   cursor?: Record<string, unknown> | null;
   /** Counts shown in the logs, e.g. { events: 12 }. */
   stats?: Record<string, number>;
+  /** Nothing happened worth a log line (a frequent sync that found nothing new): the run isn't logged. */
+  quiet?: boolean;
 }
 
 /** Thrown by adapters when the connection itself is broken (revoked access, missing scope). */
