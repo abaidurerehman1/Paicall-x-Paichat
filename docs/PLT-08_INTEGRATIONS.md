@@ -26,6 +26,14 @@ When a connection breaks, the owner gets one notification ("Google Calendar need
 
 Google only accepts `https://` redirect URIs, except for `http://localhost`. The server therefore needs its domain with HTTPS before Google can be connected there.
 
+## Browser-session providers (Airbnb)
+
+Airbnb is **not** an API integration. After a platform admin switches it on, the owner signs in manually in a fenced live browser window on airbnb.com; only the signed-in browser state (cookies/local storage) is stored encrypted as the connection. The window stays on Airbnb's own hosts, nothing types or clicks for the owner, and no proxy is configured for Airbnb.
+
+- A check every six hours opens Airbnb's account-settings page. `signed_in` requires a non-error response on that page **and** a known signed-in-only marker; an arbitrary Airbnb URL, 404/500 page or missing marker is not accepted. The positive marker selector is centralized in `AIRBNB.signedInSelector` and should be updated there if Airbnb changes its markup.
+- Signed out or "confirm it's you" → **Needs attention** with a reconnect instruction. Timeouts, network errors and failed checks are retried with backoff and are not reported as signed out.
+- **Scope:** this connection verifies and renews the manual Airbnb session only. It does **not** import reservations or guest messages and does **not** send replies. Hostaway (or an iCal calendar) remains the source for Airbnb-labeled bookings and messages.
+
 ## How it works
 
 | Part | Where |
@@ -77,3 +85,5 @@ Then add it to the `providers` list in `registry.ts`. Everything else is shared:
 ## Testing
 
 `INTEGRATIONS_TEST_PROVIDER_URL` (outside production only) registers a test provider against a fake OAuth server. The end-to-end run covered connect, PKCE, single-use state, encryption, scheduled sync, refresh before expiry, webhooks, a broken connection with its notification, reconnect, isolation, revoke on disconnect and the admin settings: 35 / 35. Encryption and PKCE have unit tests in `server/tests/integrations-crypto.test.ts`.
+
+`BROWSER_TEST_PROVIDER_URL` (outside production only) registers a fake browser-session provider. `tests/e2e/browser-session-e2e.mjs` uses a local fake website to cover the live window, host fence, encrypted session storage, session checks, check failures, renewed-cookie preservation, signed-out/verification reasons, reconnect, cancel and disconnect. Real Airbnb is never opened. Airbnb page classification and check-error handling also have unit tests in `server/tests/browser-session.test.ts`.

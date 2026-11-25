@@ -4,7 +4,7 @@
 
 ## Decision (proposed)
 
-1. **No direct Airbnb integration now.** Airbnb has no public API. Access is only through its software-partner programme (Preferred / Preferred+), which lists no application route and expects partners to meet technical and performance benchmarks and invest in Airbnb's programmes. Airbnb data reaches us through a PMS that is already an Airbnb partner.
+1. **No direct Airbnb integration now.** Airbnb has no public API. Access is only through its software-partner programme (Preferred / Preferred+), which lists no application route and expects partners to meet technical and performance benchmarks and invest in Airbnb's programmes. Airbnb data reaches us through a PMS that is already an Airbnb partner. The optional Airbnb browser-session connection (PLT-08) is only a manual sign-in and session check; it does not read or write Airbnb data.
 2. **First integration (HHO-03): Hostaway.**
    - **Self-serve API:** the host creates an account ID and secret in their Hostaway dashboard. No partner contract is needed to start.
    - **Coverage:** one API for listings, reservations, calendars, guest conversations (Airbnb / Booking.com / Vrbo messages, sending included), guest charges, and webhooks for new bookings and new messages.

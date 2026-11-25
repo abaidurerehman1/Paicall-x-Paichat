@@ -170,8 +170,22 @@ export async function finishLiveLogin(sessionId: string, userId: string): Promis
   await s.busy;
   // Checked in a tab of its own, so the owner's page (perhaps half way through a code) stays as it is.
   s.checking = true;
-  const probe = await s.context.newPage().finally(() => { s.checking = false; });
-  const account = await p.browserSession!.identify(probe).catch(() => null).finally(() => probe.close().catch(() => {}));
+  let account;
+  try {
+    const probe = await s.context.newPage();
+    try {
+      account = await p.browserSession!.identify(probe);
+    } finally {
+      await probe.close().catch(() => {});
+    }
+  } catch (e) {
+    // A failed check (timeout, network error, provider error) is not the same as "not signed in yet": say so, and
+    // leave the window open so the owner can press the button again.
+    const reason = e instanceof Error ? e.message : String(e);
+    return { connected: false, message: `Couldn't check your sign-in with ${p.name}: ${reason} Please try again in a moment.` };
+  } finally {
+    s.checking = false;
+  }
   if (!account) return { connected: false, message: `You're not signed in to ${p.name} yet. Finish signing in (including any code they send), then press "I'm signed in".` };
   const storageState = JSON.stringify(await s.context.storageState());
   const connection = await connectWithBrowserSession(userId, s.providerId, { storageState, account });

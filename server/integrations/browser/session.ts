@@ -16,9 +16,20 @@ export async function withBrowserSession<T>(ctx: ProviderContext, auth: BrowserS
     const page = await context.newPage();
     const account = await auth.identify(page);
     if (!account) throw new ConnectionBrokenError(auth.signedOutReason?.(page) ?? DEFAULT_SIGNED_OUT);
-    const result = await work(page);
-    const { storeAccessToken } = await import("../service"); // loaded here: the service loads the providers
-    await storeAccessToken(ctx.connectionId, JSON.stringify(await context.storageState()), null);
+    const persist = async () => {
+      const { storeAccessToken } = await import("../service"); // loaded here: the service loads the providers
+      await storeAccessToken(ctx.connectionId, JSON.stringify(await context.storageState()), null);
+    };
+    let result: T;
+    try {
+      result = await work(page);
+    } catch (e) {
+      // Sites renew cookies as pages are used. A transient failure in work() must not throw those renewed cookies
+      // away, but a broken session (or a failure to read/store state) must not mask the original error.
+      if (!(e instanceof ConnectionBrokenError)) await persist().catch(() => {});
+      throw e;
+    }
+    await persist();
     return result;
   });
 }

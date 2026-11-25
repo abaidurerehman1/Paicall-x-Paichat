@@ -47,8 +47,12 @@ Env: `HOSTAWAY_API_BASE_URL` (tests only; default `https://api.hostaway.com`). `
 
 iCal carries dates only (no guest name, email or price).
 
+## Airbnb browser-session connection (PLT-08)
+
+The Airbnb integration listed in **Integrations** is a manual browser sign-in, not a data source. It lets the owner connect their Airbnb host account in a fenced window and periodically checks that the session still works. It does **not** import Airbnb reservations or guest messages into this module and does **not** send replies. Airbnb-labeled bookings and messages here come from Hostaway; the iCal feed is the fallback for dates when no PMS is connected.
+
 ## Tests
 
-- Unit: `server/tests/holiday-homes.test.ts` (iCal reader, Hostaway mapping, settings): 8 tests.
-- End to end (fake Hostaway + iCal + OpenAI): 85 checks covering owners, properties, encryption, access between accounts, double bookings, iCal add/re-read/cancel/date change/errors, Hostaway connect/sync/webhook/AI reply/staff reply/handover/disconnect, module switch.
-- Service: occupancy status and change events, 7 checks. Browser: 17 checks (property form, iCal, calendar, conflict, AI settings, Hostaway dialog, phone width).
+- Unit: `server/tests/holiday-homes.test.ts` (iCal reader, Hostaway mapping, settings): 8 tests. Airbnb page-state and session-check failures: `server/tests/browser-session.test.ts`.
+- Browser sessions end to end: `tests/e2e/browser-session-e2e.mjs` uses a local fake site (never Airbnb) to cover the live sign-in window, fence, encrypted session storage, checks, check failures, renewed-cookie preservation, signed-out/verification handling, reconnect, cancel and disconnect.
+- A fake Hostaway + iCal + OpenAI end-to-end suite is **not present in this snapshot**; earlier docs claiming 85 such checks are stale. Service: occupancy status and change events, 7 checks. Browser: 17 checks (property form, iCal, calendar, conflict, AI settings, Hostaway dialog, phone width).

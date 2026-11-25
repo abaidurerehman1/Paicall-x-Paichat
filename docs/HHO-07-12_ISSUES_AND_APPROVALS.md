@@ -49,4 +49,4 @@ Migrations `0026_hho_issues_approvals.sql` (6 tables), `0027_hho_suppliers_conta
 - Unit `server/tests/guest-issues.test.ts`: classifier (faults, Wi-Fi/AC, emergencies incl. night lockout, questions not issues), follow-up detection, troubleshooting text, spend-rule choice.
 - End to end (fake Hostaway, fake WhatsApp Graph API, fake OpenAI): 60 checks — every acceptance item of both cards, host alert ≈ 0.1 s, one-tap approval by the property owner from WhatsApp, forged taps ignored, escalation to the backup approver, rejection, quotes and approved expenses in the ledger, isolation between accounts.
 - Browser: 11 checks (suppliers, spend rules, tickets, auto-approved and approval bookings, the ledger, settings, phone width).
-- Regression: PLT-07 54/54, HHO-02–04 85/85, unit 209/209, UI 58.
+- Regression: PLT-07 54/54, unit 209/209, UI 58. The older HHO-02–04 85/85 claim referred to a fake Hostaway suite that is not present in this snapshot; don't rely on it.
