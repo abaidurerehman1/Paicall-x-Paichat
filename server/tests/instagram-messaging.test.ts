@@ -47,7 +47,7 @@ describe("Instagram setup steps", () => {
 
 describe("a reply Instagram refused", () => {
   beforeEach(() => { h.queries = []; h.graphError = null; });
-  const send = (platform: "instagram" | "messenger") => sendSocial("u1", "row-1", platform, "igsid-1", "Hello", { senderType: "ai" });
+  const send = (platform: "instagram" | "messenger") => sendSocial("u1", { pageRowId: "row-1" }, platform, "igsid-1", "Hello", { senderType: "ai" });
 
   it("on Instagram: says how to allow messages, and shows it on the page (Settings → Messaging)", async () => {
     h.graphError = new Error("Facebook: (#200) The user has not enabled access to messages");

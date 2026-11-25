@@ -16,6 +16,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { INSTAGRAM_MESSAGES_OFF, INSTAGRAM_SETUP_STEPS } from "@shared/instagram-messaging";
+import { InstagramDirect } from "./InstagramDirect";
 
 type Settings = { aiEnabled: boolean; chatbotId: string | null };
 type Page = { id: string; pageId: string; name: string; messagingEnabled: boolean; instagram: { id: string; username: string | null } | null; lastError: string | null };
@@ -67,7 +68,7 @@ export function SocialChannel() {
   const broken = o?.connections.some((c) => c.needsReconnect);
 
   return (
-    <DataCard icon={MessageCircle} title="Messenger & Instagram" description="DMs to your Facebook pages and their Instagram accounts appear in the Inbox; the AI can answer them (same knowledge, handover, memory and actions as your other channels).">
+    <DataCard icon={MessageCircle} title="Messenger & Instagram" description="DMs to your Facebook pages and Instagram accounts appear in the Inbox; the AI can answer them (same knowledge, handover, memory and actions as your other channels).">
       <div className="space-y-4" data-testid="social-channel">
         {s && (
           <div className="grid gap-3 sm:grid-cols-[auto_1fr_auto] sm:items-center" data-testid="social-ai">
@@ -79,6 +80,8 @@ export function SocialChannel() {
             <Button onClick={() => save.mutate()} disabled={save.isPending || (s.aiEnabled && !s.chatbotId)} data-testid="button-social-save">Save</Button>
           </div>
         )}
+        <InstagramDirect />
+        <p className="text-sm font-medium">Facebook Pages (Messenger, and Instagram linked to a page)</p>
         {(!connected || broken) && (
           <div className="space-y-3 rounded-md border p-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -87,7 +90,7 @@ export function SocialChannel() {
             </div>
             {!broken && (
               <div className="text-xs text-muted-foreground" data-testid="instagram-checklist">
-                <p className="font-medium text-foreground">For Instagram DMs, before connecting:</p>
+                <p className="font-medium text-foreground">For Instagram DMs through a page, before connecting (or use Connect Instagram above):</p>
                 <ul className="mt-1 list-disc space-y-0.5 pl-4">
                   {INSTAGRAM_SETUP_STEPS.slice(0, -1).map((step) => <li key={step.title}>{step.title}</li>)}
                 </ul>

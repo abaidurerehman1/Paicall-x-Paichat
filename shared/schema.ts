@@ -5880,6 +5880,29 @@ export const metaLeadPages = pgTable("meta_lead_pages", {
   pageIdx: index("idx_meta_lead_pages_page").on(table.pageId),
 }));
 
+/**
+ * Instagram accounts connected with "Connect Instagram" (Meta's Unified Login, provider "instagram_login"): no Facebook
+ * Page needed. One connection (the client's business) can share several accounts; the token is the connection's. DMs
+ * to an account arrive through the Meta webhook (object "instagram", entry id = igUserId).
+ */
+export const instagramAccounts = pgTable("instagram_accounts", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  connectionId: varchar("connection_id").notNull().references(() => integrationConnections.id, { onDelete: "cascade" }),
+  /** The Instagram professional account ID (the webhook's entry id). */
+  igUserId: text("ig_user_id").notNull(),
+  username: text("username"),
+  /** DMs go to the Inbox (and the AI); the account is subscribed to `messages` while on. */
+  messagingEnabled: boolean("messaging_enabled").notNull().default(true),
+  subscribed: boolean("subscribed").notNull().default(false),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  oneAccount: uniqueIndex("uq_instagram_accounts_user_ig").on(table.userId, table.igUserId),
+  igIdx: index("idx_instagram_accounts_ig").on(table.igUserId),
+}));
+
 /** INB-03: lead forms of those pages. An enabled form feeds its own lead source (with that source's field mapping). */
 export const metaLeadForms = pgTable("meta_lead_forms", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

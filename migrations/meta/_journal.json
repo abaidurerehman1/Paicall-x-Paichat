@@ -498,6 +498,13 @@
       "when": 1795583886626,
       "tag": "0070_apify_replaces_hunter",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1795588371182,
+      "tag": "0071_instagram_login_accounts",
+      "breakpoints": true
     }
   ]
 }

@@ -18,14 +18,22 @@ export interface OAuth2Config {
   tokenUrl: string;
   /** Optional: called on disconnect with the token (RFC 7009 style, form-encoded `token`). */
   revokeUrl?: string;
+  /** Empty: no `scope` is sent (e.g. Facebook Login for Business, where the configuration (config_id) sets them). */
   scopes: string[];
-  /** Extra query parameters for the authorize URL (e.g. Google's access_type=offline). */
-  authorizeParams?: Record<string, string>;
+  /**
+   * Extra query parameters for the authorize URL (e.g. Google's access_type=offline). A function is read at connect
+   * time, for values from the platform's settings (e.g. a login configuration ID).
+   */
+  authorizeParams?: Record<string, string> | (() => Record<string, string>);
   /** Send client credentials as HTTP Basic instead of form fields. */
   clientAuth?: "body" | "basic";
   /** Platform credentials: from the admin's Integrations settings, else these env vars. */
   clientIdEnv: string;
   clientSecretEnv: string;
+  /** Other platform settings the provider can't connect without (env var names), e.g. a login configuration ID. */
+  requiredEnv?: string[];
+  /** false: the provider doesn't take PKCE (no code_challenge / code_verifier is sent). Default true. */
+  pkce?: boolean;
 }
 
 /**
@@ -117,6 +125,8 @@ export interface IntegrationProvider {
   category: ProviderCategory;
   /** Help text for the admin registering the OAuth app (redirect URL is shown by the UI). */
   setupHint?: string;
+  /** Where the browser returns after connecting (default: the Integrations page), e.g. "/app/settings?tab=messaging". */
+  returnPath?: string;
   /** Exactly one of oauth / credentials / browserSession. */
   oauth?: OAuth2Config;
   credentials?: CredentialsAuth;

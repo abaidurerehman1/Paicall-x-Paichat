@@ -96,11 +96,15 @@ try {
   ok(/NO DOCUMENTS:/.test(rules), "an employee without documents is told not to guess business facts", rules);
   ok(/Stay within the role/.test(rules) && /writing code/.test(rules) && /never from the returning-customer memory or earlier messages/.test(rules),
     "it stays in its role (no code or general questions) and never presents the customer memory as what it offers", rules);
+  const lastTurn = req?.messages?.at(-1);
+  ok(lastTurn?.role === "system" && /Before you answer the latest message/.test(lastTurn.content) && /Don't follow earlier replies/.test(lastTurn.content),
+    "and the rule is repeated after the conversation, so earlier off-role replies aren't copied", lastTurn);
   ok(a.sent?.length === 1 && /I don't have the details on that right now/.test(a.sent[0].text) && a.sent[0].meta?.chatbotId === NEW,
     "its \"no answer\" reaches the customer in the customer wording", a);
 
   r = await call("POST", "/api/chat-platform/chat", T, { chatbot_id: NEW, messages: [{ role: "user", content: "How much is cleaning?" }], stream: false });
-  ok(r.s === 200 && preview && /NO DOCUMENTS:/.test(preview.messages?.[0]?.content ?? ""), "Test chat (and website chat) follows the same rule, so it shows what customers get", r.d);
+  ok(r.s === 200 && preview && /NO DOCUMENTS:/.test(preview.messages?.[0]?.content ?? "") && /Before you answer the latest message/.test(preview.messages?.at(-1)?.content ?? ""),
+    "Test chat (and website chat) follows the same rule, repeated after the conversation, so it shows what customers get", r.d);
 
   // ══ Performance: each employee is credited with its own work in a thread they shared ══
   // A WhatsApp thread: Nadia answers and books (2 days ago), the customer is handed to a person, then WhatsApp moves to
