@@ -26,8 +26,14 @@ export interface ConnectorContext {
   limit: number;
   meter: Meter;
   /** A metered request to the provider. */
-  request(url: string, init?: RequestInit & { timeoutMs?: number }): Promise<Response>;
+  request(url: string, init?: RequestOptions): Promise<Response>;
 }
+
+/**
+ * `billed: false` — a call the provider doesn't charge for (checking a run's status, reading its results): it counts
+ * for the source's rate limits but costs no credits.
+ */
+export type RequestOptions = RequestInit & { timeoutMs?: number; billed?: boolean };
 
 export interface Connector {
   key: string;
@@ -41,13 +47,15 @@ export interface Connector {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function meteredRequest(source: Source, meter: Meter) {
-  return async function request(url: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<Response> {
+  return async function request(url: string, init: RequestOptions = {}): Promise<Response> {
+    const { timeoutMs, billed, ...fetchInit } = init;
     let serverRetry = false;
     for (let attempt = 0; ; attempt++) {
       await meter.beforeCall();
+      if (billed === false) meter.notBilled();
       let res: Response;
       try {
-        res = await fetch(url, { ...init, signal: AbortSignal.timeout(init.timeoutMs ?? 20_000) });
+        res = await fetch(url, { ...fetchInit, signal: AbortSignal.timeout(timeoutMs ?? 20_000) });
       } catch (e: any) {
         if (!serverRetry) { serverRetry = true; await sleep(1500); continue; }
         throw new ProviderError(source.name, 0, e?.name === "TimeoutError" ? "no answer in time" : String(e?.message ?? e));
@@ -55,7 +63,7 @@ export function meteredRequest(source: Source, meter: Meter) {
       if (res.status === 429 && attempt < 2) {
         const after = Number(res.headers.get("retry-after"));
         const wait = Number.isFinite(after) && after > 0 ? after * 1000 : 2000 * (attempt + 1);
-        if (wait <= 30_000) { meter.notBilled(); await res.body?.cancel().catch(() => {}); await sleep(wait); continue; }
+        if (wait <= 30_000) { if (billed !== false) meter.notBilled(); await res.body?.cancel().catch(() => {}); await sleep(wait); continue; }
       }
       if (res.status >= 500 && !serverRetry) { serverRetry = true; await res.body?.cancel().catch(() => {}); await sleep(1500); continue; }
       return res;

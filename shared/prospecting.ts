@@ -286,9 +286,14 @@ export function addressMatchesArea(area: string, address: string): boolean {
   return phrases.every((p) => haystack.includes(` ${p.join(" ")} `));
 }
 
-/** The text query for a business directory (Places, Hunter Discover): "restaurants in Dubai Marina, AE". */
+/** What kind of business a directory search looks for: "restaurants", "villa real estate agencies". */
+export function businessWhat(c: ProspectCriteria): string {
+  return c.category || c.keywords.join(" ") || (c.propertyType ? `${c.propertyType} real estate agencies` : "businesses");
+}
+
+/** The text query for a business directory (Google Places): "restaurants in Dubai Marina, AE". */
 export function businessQuery(c: ProspectCriteria): string {
-  const what = c.category || c.keywords.join(" ") || (c.propertyType ? `${c.propertyType} real estate agencies` : "businesses");
+  const what = businessWhat(c);
   const where = c.locations.join(", ") || "";
   return `${what}${where ? ` in ${where}` : ""}${c.country && where ? `, ${c.country}` : !where && c.country ? ` in ${c.country}` : ""}`.trim();
 }
@@ -348,11 +353,11 @@ export function chooseSources(c: ProspectCriteria, sources: SourceOption[]): Sou
     add("google_places", false, "Finds real-estate agencies and property managers as businesses, not individual listings.");
   } else if (c.target === "companies") {
     add("companies_house", c.country === "GB" || !c.country, "Registered UK companies by area and industry (SIC code).");
-    add("hunter", true, "Companies by industry and location, with business email addresses.");
+    add("apify", true, "Businesses on Google Maps by category and area, with the emails on their websites (Apify).");
     add("google_places", !c.country || c.country !== "GB", "Businesses on Google Maps by category and area.");
   } else {
     add("google_places", true, "Businesses on Google Maps by category and area.");
-    add("hunter", c.target === "people", "Companies by industry and location, with business email addresses.");
+    add("apify", c.target === "people", "Businesses on Google Maps by category and area, with the emails on their websites (Apify).");
     add("companies_house", false, "Registered UK companies by area and industry (SIC code).");
   }
   add("user_import", false, "Upload your own list (CSV or Excel) into this search.");

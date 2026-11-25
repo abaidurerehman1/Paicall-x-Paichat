@@ -119,7 +119,7 @@ describe("Google Places search", () => {
 });
 
 describe("Google names in the list (a paid lookup each)", () => {
-  it("only a placeholder name needs Google; a name from Hunter, web research or typed in does not", () => {
+  it("only a placeholder name needs Google; a name from Apify, web research or typed in does not", () => {
     expect(isPlaceholderName("Google Places record ChIJ123")).toBe(true);
     expect(isPlaceholderName("Ghar47")).toBe(false);
     expect(isPlaceholderName("Records Hotel")).toBe(false);

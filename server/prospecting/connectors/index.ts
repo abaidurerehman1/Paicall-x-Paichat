@@ -6,11 +6,11 @@
 import { listSources, sourceApiKey, type Source } from "../policy";
 import { companiesHouse } from "./companies-house";
 import { googlePlaces } from "./google-places";
-import { hunter } from "./hunter";
+import { apify } from "./apify";
 import { propertyFeed } from "./property-feed";
 import type { Connector } from "./http";
 
-const BY_KEY: Record<string, Connector> = { google_places: googlePlaces, companies_house: companiesHouse, hunter };
+const BY_KEY: Record<string, Connector> = { google_places: googlePlaces, companies_house: companiesHouse, apify };
 
 export function connectorFor(source: Pick<Source, "key" | "category">): Connector | null {
   return BY_KEY[source.key] ?? (source.category === "licensed_feed" ? propertyFeed : null);
@@ -36,4 +36,4 @@ export async function sourceAvailability(): Promise<SourceAvailability[]> {
   return out;
 }
 
-export { googlePlaces, companiesHouse, hunter, propertyFeed };
+export { googlePlaces, companiesHouse, apify, propertyFeed };

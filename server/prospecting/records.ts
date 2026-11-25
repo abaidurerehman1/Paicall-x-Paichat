@@ -30,7 +30,7 @@ export const PROSPECT_FIELDS = [
 
 /**
  * A prospect stored without a name it may keep (a Google place: Google's terms) is named "<source> record <id>";
- * a name from a source that may be kept (Hunter, web research, typed in) replaces it.
+ * a name from a source that may be kept (Apify, web research, typed in) replaces it.
  */
 export const PLACEHOLDER_NAME_SQL = "display_name LIKE '% record%'";
 export const isPlaceholderName = (displayName: string) => displayName.includes(" record");

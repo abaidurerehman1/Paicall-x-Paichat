@@ -42,7 +42,7 @@ import { pool } from "../db";
 import { checkAdminOrTeamMember, requireAdminPermission } from "../middleware/admin-auth";
 import { strictRateLimiter } from "../middleware/rateLimiter";
 import {
-  approvePolicy, invalidatePolicyCache, listSources, policyStatus, ProspectPolicyError, sourceRow, SOURCE_CATEGORIES, SOURCE_STATUSES,
+  approvePolicy, invalidatePolicyCache, isRetiredSource, listSources, policyStatus, ProspectPolicyError, sourceRow, SOURCE_CATEGORIES, SOURCE_STATUSES,
 } from "./policy";
 import {
   deleteProspect, editProspect, exportProspects, filtersFrom, getProspect, importProspectFile, listProspects, mergeProspects, setStatus,
@@ -264,6 +264,7 @@ export function createAdminProspectingRoutes(): Router {
   router.put("/sources/:key", write, wrap(async (req, res) => {
     const key = req.params.key.toLowerCase();
     if (!/^[a-z0-9_]{2,60}$/.test(key)) throw new ProspectPolicyError(400, "invalid_key", "Keys are lower-case letters, digits and _");
+    if (isRetiredSource(key)) throw new ProspectPolicyError(404, "unknown_source", "This source is no longer used");
     const b = sourceSchema.parse(req.body);
     if (!Object.prototype.hasOwnProperty.call(b.fieldRetention, "*")) b.fieldRetention["*"] = null;
     const domains = b.domains.map((d) => normalizeDomain(d)).filter((d): d is string => !!d);

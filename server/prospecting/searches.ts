@@ -24,7 +24,7 @@ import { Meter } from "./metering";
 import { connectorFor, sourceAvailability } from "./connectors";
 import { meteredRequest, type ConnectorContext } from "./connectors/http";
 import { placeDetails, placeName } from "./connectors/google-places";
-import { domainSearch } from "./connectors/hunter";
+import { findContacts } from "./connectors/apify";
 import { aiJson, AiUnavailableError } from "./ai";
 import { normalizeDomain } from "./identity";
 
@@ -336,7 +336,7 @@ async function liveContext(userId: string, key: string, action: "enrich" | "deta
   const apiKey = await sourceApiKey(key);
   if (!apiKey) throw new ProspectPolicyError(400, "source_not_connected", `"${source.name}" isn't connected (Admin → Prospecting)`);
   const meter = new Meter(userId, source, action);
-  return { source, apiKey, meter, request: meteredRequest(source, meter) };
+  return { source, apiKey, meter, config: source.connectorConfig ?? {}, request: meteredRequest(source, meter) };
 }
 
 async function prospectFields(userId: string, id: string) {
@@ -364,7 +364,7 @@ const LIVE_NAMES_PARALLEL = 5;
 /**
  * The real names of Google Places prospects, live, when the user asks for them in the list (Google's terms: shown,
  * not stored — the stored name is a placeholder with the place ID). Each is a paid lookup, so prospects that already
- * have a name they may keep (from Hunter, web research or typed in) and other prospects are skipped. A name that
+ * have a name they may keep (from Apify, web research or typed in) and other prospects are skipped. A name that
  * can't be fetched is left out, so the list keeps the placeholder instead of failing.
  */
 export async function liveNames(userId: string, ids: unknown): Promise<Record<string, string>> {
@@ -389,7 +389,7 @@ export async function liveNames(userId: string, ids: unknown): Promise<Record<st
   return names;
 }
 
-/** Finds a business email (and the person's name and role) for a company with the B2B provider. */
+/** Finds a business email (and a phone number when the prospect has none) on the company's own website, with Apify. */
 export async function enrichProspect(userId: string, id: string) {
   const p = await prospectFields(userId, id);
   if (p.status === "opted_out") throw new ProspectPolicyError(409, "opted_out", "This prospect opted out");
@@ -399,24 +399,24 @@ export async function enrichProspect(userId: string, id: string) {
     domain = d?.website ? normalizeDomain(d.website) : null;
   }
   if (!domain) throw new ProspectPolicyError(400, "no_domain", "No website to search: add the company's website first (Edit)");
-  const ctx = await liveContext(userId, "hunter", "enrich");
+  const ctx = await liveContext(userId, "apify", "enrich");
   try {
-    const found = await domainSearch(ctx, domain);
+    const found = await findContacts(ctx, domain);
     const best = found.emails[0];
-    if (!best) return { found: 0, prospectId: id, message: `No business email found for ${domain}` };
-    const fields: Record<string, string | undefined> = { email: best.email, website: domain };
-    if (best.name) fields.name = best.name;
-    if (best.title) fields.title = best.title;
-    if (best.phone) fields.phone = best.phone;
-    if (found.organization && p.kind === "company") fields.company = found.organization;
+    if (!best) {
+      return { found: 0, prospectId: id, message: found.complete ? `No business email found on ${domain}` : `${domain} didn't answer in time; no business email found. Try again later.` };
+    }
+    const fields: Record<string, string | undefined> = { email: best, website: domain };
+    if (!p.fields.phone && found.phones[0]) fields.phone = found.phones[0];
     try {
-      await captureProspect(userId, { sourceKey: ctx.source.key, sourceUrl: `https://hunter.io/search/${encodeURIComponent(domain)}`, kind: p.kind as any, fields, intoProspectId: id }, { source: ctx.source });
+      await captureProspect(userId, { sourceKey: ctx.source.key, sourceUrl: found.pageUrl ?? `https://${domain}`, kind: p.kind as any, fields, intoProspectId: id }, { source: ctx.source });
     } catch (e) {
       if (e instanceof ProspectSuppressedError) return { found: 0, prospectId: id, message: "The email found has opted out of prospecting" };
       throw e;
     }
     ctx.meter.added(1);
-    return { found: found.emails.length, prospectId: id, message: `Added ${best.email}${best.name ? ` (${best.name}${best.title ? `, ${best.title}` : ""})` : ""}` };
+    const more = found.emails.length - 1;
+    return { found: found.emails.length, prospectId: id, message: `Added ${best}${more > 0 ? ` (${more} more on the website)` : ""}` };
   } finally {
     await ctx.meter.flush(true);
   }

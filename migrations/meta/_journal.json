@@ -491,6 +491,13 @@
       "when": 1795519022889,
       "tag": "0069_ai_channel_teams",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1795583886626,
+      "tag": "0070_apify_replaces_hunter",
+      "breakpoints": true
     }
   ]
 }
