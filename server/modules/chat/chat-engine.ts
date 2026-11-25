@@ -21,6 +21,7 @@ import {
   smallTalkReply,
   NO_CONTEXT_REPLY,
   NO_KNOWLEDGE_INSTRUCTION,
+  NO_KNOWLEDGE_REMINDER,
   CONVERSATION_HISTORY_INSTRUCTION,
   RAG_DOCS_ONLY_INSTRUCTION,
   RAG_FACT_INSTRUCTION,
@@ -551,7 +552,12 @@ async function runChatFor({
     console.warn("[Memory] not added:", e?.message ?? e);
     return null;
   });
-  const convo: any[] = [{ role: "system", content: systemPrompt + (memory ?? "") + (tools.length ? TOOL_INSTRUCTION : "") }, ...modelMessages];
+  const convo: any[] = [
+    { role: "system", content: systemPrompt + (memory ?? "") + (tools.length ? TOOL_INSTRUCTION : "") },
+    ...modelMessages,
+    // Without documents the role rule is repeated last, so earlier off-role replies in the conversation aren't copied.
+    ...(hasLinkedKnowledge ? [] : [{ role: "system", content: NO_KNOWLEDGE_REMINDER }]),
+  ];
 
   const streaming = Boolean(stream && res);
   let streamStarted = false;

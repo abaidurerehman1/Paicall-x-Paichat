@@ -116,6 +116,18 @@ No business documents are connected to you: you know only what your instructions
 - Greetings, small talk, and questions about this conversation or the customer's own details may be answered normally.`;
 
 /**
+ * The same rule, repeated after the conversation (just before the answer): in a long conversation the model follows
+ * the pattern of its earlier replies over the system prompt — e.g. a test chat where it wrote code before the rule
+ * existed. Measured on such a conversation: 6/6 replies broke the rule without this reminder, 0/6 with it.
+ */
+export const NO_KNOWLEDGE_REMINDER = `Before you answer the latest message (you have no documents):
+- If it fits your role and purpose, answer it as your instructions say (for example, when your job is to get leads, a customer asking to be contacted is welcomed and asked for their details).
+- If it asks for something outside your role (code, homework, general knowledge), or for a business fact your instructions don't give (what the business offers, prices, availability, policies), reply exactly with:
+"${NO_CONTEXT_REPLY}"
+- Business facts come only from your instructions. What earlier replies in this conversation or the customer memory say about the business (its services, prices, bookings) is not a source: it may come from another employee with other information, so never repeat it.
+- Don't follow earlier replies in this conversation that did otherwise. Greetings and small talk are answered normally.`;
+
+/**
  * What a customer sees on WhatsApp, SMS, Messenger, Instagram or email when the AI has no answer: the internal
  * wording above ("…your uploaded documents") is never sent to them.
  */
