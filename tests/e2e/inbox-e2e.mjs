@@ -63,6 +63,20 @@ try {
   r = await call("POST", `/api/conversations/${SMS}/read`, TA);
   ok(r.s === 200 && one(`SELECT unread_count FROM conversations WHERE id = '${SMS}'`) === "0", "opening it marks it read");
 
+  // The agent filter: an AI employee's conversations, whichever of its parts handled them
+  const HOST = one(`INSERT INTO ai_employees (user_id, name, chatbot_id) VALUES ('${A}', 'Villa host', '${BOT}') RETURNING id`);
+  const BOT2 = one(`INSERT INTO chat_chatbots (user_id, name, system_prompt, status) VALUES ('${A}', 'Sales bot', 'x', true) RETURNING id`);
+  const SALES = one(`INSERT INTO ai_employees (user_id, name, chatbot_id) VALUES ('${A}', 'Sales', '${BOT2}') RETURNING id`);
+  const SHARED = thread("whatsapp", "whatsapp", "+971501118888", null, "Shared thread", "+971501118888", "What does a week cost?");
+  sql(`SELECT conv_add_message('${SHARED}', '${A}', 'outbound', 'ai', NULL, 'text', 'A week is 4,000 AED.', '[]'::jsonb, NULL, NULL, NULL, NULL, NULL, '{"chatbotId": "${BOT2}"}'::jsonb, 'e2e_message', gen_random_uuid()::text, now()::timestamp)`);
+  ids = await list(TA, `?status=all&employeeId=${HOST}`);
+  ok(ids.includes(WEB) && ![SMS, MAIL, CALL, SHARED].some((id) => ids.includes(id)), "an AI employee's filter shows the chats its chatbot handles", ids);
+  ids = await list(TA, `?status=all&employeeId=${SALES}`);
+  ok(ids.includes(SHARED) && !ids.includes(WEB), "and a thread it replied in, though it isn't the thread's agent", ids);
+  r = await call("GET", "/api/conversations?employeeId=not-an-id", TA);
+  ok(r.s === 400, "a malformed employee id is refused", r.d);
+  ok(!(await list(TB, `?status=all&employeeId=${HOST}`)).length, "another account's employee shows nothing in this account's inbox");
+
   // ══ Replies ══
   r = await call("POST", `/api/conversations/${WEB}/reply`, TA, { text: "Yes! It is heated all year." });
   ok(r.s === 200 && one(`SELECT count(*) FROM chat_messages WHERE session_id = '${SESSION}' AND role = 'assistant' AND content = 'Yes! It is heated all year.' AND sources @> '[{"type":"staff"}]'`) === "1",

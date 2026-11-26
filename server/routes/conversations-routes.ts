@@ -2,7 +2,7 @@
  * PLT-06: unified conversations API (every channel in one model).
  *
  *   GET    /api/conversations?status=active|all|open|waiting_customer|waiting_staff|closed
- *                            &channel=&handledBy=ai|human&contactId=&assigneeId=&limit=&before=
+ *                            &channel=&handledBy=ai|human&contactId=&assigneeId=&agentId=&employeeId=&limit=&before=
  *   GET    /api/conversations/counts               open threads per status (+ unread)
  *   GET    /api/conversations/settings             { retentionDays, choices }
  *   PUT    /api/conversations/settings             { retentionDays: null | 30 | 90 | 180 | 365 | 730 }
@@ -52,6 +52,7 @@ export function createConversationsRoutes(): Router {
       contactId: q(req.query.contactId),
       assigneeId: q(req.query.assigneeId),
       agentId: q(req.query.agentId),
+      employeeId: q(req.query.employeeId),
       unread: req.query.unread === "true",
       search: q(req.query.search),
       limit: Number(req.query.limit) || undefined,

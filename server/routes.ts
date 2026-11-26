@@ -2081,6 +2081,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // PLT-08: integrations hub (OAuth connections, sync, webhooks) + its sync scheduler
   app.use("/api/integrations", createIntegrationRoutes(routeContext.authenticateHybrid as unknown as import("express").RequestHandler));
   startIntegrationScheduler();
+  // Airbnb: an open inbox page per connected account, so guest messages are synced within seconds
+  void import("./integrations/providers/airbnb-live").then((m) => m.startAirbnbLiveWatch());
 
   // Public Platform Languages route - for i18n dynamic loading (no auth required)
   // Must be registered BEFORE publicWidgetRoutes to ensure specific path matches first

@@ -7,19 +7,38 @@ import { Bot, Loader2, Search, User } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { apiRequest } from "@/lib/queryClient";
 import { CHANNELS, timeAgo, type ConversationItem, type Person } from "./shared";
 
+/** agent: "all", "employee:<AI employee id>" or "agent:<voice agent id>" (a voice agent outside any employee). */
 export type Filters = { status: string; channel: string; assignee: string; agent: string; unread: boolean; search: string };
 export const DEFAULT_FILTERS: Filters = { status: "active", channel: "all", assignee: "all", agent: "all", unread: false, search: "" };
+
+type AgentChoice = { value: string; name: string };
+
+/**
+ * The agent filter's choices: every AI employee (its calls and chats), then the voice agents that belong to no employee.
+ */
+export function agentChoices(
+  employees: Array<{ id: string; name: string; links?: { agentId?: string | null } }>,
+  agents: Array<{ id: string; name: string }>,
+): { employees: AgentChoice[]; agents: AgentChoice[] } {
+  const owned = new Set(employees.map((e) => e.links?.agentId).filter(Boolean));
+  return {
+    employees: employees.map((e) => ({ value: `employee:${e.id}`, name: e.name })),
+    agents: agents.filter((a) => !owned.has(a.id)).map((a) => ({ value: `agent:${a.id}`, name: a.name })),
+  };
+}
 
 export function listUrl(f: Filters, before?: string) {
   const p = new URLSearchParams({ status: f.status, limit: "40" });
   if (f.channel !== "all") p.set("channel", f.channel);
   if (f.assignee !== "all") p.set("assigneeId", f.assignee);
-  if (f.agent !== "all") p.set("agentId", f.agent);
+  const [kind, id] = f.agent.split(/:(.*)/);
+  if (id && kind === "employee") p.set("employeeId", id);
+  else if (id && kind === "agent") p.set("agentId", id);
   if (f.unread) p.set("unread", "true");
   if (f.search.trim()) p.set("search", f.search.trim());
   if (before) p.set("before", before);
@@ -37,8 +56,12 @@ export function ConversationList({ filters, onFilters, selectedId, onSelect, me,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
   const items = useMemo(() => q.data?.pages.flatMap((p) => p.data) ?? [], [q.data]);
+  const { data: employeesRaw } = useQuery<{ data?: any[] }>({ queryKey: ["/api/ai-employees"] });
   const { data: agentsRaw } = useQuery<any>({ queryKey: ["/api/agents"] });
-  const agents: Array<{ id: string; name: string }> = (Array.isArray(agentsRaw) ? agentsRaw : agentsRaw?.data ?? []).map((a: any) => ({ id: String(a.id), name: String(a.name) }));
+  const choices = useMemo(() => agentChoices(
+    (employeesRaw?.data ?? []).map((e: any) => ({ id: String(e.id), name: String(e.name), links: e.links })),
+    (Array.isArray(agentsRaw) ? agentsRaw : agentsRaw?.data ?? []).map((a: any) => ({ id: String(a.id), name: String(a.name) })),
+  ), [employeesRaw, agentsRaw]);
   const set = (patch: Partial<Filters>) => onFilters({ ...filters, ...patch });
 
   return (
@@ -72,10 +95,21 @@ export function ConversationList({ filters, onFilters, selectedId, onSelect, me,
             </SelectContent>
           </Select>
           <Select value={filters.agent} onValueChange={(agent) => set({ agent })}>
-            <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="h-8" data-testid="select-inbox-agent"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Any agent</SelectItem>
-              {agents.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
+              {choices.employees.length > 0 && (
+                <SelectGroup>
+                  <SelectLabel>AI employees</SelectLabel>
+                  {choices.employees.map((c) => <SelectItem key={c.value} value={c.value}>{c.name}</SelectItem>)}
+                </SelectGroup>
+              )}
+              {choices.agents.length > 0 && (
+                <SelectGroup>
+                  <SelectLabel>Voice agents</SelectLabel>
+                  {choices.agents.map((c) => <SelectItem key={c.value} value={c.value}>{c.name}</SelectItem>)}
+                </SelectGroup>
+              )}
             </SelectContent>
           </Select>
         </div>

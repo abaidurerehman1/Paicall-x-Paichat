@@ -8,6 +8,8 @@
 //   No documents              an employee without documents is told not to guess business facts; its "no answer" reaches
 //                             the customer in the customer wording. It stays in its role and never presents the customer memory as
 //                             what it offers; Test chat and website chat follow the same rule.
+//   With documents            the document extracts and the rule come after the conversation, so another employee's
+//                             earlier replies and the customer memory aren't repeated as what it offers
 //   Performance               in a thread two employees answered, each is credited with its own chat, bookings and
 //                             hand-offs; the account's totals count the thread once
 //   Several on a channel      employees ticked beside the main one (Settings → Messaging): a greeting is answered by the
@@ -105,6 +107,20 @@ try {
   r = await call("POST", "/api/chat-platform/chat", T, { chatbot_id: NEW, messages: [{ role: "user", content: "How much is cleaning?" }], stream: false });
   ok(r.s === 200 && preview && /NO DOCUMENTS:/.test(preview.messages?.[0]?.content ?? "") && /Before you answer the latest message/.test(preview.messages?.at(-1)?.content ?? ""),
     "Test chat (and website chat) follows the same rule, repeated after the conversation, so it shows what customers get", r.d);
+
+  // ══ With documents: the extracts and the rule come last ══
+  const DOC_BOT = one(`INSERT INTO chat_chatbots (user_id, name, system_prompt, status) VALUES ('${A}', 'Clinic desk', 'Answer from the clinic documents.', true) RETURNING id`);
+  const DOC = one(`INSERT INTO chat_knowledge_base (user_id, file_name, file_type, status) VALUES ('${A}', 'clinic.pdf', 'pdf', 'ready') RETURNING id`);
+  sql(`INSERT INTO chat_knowledge_chunks (knowledge_id, user_id, content, embedding) VALUES ('${DOC}', '${A}', 'Departments: Family Medicine, Dentistry. Dental consultation PKR 3,000.', array_fill(0.01, ARRAY[1536])::vector);
+       INSERT INTO chat_chatbot_knowledge (chatbot_id, knowledge_id) VALUES ('${DOC_BOT}', '${DOC}')`);
+  r = await call("POST", "/api/chat-platform/chat", T, { chatbot_id: DOC_BOT, stream: false, messages: [
+    { role: "user", content: "Which services do you offer?" }, { role: "assistant", content: "We offer holiday homes in JBR." },
+    { role: "user", content: "Which services do you offer?" }] });
+  const docRules = preview?.messages?.at(-1)?.content ?? "";
+  ok(r.s === 200 && preview?.messages?.at(-1)?.role === "system" && /CONTEXT FROM DOCUMENTS[\s\S]*Dentistry[\s\S]*you have documents/.test(docRules)
+    && /customer memory are not a source/.test(docRules) && !/Dentistry/.test(preview.messages[0].content),
+    "an employee with documents gets its extracts and the rule after the conversation, so another employee's earlier replies aren't repeated", docRules);
+  sql(`DELETE FROM chat_chatbots WHERE id = '${DOC_BOT}'; DELETE FROM chat_knowledge_base WHERE id = '${DOC}'`);
 
   // ══ Performance: each employee is credited with its own work in a thread they shared ══
   // A WhatsApp thread: Nadia answers and books (2 days ago), the customer is handed to a person, then WhatsApp moves to

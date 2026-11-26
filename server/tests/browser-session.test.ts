@@ -7,8 +7,9 @@ vi.mock("../db", () => ({ db: {}, pool: { query: vi.fn(async () => ({ rows: [] }
 import { hostAllowed, isInternalHost } from "../integrations/browser/chrome";
 import { parseLiveInput } from "../integrations/browser/live-login";
 import { liveSender } from "../integrations/browser/realtime";
-import { AIRBNB, AirbnbSessionCheckError, airbnbPageState, airbnbSession } from "../integrations/providers/airbnb-session";
+import { AIRBNB, AIRBNB_QUOTA_MESSAGE, AirbnbSessionCheckError, airbnbPageState, airbnbSession } from "../integrations/providers/airbnb-session";
 import { platformCredentials } from "../integrations/service";
+import { ConnectionBrokenError } from "../integrations/types";
 
 describe("the browser's fence", () => {
   it("pages stay on the provider's own sites (subdomains included, look-alikes not)", () => {
@@ -107,20 +108,21 @@ describe("Airbnb sign-in pages", () => {
   it("never marks an arbitrary, error or foreign page as signed in", () => {
     expect(airbnbPageState("https://www.airbnb.com/account-settings")).toBe("error");
     expect(airbnbPageState("https://www.airbnb.com/account-settings", { status: 200, signedInMarker: false })).toBe("error");
+    // A sign-in form on the account page itself: signed out (reconnect), not a check to retry.
+    expect(airbnbPageState("https://www.airbnb.com/account-settings", { status: 200, signedInMarker: false, signInForm: true })).toBe("signed_out");
+    expect(airbnbPageState("https://www.airbnb.com/rooms/1", { status: 200, signInForm: true })).toBe("error");
     expect(airbnbPageState("https://www.airbnb.com/account-settings", { status: 404, signedInMarker: true })).toBe("error");
-    expect(airbnbPageState("https://www.airbnb.com/account-settings", { status: 404, signInForm: false })).toBe("error");
-    expect(airbnbPageState("https://www.airbnb.com/rooms/123", { status: 200, signInForm: false })).toBe("error");
     expect(airbnbPageState("https://www.airbnb.com/", proof)).toBe("error");
     expect(airbnbPageState("https://www.airbnb.com/rooms/123", proof)).toBe("error");
     expect(airbnbPageState("https://airbnb.com.evil.example/account-settings", proof)).toBe("error");
     expect(airbnbPageState("not a url")).toBe("error");
   });
 
-  it("doesn't depend on the unconfirmed marker alone: the account page without a sign-in form is signed in", () => {
-    // The marker's selectors aren't confirmed on Airbnb's live page (they vary by country and change): its absence
-    // alone mustn't fail every check, but a sign-in form on the account page means signed out.
-    expect(airbnbPageState("https://www.airbnb.ae/account-settings", { status: 200, signedInMarker: false, signInForm: false })).toBe("signed_in");
-    expect(airbnbPageState("https://www.airbnb.com/account-settings", { status: 200, signedInMarker: false, signInForm: true })).toBe("signed_out");
+  it("recognises Airbnb's access-quota message as its own state", () => {
+    expect(airbnbPageState("https://www.airbnb.com/account-settings", {
+      ...proof,
+      pageText: "You have reached your Airbnb access quota. Please contact Airbnb support if you continue to receive this error.",
+    })).toBe("quota");
   });
 
   it("still tells signed out, Airbnb's checks and the account page apart", () => {
@@ -138,20 +140,16 @@ describe("Airbnb sign-in pages", () => {
 });
 
 describe("Airbnb session check failures", () => {
-  const fakePage = (o: { url?: string; status?: number; gotoError?: boolean; marker?: boolean; signInForm?: boolean; inspectFails?: boolean }) => ({
+  const fakePage = (o: { url?: string; status?: number; gotoError?: boolean; marker?: boolean; text?: string }) => ({
     url: () => o.url ?? "https://www.airbnb.com/account-settings",
     goto: vi.fn(async () => {
       if (o.gotoError) throw new Error("net::ERR_TIMED_OUT");
       return { status: () => o.status ?? 200 };
     }),
     waitForLoadState: vi.fn(async () => {}),
-    locator: vi.fn((selector: string) => ({
-      first: () => ({
-        isVisible: vi.fn(async () => {
-          if (o.inspectFails) throw new Error("Execution context was destroyed");
-          return selector === AIRBNB.signedInSelector ? o.marker ?? false : o.signInForm ?? false;
-        }),
-      }),
+    locator: vi.fn(() => ({
+      innerText: vi.fn(async () => o.text ?? ""),
+      first: () => ({ isVisible: vi.fn(async () => o.marker ?? false) }),
     })),
   }) as unknown as Page;
 
@@ -165,18 +163,14 @@ describe("Airbnb session check failures", () => {
     await expect(identify(fakePage({ status: 404 }))).rejects.toBeInstanceOf(AirbnbSessionCheckError);
   });
 
-  it("returns the account with the signed-in marker, or on the account page with no sign-in form", async () => {
-    const account = { externalAccountId: "airbnb-host", label: "Airbnb host account" };
-    await expect(identify(fakePage({ marker: true }))).resolves.toEqual(account);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    await expect(identify(fakePage({ marker: false, signInForm: false }))).resolves.toEqual(account);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("without the expected signed-in marker"));
-    warn.mockRestore();
+  it("stops retries when Airbnb reports an access quota", async () => {
+    const check = identify(fakePage({ text: "You have reached your Airbnb access quota. Please contact Airbnb support." }));
+    await expect(check).rejects.toBeInstanceOf(ConnectionBrokenError);
+    await expect(check).rejects.toThrow(AIRBNB_QUOTA_MESSAGE);
   });
 
-  it("a sign-in form on the account page is signed out; a page that couldn't be inspected is a check error", async () => {
-    await expect(identify(fakePage({ marker: false, signInForm: true }))).resolves.toBeNull();
-    await expect(identify(fakePage({ inspectFails: true }))).rejects.toBeInstanceOf(AirbnbSessionCheckError);
+  it("returns an account only with a visible signed-in marker", async () => {
+    await expect(identify(fakePage({ marker: true }))).resolves.toEqual({ externalAccountId: "airbnb-host", label: "Airbnb host account" });
   });
 
   it("returns null only for signed-out or verification pages", async () => {
