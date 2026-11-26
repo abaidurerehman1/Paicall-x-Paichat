@@ -157,8 +157,11 @@ export async function openAndSettle(page: Page, path: string) {
   await page.waitForTimeout(1_000);
 }
 
-/** Runs `work` and returns the JSON Airbnb's page loaded from its own data API meanwhile. */
-export async function collectData(page: Page, work: () => Promise<void>): Promise<unknown[]> {
+/**
+ * Runs `work` and returns the JSON Airbnb's page loaded from its own data API meanwhile. `work` gets that list as it
+ * grows, for reading in steps (each step sees what has arrived so far).
+ */
+export async function collectData(page: Page, work: (soFar: unknown[]) => Promise<void>): Promise<unknown[]> {
   const bodies: unknown[] = [];
   const pending: Promise<void>[] = [];
   const onResponse = (r: Response) => {
@@ -170,7 +173,7 @@ export async function collectData(page: Page, work: () => Promise<void>): Promis
   };
   page.on("response", onResponse);
   try {
-    await work();
+    await work(bodies);
   } finally {
     page.off("response", onResponse);
   }

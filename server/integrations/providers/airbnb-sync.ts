@@ -178,11 +178,19 @@ async function readListings(page: Page): Promise<AirbnbListing[]> {
   const opened = await readPage(page, AIRBNB.listingsPath);
   if (!opened.reached) return [];
   const found = new Map(parseAirbnbData(opened.bodies).listings.map((l) => [l.id, l]));
-  for (let i = 0; i < MAX_LISTING_PAGES; i++) {
-    const more = parseAirbnbData(await collectData(page, () => loadMore(page))).listings.filter((l) => !found.has(l.id));
-    if (!more.length) break;
-    for (const l of more) found.set(l.id, l);
-  }
+  // One listener for every scroll, so a slow answer to one scroll still counts when it lands during the next; and a
+  // slow answer would look like the end of the list, so it ends only after two tries in a row bring nothing new.
+  const add = (bodies: unknown[]) => {
+    for (const l of parseAirbnbData(bodies).listings) if (!found.has(l.id)) found.set(l.id, l);
+  };
+  add(await collectData(page, async (soFar) => {
+    for (let i = 0, emptyTries = 0; i < MAX_LISTING_PAGES && emptyTries < 2; i++) {
+      const before = found.size;
+      await loadMore(page);
+      add(soFar);
+      emptyTries = found.size > before ? 0 : emptyTries + 1;
+    }
+  }));
   return [...found.values()];
 }
 
