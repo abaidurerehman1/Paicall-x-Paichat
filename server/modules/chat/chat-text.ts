@@ -128,6 +128,20 @@ export const NO_KNOWLEDGE_REMINDER = `Before you answer the latest message (you 
 - Don't follow earlier replies in this conversation that did otherwise. Greetings and small talk are answered normally.`;
 
 /**
+ * The documents rule for an employee with documents, sent after the conversation together with the document extracts.
+ * On a shared channel the earlier replies and the customer memory may come from another employee with other documents
+ * (a holiday-home assistant before a clinic assistant). Measured on such a WhatsApp conversation: with the extracts in
+ * the system prompt, 6/6 replies repeated the other employee's services, with or without this rule; with the extracts
+ * and this rule last, 0/6, and the clinic questions were still answered from the documents.
+ */
+export const DOCUMENTS_REMINDER = `Before you answer the latest message (you have documents):
+- Answer from CONTEXT FROM DOCUMENTS (and the booking context when one is given): facts about the business (what it offers, prices, availability, policies) come only from there. When asked what you offer, answer with what the documents list (for example services, departments, treatments or products).
+- Earlier replies in this conversation and the customer memory are not a source for these facts: they may come from another employee with other documents, and may be wrong. If they describe the business differently, follow the documents and don't repeat them, even when the same question was answered that way before. Messages marked "[Team member …]" are from the business and may be used.
+- Only when the documents don't cover the question, reply exactly with:
+"${NO_CONTEXT_REPLY}"
+- Greetings and small talk are answered normally, and you may greet the customer by name.`;
+
+/**
  * What a customer sees on WhatsApp, SMS, Messenger, Instagram or email when the AI has no answer: the internal
  * wording above ("…your uploaded documents") is never sent to them.
  */

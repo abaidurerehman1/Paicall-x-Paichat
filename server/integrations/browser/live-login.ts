@@ -16,7 +16,9 @@ import crypto from "crypto";
 import type { BrowserContext, CDPSession, Page } from "playwright-core";
 import { getProvider } from "../registry";
 import { connectWithBrowserSession, IntegrationError, platformCredentials } from "../service";
+import { ConnectionBrokenError } from "../types";
 import { openSessionContext, VIEWPORT } from "./chrome";
+import { cancelDesktopLogin, closeAllDesktopLogins, desktopLoginEnabled, finishDesktopLogin, isDesktopSession, startDesktopLogin } from "./desktop-login";
 
 const SESSION_TTL_MS = 10 * 60_000;
 const MAX_WINDOWS = 3;
@@ -75,12 +77,15 @@ function owned(sessionId: string, userId: string): LiveSession {
 }
 
 /** Opens the provider's sign-in page in a new live window (closing this account's previous one). */
-export async function startLiveLogin(userId: string, providerId: string): Promise<{ sessionId: string; width: number; height: number; instructions: string | null }> {
+export async function startLiveLogin(userId: string, providerId: string): Promise<{ sessionId: string; mode: "live" | "desktop"; width?: number; height?: number; instructions: string | null }> {
   const p = getProvider(providerId);
   if (!p?.browserSession) throw new IntegrationError(404, "Unknown provider", "UNKNOWN_PROVIDER");
   const creds = await platformCredentials(p);
   if (!creds.enabled) throw new IntegrationError(403, `${p.name} is switched off by the platform admin`, "PROVIDER_DISABLED");
   if (!creds.configured) throw new IntegrationError(503, "The browser for signing in isn't installed on this server", "BROWSER_MISSING");
+  // On a computer with a screen (local use): a real Chrome window the owner signs in to, not the streamed one.
+  // The test provider's fake site always uses the streamed window (the e2e suite drives it).
+  if (desktopLoginEnabled() && providerId !== "test_browser") return startDesktopLogin(userId, p);
   for (const s of [...sessions.values()]) if (s.userId === userId) await close(s, "cancelled");
   if (sessions.size >= MAX_WINDOWS) throw new IntegrationError(429, "Too many sign-in windows are open right now. Try again in a few minutes.", "LIVE_LOGIN_BUSY");
 
@@ -118,7 +123,7 @@ export async function startLiveLogin(userId: string, providerId: string): Promis
     await page.goto(auth.loginUrl, { waitUntil: "domcontentloaded", timeout: 30_000 }).catch(() => {
       emit(s, { type: "notice", message: "The sign-in page is slow to load; it may still appear." });
     });
-    return { sessionId: s.id, width: VIEWPORT.width, height: VIEWPORT.height, instructions: auth.instructions ?? null };
+    return { sessionId: s.id, mode: "live", width: VIEWPORT.width, height: VIEWPORT.height, instructions: auth.instructions ?? null };
   } catch (e) {
     await context.close().catch(() => {});
     throw e;
@@ -165,6 +170,13 @@ export function applyLiveInput(sessionId: string, userId: string, input: LiveInp
 
 /** The owner says they've signed in: checked with the provider; when signed in, the session is stored. */
 export async function finishLiveLogin(sessionId: string, userId: string): Promise<{ connected: true; connection: unknown } | { connected: false; message: string }> {
+  if (isDesktopSession(sessionId)) {
+    const r = await finishDesktopLogin(sessionId, userId);
+    if (!r.account) return { connected: false, message: r.message };
+    const connection = await connectWithBrowserSession(userId, r.providerId, { storageState: r.storageState, account: r.account });
+    await r.done();
+    return { connected: true, connection };
+  }
   const s = owned(sessionId, userId);
   const p = getProvider(s.providerId)!;
   await s.busy;
@@ -180,8 +192,10 @@ export async function finishLiveLogin(sessionId: string, userId: string): Promis
     }
   } catch (e) {
     // A failed check (timeout, network error, provider error) is not the same as "not signed in yet": say so, and
-    // leave the window open so the owner can press the button again.
+    // leave the window open so the owner can press the button again. A provider-side hard stop (such as Airbnb's
+    // access quota) is different: give the owner that exact reason instead of telling them to retry immediately.
     const reason = e instanceof Error ? e.message : String(e);
+    if (e instanceof ConnectionBrokenError) return { connected: false, message: reason };
     return { connected: false, message: `Couldn't check your sign-in with ${p.name}: ${reason} Please try again in a moment.` };
   } finally {
     s.checking = false;
@@ -194,11 +208,13 @@ export async function finishLiveLogin(sessionId: string, userId: string): Promis
 }
 
 export async function cancelLiveLogin(sessionId: string, userId: string) {
+  if (isDesktopSession(sessionId)) return cancelDesktopLogin(sessionId, userId);
   const s = sessions.get(sessionId);
   if (s && s.userId === userId) await close(s, "cancelled");
 }
 
 /** For shutdown and tests. */
 export async function closeAllLiveLogins() {
+  await closeAllDesktopLogins();
   await Promise.all([...sessions.values()].map((s) => close(s, "cancelled")));
 }

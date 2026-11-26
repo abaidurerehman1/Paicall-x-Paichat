@@ -108,7 +108,8 @@ export interface ListOptions {
   handledBy?: string;
   contactId?: string;
   assigneeId?: string; // an id, or "unassigned"
-  agentId?: string;
+  agentId?: string; // a voice agent, incoming agent or chatbot
+  employeeId?: string; // an AI employee: any of its parts handled the conversation (see listConversations)
   unread?: boolean;
   search?: string; // contact name or address
   limit?: number;
@@ -148,6 +149,18 @@ export async function listConversations(userId: string, opts: ListOptions = {}) 
   if (opts.assigneeId === "unassigned") where.push("c.assignee_id IS NULL");
   else if (opts.assigneeId) add("c.assignee_id = ?", opts.assigneeId);
   if (opts.agentId) add("c.agent_id = ?", opts.agentId);
+  if (opts.employeeId) {
+    if (!ID.test(opts.employeeId)) throw new ConversationError(400, "Invalid employee id");
+    // The employee's voice agent, incoming agent or chatbot is the conversation's agent, or its chatbot replied in it
+    // (a thread another employee took over later records the latest one as its agent).
+    add(
+      `EXISTS (SELECT 1 FROM ai_employees e WHERE e.id = ? AND e.user_id = c.user_id AND (
+         c.agent_id IN (e.agent_id, e.incoming_agent_id, e.chatbot_id)
+         OR EXISTS (SELECT 1 FROM conversation_messages m
+                    WHERE m.conversation_id = c.id AND m.sender_type = 'ai' AND m.metadata->>'chatbotId' = e.chatbot_id)))`,
+      opts.employeeId,
+    );
+  }
   if (opts.unread) where.push("c.unread_count > 0");
   if (opts.search?.trim()) {
     // Escape LIKE wildcards so the text is matched literally.

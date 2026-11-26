@@ -22,6 +22,7 @@ import {
   NO_CONTEXT_REPLY,
   NO_KNOWLEDGE_INSTRUCTION,
   NO_KNOWLEDGE_REMINDER,
+  DOCUMENTS_REMINDER,
   CONVERSATION_HISTORY_INSTRUCTION,
   RAG_DOCS_ONLY_INSTRUCTION,
   RAG_FACT_INSTRUCTION,
@@ -514,7 +515,6 @@ async function runChatFor({
     // role and takes business facts only from its instructions.
     (!hasLinkedKnowledge ? NO_KNOWLEDGE_INSTRUCTION : "") +
     (conversationHasStaff ? CONVERSATION_HISTORY_INSTRUCTION : "") +
-    ragContext +
     (extraContext
       ? "\n\n---CONTEXT FROM THE BOOKING---\n(This is part of the context: use it for questions about the guest's stay and the property.)\n" +
         extraContext.slice(0, 8000) +
@@ -555,8 +555,12 @@ async function runChatFor({
   const convo: any[] = [
     { role: "system", content: systemPrompt + (memory ?? "") + (tools.length ? TOOL_INSTRUCTION : "") },
     ...modelMessages,
-    // Without documents the role rule is repeated last, so earlier off-role replies in the conversation aren't copied.
-    ...(hasLinkedKnowledge ? [] : [{ role: "system", content: NO_KNOWLEDGE_REMINDER }]),
+    // The grounding rule comes last, with the document extracts, so earlier replies (off-role, or by another employee
+    // with other documents) and the customer memory aren't copied over them.
+    {
+      role: "system",
+      content: hasLinkedKnowledge ? `${ragContext.trim()}\n\n${DOCUMENTS_REMINDER}`.trim() : NO_KNOWLEDGE_REMINDER,
+    },
   ];
 
   const streaming = Boolean(stream && res);

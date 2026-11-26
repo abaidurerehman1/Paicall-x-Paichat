@@ -174,6 +174,13 @@ import { toPlatformPath } from "@/chat/lib/router";
 const MOBILE_BOTTOM_NAV_KEYS = ["dashboard", "campaigns", "calls", "contacts", "agents"];
 const MOBILE_BOTTOM_NAV_ITEMS = MOBILE_BOTTOM_NAV_KEYS.map((key) => getAllNavItems().find((item) => item.key === key)!);
 
+/**
+ * The app's scroll area. "relative" keeps absolutely positioned hidden controls inside it (in a form, each Radix
+ * Select renders a hidden native <select>): without it they are placed against the page, and a long form made the
+ * whole window scroll past the app.
+ */
+const MAIN_SCROLL = "relative flex-1 overflow-auto";
+
 function PageLoader() {
   return (
     <div className="flex items-center justify-center py-24">
@@ -354,7 +361,7 @@ function AdminRouter() {
           <AppSidebar />
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <AppHeader variant="user" />
-          <main className="flex-1 overflow-auto">
+          <main className={MAIN_SCROLL}>
             <div className="max-w-7xl mx-auto px-4 md:px-8 py-6">
               <Suspense fallback={<PageLoader />}>
                 <Switch>
@@ -392,7 +399,7 @@ function UserRouter() {
         <AppSidebar />
         <div className="flex flex-col flex-1 overflow-hidden">
           <AppHeader variant="user" />
-          <main className="flex-1 overflow-auto">
+          <main className={MAIN_SCROLL}>
             <div className="w-full px-4 md:px-10 lg:px-16 xl:px-20 py-4 md:py-6 pb-20 md:pb-6">
               <Suspense fallback={<PageLoader />}>
                 <ModuleGuard>
@@ -517,7 +524,7 @@ function TeamMemberRouter() {
         <TeamMemberSidebar />
         <div className="flex flex-col flex-1 overflow-hidden">
           <AppHeader showNotifications={false} variant="team-member" />
-          <main className="flex-1 overflow-auto">
+          <main className={MAIN_SCROLL}>
             <div className="w-full px-4 md:px-10 lg:px-16 xl:px-20 py-4 md:py-6 pb-20 md:pb-6">
               <Suspense fallback={<PageLoader />}>
                 <ModuleGuard>
@@ -644,7 +651,7 @@ function AdminTeamMemberRouter() {
           <AdminTeamMemberSidebar />
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <AppHeader showNotifications={false} variant="admin-team-member" />
-            <main className="flex-1 overflow-auto">
+            <main className={MAIN_SCROLL}>
               <div className="max-w-7xl mx-auto px-4 md:px-8 py-6">
                 <Suspense fallback={<PageLoader />}>
                   <Switch>

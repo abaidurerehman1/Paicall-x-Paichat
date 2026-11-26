@@ -18,7 +18,9 @@ const QUEUE_NAME = "integration-sync";
 
 let timer: NodeJS.Timeout | null = null;
 let ticking = false;
+let tickAgain = false;
 const running = new Set<string>();
+const runAgain = new Set<string>();
 let queue: any = null;
 let worker: any = null;
 
@@ -61,7 +63,24 @@ export async function enqueueSync(connectionId: string, mode?: "full" | "increme
   running.add(connectionId);
   runSync(connectionId, mode)
     .catch((e) => console.error("[Integrations] sync crashed:", e))
-    .finally(() => running.delete(connectionId));
+    .finally(() => {
+      running.delete(connectionId);
+      if (runAgain.delete(connectionId)) void syncSoon(connectionId);
+    });
+}
+
+/**
+ * A provider learned that new data is waiting (e.g. Airbnb's open inbox page showed a new message): make the
+ * connection's sync due now and run the scheduler at once. Claiming stays atomic, so a sync is never doubled. When this
+ * connection's sync is running here, the new data may have come after it read: it runs once more when it ends (and
+ * only then: other repeated requests are dropped as before). A working connection only: a broken one waits for its
+ * owner to reconnect.
+ */
+export async function syncSoon(connectionId: string) {
+  if (running.has(connectionId)) { runAgain.add(connectionId); return; }
+  const { pool } = await import("../db");
+  await pool.query(`UPDATE integration_connections SET next_sync_at = now() WHERE id = $1 AND status = 'connected'`, [connectionId]);
+  void tick();
 }
 
 /** Remove queued jobs of a connection (disconnect). */
@@ -76,8 +95,9 @@ export async function cancelSyncJobs(connectionId: string) {
 }
 
 export async function tick() {
-  if (ticking) return;
+  if (ticking) { tickAgain = true; return; } // asked during a round (syncSoon): one more round right after
   ticking = true;
+  tickAgain = false;
   try {
     for (const id of await connectionsNeedingRefresh()) {
       await getAccessToken(id).catch(() => {}); // failures mark the connection broken
@@ -88,6 +108,7 @@ export async function tick() {
     console.error("[Integrations] scheduler tick failed:", e);
   } finally {
     ticking = false;
+    if (tickAgain) void tick();
   }
 }
 

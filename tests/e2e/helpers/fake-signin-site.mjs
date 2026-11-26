@@ -4,8 +4,8 @@
 //   /login    an email box filling the window's top-left (0–640 × 0–80 px); "host@test" + Enter signs in (cookie sid).
 //             Lower down (y 400–500 px) a link to the outside address; the page also asks it for a picture.
 //   /account  signed in: <div data-account="host-42">; signed out: → /login; mode "verify": → /verify
-//             mode "check_error": 500; mode "fail_work": also renders <div data-work-fail>. Each successful check
-//             renews the sid cookie so tests can tell whether a renewed session was stored.
+//             mode "check_error": 500; mode "quota": access-quota page; mode "fail_work": also renders <div data-work-fail>.
+//             Each successful check renews the sid cookie so tests can tell whether a renewed session was stored.
 import http from "node:http";
 
 export const SITE_PORT = 7815, OUTSIDE_PORT = 7816;
@@ -46,6 +46,7 @@ export async function startFakeSignInSite() {
       if (!account) return go("/login");
       site.accountChecks++;
       if (site.mode === "check_error") { res.writeHead(500); res.end("check failed"); return; }
+      if (site.mode === "quota") return html(`<p id="quota">You have reached your access quota. Please contact the test site support if you continue to receive this error.</p>`);
       if (site.mode === "verify") return go("/verify");
       const sid = `sid-${Math.random().toString(36).slice(2)}`;
       site.sessions.delete(oldSid);

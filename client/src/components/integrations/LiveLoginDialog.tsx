@@ -40,6 +40,7 @@ export function LiveLoginDialog({ provider, onClose }: { provider: { id: string;
   const [closedReason, setClosedReason] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
+  const [desktop, setDesktop] = useState(false);
   const socket = useRef<WebSocket | null>(null);
   const session = useRef<string | null>(null);
   const done = useRef(false); // finished or closed: nothing left to cancel
@@ -57,6 +58,8 @@ export function LiveLoginDialog({ provider, onClose }: { provider: { id: string;
         session.current = id;
         if (!alive) return void apiRequest("DELETE", `${KEY}/live-login/${id}`).catch(() => {});
         setSessionId(id);
+        // A real Chrome window opened on this computer: the owner signs in there, nothing is streamed.
+        if (r.data.mode === "desktop") return void setDesktop(true);
         const token = AuthStorage.getAuthHeader()?.replace(/^Bearer\s+/i, "") ?? "";
         const proto = window.location.protocol === "https:" ? "wss" : "ws";
         const ws = new WebSocket(`${proto}://${window.location.host}/ws/integrations/live-login?token=${encodeURIComponent(token)}&session=${encodeURIComponent(id)}`);
@@ -162,12 +165,18 @@ export function LiveLoginDialog({ provider, onClose }: { provider: { id: string;
         <DialogHeader>
           <DialogTitle>Connect {provider.name}</DialogTitle>
           <DialogDescription>
-            {provider.instructions || `Sign in to ${provider.name} below, then press "I'm signed in".`} Click the page to type into it.
+            {desktop
+              ? `A Chrome window opened with ${provider.name}'s sign-in page. Sign in there (including any code ${provider.name} sends you), then come back and press "I'm signed in". Keep the Chrome window open until then.`
+              : <>{provider.instructions || `Sign in to ${provider.name} below, then press "I'm signed in".`} Click the page to type into it.</>}
           </DialogDescription>
         </DialogHeader>
 
         {stopped ? (
           <p className="rounded-md border border-destructive/60 bg-destructive/5 p-3 text-sm text-destructive" data-testid="text-live-login-stopped">{stopped}</p>
+        ) : desktop ? (
+          <p className="rounded-md border bg-muted p-4 text-sm" data-testid="text-live-login-desktop">
+            Signing in in the Chrome window… Google and Apple sign-in work there too. Closing this dialog closes that window and stores nothing.
+          </p>
         ) : (
           <div
             ref={screen}
@@ -198,12 +207,14 @@ export function LiveLoginDialog({ provider, onClose }: { provider: { id: string;
         )}
 
         {notice && !stopped && <p className="text-sm text-amber-600 dark:text-amber-400" data-testid="text-live-login-notice">{notice}</p>}
-        <p className="text-xs text-muted-foreground">Your password goes only to {provider.name}'s own page and is never stored. Pop-up sign-ins (Google, Apple, Facebook) can't open here.</p>
+        <p className="text-xs text-muted-foreground">
+          Your password goes only to {provider.name}'s own page and is never stored.{!desktop && " Pop-up sign-ins (Google, Apple, Facebook) can't open here."}
+        </p>
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} data-testid="button-live-login-cancel">{stopped ? "Close" : "Cancel"}</Button>
           {!stopped && (
-            <Button onClick={finish} disabled={!sessionId || !frame || finishing} data-testid="button-live-login-finish">
+            <Button onClick={finish} disabled={!sessionId || (!frame && !desktop) || finishing} data-testid="button-live-login-finish">
               {finishing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}I'm signed in
             </Button>
           )}

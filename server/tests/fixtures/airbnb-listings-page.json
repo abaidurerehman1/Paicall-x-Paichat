@@ -1,0 +1,356 @@
+{
+ "data": {
+  "presentation": {
+   "__typename": "RootPresentationContainer",
+   "supplyTypeSelector": {
+    "__typename": "SupplyTypeSelectorPresentationContainer",
+    "isInPrioritizedExperienceMarket": false,
+    "isInPrioritizedServiceMarket": false
+   }
+  },
+  "viewer": {
+   "__typename": "Viewer",
+   "normalizedUser": {
+    "__typename": "User",
+    "id": "VXNlcjoyMDAwMDAwMDAwMDAwMDAwMDAy",
+    "listingManagementPreferences": {
+     "__typename": "ListingManagementPreferences",
+     "listOfListingsViewState": "CARD_VIEW",
+     "listOfListingsColumns": {
+      "__typename": "ListOfListingsColumnState",
+      "pageType": "STAY",
+      "columns": [
+       {
+        "__typename": "ListOfListingsColumnDescriptor",
+        "attribute": "LISTING",
+        "label": "Listing",
+        "visibilityMode": "ALWAYS_ON"
+       },
+       {
+        "__typename": "ListOfListingsColumnDescriptor",
+        "attribute": "TYPE",
+        "label": "Type",
+        "visibilityMode": "DEFAULT_ON"
+       },
+       {
+        "__typename": "ListOfListingsColumnDescriptor",
+        "attribute": "LOCATION",
+        "label": "Location",
+        "visibilityMode": "DEFAULT_ON"
+       },
+       {
+        "__typename": "ListOfListingsColumnDescriptor",
+        "attribute": "STATUS",
+        "label": "Status",
+        "visibilityMode": "ALWAYS_ON"
+       },
+       {
+        "__typename": "ListOfListingsColumnDescriptor",
+        "attribute": "SYNC_STATUS",
+        "label": "Sync Status",
+        "visibilityMode": "DEFAULT_ON"
+       },
+       {
+        "__typename": "ListOfListingsColumnDescriptor",
+        "attribute": "QUIET_HOURS",
+        "label": "Quiet hours",
+        "visibilityMode": "DEFAULT_OFF"
+       },
+       {
+        "__typename": "ListOfListingsColumnDescriptor",
+        "attribute": "CHECK_IN_TIME",
+        "label": "Check-in time",
+        "visibilityMode": "DEFAULT_OFF"
+       },
+       {
+        "__typename": "ListOfListingsColumnDescriptor",
+        "attribute": "CHECK_OUT_TIME",
+        "label": "Check-out time",
+        "visibilityMode": "DEFAULT_OFF"
+       },
+       {
+        "__typename": "ListOfListingsColumnDescriptor",
+        "attribute": "PROPERTY_TYPE",
+        "label": "Property type",
+        "visibilityMode": "DEFAULT_OFF"
+       }
+      ],
+      "visibleColumns": [
+       "LISTING",
+       "TYPE",
+       "LOCATION",
+       "STATUS",
+       "SYNC_STATUS"
+      ]
+     }
+    }
+   },
+   "user": {
+    "__typename": "User",
+    "id": "VXNlcjoyMDAwMDAwMDAwMDAwMDAwMDAy",
+    "isEligibleForBulkEdit": false,
+    "isExperienceHostV2": false,
+    "isServiceHost": false,
+    "listingManagementPermissions": {
+     "__typename": "UserStayListingManagementPermissions",
+     "permissions": [
+      {
+       "__typename": "UserStayListingManagementPermission",
+       "feature": "CREATE_LISTING",
+       "permission": "READ_WRITE"
+      }
+     ]
+    },
+    "listingsOfAllTypes": {
+     "__typename": "UserToSupplyListingConnection",
+     "edges": [
+      {
+       "__typename": "UserToSupplyListingEdge",
+       "cursor": "c",
+       "node": {
+        "__typename": "StaySupplyListing",
+        "id": "U3RheVN1cHBseUxpc3Rpbmc6MTAwMDAwMDAwMDAwMDAwMDAwMQ==",
+        "permissions": {
+         "__typename": "StayListingManagementPermissions",
+         "permissions": [
+          {
+           "__typename": "StayListingManagementPermission",
+           "feature": "DELETE_IN_PROGRESS_LISTING",
+           "permission": "READ_WRITE"
+          }
+         ]
+        },
+        "shouldShowLvfTask": false,
+        "listingVerificationFrameworkScreen": {
+         "__typename": "ListingVerificationFrameworkScreen",
+         "allowedToPublish": false
+        },
+        "qualityStandardsStateDetail": {
+         "__typename": "QualityStandardsStateDetail",
+         "state": "GOOD",
+         "metadata": null
+        },
+        "listingStatus": {
+         "__typename": "ListingStatusV2",
+         "capabilities": {
+          "__typename": "ListingCapabilities",
+          "isEligibleForInviteOnly": false,
+          "isEligibleForSubmissionFlow": false
+         },
+         "displayState": {
+          "__typename": "ListingDisplayState",
+          "listOfListingsDisplayState": "ACTION_REQUIRED"
+         }
+        },
+        "statuses": {
+         "__typename": "StaySupplyListingStatuses",
+         "availabilityStatus": "NEW",
+         "suspensionStatus": null,
+         "snoozeMode": null,
+         "listingDisplayStatus": "NEW",
+         "remediationWindowStatus": {
+          "__typename": "RemediationWindowStatus",
+          "isListingOwnerInRemediationWindow": false
+         }
+        },
+        "media": {
+         "__typename": "StaySupplyListingMedia",
+         "mediaCollection": {
+          "__typename": "MediaCollectionV2",
+          "media": [
+           {
+            "__typename": "ImageEntity",
+            "id": "SW1hZ2VFbnRpdHk6MjkyMDExMTU3NA==",
+            "imageId": "2920111574",
+            "uri": "https://a0.muscache.com/im/pictures/hosting/Hosting-1000000000000000001/original/photo-1.jpeg",
+            "altText": null,
+            "caption": null,
+            "createdAt": "2026-11-26T06:11:49Z",
+            "domainMetadata": {
+             "__typename": "ListingDomainMetadata"
+            },
+            "tags": [
+             {
+              "__typename": "MediaTag",
+              "name": "Exterior",
+              "value": "{\"prediction\":\"primary\",\"prob\":0.575247,\"trigger\":{\"data_at\":\"2026-11-26T06:12:55Z\",\"type\":\"PICTURE\",\"id\":\"2920112332\"}}"
+             },
+             {
+              "__typename": "MediaTag",
+              "name": "Other",
+              "value": "{\"prediction\":\"secondary\",\"prob\":-0.247204,\"trigger\":{\"data_at\":\"2026-11-26T06:12:55Z\",\"type\":\"PICTURE\",\"id\":\"2920112332\"}}"
+             }
+            ],
+            "stayListingContentReview": null
+           },
+           {
+            "__typename": "ImageEntity",
+            "id": "SW1hZ2VFbnRpdHk6MjkyMDExMTg0NA==",
+            "imageId": "2920111844",
+            "uri": "https://a0.muscache.com/im/pictures/hosting/Hosting-1000000000000000001/original/photo-2.jpeg",
+            "altText": null,
+            "caption": null,
+            "createdAt": "2026-11-26T06:12:10Z",
+            "domainMetadata": {
+             "__typename": "ListingDomainMetadata"
+            },
+            "tags": [
+             {
+              "__typename": "MediaTag",
+              "name": "Exterior",
+              "value": "{\"prediction\":\"primary\",\"prob\":0.575247,\"trigger\":{\"data_at\":\"2026-11-26T06:12:55Z\",\"type\":\"PICTURE\",\"id\":\"2920112332\"}}"
+             },
+             {
+              "__typename": "MediaTag",
+              "name": "Other",
+              "value": "{\"prediction\":\"secondary\",\"prob\":-0.247204,\"trigger\":{\"data_at\":\"2026-11-26T06:12:55Z\",\"type\":\"PICTURE\",\"id\":\"2920112332\"}}"
+             }
+            ],
+            "stayListingContentReview": null
+           },
+           {
+            "__typename": "ImageEntity",
+            "id": "SW1hZ2VFbnRpdHk6MjkyMDExMjA2OA==",
+            "imageId": "2920112068",
+            "uri": "https://a0.muscache.com/im/pictures/hosting/Hosting-1000000000000000001/original/photo-3.jpeg",
+            "altText": null,
+            "caption": null,
+            "createdAt": "2026-11-26T06:12:26Z",
+            "domainMetadata": {
+             "__typename": "ListingDomainMetadata"
+            },
+            "tags": [
+             {
+              "__typename": "MediaTag",
+              "name": "Exterior",
+              "value": "{\"prediction\":\"primary\",\"prob\":0.575247,\"trigger\":{\"data_at\":\"2026-11-26T06:12:55Z\",\"type\":\"PICTURE\",\"id\":\"2920112332\"}}"
+             },
+             {
+              "__typename": "MediaTag",
+              "name": "Other",
+              "value": "{\"prediction\":\"secondary\",\"prob\":-0.247204,\"trigger\":{\"data_at\":\"2026-11-26T06:12:55Z\",\"type\":\"PICTURE\",\"id\":\"2920112332\"}}"
+             }
+            ],
+            "stayListingContentReview": null
+           },
+           {
+            "__typename": "ImageEntity",
+            "id": "SW1hZ2VFbnRpdHk6MjkyMDExMjE4OA==",
+            "imageId": "2920112188",
+            "uri": "https://a0.muscache.com/im/pictures/hosting/Hosting-1000000000000000001/original/photo-4.jpeg",
+            "altText": null,
+            "caption": null,
+            "createdAt": "2026-11-26T06:12:40Z",
+            "domainMetadata": {
+             "__typename": "ListingDomainMetadata"
+            },
+            "tags": [
+             {
+              "__typename": "MediaTag",
+              "name": "Exterior",
+              "value": "{\"prediction\":\"primary\",\"prob\":0.575247,\"trigger\":{\"data_at\":\"2026-11-26T06:12:55Z\",\"type\":\"PICTURE\",\"id\":\"2920112332\"}}"
+             },
+             {
+              "__typename": "MediaTag",
+              "name": "Other",
+              "value": "{\"prediction\":\"secondary\",\"prob\":-0.247204,\"trigger\":{\"data_at\":\"2026-11-26T06:12:55Z\",\"type\":\"PICTURE\",\"id\":\"2920112332\"}}"
+             }
+            ],
+            "stayListingContentReview": null
+           },
+           {
+            "__typename": "ImageEntity",
+            "id": "SW1hZ2VFbnRpdHk6MjkyMDExMjMzMg==",
+            "imageId": "2920112332",
+            "uri": "https://a0.muscache.com/im/pictures/hosting/Hosting-1000000000000000001/original/photo-5.jpeg",
+            "altText": null,
+            "caption": null,
+            "createdAt": "2026-11-26T06:12:55Z",
+            "domainMetadata": {
+             "__typename": "ListingDomainMetadata"
+            },
+            "tags": [
+             {
+              "__typename": "MediaTag",
+              "name": "Exterior",
+              "value": "{\"prediction\":\"primary\",\"prob\":0.575247,\"trigger\":{\"data_at\":\"2026-11-26T06:12:55Z\",\"type\":\"PICTURE\",\"id\":\"2920112332\"}}"
+             },
+             {
+              "__typename": "MediaTag",
+              "name": "Other",
+              "value": "{\"prediction\":\"secondary\",\"prob\":-0.247204,\"trigger\":{\"data_at\":\"2026-11-26T06:12:55Z\",\"type\":\"PICTURE\",\"id\":\"2920112332\"}}"
+             }
+            ],
+            "stayListingContentReview": null
+           }
+          ]
+         }
+        },
+        "descriptions": {
+         "__typename": "StaySupplyListingDescriptions",
+         "nickname": null
+        },
+        "nameOrPlaceholderName": "Hillside Tent",
+        "location": {
+         "__typename": "StaySupplyListingLocation",
+         "smartLocation": "Lahore, Pakistan"
+        },
+        "isApiListing": false,
+        "apiListingSettings": null,
+        "listingAttributes": {
+         "__typename": "StaySupplyListingAttributes",
+         "attributes": [
+          {
+           "__typename": "SupplyListingAttribute",
+           "listingType": "LISTING",
+           "value": "Hillside Tent",
+           "secondaryValue": null
+          },
+          {
+           "__typename": "SupplyListingAttribute",
+           "listingType": "TYPE",
+           "value": "Home",
+           "secondaryValue": null
+          },
+          {
+           "__typename": "SupplyListingAttribute",
+           "listingType": "LOCATION",
+           "value": "Lahore, Pakistan",
+           "secondaryValue": null
+          },
+          {
+           "__typename": "SupplyListingAttribute",
+           "listingType": "STATUS",
+           "value": "Action required",
+           "secondaryValue": null
+          },
+          {
+           "__typename": "SupplyListingAttribute",
+           "listingType": "SYNC_STATUS",
+           "value": null,
+           "secondaryValue": null
+          }
+         ]
+        }
+       }
+      }
+     ],
+     "pageInfo": {
+      "__typename": "SupplyListingPageInfo",
+      "endCursor": "X192aWFkdWN0OmlkeDow:::",
+      "hasNextPage": false,
+      "hasPreviousPage": false,
+      "startCursor": "X192aWFkdWN0OmlkeDow:::",
+      "totalExperiencesCount": 0,
+      "totalServicesCount": 0,
+      "totalStaysCount": 1,
+      "totalCount": 1
+     }
+    }
+   }
+  }
+ },
+ "extensions": {
+  "traceId": "fixture"
+ }
+}

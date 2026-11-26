@@ -1,10 +1,11 @@
 // Browser-session integrations end to end (the way Airbnb connects), against a fake website on this machine:
 //   switched off until the admin enables it · the live sign-in window (frames, clicks, typing, keys over the socket)
 //   · only the owner can watch or finish their window · "I'm signed in" too early is refused without disturbing the
-//   page · a failed sign-in check is reported as a check failure, not "not signed in" · the browser can't leave the
-//   site's own hosts (this machine's other addresses are refused) · the session is stored encrypted · a check uses the
-//   stored cookies · renewed cookies are kept even when the check's work fails · signed out / "confirm it's you" →
-//   Needs attention + notice · reconnecting fixes the same connection · cancel · disconnect. Airbnb itself is never opened.
+//   page · a failed sign-in check is reported as a check failure, not "not signed in" · an access quota is reported as a
+//   pause, not an immediate retry · the browser can't leave the site's own hosts (this machine's other addresses are
+//   refused) · the session is stored encrypted · a check uses the stored cookies · renewed cookies are kept even when
+//   the check's work fails · signed out / "confirm it's you" / access quota → Needs attention + notice, with scheduled
+//   retries paused for the quota · reconnecting fixes the same connection · cancel · disconnect. Airbnb itself is never opened.
 // Needs Chrome (run.sh passes E2E_CHROME as BROWSER_EXECUTABLE_PATH) and the test server's BROWSER_TEST_PROVIDER_URL.
 import { WebSocket } from "ws";
 import { EMAIL_BOX, OUTSIDE_LINK, startFakeSignInSite } from "./helpers/fake-signin-site.mjs";
@@ -16,6 +17,10 @@ makeUser(B_EMAIL, PW, { name: "Other" });
 const I = "/api/integrations";
 
 const site = await startFakeSignInSite();
+// The tests assert Airbnb is off by default. A developer may have enabled it locally, so park that setting for the
+// run and put it back afterwards; the test server shares this database with the normal app.
+const airbnbEnabledBefore = one(`SELECT enabled FROM integrations WHERE provider = 'airbnb'`);
+sql(`INSERT INTO integrations (provider, enabled) VALUES ('airbnb', false) ON CONFLICT (provider) DO UPDATE SET enabled = false`);
 
 // ── The live window's socket ──
 function watch(token, sessionId) {
@@ -34,6 +39,7 @@ function watch(token, sessionId) {
 const connOf = () => one(`SELECT id || '|' || status || '|' || coalesce(external_account_id,'') || '|' || coalesce(last_error,'') FROM integration_connections WHERE user_id = '${A}' AND provider = 'test_browser' ORDER BY connected_at DESC LIMIT 1`).split("|");
 
 async function signIn(TA) {
+  const sessionsBefore = site.sessions.size;
   const r = await call("POST", `${I}/test_browser/live-login`, TA);
   const w = watch(TA, r.d.data?.sessionId);
   await w.open;
@@ -41,7 +47,7 @@ async function signIn(TA) {
   w.send({ type: "click", ...EMAIL_BOX });
   w.send({ type: "type", text: "host@test" });
   w.send({ type: "key", key: "Enter" });
-  await until(() => site.sessions.size > 0, 15000);
+  await until(() => site.sessions.size > sessionsBefore, 15000);
   return { r, w, finish: () => call("POST", `${I}/live-login/${r.d.data.sessionId}/finish`, TA) };
 }
 
@@ -103,6 +109,13 @@ try {
   ok(r.s === 200 && r.d.data?.connected === false && /couldn't check/i.test(r.d.data.message ?? "") && !/not signed in/i.test(r.d.data.message ?? ""),
     "a failed sign-in check is reported as a check failure, not 'not signed in'", r.d);
   ok(!w1.closed, "and the window stays open to retry");
+
+  site.mode = "quota";
+  r = await call("POST", `${I}/live-login/${S1}/finish`, TA);
+  ok(r.s === 200 && r.d.data?.connected === false && /access quota/i.test(r.d.data.message ?? "") && !/try again in a moment/i.test(r.d.data.message ?? ""),
+    "an access quota during sign-in is a paused hard stop, not an immediate retry", r.d);
+  ok(!w1.closed, "and the window stays open until the limit is lifted");
+
   site.mode = "normal";
 
   r = await call("POST", `${I}/live-login/${S1}/finish`, TA);
@@ -146,6 +159,22 @@ try {
   r = await call("POST", `${I}/connections/${CONN}/sync`, TA, { mode: "incremental" });
   ok(r.s === 200 && r.d.data?.ok !== false, "and the next normal check succeeds", r.d);
 
+  const noticesBeforeQuota = Number(one(`SELECT count(*) FROM notifications WHERE user_id = '${A}' AND type = 'integration_error'`));
+  site.mode = "quota"; // Airbnb-style access restriction: a hard stop, not another backoff
+  r = await call("POST", `${I}/connections/${CONN}/sync`, TA, { mode: "incremental" });
+  ok(r.s !== 200 && connOf()[1] === "error" && /access quota/i.test(connOf()[3]),
+    "an access quota → Needs attention with the quota reason", connOf());
+  ok(one(`SELECT coalesce(next_sync_at::text,'') FROM integration_connections WHERE id = '${CONN}'`) === "",
+    "and scheduled retries are paused (next_sync_at cleared)", connOf());
+  ok(Number(one(`SELECT count(*) FROM notifications WHERE user_id = '${A}' AND type = 'integration_error'`)) > noticesBeforeQuota,
+    "and the owner is told once");
+
+  site.mode = "normal";
+  const afterQuota = await signIn(TA);
+  r = await afterQuota.finish();
+  ok(r.s === 201 && r.d.data?.connected === true && connOf()[1] === "connected",
+    "reconnecting after the quota is lifted makes the same connection healthy again", r.d);
+
   site.mode = "verify"; // the site asks to confirm it's them
   r = await call("POST", `${I}/connections/${CONN}/sync`, TA, { mode: "incremental" });
   ok(connOf()[1] === "error" && /confirm it's you/.test(connOf()[3]), "a \"confirm it's you\" check → Needs attention, nothing tried on its own", connOf());
@@ -167,6 +196,8 @@ try {
   crashed(e);
 } finally {
   sql(`DELETE FROM integrations WHERE provider = 'test_browser'`);
+  if (airbnbEnabledBefore === "") sql(`DELETE FROM integrations WHERE provider = 'airbnb'`);
+  else sql(`UPDATE integrations SET enabled = ${airbnbEnabledBefore === "t" ? "true" : "false"} WHERE provider = 'airbnb'`);
   dropUsers(A_EMAIL, B_EMAIL);
   site.close();
   finish();
