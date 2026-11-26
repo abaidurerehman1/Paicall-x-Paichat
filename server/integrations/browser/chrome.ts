@@ -3,7 +3,8 @@
  * window has been open for a while. A normal browser: no fingerprint changes and nothing that hides automation.
  *
  *   BROWSER_EXECUTABLE_PATH  Chrome / Chromium to use (else the usual install locations are tried)
- *   BROWSER_HEADLESS         "false" to run with a display (on a server: under Xvfb); default headless
+ *   BROWSER_HEADLESS         "false" to run as a visible window (on a Linux server: on Xvfb's virtual screen, DISPLAY);
+ *                            default hidden. Without a screen it runs hidden anyway (runHidden).
  *
  * A session can pass an optional Webshare proxy id for authorized testing; by default every session connects directly.
  * The proxy is set on that one context (the browser itself is never launched with one) and is never logged.
@@ -48,6 +49,22 @@ export function chromePath(): string | null {
 
 export const browserAvailable = () => chromePath() !== null;
 
+let warnedNoScreen = false;
+
+/**
+ * Hidden unless BROWSER_HEADLESS=false. A visible window needs a screen: on Linux that is DISPLAY (on a server, Xvfb's
+ * virtual screen). Without one Chrome can't start at all, so it runs hidden instead and says why once.
+ */
+export function runHidden(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): boolean {
+  if (env.BROWSER_HEADLESS !== "false") return true;
+  if (platform !== "linux" || env.DISPLAY) return false;
+  if (!warnedNoScreen) {
+    warnedNoScreen = true;
+    console.warn("[Browser] BROWSER_HEADLESS=false but there is no screen (DISPLAY is not set, e.g. Xvfb isn't running): Chrome runs hidden");
+  }
+  return true;
+}
+
 let browser: Promise<Browser> | null = null;
 let open = 0;
 let idleTimer: NodeJS.Timeout | null = null;
@@ -57,7 +74,7 @@ async function getBrowser(): Promise<Browser> {
     const executablePath = chromePath();
     if (!executablePath) throw new Error("No Chrome is installed on this server (set BROWSER_EXECUTABLE_PATH)");
     const { chromium } = await import("playwright-core");
-    browser = chromium.launch({ executablePath, headless: process.env.BROWSER_HEADLESS !== "false" })
+    browser = chromium.launch({ executablePath, headless: runHidden() })
       .then((b) => { b.on("disconnected", () => { browser = null; }); return b; })
       .catch((e) => { browser = null; throw e; });
   }
