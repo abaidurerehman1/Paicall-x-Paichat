@@ -4,8 +4,6 @@
  * booking, from shareAccessDays (Holiday homes settings) before check-in until check-out. An inquiry, a pending or
  * cancelled booking, or a stay further away gets the property's public details only.
  */
-import { utcQuery } from "../utils/utc-query";
-import { pool } from "../db";
 
 /** Dates are the property's local YYYY-MM-DD; check-out is the departure day. */
 export function inAccessWindow(r: { status: string; check_in: string; check_out: string }, today: string, shareAccessDays: number): boolean {
@@ -22,6 +20,8 @@ export function localToday(zone: string): string {
 /** inAccessWindow for a stored reservation (false when there is none). */
 export async function accessWindowOpen(userId: string, reservationId: string | null | undefined, shareAccessDays: number): Promise<boolean> {
   if (!reservationId) return false;
+  // Loaded here: the rule above is pure and is unit-tested without a database.
+  const [{ pool }, { utcQuery }] = await Promise.all([import("../db"), import("../utils/utc-query")]);
   const { rows } = await utcQuery(pool,
     `SELECT r.status, to_char(r.check_in, 'YYYY-MM-DD') AS check_in, to_char(r.check_out, 'YYYY-MM-DD') AS check_out,
             coalesce(p.timezone, 'UTC') AS tz
