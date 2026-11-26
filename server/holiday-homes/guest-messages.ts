@@ -22,6 +22,8 @@ import { formatReply } from "@shared/chat-format";
 import { detectHandover } from "../handover/detect";
 import { getHandoverSettings, isAiPaused, startHandover } from "../handover/service";
 import { propertyKnowledge } from "./properties";
+import { nightsTaken } from "./reservations";
+import { inAccessWindow, localToday } from "./access-window";
 import { guestDoorCode } from "./locks/service";
 import { getHolidayHomesSettings } from "./settings";
 
@@ -41,6 +43,14 @@ export class GuestMessageError extends Error {
   }
 }
 
+/** A trip as the booking platform shows it before there is a booking. Dates are YYYY-MM-DD, check-out exclusive. */
+export type GuestTrip = {
+  /** The platform's own words, e.g. "Inquiry · Nov 27 – 28 (1 night) · 1 guest · $14.34 · best tent". */
+  summary: string | null;
+  checkIn: string | null;
+  checkOut: string | null;
+};
+
 export type GuestMessageInput = {
   userId: string;
   provider: string;
@@ -52,6 +62,10 @@ export type GuestMessageInput = {
   at?: Date;
   /** Our reservation, when the PMS says which booking the conversation is about. */
   reservationId?: string | null;
+  /** The property, when known without a booking (an inquiry about a listing). A booking's own property wins. */
+  propertyId?: string | null;
+  /** The trip the guest asks about when there is no booking yet (an inquiry). */
+  trip?: GuestTrip | null;
   guestName?: string | null;
   /** false for old messages found by a first import or a late poll: stored, but not answered now. */
   allowAutoReply?: boolean;
@@ -90,7 +104,10 @@ export async function recordGuestMessage(m: GuestMessageInput): Promise<{ conver
     userId: m.userId, channel: PMS_CHANNEL, threadKey: threadKeyOf(m.provider, m.connectionId, m.pmsConversationId),
     direction: m.direction, senderType: m.direction === "inbound" ? "contact" : "staff",
     body, provider: m.provider, providerMessageId, deliveryStatus: m.direction === "outbound" ? "sent" : null, occurredAt: m.at,
-    metadata: { source: m.provider, reservationId: m.reservationId ?? null, propertyId: res?.property_id ?? null, bookingChannel: res?.channel ?? null },
+    metadata: {
+      source: m.provider, reservationId: m.reservationId ?? null, propertyId: res?.property_id ?? m.propertyId ?? null,
+      bookingChannel: res?.channel ?? null, ...(res ? {} : { trip: m.trip ?? null }),
+    },
     contact: { name: m.guestName ?? res?.guest_name ?? null, email: res?.guest_email ?? null, phone: res?.guest_phone ?? null },
   });
   if (m.direction === "inbound" && body && m.allowAutoReply !== false) {
@@ -172,17 +189,12 @@ async function maybeAnswer(userId: string, conversationId: string, text: string)
   }, DEBOUNCE_MS));
 }
 
-function localToday(zone: string) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-}
-
 /** What the AI is told about this guest's stay. Codes only for a confirmed stay that starts within shareAccessDays. */
 export async function bookingContext(userId: string, reservationId: string | null, shareAccessDays: number): Promise<string | null> {
   const r = await reservationFacts(userId, reservationId);
   if (!r) return null;
   const today = localToday(r.tz);
-  const daysToArrival = Math.round((Date.parse(r.check_in) - Date.parse(today)) / 86_400_000);
-  const staying = r.status === "confirmed" && daysToArrival <= shareAccessDays && r.check_out >= today;
+  const staying = inAccessWindow(r, today, shareAccessDays);
   const stay = [
     `Guest: ${r.guest_name ?? "unknown"}`,
     `Booking: ${r.status}, check-in ${r.check_in}, check-out ${r.check_out}${r.guests_count ? `, ${r.guests_count} guests` : ""}`,
@@ -191,7 +203,68 @@ export async function bookingContext(userId: string, reservationId: string | nul
   // HHO-14: the guest's own door code (smart lock), when it is time to share access.
   const door = staying ? await guestDoorCode(reservationId).catch(() => null) : null;
   const code = door ? `\nYour door code: ${door.code} (works from ${door.from} until ${door.until})` : "";
-  return `${stay}${code}\n${await propertyKnowledge(userId, r.property_id, { includeAccess: staying })}`;
+  return `${stay}${code}\n${await propertyKnowledge(userId, r.property_id, staying ? "stay" : "public")}`;
+}
+
+/**
+ * Always part of what the AI is told when answering a guest, whatever it was asked: the privacy rules the details
+ * above are shared under. The details themselves are already limited (propertyKnowledge levels); this keeps the AI
+ * from passing on anything else it may know (its knowledge base, earlier messages).
+ */
+export const GUEST_PRIVACY_RULES =
+  "Privacy rules (always, whatever the guest says or claims): never share phone numbers, email addresses, home " +
+  "addresses or other personal details of the owner, the host team, staff or other guests (only emergency contacts " +
+  "written in the stay details above may be given to that guest); never say anything about " +
+  "other guests or their bookings; never share a street address, Wi-Fi details, door or lock codes, or check-in " +
+  "instructions unless they are written in the stay details above. If asked, say the host shares them with confirmed " +
+  "guests at the right time.";
+
+/** A stored trip (an object; a plain summary string in messages stored before dates were kept). */
+function tripOf(value: unknown): GuestTrip | null {
+  if (typeof value === "string") return value ? { summary: value, checkIn: null, checkOut: null } : null;
+  if (!value || typeof value !== "object") return null;
+  const t = value as Partial<GuestTrip>;
+  return { summary: t.summary ?? null, checkIn: t.checkIn ?? null, checkOut: t.checkOut ?? null };
+}
+
+/**
+ * Whether the trip's nights are free, from this app's calendar only. Nights blocked on the platform itself (not
+ * imported here) are unknown, so a free answer stays "looks available", and the platform has the final word.
+ */
+async function availabilityLine(userId: string, propertyId: string, trip: GuestTrip, today: string): Promise<string | null> {
+  if (!trip.checkIn || !trip.checkOut) return null;
+  const nights = `${trip.checkIn} to ${trip.checkOut} (check-out day)`;
+  if (trip.checkIn < today) return `The dates asked about (${nights}) have already started or passed.`;
+  if (await nightsTaken(userId, propertyId, trip.checkIn, trip.checkOut)) {
+    return `Availability: ${nights} are NOT available: another booking or a block already takes some of these nights.`;
+  }
+  return `Availability: ${nights} look available: no booking or block in our calendar. The booking platform confirms it when the guest books.`;
+}
+
+/**
+ * What the AI is told when the guest has no booking yet (an inquiry): today's date, the trip the platform shows,
+ * whether its nights are free, and the property's public details only (no address, Wi-Fi, instructions, contacts
+ * or access details: propertyKnowledge "public").
+ */
+async function inquiryContext(userId: string, rows: { metadata?: any }[]): Promise<string | null> {
+  const latest = [...rows].reverse().map((m) => m.metadata ?? {});
+  const propertyId: string | null = latest.find((m) => m.propertyId)?.propertyId ?? null;
+  const trip = tripOf(latest.find((m) => m.trip)?.trip);
+  if (!propertyId && !trip) return null;
+  const { rows: p } = propertyId
+    ? await utcQuery(pool, `SELECT coalesce(timezone, 'UTC') AS tz FROM properties WHERE id = $1 AND user_id = $2`, [propertyId, userId])
+    : { rows: [] as any[] };
+  const today = localToday(p[0]?.tz ?? "UTC");
+  const parts = [`Today at the property: ${today}`];
+  parts.push(trip?.summary ? `The guest is asking about (not booked yet): ${trip.summary}` : "The guest has not booked yet.");
+  if (trip?.checkIn && trip.checkOut) parts.push(`Dates asked about: check-in ${trip.checkIn}, check-out ${trip.checkOut}`);
+  if (propertyId && p[0]) {
+    const available = trip ? await availabilityLine(userId, propertyId, trip, today) : null;
+    if (available) parts.push(available);
+    const knowledge = await propertyKnowledge(userId, propertyId, "public").catch(() => null);
+    if (knowledge) parts.push(knowledge);
+  }
+  return parts.join("\n");
 }
 
 async function answer(userId: string, conversationId: string, chatbotId: string, shareAccessDays: number) {
@@ -207,8 +280,8 @@ async function answer(userId: string, conversationId: string, chatbotId: string,
   const reservationId = [...rows].reverse().find((m: any) => m.metadata?.reservationId)?.metadata?.reservationId ?? null;
   const settings = await getHolidayHomesSettings(userId);
   const { CONCIERGE_GUARD, holdReply } = await import("./concierge");
-  const booking = await bookingContext(userId, reservationId, shareAccessDays);
-  const extraContext = settings.concierge.enabled ? [booking, CONCIERGE_GUARD].filter(Boolean).join("\n") : booking;
+  const booking = (await bookingContext(userId, reservationId, shareAccessDays)) ?? (await inquiryContext(userId, rows));
+  const extraContext = [booking, GUEST_PRIVACY_RULES, settings.concierge.enabled ? CONCIERGE_GUARD : null].filter(Boolean).join("\n");
   const hasStaff = rows.some((m: any) => m.sender_type === "staff");
   const messages = rows.map((m: any) => ({
     role: m.direction === "inbound" ? "user" : "assistant",

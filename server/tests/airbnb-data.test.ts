@@ -5,6 +5,8 @@ import { airbnbStatus, counterpartName, countryCode, decodeGlobalId, parseAirbnb
 
 /** Airbnb's real Listings page response (UnifiedListOfListingsQuery, 26 Nov 2026), with ids, name and photos anonymised. */
 const realListingsPage = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "airbnb-listings-page.json"), "utf8"));
+// A real host thread (an inquiry, 26 Nov 2026), anonymised: its thread query and the reservation panel's header.
+const realInquiry = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "airbnb-thread-inquiry.json"), "utf8"));
 
 const gid = (s: string) => Buffer.from(s).toString("base64");
 const msg = (id: string, sender: string, body: string, ms: number, extra: Record<string, unknown> = {}) => ({
@@ -60,7 +62,7 @@ describe("Airbnb inbox data", () => {
   });
 
   it("finds nothing in unrelated or malformed responses", () => {
-    expect(parseAirbnbData([null, "x", { data: { presentation: { header: { title: "Hi" } } } }])).toEqual({ me: null, threads: [], messages: [], reservations: [], listings: [] });
+    expect(parseAirbnbData([null, "x", { data: { presentation: { header: { title: "Hi" } } } }])).toEqual({ me: null, trip: null, threads: [], messages: [], reservations: [], listings: [] });
   });
 });
 
@@ -172,5 +174,38 @@ describe("Airbnb listings", () => {
   it("gives the property its name, place and photos", () => {
     const [l] = parseAirbnbData([realListingsPage]).listings;
     expect(toPropertyFields(l)).toEqual({ name: "Hillside Tent", city: "Lahore", country: "PK", photos: l.photos });
+  });
+});
+
+describe("a real Airbnb host thread (an inquiry, no booking yet)", () => {
+  const d = parseAirbnbData([realInquiry.thread, realInquiry.reservationHeader]);
+  const thread = d.threads.find((t) => t.id === "3000000001");
+
+  it("reads the thread, its message and who sent it", () => {
+    expect(thread).toBeTruthy();
+    expect(d.messages).toEqual([expect.objectContaining({ body: "Whats the price?", senderId: "1000000000000000011", threadId: "3000000001" })]);
+  });
+
+  it("knows the guest's name (enrichedParticipantInfo) and tells the guest from the host", () => {
+    expect(thread!.participants).toEqual(expect.arrayContaining([
+      { id: "1000000000000000011", name: "Sam Guest" },
+      { id: "1000000000000000022", name: "Alex" },
+    ]));
+    expect(counterpartName(thread, "1000000000000000022")).toBe("Sam Guest");
+  });
+
+  it("ties the conversation to its listing (the stay_listing_ids tag) though there is no booking", () => {
+    expect(thread!.listingId).toBe("1000000000000000001");
+    expect(thread!.reservationCode).toBeNull();
+    expect(d.reservations).toEqual([]);
+  });
+
+  it("has Airbnb's own summary of the trip asked about, with the price from the reservation panel (its thin spaces made plain)", () => {
+    expect(thread!.summary).toBe("Inquiry · Nov 27 – 28 · Hillside Tent");
+    expect(d.trip?.summary).toBe("Inquiry · Nov 27 – 28 (1 night) · 1 guest · $14.34 · Hillside Tent");
+  });
+
+  it("has the trip's dates as dates (only the panel's actions carry them: the Special offer button)", () => {
+    expect(d.trip).toMatchObject({ checkIn: "2026-11-27", checkOut: "2026-11-28" });
   });
 });

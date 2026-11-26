@@ -179,6 +179,56 @@ try {
   ok(one(`SELECT count(*) FROM properties WHERE user_id = '${A}'`) === "4", "and no property is created twice");
   ok(aiCalls === aiBefore, "a full sync doesn't answer old messages");
 
+  // ── An inquiry (no booking yet), shaped as on real Airbnb: the guest's name, the listing and the trip asked about ──
+  await post("/_test/thread", { threadId: "5151", guestId: "888", guestName: "Ivy Inquiry", listingId: "333", summary: "Inquiry · Dec 3 – 5 · Desert Tent",
+    trip: { status: "Inquiry", dates: "Dec 3 – 5 (2 nights)", guestsPrice: "2 guests · $120.00", listing: "Desert Tent", checkIn: day(40), checkOut: day(42) } });
+  const quickRepliesBefore = (await (await fetch(`${SITE}/_test/requests`)).json()).filter((x) => x.startsWith("/api/v3/QuickRepliesOpened")).length;
+  // The tent's private details are set: an inquiring guest must not get them, whatever the AI is asked.
+  const TENT = one(`SELECT property_id FROM property_external_links WHERE user_id = '${A}' AND source = 'airbnb' AND external_id = '333'`);
+  r = await call("PATCH", `/api/holiday-homes/properties/${TENT}`, T, { addressLine: "12 Dune Road", wifiName: "TentNet", wifiPassword: "sandy-4471",
+    accessMethod: "lockbox", accessDetails: "Lockbox code 9182", checkInInstructions: "Gate code 5566", emergencyContacts: [{ name: "Omar Owner", phone: "+971500000001" }] });
+  ok(r.s === 200, "the tent's address, Wi-Fi, access details and contacts are set", r.d);
+  const answersIn5151 = async () => (await sentOnAirbnb()).filter((m) => m.threadId === "5151" && m.body === AI_TEXT).length;
+  await post("/_test/guest", { threadId: "5151", text: "What's the price for those nights?" });
+  const inquiryAnswer = await until(async () => (await answersIn5151()) === 1, 45000);
+  ok(inquiryAnswer, "an inquiry's guest message is answered by the AI and sent on Airbnb (typed into Airbnb's editable message box)", await sentOnAirbnb());
+  const quickReplies = (await (await fetch(`${SITE}/_test/requests`)).json()).filter((x) => x.startsWith("/api/v3/QuickRepliesOpened")).length;
+  ok(quickReplies === quickRepliesBefore, "only the Send button is pressed, never \"Send quick reply\" next to it", { quickRepliesBefore, quickReplies });
+  const INQ = one(`SELECT id FROM conversations WHERE user_id = '${A}' AND channel = 'pms' AND source_id = 'airbnb:${CONN}:5151'`);
+  ok(one(`SELECT contact_name FROM conversations WHERE id = '${INQ}'`) === "Ivy Inquiry", "the inquiry shows the guest's name", one(`SELECT contact_name FROM conversations WHERE id = '${INQ}'`));
+  const inqMeta = one(`SELECT coalesce(metadata->>'propertyId', '') || '|' || coalesce(metadata->>'reservationId', '') || '|' || coalesce(metadata->'trip'->>'summary', '') || '|' || coalesce(metadata->'trip'->>'checkIn', '') || '|' || coalesce(metadata->'trip'->>'checkOut', '')
+    FROM conversation_messages WHERE conversation_id = '${INQ}' AND direction = 'inbound'`);
+  ok(inqMeta === `${TENT}||Inquiry · Dec 3 – 5 (2 nights) · 2 guests · $120.00 · Desert Tent|${day(40)}|${day(42)}`,
+    "the inquiry is tied to its listing's property and keeps the trip asked about, with its dates (there is no booking to tie it to)", { inqMeta, TENT });
+  ok(aiRequest.includes("Today at the property: ") && aiRequest.includes("not booked yet") && aiRequest.includes("$120.00") && aiRequest.includes("Desert Tent"),
+    "the AI was told today's date, the trip asked about and the property when answering the inquiry", aiRequest.slice(0, 900));
+  ok(aiRequest.includes(`${day(40)} to ${day(42)} (check-out day) look available`),
+    "with nothing in the calendar for those nights, the AI is told they look available (the platform confirms)", aiRequest.slice(0, 900));
+  ok(["12 Dune Road", "TentNet", "sandy-4471", "9182", "5566", "+971500000001", "Omar Owner"].every((x) => !aiRequest.includes(x)),
+    "an inquiring guest's AI is never given the address, Wi-Fi, access or gate codes, or the owner's contacts", aiRequest.slice(0, 1500));
+  ok(aiRequest.includes("Privacy rules") && aiRequest.includes("sent to confirmed guests close to check-in"),
+    "it is given the privacy rules, and that those details come close to check-in", aiRequest.slice(0, 1500));
+  ok(one(`SELECT count(*) FROM reservations WHERE user_id = '${A}'`) === reservationsBefore, "an inquiry adds no booking");
+
+  // The owner blocks those nights in the app: the next answer is told they are taken.
+  r = await call("POST", "/api/holiday-homes/reservations", T, { propertyId: TENT, kind: "block", channel: "direct", checkIn: day(41), checkOut: day(43), notes: "Owner stay" });
+  ok(r.s === 201, "the owner blocks some of those nights", r.d);
+  await post("/_test/guest", { threadId: "5151", text: "Is it still free?" });
+  ok(await until(async () => (await answersIn5151()) === 2, 45000), "the guest's next question is answered too", await sentOnAirbnb());
+  ok(aiRequest.includes(`${day(40)} to ${day(42)} (check-out day) are NOT available`),
+    "and the AI is told those nights are no longer available", aiRequest.slice(0, 900));
+
+  // A reply whose Airbnb id isn't caught when sending, in paragraphs Airbnb stores its own way: imported once, not twice.
+  await post("/_test/send-without-id", { on: true });
+  const TWO_PARAGRAPHS = "The tent sleeps two.\n\nTowels are included.";
+  r = await call("POST", `/api/conversations/${INQ}/reply`, T, { text: TWO_PARAGRAPHS });
+  ok(r.s === 200 && (await sentOnAirbnb()).some((m) => m.threadId === "5151" && /^The tent sleeps two\.\n{3,}Towels are included\.$/.test(m.body)),
+    "a two-paragraph reply is sent (Airbnb keeps it with its blank line doubled, and its answer doesn't name the message)", r.d);
+  r = await call("POST", `${I}/connections/${CONN}/sync`, T);
+  const copies = one(`SELECT count(*) FROM conversation_messages WHERE conversation_id = '${INQ}' AND direction = 'outbound' AND body LIKE 'The tent sleeps two.%'`);
+  ok(r.s === 200 && copies === "1", "the next sync recognises it as the app's own reply and doesn't import it again", copies);
+  await post("/_test/send-without-id", { on: false });
+
   // ── Airbnb signs the session out: the open page notices on its next reload, no sync asked ──
   await post("/_test/signout");
   const broken = await until(() => one(`SELECT status FROM integration_connections WHERE id = '${CONN}'`) === "error", 45000);

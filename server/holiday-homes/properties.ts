@@ -178,25 +178,40 @@ export async function propertyOptions(userId: string, ids?: string[]) {
 }
 
 /**
- * What the guest-messaging AI may know about a property (HHO-05). Access codes are included
- * only when asked for (for a guest with a confirmed booking close to check-in).
+ * How much of a property the guest-messaging AI may know (HHO-05):
+ *   public  what a listing shows anyone: name, city, rooms, guests, check-in/out times, parking, house rules,
+ *           appliances. For an inquiry, a booking that hasn't started its check-in window, or anyone else.
+ *   stay    also the private details: street address, check-in/out instructions, Wi-Fi, emergency contacts and
+ *           access details. Only for a confirmed guest close to check-in (and the owner's own preview).
  */
-export async function propertyKnowledge(userId: string, propertyId: string, opts: { includeAccess?: boolean } = {}): Promise<string> {
+export type KnowledgeLevel = "public" | "stay";
+
+/** Said in place of the private details at the public level, so the AI can answer "when do I get them?". */
+const PRIVATE_LATER = "The street address, check-in instructions, Wi-Fi and access details are sent to confirmed guests close to check-in.";
+
+export async function propertyKnowledge(userId: string, propertyId: string, level: KnowledgeLevel): Promise<string> {
   const p = await getProperty(userId, propertyId, { secrets: true });
   const line = (label: string, value: unknown) => (value === null || value === undefined || value === "" ? null : `${label}: ${value}`);
-  const parts = [
+  const appliances = p.appliances.length
+    ? `Appliances:\n${p.appliances.map((a: any) => `- ${a.name}${a.brand ? ` (${[a.brand, a.model].filter(Boolean).join(" ")})` : ""}${a.notes ? `: ${a.notes}` : ""}`).join("\n")}`
+    : null;
+  const publicFacts = [
     `Property: ${p.name}`,
-    line("Address", [p.addressLine, p.city, p.postalCode, p.country].filter(Boolean).join(", ")),
+    line("Location", [p.city, p.country].filter(Boolean).join(", ")),
     line("Bedrooms", p.bedrooms), line("Bathrooms", p.bathrooms), line("Maximum guests", p.maxGuests),
     line("Check-in time", p.checkInTime), line("Check-out time", p.checkOutTime),
+    line("Parking", p.parking), line("House rules", p.houseRules),
+    appliances,
+  ];
+  if (level === "public") return [...publicFacts, PRIVATE_LATER].filter(Boolean).join("\n");
+  const stayFacts = [
+    line("Address", [p.addressLine, p.city, p.postalCode, p.country].filter(Boolean).join(", ")),
     line("Check-in instructions", p.checkInInstructions), line("Check-out instructions", p.checkOutInstructions),
     line("Wi-Fi network", p.wifiName), line("Wi-Fi password", p.wifiPassword),
-    line("Parking", p.parking), line("House rules", p.houseRules),
-    p.appliances.length ? `Appliances:\n${p.appliances.map((a: any) => `- ${a.name}${a.brand ? ` (${[a.brand, a.model].filter(Boolean).join(" ")})` : ""}${a.notes ? `: ${a.notes}` : ""}`).join("\n")}` : null,
     p.emergencyContacts.length ? `Emergency contacts:\n${p.emergencyContacts.map((c: any) => `- ${c.name}${c.role ? ` (${c.role})` : ""}${c.phone ? `: ${c.phone}` : ""}`).join("\n")}` : null,
-    opts.includeAccess ? line(`Access (${p.accessMethod ?? "details"})`, p.accessDetails) : (p.accessMethod ? `Access method: ${p.accessMethod.replace(/_/g, " ")} (codes are shared close to check-in)` : null),
+    line(`Access (${p.accessMethod ?? "details"})`, p.accessDetails),
   ];
-  return parts.filter(Boolean).join("\n");
+  return [...publicFacts, ...stayFacts].filter(Boolean).join("\n");
 }
 
 // ── Owners ───────────────────────────────────────────────────────────────────────────
