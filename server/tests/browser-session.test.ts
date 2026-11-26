@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 // Browser-session integrations: the fence around the server's browser, the live window's input, Airbnb's sign-in pages.
 vi.mock("../db", () => ({ db: {}, pool: { query: vi.fn(async () => ({ rows: [] })) } }));
 
-import { hostAllowed, isInternalHost } from "../integrations/browser/chrome";
+import { hostAllowed, isInternalHost, runHidden } from "../integrations/browser/chrome";
 import { parseLiveInput } from "../integrations/browser/live-login";
 import { liveSender } from "../integrations/browser/realtime";
 import { AIRBNB, AIRBNB_QUOTA_MESSAGE, AirbnbSessionCheckError, airbnbPageState, airbnbSession } from "../integrations/providers/airbnb-session";
@@ -27,6 +27,27 @@ describe("the browser's fence", () => {
       expect(isInternalHost(h), h).toBe(true);
     }
     for (const h of ["www.airbnb.com", "8.8.8.8", "172.32.0.1", "a0.muscache.com", "2606:4700::1111"]) expect(isInternalHost(h), h).toBe(false);
+  });
+});
+
+describe("hidden or visible Chrome", () => {
+  it("runs hidden unless BROWSER_HEADLESS=false", () => {
+    expect(runHidden({}, "linux")).toBe(true);
+    expect(runHidden({ BROWSER_HEADLESS: "true", DISPLAY: ":99" }, "linux")).toBe(true);
+  });
+
+  it("runs visible on a screen: Xvfb's on a Linux server, the desktop on Windows and macOS", () => {
+    expect(runHidden({ BROWSER_HEADLESS: "false", DISPLAY: ":99" }, "linux")).toBe(false);
+    expect(runHidden({ BROWSER_HEADLESS: "false" }, "win32")).toBe(false);
+    expect(runHidden({ BROWSER_HEADLESS: "false" }, "darwin")).toBe(false);
+  });
+
+  it("runs hidden on Linux without a screen instead of failing to start, and says why once", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(runHidden({ BROWSER_HEADLESS: "false" }, "linux")).toBe(true);
+    expect(runHidden({ BROWSER_HEADLESS: "false" }, "linux")).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });
 

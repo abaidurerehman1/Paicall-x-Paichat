@@ -12,7 +12,7 @@
 import "../server/load-env";
 import net from "net";
 import { chromium, type Browser } from "playwright-core";
-import { chromePath } from "../server/integrations/browser/chrome";
+import { chromePath, runHidden } from "../server/integrations/browser/chrome";
 import {
   createRotator, getProxy, listProxies, playwrightProxy, proxyLabel, redact, rotationEnabled, type ProxyConfig,
 } from "../server/integrations/browser/proxy";
@@ -93,7 +93,7 @@ async function main() {
 
   const executablePath = chromePath();
   if (!executablePath) throw new Error("No Chrome/Chromium found (set BROWSER_EXECUTABLE_PATH)");
-  const browser = await chromium.launch({ executablePath, headless: process.env.BROWSER_HEADLESS !== "false" });
+  const browser = await chromium.launch({ executablePath, headless: runHidden() });
   let failures = 0;
   try {
     try {
