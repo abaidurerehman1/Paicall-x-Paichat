@@ -1,0 +1,2259 @@
+{
+ "thread": {
+  "data": {
+   "threadData": {
+    "__typename": "MessageThread",
+    "id": "TWVzc2FnZVRocmVhZDozMDAwMDAwMDAx",
+    "messageThreadType": "HOME_BOOKING",
+    "localizationData": {
+     "__typename": "MessageThreadLocalizationData",
+     "autoTranslateLocale": "en",
+     "isThreadAutoTranslateEnabled": true,
+     "isThreadTranslationEligible": true
+    },
+    "userThreadTags": [
+     {
+      "__typename": "UserThreadTag",
+      "additionalValues": [
+       "1000000000000000001"
+      ],
+      "userThreadTagName": "stay_listing_ids"
+     },
+     {
+      "__typename": "UserThreadTag",
+      "additionalValues": [
+       "ACTIVE_REQUESTS",
+       "RESERVATION_REQUESTS"
+      ],
+      "userThreadTagName": "trip_stages"
+     },
+     {
+      "__typename": "UserThreadTag",
+      "additionalValues": [],
+      "userThreadTagName": "priority"
+     },
+     {
+      "__typename": "UserThreadTag",
+      "additionalValues": [],
+      "userThreadTagName": "hosting"
+     }
+    ],
+    "inboxTitle": {
+     "__typename": "StandardText",
+     "components": [
+      {
+       "__typename": "StandardTextComponent",
+       "text": "Sam Guest",
+       "type": null
+      }
+     ],
+     "accessibilityText": "Sam Guest"
+    },
+    "inboxDescription": {
+     "__typename": "StandardText",
+     "components": [
+      {
+       "__typename": "StandardTextComponent",
+       "text": "Inquiry · Nov 27 – 28 · Hillside Tent",
+       "type": null
+      }
+     ],
+     "accessibilityText": "Inquiry · Nov 27 – 28 · Hillside Tent"
+    },
+    "priority": {
+     "__typename": "ThreadPriority",
+     "title": {
+      "__typename": "StandardText",
+      "components": [
+       {
+        "__typename": "StandardTextComponent",
+        "text": "Priority",
+        "type": null
+       }
+      ],
+      "accessibilityText": "Priority"
+     },
+     "source": "INQUIRY"
+    },
+    "inboxListingImageUrl": "https://a0.muscache.com/im/pictures/hosting/Hosting-1000000000000000001/original/e3ff122e-be63-4006-ab18-17c63a72fd80.png?aki_policy=small",
+    "inboxProfileImages": [
+     {
+      "__typename": "InboxProfileImage",
+      "image": {
+       "__typename": "InboxImage",
+       "iconName": null,
+       "accessibilityText": "Sam Guest",
+       "sourceUrl": "https://a0.muscache.com/im/Portrait/Avatars/v2/grey"
+      }
+     }
+    ],
+    "inboxAvatarPresentation": {
+     "__typename": "InboxAvatarPresentation",
+     "badge": {
+      "__typename": "InboxAvatarListing",
+      "image": {
+       "__typename": "InboxImage",
+       "accessibilityText": null,
+       "sourceUrl": "https://a0.muscache.com/im/pictures/hosting/Hosting-1000000000000000001/original/e3ff122e-be63-4006-ab18-17c63a72fd80.png?aki_policy=small"
+      }
+     },
+     "primary": {
+      "__typename": "InboxAvatarUser",
+      "stacked": false,
+      "image": {
+       "__typename": "InboxImage",
+       "accessibilityText": "Sam Guest",
+       "sourceUrl": "https://a0.muscache.com/im/Portrait/Avatars/v2/grey"
+      }
+     }
+    },
+    "inboxChips": [],
+    "inboxItemHighlight": "NEGATIVE",
+    "inboxKicker": {
+     "__typename": "InboxKicker",
+     "parts": [
+      {
+       "__typename": "InboxKickerStandardText",
+       "text": {
+        "__typename": "StandardTextData",
+        "accessibilityText": "Inquiry",
+        "components": [
+         {
+          "__typename": "StandardTextComponentData",
+          "text": "Inquiry"
+         }
+        ]
+       }
+      },
+      {
+       "__typename": "InboxKickerStandardText",
+       "text": {
+        "__typename": "StandardTextData",
+        "accessibilityText": "Nov 27 – 28",
+        "components": [
+         {
+          "__typename": "StandardTextComponentData",
+          "text": "Nov 27 – 28"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "mostRecentInboxActivityAtMsFromROS": "1795694422081",
+    "inboxVisibility": "VISIBLE",
+    "status": "ACTIVE",
+    "useMarkdownRenderer": false,
+    "showUnsendMessageDisclosure": true,
+    "showEditMessageDisclosure": true,
+    "fetchedAt": "1795695182331",
+    "hostingResponseTime": null,
+    "threadContent": {
+     "__typename": "ThreadContent",
+     "detailPanel": {
+      "__typename": "HomeBookingDetailPanelData",
+      "sidebarType": "HOST",
+      "sidebarParams": {
+       "__typename": "SidebarParamsForHost",
+       "bessieThreadId": "3000000001",
+       "confirmationCode": null,
+       "isPending": null
+      }
+     },
+     "composeBar": {
+      "__typename": "ThreadComposeBar",
+      "characterLimit": 4000,
+      "alwaysDisplayPlusButton": true,
+      "composeBarActions": [
+       {
+        "__typename": "ThreadIconAction",
+        "icon": "QUICK_REPLIES",
+        "accessibilityText": {
+         "__typename": "I18nText",
+         "localizedString": "Send quick reply"
+        },
+        "action": {
+         "__typename": "StandardActionData",
+         "parameters": {
+          "threadId": "3000000001"
+         },
+         "type": "messaging__open_quick_replies",
+         "url": "https://www.airbnb.com/hosting/thread/3000000001?thread_type=home_booking",
+         "urlNewWindowPreference": null,
+         "loggingEventData": {
+          "__typename": "StandardActionLoggingEventData",
+          "eventData": {
+           "thread_id": "3000000001",
+           "reference_id": "",
+           "thread_type": "home_booking",
+           "product_id": "",
+           "icon": "QUICK_REPLIES",
+           "index": 0,
+           "topic_id": "",
+           "topic_type": "",
+           "reference_type": "",
+           "standard_action_type": "messaging__open_quick_replies"
+          },
+          "eventDataSchemaName": "com.airbnb.jitney.event.logging.Messaging.v2.ComposerBarAction",
+          "loggingId": "messageThread.open_quick_replies"
+         }
+        },
+        "composeBarActionStyle": null,
+        "title": {
+         "__typename": "I18nText",
+         "localizedString": "Send quick reply"
+        },
+        "messagingAction": null,
+        "tooltipConfiguration": null
+       }
+      ],
+      "enableMessageSending": true,
+      "disableMessageSendingStyle": null,
+      "panelActions": [
+       [
+        {
+         "__typename": "ThreadIconAction",
+         "accessibilityText": {
+          "__typename": "I18nText",
+          "localizedString": "Send quick reply"
+         },
+         "action": {
+          "__typename": "StandardActionData",
+          "parameters": {
+           "threadId": "3000000001"
+          },
+          "type": "messaging__open_quick_replies",
+          "url": "https://www.airbnb.com/hosting/thread/3000000001?thread_type=home_booking",
+          "urlNewWindowPreference": null,
+          "loggingEventData": {
+           "__typename": "StandardActionLoggingEventData",
+           "eventData": {
+            "thread_id": "3000000001",
+            "reference_id": "",
+            "thread_type": "home_booking",
+            "product_id": "",
+            "icon": "QUICK_REPLIES",
+            "index": 0,
+            "topic_id": "",
+            "topic_type": "",
+            "reference_type": "",
+            "standard_action_type": "messaging__open_quick_replies"
+           },
+           "eventDataSchemaName": "com.airbnb.jitney.event.logging.Messaging.v2.ComposerBarAction",
+           "loggingId": "messageThread.open_quick_replies"
+          }
+         },
+         "messagingAction": null,
+         "composeBarActionStyle": null,
+         "icon": "QUICK_REPLIES",
+         "title": {
+          "__typename": "I18nText",
+          "localizedString": "Send quick reply"
+         },
+         "tooltipConfiguration": null
+        },
+        {
+         "__typename": "ThreadIconAction",
+         "accessibilityText": {
+          "__typename": "I18nText",
+          "localizedString": "View scheduled quick replies"
+         },
+         "action": {
+          "__typename": "StandardActionData",
+          "parameters": {
+           "threadId": "3000000001"
+          },
+          "type": "messaging__open_scheduled_messages",
+          "url": "https://www.airbnb.com/hosting/thread/3000000001?thread_type=home_booking",
+          "urlNewWindowPreference": null,
+          "loggingEventData": {
+           "__typename": "StandardActionLoggingEventData",
+           "eventData": {
+            "thread_id": "3000000001",
+            "reference_id": "",
+            "thread_type": "home_booking",
+            "product_id": "",
+            "icon": "SCHEDULED_MESSAGES",
+            "index": 1,
+            "topic_id": "",
+            "topic_type": "",
+            "reference_type": "",
+            "standard_action_type": "messaging__open_scheduled_messages"
+           },
+           "eventDataSchemaName": "com.airbnb.jitney.event.logging.Messaging.v2.ComposerBarAction",
+           "loggingId": "messageThread.open_scheduled_messages"
+          }
+         },
+         "messagingAction": null,
+         "composeBarActionStyle": null,
+         "icon": "SCHEDULED_MESSAGES",
+         "title": {
+          "__typename": "I18nText",
+          "localizedString": "View scheduled quick replies"
+         },
+         "tooltipConfiguration": {
+          "__typename": "TooltipConfiguration",
+          "nuxConfiguration": {
+           "__typename": "NuxConfiguration",
+           "componentId": "HOST_INBOX_WEB_SCHEDULED_MESSAGING_TOOLTIP",
+           "placement": "HOST_INBOX_WEB"
+          }
+         }
+        },
+        {
+         "__typename": "ThreadIconAction",
+         "accessibilityText": {
+          "__typename": "I18nText",
+          "localizedString": "Share recommendations"
+         },
+         "action": {
+          "__typename": "StandardActionData",
+          "parameters": {
+           "threadId": "3000000001"
+          },
+          "type": "messaging__open_trip_recommendation",
+          "url": "https://www.airbnb.com/hosting/thread/3000000001?thread_type=home_booking",
+          "urlNewWindowPreference": null,
+          "loggingEventData": {
+           "__typename": "StandardActionLoggingEventData",
+           "eventData": {
+            "thread_id": "3000000001",
+            "reference_id": "",
+            "thread_type": "home_booking",
+            "product_id": "",
+            "icon": "TRIP_RECOMMENDATION",
+            "index": 2,
+            "topic_id": "",
+            "topic_type": "",
+            "reference_type": "",
+            "standard_action_type": "messaging__open_trip_recommendation"
+           },
+           "eventDataSchemaName": "com.airbnb.jitney.event.logging.Messaging.v2.ComposerBarAction",
+           "loggingId": "messageThread.open_trip_recommendation"
+          }
+         },
+         "messagingAction": null,
+         "composeBarActionStyle": null,
+         "icon": "TRIP_RECOMMENDATION",
+         "title": {
+          "__typename": "I18nText",
+          "localizedString": "Share recommendations"
+         },
+         "tooltipConfiguration": {
+          "__typename": "TooltipConfiguration",
+          "nuxConfiguration": {
+           "__typename": "NuxConfiguration",
+           "componentId": "HOST_INBOX_WEB_TRIP_RECOMMENDATIONS_TOOLTIP",
+           "placement": "HOST_INBOX_WEB"
+          }
+         }
+        }
+       ]
+      ]
+     },
+     "alert": {
+      "__typename": "ThreadAlert",
+      "standardAlerts": [],
+      "timeOfDayIndicators": []
+     },
+     "riskData": {
+      "__typename": "ThreadRiskData",
+      "enableMessageFlagging": true
+     },
+     "threadHeader": {
+      "__typename": "ThreadHeader",
+      "mainSection": {
+       "__typename": "MainHeaderSection",
+       "accessibilityText": "Message thread details",
+       "subtitle": {
+        "__typename": "StandardTextData",
+        "accessibilityText": "Nov 27 – 28 • Hillside Tent",
+        "components": [
+         {
+          "__typename": "StandardTextComponentData",
+          "text": "Nov 27 – 28 • Hillside Tent"
+         }
+        ]
+       },
+       "title": {
+        "__typename": "StandardTextData",
+        "accessibilityText": "Sam Guest",
+        "components": [
+         {
+          "__typename": "StandardTextComponentData",
+          "text": "Sam Guest"
+         }
+        ]
+       }
+      }
+     },
+     "messageListFooterSlot": {
+      "__typename": "MessageThreadSlot",
+      "sections": [
+       {
+        "__typename": "ConditionalSectionDataContainer",
+        "sectionId": "TIER_ONE_CTA_BUTTON",
+        "loggingData": null,
+        "sectionData": {
+         "__typename": "MessageThreadSlotButtonSection",
+         "leadingRow1": {
+          "__typename": "StandardTextData",
+          "accessibilityText": "New booking inquiry",
+          "components": [
+           {
+            "__typename": "StandardTextComponentData",
+            "isClientMutable": null,
+            "text": "New booking inquiry",
+            "type": null,
+            "link": null,
+            "linkMessagingAction": null
+           }
+          ]
+         },
+         "button": {
+          "__typename": "MessagingButton",
+          "accessibilityText": null,
+          "messagingAction": {
+           "__typename": "HomesHostOpenReservationDetailsAction",
+           "loggingData": {
+            "__typename": "LoggingEventData",
+            "eventData": {
+             "thread_id": 3000000001,
+             "action_type": "HomesHostOpenReservationDetailsAction",
+             "reference_type": "InquiryPendingCta"
+            },
+            "eventDataSchemaName": "Messaging.v1.MessageThreadFooter",
+            "loggingId": "messaging.thread.footerCTA"
+           },
+           "url": "https://airbnb.com/hosting/reservations/thread/3000000001?isBessieThread=true",
+           "urlNewWindowPreference": null,
+           "confirmationCodeMA": null,
+           "threadId": "3000000001",
+           "isPending": true
+          },
+          "action": {
+           "__typename": "StandardActionData",
+           "parameters": {
+            "unifiedThreadId": 3000000001,
+            "monorailThreadId": 0
+           },
+           "type": "homes__host__open_reservation_details",
+           "url": "https://airbnb.com/hosting/reservations/thread/3000000001?isBessieThread=true",
+           "urlNewWindowPreference": null,
+           "loggingEventData": {
+            "__typename": "StandardActionLoggingEventData",
+            "eventData": {
+             "thread_id": 3000000001,
+             "action_type": "homes__host__open_reservation_details",
+             "reference_type": "InquiryPendingCta"
+            },
+            "eventDataSchemaName": "Messaging.v1.MessageThreadFooter",
+            "loggingId": "messaging.thread.footerCTA"
+           }
+          },
+          "disabled": null,
+          "text": "Review",
+          "type": "BRAND"
+         }
+        },
+        "isVisibleCondition": {
+         "__typename": "FlexLogicalNotCondition",
+         "condition": {
+          "__typename": "FlexStringArrayIncludesCondition",
+          "fieldId": "correlationIdentifier",
+          "stringValue": {
+           "__typename": "FlexStringValue",
+           "stringValue": "67d975cd0fadf81ba1e031b82d4b3efd42167641658bef4c5a781d82be839c8b"
+          }
+         }
+        }
+       }
+      ]
+     },
+     "toasts": []
+    },
+    "threadEmptyView": {
+     "__typename": "ThreadEmptyGeneralContent",
+     "icon": {
+      "__typename": "StandardImage",
+      "accessibilityText": "Pencil image",
+      "url": "https://a0.muscache.com/im/pictures/airbnb-platform-assets/AirbnbPlatformAssets-Messaging-2025/original/7d4ac655-ced2-4ecf-a599-d1db64633448.png",
+      "borderStyle": null
+     },
+     "subtitle": "Get the conversation started by writing a message below.",
+     "title": "No messages yet"
+    },
+    "orderedParticipants": [
+     {
+      "__typename": "ParticipantAccount",
+      "accountId": "1000000000000000011",
+      "accountType": "USER"
+     },
+     {
+      "__typename": "ParticipantAccount",
+      "accountId": "1000000000000000022",
+      "accountType": "USER"
+     }
+    ],
+    "participants": {
+     "__typename": "MessageThreadToMessageThreadParticipantsV2Connection",
+     "edges": [
+      {
+       "__typename": "MessageThreadToMessageThreadParticipantsV2Edge",
+       "node": {
+        "__typename": "UserMessageThreadParticipantV2",
+        "accountId": "1000000000000000011",
+        "accountType": "USER",
+        "participantRole": "GUEST",
+        "userRoleForLogging": 3,
+        "status": "ACTIVE",
+        "roleDescription": "Booker",
+        "isRealUser": true,
+        "enrichedParticipantInfo": {
+         "__typename": "EnrichedParticipantInfo",
+         "name": "Sam Guest",
+         "threadDisplayName": "Sam Guest · Booker",
+         "userProfilePicture": {
+          "__typename": "UserProfilePicture",
+          "thumbnailUrlMedium": "https://a0.muscache.com/im/Portrait/Avatars/v2/grey"
+         },
+         "userProfileIcon": null
+        },
+        "productRole": "BOOKER",
+        "contextualUser": {
+         "__typename": "ContextualUser",
+         "id": "Q29udGV4dHVhbFVzZXI6MTAwMDAwMDAwMDAwMDAwMDAzMw=="
+        }
+       }
+      },
+      {
+       "__typename": "MessageThreadToMessageThreadParticipantsV2Edge",
+       "node": {
+        "__typename": "UserMessageThreadParticipantV2",
+        "accountId": "1000000000000000022",
+        "accountType": "USER",
+        "participantRole": "HOST",
+        "userRoleForLogging": 1,
+        "status": "ACTIVE",
+        "roleDescription": "Host",
+        "isRealUser": true,
+        "enrichedParticipantInfo": {
+         "__typename": "EnrichedParticipantInfo",
+         "name": "Alex",
+         "threadDisplayName": "Alex · Host",
+         "userProfilePicture": {
+          "__typename": "UserProfilePicture",
+          "thumbnailUrlMedium": "https://a0.muscache.com/im/Portrait/Avatars/v2/grey"
+         },
+         "userProfileIcon": null
+        },
+        "productRole": "PRIMARY_HOST",
+        "contextualUser": {
+         "__typename": "ContextualUser",
+         "id": "Q29udGV4dHVhbFVzZXI6MTgyNzM0MzYzNDUwMjUwODg1NA=="
+        }
+       }
+      }
+     ]
+    },
+    "reactionConfig": {
+     "__typename": "ReactionConfig",
+     "supportedReactions": [
+      {
+       "__typename": "ReactionValue",
+       "emoji": "😊"
+      },
+      {
+       "__typename": "ReactionValue",
+       "emoji": "❤️"
+      },
+      {
+       "__typename": "ReactionValue",
+       "emoji": "👍"
+      },
+      {
+       "__typename": "ReactionValue",
+       "emoji": "👏"
+      },
+      {
+       "__typename": "ReactionValue",
+       "emoji": "🤣"
+      }
+     ]
+    },
+    "threadDataLoaded": "TWVzc2FnZVRocmVhZDozMDAwMDAwMDAx",
+    "messageData": {
+     "__typename": "MessagesSegment",
+     "messages": [
+      {
+       "__typename": "Message",
+       "uuid": "d0d8c8c7-1a0f-32d7-b956-fe8f16e6af27",
+       "threadId": "3000000001",
+       "id": "TWVzc2FnZTozMzc1MzE1NTAwMA==",
+       "opaqueId": "$1$33753155000$1795694422079",
+       "correlationIdentifier": null,
+       "contentType": "TEXT_CONTENT",
+       "contentSubType": null,
+       "hydratedContent": {
+        "__typename": "RichMessage",
+        "contentType": "TEXT",
+        "cachePolicy": null,
+        "content": {
+         "__typename": "MessagingRichText",
+         "body": "Whats the price?",
+         "bodyTranslated": null
+        },
+        "captionText": null,
+        "suggestionConfig": null,
+        "loggingExtras": null,
+        "plainText": null
+       },
+       "account": {
+        "__typename": "ParticipantAccount",
+        "accountId": "1000000000000000011",
+        "accountType": "USER"
+       },
+       "captionType": null,
+       "userFlagByViewer": {
+        "__typename": "MessageUserFlag",
+        "flagId": null,
+        "redacted": null
+       },
+       "updatedAtMs": "1795694422079",
+       "createdAtMs": "1795694422079",
+       "deletedAtMs": null,
+       "editedAtMs": null,
+       "isSoftDelete": null,
+       "localClientData": null,
+       "syncCursor": "1827522191870056555",
+       "contextualConfig": {
+        "__typename": "MessageContextualConfig",
+        "menuSections": [
+         {
+          "__typename": "ContextualConfigMenuSection",
+          "items": [
+           {
+            "__typename": "ContextualConfigMenuItem",
+            "showIf": null,
+            "icon": {
+             "__typename": "MessagingIcon",
+             "name": "REPLY32",
+             "accessibilityText": "Reply"
+            },
+            "text": {
+             "__typename": "I18nText",
+             "localizedString": "Reply"
+            },
+            "messagingAction": {
+             "__typename": "MessagingReplyToMessageAction",
+             "loggingData": {
+              "__typename": "LoggingEventData",
+              "eventData": {
+               "message_id": "33753155000",
+               "thread_id": "3000000001"
+              },
+              "eventDataSchemaName": "Messaging.v1.MessageData",
+              "loggingId": "messaging.thread.message.reply"
+             },
+             "url": "",
+             "urlNewWindowPreference": null
+            }
+           }
+          ]
+         },
+         {
+          "__typename": "ContextualConfigMenuSection",
+          "items": [
+           {
+            "__typename": "ContextualConfigMenuItem",
+            "showIf": {
+             "__typename": "MessagingSectionShowingTranslationConditionData",
+             "_unused": null
+            },
+            "icon": {
+             "__typename": "MessagingIcon",
+             "name": "TRANSLATEALT16",
+             "accessibilityText": "Show original language"
+            },
+            "text": {
+             "__typename": "I18nText",
+             "localizedString": "Show original language"
+            },
+            "messagingAction": {
+             "__typename": "MessagingShowOriginalLanguageMessageAction",
+             "loggingData": {
+              "__typename": "LoggingEventData",
+              "eventData": {
+               "thread_id": "3000000001",
+               "message_id": "33753155000"
+              },
+              "eventDataSchemaName": "Messaging.v1.MessageData",
+              "loggingId": "messaging.thread.message.show_original_language"
+             },
+             "url": "",
+             "urlNewWindowPreference": null,
+             "messageId": "33753155000",
+             "threadId": "3000000001"
+            }
+           },
+           {
+            "__typename": "ContextualConfigMenuItem",
+            "showIf": {
+             "__typename": "MessagingSectionShowingOriginalConditionData",
+             "_unused": null
+            },
+            "icon": {
+             "__typename": "MessagingIcon",
+             "name": "TRANSLATEALT16",
+             "accessibilityText": "Translate"
+            },
+            "text": {
+             "__typename": "I18nText",
+             "localizedString": "Translate"
+            },
+            "messagingAction": {
+             "__typename": "MessagingShowTranslationMessageAction",
+             "loggingData": {
+              "__typename": "LoggingEventData",
+              "eventData": {
+               "thread_id": "3000000001",
+               "message_id": "33753155000"
+              },
+              "eventDataSchemaName": "Messaging.v1.MessageData",
+              "loggingId": "messaging.thread.message.show_translation"
+             },
+             "url": "",
+             "urlNewWindowPreference": null,
+             "messageId": "33753155000",
+             "threadId": "3000000001"
+            }
+           },
+           {
+            "__typename": "ContextualConfigMenuItem",
+            "showIf": {
+             "__typename": "MessagingSectionTranslationConditionData",
+             "_unused": null
+            },
+            "icon": {
+             "__typename": "MessagingIcon",
+             "name": "SENDPLANE16",
+             "accessibilityText": "Share translation feedback"
+            },
+            "text": {
+             "__typename": "I18nText",
+             "localizedString": "Share translation feedback"
+            },
+            "messagingAction": {
+             "__typename": "MessagingReportTranslationIssueAction",
+             "loggingData": {
+              "__typename": "LoggingEventData",
+              "eventData": {
+               "message_id": "33753155000",
+               "thread_id": "3000000001"
+              },
+              "eventDataSchemaName": "Messaging.v1.MessageData",
+              "loggingId": "messaging.thread.message.report_translation_issue"
+             },
+             "url": "",
+             "urlNewWindowPreference": null,
+             "messageId": "33753155000",
+             "threadId": "3000000001",
+             "feedbackSheet": {
+              "__typename": "MessagingTranslationFeedbackSheet",
+              "title": "How was this translation?",
+              "subtitle": "Your feedback helps us improve.",
+              "detailsLabel": "Share details (optional)",
+              "submitLabel": "Submit",
+              "options": [
+               {
+                "__typename": "MessagingTranslationFeedbackOption",
+                "type": "CORRECT",
+                "label": "Correct"
+               },
+               {
+                "__typename": "MessagingTranslationFeedbackOption",
+                "type": "INACCURATE",
+                "label": "Inaccurate"
+               },
+               {
+                "__typename": "MessagingTranslationFeedbackOption",
+                "type": "OFFENSIVE",
+                "label": "Offensive"
+               },
+               {
+                "__typename": "MessagingTranslationFeedbackOption",
+                "type": "UNCLEAR",
+                "label": "Unclear"
+               },
+               {
+                "__typename": "MessagingTranslationFeedbackOption",
+                "type": "SOMETHING_ELSE",
+                "label": "Something else"
+               }
+              ]
+             }
+            }
+           }
+          ]
+         },
+         {
+          "__typename": "ContextualConfigMenuSection",
+          "items": [
+           {
+            "__typename": "ContextualConfigMenuItem",
+            "showIf": {
+             "__typename": "MessagingSectionReadReceiptConditionData",
+             "messageId": null
+            },
+            "icon": {
+             "__typename": "MessagingIcon",
+             "name": "EYE16",
+             "accessibilityText": "Message read by"
+            },
+            "text": {
+             "__typename": "I18nText",
+             "localizedString": "Message read by"
+            },
+            "messagingAction": {
+             "__typename": "MessagingReadReceiptAction",
+             "loggingData": {
+              "__typename": "LoggingEventData",
+              "eventData": {
+               "message_id": "33753155000",
+               "thread_id": "3000000001"
+              },
+              "eventDataSchemaName": "Messaging.v1.MessageData",
+              "loggingId": "messaging.thread.readReceipts.menu"
+             },
+             "url": "",
+             "urlNewWindowPreference": null
+            }
+           }
+          ]
+         }
+        ],
+        "showReactionsTray": true
+       },
+       "reactionSummary": {
+        "__typename": "ReactionSummary",
+        "modalData": [],
+        "reactionByCurrentAccount": null,
+        "reactionCounts": [],
+        "deletedReactions": [],
+        "syncCursor": "1827522191870056555"
+       },
+       "parentMessageId": null,
+       "senderInfoOverride": null,
+       "contentPreview": {
+        "__typename": "MessageContentPreview",
+        "translatedContent": null,
+        "content": "Whats the price?"
+       }
+      },
+      {
+       "__typename": "Message",
+       "uuid": "5c740aa9-4545-3a9d-b3ad-98d77439e155",
+       "threadId": "3000000001",
+       "id": "TWVzc2FnZTozMzc1MzE1NTAwMg==",
+       "opaqueId": "$1$33753155002$1795694422081",
+       "correlationIdentifier": "67d975cd0fadf81ba1e031b82d4b3efd42167641658bef4c5a781d82be839c8b",
+       "contentType": "VIEWER_BASED_CONTENT",
+       "contentSubType": "STAY_BOOKING_INQUIRY_REQUEST",
+       "hydratedContent": {
+        "__typename": "RichMessage",
+        "contentType": "TEMPLATE",
+        "cachePolicy": null,
+        "content": {
+         "__typename": "MessagingCardV2",
+         "terminal": false,
+         "isConversationCard": true,
+         "layout": "CENTER",
+         "messagingAction": null,
+         "sections": [
+          {
+           "__typename": "MessagingCardSection",
+           "sectionId": "HEADER_TEXT",
+           "sectionData": {
+            "__typename": "MessagingHeaderText",
+            "kicker": {
+             "__typename": "MessagingRichFormatText",
+             "autoTranslatedTags": null,
+             "tags": [
+              {
+               "__typename": "MessagingHTMLText",
+               "body": "Booking Inquiry"
+              }
+             ],
+             "textClamp": null
+            },
+            "subtitle": {
+             "__typename": "MessagingRichFormatText",
+             "autoTranslatedTags": null,
+             "tags": [
+              {
+               "__typename": "MessagingHTMLText",
+               "body": "Nov 27 – 28, 2026 · Hillside Tent"
+              }
+             ],
+             "textClamp": null
+            },
+            "title": {
+             "__typename": "MessagingRichFormatText",
+             "autoTranslatedTags": null,
+             "tags": [
+              {
+               "__typename": "MessagingHTMLText",
+               "body": "$14.34 USD · 1 guest"
+              }
+             ],
+             "textClamp": null
+            }
+           }
+          },
+          {
+           "__typename": "MessagingCardSection",
+           "sectionId": "IMAGERY",
+           "sectionData": {
+            "__typename": "StandardImage",
+            "accessibilityText": "Booking inquiry",
+            "url": "https://a0.muscache.com/im/pictures/hosting/Hosting-1000000000000000001/original/e3ff122e-be63-4006-ab18-17c63a72fd80.png?media_domain=LISTING&media_identifier=1000000000000000001",
+            "borderStyle": "SLIGHTLY_ROUNDED"
+           }
+          },
+          {
+           "__typename": "MessagingCardSection",
+           "sectionId": "CAPTION_TEXT",
+           "sectionData": {
+            "__typename": "MessagingRichFormatText",
+            "autoTranslatedTags": [
+             {
+              "__typename": "MessagingHTMLParagraph",
+              "contents": [
+               {
+                "__typename": "MessagingAirStyleContent",
+                "contents": [
+                 {
+                  "__typename": "MessagingHTMLText",
+                  "body": "You have until Nov 27, 5:00 PM GMT+5 to respond"
+                 }
+                ],
+                "italic": null,
+                "weight": "BOOK",
+                "fontSize": "BODY",
+                "textColor": "UNDERSTATED",
+                "strikethrough": null
+               }
+              ],
+              "maxNumOfLines": null
+             }
+            ],
+            "tags": [
+             {
+              "__typename": "MessagingHTMLParagraph",
+              "contents": [
+               {
+                "__typename": "MessagingAirStyleContent",
+                "contents": [
+                 {
+                  "__typename": "MessagingHTMLText",
+                  "body": "You have until Nov 27, 5:00 PM GMT+5 to respond"
+                 }
+                ],
+                "italic": null,
+                "weight": "BOOK",
+                "fontSize": "BODY",
+                "textColor": "UNDERSTATED",
+                "strikethrough": null
+               }
+              ],
+              "maxNumOfLines": null
+             }
+            ],
+            "textClamp": null
+           }
+          },
+          {
+           "__typename": "MessagingCardSection",
+           "sectionId": "BUTTON",
+           "sectionData": {
+            "__typename": "MessagingButtonPanelV2",
+            "buttons": [
+             {
+              "__typename": "MessagingButtonV2",
+              "accessibilityText": null,
+              "disabled": false,
+              "leadingIcon": null,
+              "text": "Respond",
+              "type": "BRAND",
+              "messagingAction": {
+               "__typename": "HomesHostOpenReservationDetailsAction",
+               "loggingData": {
+                "__typename": "LoggingEventData",
+                "eventData": {
+                 "message_thread_id": 3000000001,
+                 "message_unique_identifier": "5c740aa9-4545-3a9d-b3ad-98d77439e155",
+                 "message_type": "TemplateContent",
+                 "standard_action_type": "HomesHostOpenReservationDetailsAction",
+                 "reference_type": "STAY_BOOKING_INQUIRY_REQUEST_host",
+                 "reference_id": null,
+                 "template_type": "STAY_BOOKING_INQUIRY_REQUEST",
+                 "position": 0
+                },
+                "eventDataSchemaName": "Messaging.V2.InnerMessageAction",
+                "loggingId": "messaging.message.action"
+               },
+               "url": "https://www.airbnb.co.uk/hosting/stay/inquiry/3000000001",
+               "urlNewWindowPreference": "NEW_WINDOW",
+               "confirmationCodeMA": null,
+               "threadId": "3000000001",
+               "isPending": null
+              }
+             }
+            ],
+            "type": "FULL_WIDTH"
+           }
+          }
+         ]
+        },
+        "captionText": null,
+        "suggestionConfig": null,
+        "loggingExtras": null,
+        "plainText": null
+       },
+       "account": {
+        "__typename": "ParticipantAccount",
+        "accountId": "1000000000000000011",
+        "accountType": "USER"
+       },
+       "captionType": null,
+       "userFlagByViewer": {
+        "__typename": "MessageUserFlag",
+        "flagId": null,
+        "redacted": null
+       },
+       "updatedAtMs": "1795694422081",
+       "createdAtMs": "1795694422081",
+       "deletedAtMs": null,
+       "editedAtMs": null,
+       "isSoftDelete": null,
+       "localClientData": null,
+       "syncCursor": "1827522191870056555",
+       "contextualConfig": {
+        "__typename": "MessageContextualConfig",
+        "menuSections": [
+         {
+          "__typename": "ContextualConfigMenuSection",
+          "items": [
+           {
+            "__typename": "ContextualConfigMenuItem",
+            "showIf": {
+             "__typename": "MessagingSectionReadReceiptConditionData",
+             "messageId": null
+            },
+            "icon": {
+             "__typename": "MessagingIcon",
+             "name": "EYE16",
+             "accessibilityText": "Message read by"
+            },
+            "text": {
+             "__typename": "I18nText",
+             "localizedString": "Message read by"
+            },
+            "messagingAction": {
+             "__typename": "MessagingReadReceiptAction",
+             "loggingData": {
+              "__typename": "LoggingEventData",
+              "eventData": {
+               "message_id": "33753155002",
+               "thread_id": "3000000001"
+              },
+              "eventDataSchemaName": "Messaging.v1.MessageData",
+              "loggingId": "messaging.thread.readReceipts.menu"
+             },
+             "url": "",
+             "urlNewWindowPreference": null
+            }
+           }
+          ]
+         }
+        ],
+        "showReactionsTray": false
+       },
+       "reactionSummary": null,
+       "parentMessageId": null,
+       "senderInfoOverride": null,
+       "contentPreview": {
+        "__typename": "MessageContentPreview",
+        "translatedContent": null,
+        "content": "Booking Inquiry"
+       }
+      }
+     ],
+     "expandedMessagesSegment": {
+      "__typename": "ThreadMessagesSegment",
+      "earliestMessageId": "33753155000",
+      "latestMessageId": "33753155002"
+     },
+     "expandedCursorsSegment": {
+      "__typename": "ThreadCursorsSegment",
+      "earliestCursor": "1827522191870056555",
+      "latestCursor": "1827522191870056555"
+     },
+     "upToDate": false,
+     "hasOlder": "NO",
+     "hasNewer": "NO"
+    },
+    "lastReactionV2": null,
+    "lastMessageReads": {
+     "__typename": "ReadReceiptsData",
+     "id": "UmVhZFJlY2VpcHRzRGF0YTozMDAwMDAwMDAx",
+     "canViewReadReceipts": true,
+     "receipts": [
+      {
+       "__typename": "LastMessageRead",
+       "readReceiptCreatedAtMs": "1795694715672",
+       "messageId": "33753155002",
+       "originalMessageId": "33753155002",
+       "account": {
+        "__typename": "ParticipantAccount",
+        "accountId": "1000000000000000022",
+        "accountType": "USER"
+       }
+      }
+     ]
+    }
+   }
+  },
+  "extensions": {
+   "traceId": "VNLIV99BWPjJxhHC_HpUZw=="
+  }
+ },
+ "reservationHeader": {
+  "data": {
+   "presentation": {
+    "hostReservationDetailsV2": {
+     "sectionConfiguration": {
+      "rootPlacement": [
+       {
+        "__typename": "SectionDataContainer",
+        "sectionId": "HEADER_SECTION",
+        "loggingData": null,
+        "sectionData": {
+         "__typename": "HrdHeaderSection",
+         "reservationDetails": {
+          "__typename": "HrdHeaderReservationDetails",
+          "highlightReservationStatus": false,
+          "reservationStatus": "Inquiry",
+          "reservationTitle": "Sam Guest asked about a trip",
+          "listingDescription": "Hillside Tent",
+          "tripDatesAndNightsCountText": "Nov 27 – 28 (1 night)",
+          "guestCountAndPriceText": "1 guest · $14.34",
+          "guestAvatarImage": {
+           "__typename": "HrdImage",
+           "accessibilityLabel": "Guest’s profile photo - hidden until booking is confirmed",
+           "baseUrl": "https://a0.muscache.com/im/Portrait/Avatars/v2/grey",
+           "loggingEventData": null
+          },
+          "guestAvatarAction": {
+           "__typename": "NavigateToUrl",
+           "url": "/users/profile/1000000000000000033",
+           "loggingData": {
+            "__typename": "LoggingEventData",
+            "loggingId": "hostReservationDetails",
+            "eventData": {
+             "action_type": "ViewProfile",
+             "metadata": {
+              "status": null,
+              "set_module_type": true,
+              "set_module_state": false,
+              "set_host_reservation_code": false,
+              "module_state": null,
+              "host_reservation_code": null,
+              "set_status": false,
+              "set_entry_point": true,
+              "module_type": "Header",
+              "entry_point": "MessageThread"
+             }
+            },
+            "eventDataSchemaName": "HostReservationDetails.v2.ReservationAction"
+           },
+           "htmlTarget": "BLANK"
+          }
+         },
+         "alert": null,
+         "message": null,
+         "callsToAction": [
+          {
+           "__typename": "HrdHeaderCallToAction",
+           "title": null,
+           "body": null,
+           "buttonRows": [
+            {
+             "__typename": "HrdButtonRow",
+             "buttons": [
+              {
+               "__typename": "HrdButton",
+               "accessibilityLabel": null,
+               "action": {
+                "__typename": "NavigateToHrdPreApproveInquiry",
+                "url": "/hosting/reservations/thread/3000000001?isBessieThread=true",
+                "loggingData": {
+                 "__typename": "LoggingEventData",
+                 "loggingId": "host_reservation_details.invite_to_book.navigate",
+                 "eventData": {
+                  "action": "Preapprove",
+                  "action_type": "Preapprove",
+                  "metadata": {
+                   "status": null,
+                   "set_module_type": true,
+                   "set_module_state": false,
+                   "set_host_reservation_code": false,
+                   "module_state": null,
+                   "host_reservation_code": null,
+                   "set_status": false,
+                   "set_entry_point": true,
+                   "module_type": "Header",
+                   "entry_point": "MessageThread"
+                  },
+                  "thread_id": 3000000001
+                 },
+                 "eventDataSchemaName": "HostReservationDetails.v3.ReservationAction"
+                },
+                "title": "Pre-approve Sam Guest for 1 night?",
+                "subtitle": "Sam Guest will have 24 hours to book. You’ll still be able to accept requests or pre-approve inquiries for these dates.",
+                "messageThreadGlobalId": "TWVzc2FnZVRocmVhZDozMDAwMDAwMDAx",
+                "preApproveButtonLoggingData": {
+                 "__typename": "LoggingEventData",
+                 "loggingId": "host_reservation_details.invite_to_book.confirm",
+                 "eventData": {
+                  "action": "Preapprove",
+                  "action_type": "Preapprove",
+                  "metadata": {
+                   "status": null,
+                   "set_module_type": true,
+                   "set_module_state": false,
+                   "set_host_reservation_code": false,
+                   "module_state": null,
+                   "host_reservation_code": null,
+                   "set_status": false,
+                   "set_entry_point": true,
+                   "module_type": "Header",
+                   "entry_point": "MessageThread"
+                  },
+                  "thread_id": 3000000001
+                 },
+                 "eventDataSchemaName": "HostReservationDetails.v3.ReservationAction"
+                },
+                "cancelButtonLoggingData": null
+               },
+               "inviteToBookAction": {
+                "__typename": "NavigateToHrdPreApproveInquiry"
+               },
+               "style": null,
+               "title": "Pre-approve"
+              },
+              {
+               "__typename": "HrdButton",
+               "accessibilityLabel": null,
+               "action": {
+                "__typename": "OpenSendSpecialOfferModalAction",
+                "url": "/hosting/reservations/thread/3000000001?isBessieThread=true",
+                "loggingData": {
+                 "__typename": "LoggingEventData",
+                 "loggingId": "host_reservation_details.special_offer.navigate",
+                 "eventData": {
+                  "action": "SpecialOffer",
+                  "action_type": "SpecialOffer",
+                  "metadata": {
+                   "status": null,
+                   "set_module_type": true,
+                   "set_module_state": false,
+                   "set_host_reservation_code": false,
+                   "module_state": null,
+                   "host_reservation_code": null,
+                   "set_status": false,
+                   "set_entry_point": true,
+                   "module_type": "Header",
+                   "entry_point": "MessageThread"
+                  },
+                  "thread_id": 3000000001
+                 },
+                 "eventDataSchemaName": "HostReservationDetails.v3.ReservationAction"
+                },
+                "hostCurrency": "USD",
+                "checkInDate": "2026-11-27",
+                "checkOutDate": "2026-11-28",
+                "guestName": "Sam Guest",
+                "listingGlobalIdOptional": "U3RheUxpc3Rpbmc6MTAwMDAwMDAwMDAwMDAwMDAwMQ==",
+                "listingName": "Hillside Tent",
+                "maxNumGuests": 2,
+                "numGuests": 1,
+                "guestGlobalId": "VXNlcjoxMDAwMDAwMDAwMDAwMDAwMDEx",
+                "hostGlobalId": "VXNlcjoxMDAwMDAwMDAwMDAwMDAwMDIy",
+                "isKoreanStrictBooking": false,
+                "threadGlobalId": "TWVzc2FnZVRocmVhZDozMDAwMDAwMDAx",
+                "numNights": 1,
+                "inquiryId": "U3RheUlucXVpcnk6MTA5NjY4MTA4Mw=="
+               },
+               "inviteToBookAction": {
+                "__typename": "OpenSendSpecialOfferModalAction"
+               },
+               "style": null,
+               "title": "Special offer"
+              },
+              {
+               "__typename": "HrdButton",
+               "accessibilityLabel": null,
+               "action": {
+                "__typename": "NavigateToHrdDeclineRtb",
+                "url": "/hosting/reservations/thread/3000000001?isBessieThread=true",
+                "loggingData": {
+                 "__typename": "LoggingEventData",
+                 "loggingId": "hostReservationDetails.declineRequest.confirm",
+                 "eventData": null,
+                 "eventDataSchemaName": null
+                },
+                "confirmationCode": null,
+                "rootStepKey": "chooseReasonDeclineRtb",
+                "steps": [
+                 {
+                  "__typename": "HrdDeclineRtbTuple",
+                  "dismissLoggingData": {
+                   "__typename": "LoggingEventData",
+                   "loggingId": "host_reservation_details.modal.decline_reason.dismiss",
+                   "eventData": {
+                    "decline_reason": null,
+                    "step_depth": 0,
+                    "decline_step": "ChooseReasonDeclineRtbStep",
+                    "listing_id": 1000000000000000000,
+                    "host_reservation_code": "3000000001",
+                    "decline_flow_type": "Inquiry",
+                    "decline_flow_version": "ReasonPicker"
+                   },
+                   "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                  },
+                  "key": "chooseReasonDeclineRtb",
+                  "step": {
+                   "__typename": "ChooseReasonDeclineRtbStep",
+                   "insightBanner": null,
+                   "reasons": [
+                    {
+                     "__typename": "DeclineRtbReason",
+                     "declineReason": null,
+                     "loggingData": {
+                      "__typename": "LoggingEventData",
+                      "loggingId": "host_reservation_details.modal.decline_reason.select",
+                      "eventData": {
+                       "decline_reason": "ISSUE_WITH_TRIP",
+                       "step_depth": 0,
+                       "decline_step": "ChooseReasonDeclineRtbStep",
+                       "listing_id": 1000000000000000000,
+                       "host_reservation_code": "3000000001",
+                       "decline_flow_type": "Inquiry",
+                       "decline_flow_version": "ReasonPicker"
+                      },
+                      "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                     },
+                     "nextStepKey": "provideMoreDetailAboutDatesUnavailableDeclineRtbStep",
+                     "subtext": null,
+                     "text": "Issue with trip dates, length or price"
+                    },
+                    {
+                     "__typename": "DeclineRtbReason",
+                     "declineReason": null,
+                     "loggingData": {
+                      "__typename": "LoggingEventData",
+                      "loggingId": "host_reservation_details.modal.decline_reason.select",
+                      "eventData": {
+                       "decline_reason": "HOUSE_RULES",
+                       "step_depth": 0,
+                       "decline_step": "ChooseReasonDeclineRtbStep",
+                       "listing_id": 1000000000000000000,
+                       "host_reservation_code": "3000000001",
+                       "decline_flow_type": "Inquiry",
+                       "decline_flow_version": "ReasonPicker"
+                      },
+                      "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                     },
+                     "nextStepKey": "provideMoreDetailAboutGoesAgainstHouseRulesDeclineRtbStep",
+                     "subtext": null,
+                     "text": "Request goes against my house rules"
+                    },
+                    {
+                     "__typename": "DeclineRtbReason",
+                     "declineReason": "REQUEST_SUSPICIOUS_OR_OFFENSIVE",
+                     "loggingData": {
+                      "__typename": "LoggingEventData",
+                      "loggingId": "host_reservation_details.modal.decline_reason.select",
+                      "eventData": {
+                       "decline_reason": "REQUEST_SUSPICIOUS_OR_OFFENSIVE",
+                       "step_depth": 0,
+                       "decline_step": "ChooseReasonDeclineRtbStep",
+                       "listing_id": 1000000000000000000,
+                       "host_reservation_code": "3000000001",
+                       "decline_flow_type": "Inquiry",
+                       "decline_flow_version": "ReasonPicker"
+                      },
+                      "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                     },
+                     "nextStepKey": "messageAirbnbAndGuestDeclineRtbStep",
+                     "subtext": null,
+                     "text": "Request seems suspicious or offensive"
+                    },
+                    {
+                     "__typename": "DeclineRtbReason",
+                     "declineReason": null,
+                     "loggingData": {
+                      "__typename": "LoggingEventData",
+                      "loggingId": "host_reservation_details.modal.decline_reason.select",
+                      "eventData": {
+                       "decline_reason": "PARTY",
+                       "step_depth": 0,
+                       "decline_step": "ChooseReasonDeclineRtbStep",
+                       "listing_id": 1000000000000000000,
+                       "host_reservation_code": "3000000001",
+                       "decline_flow_type": "Inquiry",
+                       "decline_flow_version": "ReasonPicker"
+                      },
+                      "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                     },
+                     "nextStepKey": "provideMoreDetailAboutGuestPlanningPartyDeclineRtbStep",
+                     "subtext": null,
+                     "text": "Guest may be planning a party"
+                    },
+                    {
+                     "__typename": "DeclineRtbReason",
+                     "declineReason": "OTHER",
+                     "loggingData": {
+                      "__typename": "LoggingEventData",
+                      "loggingId": "host_reservation_details.modal.decline_reason.select",
+                      "eventData": {
+                       "decline_reason": "OTHER",
+                       "step_depth": 0,
+                       "decline_step": "ChooseReasonDeclineRtbStep",
+                       "listing_id": 1000000000000000000,
+                       "host_reservation_code": "3000000001",
+                       "decline_flow_type": "Inquiry",
+                       "decline_flow_version": "ReasonPicker"
+                      },
+                      "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                     },
+                     "nextStepKey": "messageAirbnbAndGuestDeclineRtbStep",
+                     "subtext": null,
+                     "text": "Other reason not listed above"
+                    }
+                   ],
+                   "subtitle": null,
+                   "title": "Let us know why you can’t host Sam Guest’s trip"
+                  }
+                 },
+                 {
+                  "__typename": "HrdDeclineRtbTuple",
+                  "dismissLoggingData": {
+                   "__typename": "LoggingEventData",
+                   "loggingId": "host_reservation_details.modal.decline_reason.dismiss",
+                   "eventData": {
+                    "decline_reason": null,
+                    "step_depth": 1,
+                    "decline_step": "ChooseReasonDeclineRtbStep",
+                    "listing_id": 1000000000000000000,
+                    "host_reservation_code": "3000000001",
+                    "decline_flow_type": "Inquiry",
+                    "decline_flow_version": "ReasonPicker"
+                   },
+                   "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                  },
+                  "key": "provideMoreDetailAboutDatesUnavailableDeclineRtbStep",
+                  "step": {
+                   "__typename": "ChooseReasonDeclineRtbStep",
+                   "insightBanner": null,
+                   "reasons": [
+                    {
+                     "__typename": "DeclineRtbReason",
+                     "declineReason": "ISSUE_WITH_TRIP__DATES_NOT_AVAILABLE",
+                     "loggingData": {
+                      "__typename": "LoggingEventData",
+                      "loggingId": "host_reservation_details.modal.decline_reason.select",
+                      "eventData": {
+                       "decline_reason": "ISSUE_WITH_TRIP__DATES_NOT_AVAILABLE",
+                       "step_depth": 1,
+                       "decline_step": "ChooseReasonDeclineRtbStep",
+                       "listing_id": 1000000000000000000,
+                       "host_reservation_code": "3000000001",
+                       "decline_flow_type": "Inquiry",
+                       "decline_flow_version": "ReasonPicker"
+                      },
+                      "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                     },
+                     "nextStepKey": "confirmationDeclineRtbStep",
+                     "subtext": null,
+                     "text": "Requested dates are unavailable"
+                    },
+                    {
+                     "__typename": "DeclineRtbReason",
+                     "declineReason": "ISSUE_WITH_TRIP__TRIP_LENGTH",
+                     "loggingData": {
+                      "__typename": "LoggingEventData",
+                      "loggingId": "host_reservation_details.modal.decline_reason.select",
+                      "eventData": {
+                       "decline_reason": "ISSUE_WITH_TRIP__TRIP_LENGTH",
+                       "step_depth": 1,
+                       "decline_step": "ChooseReasonDeclineRtbStep",
+                       "listing_id": 1000000000000000000,
+                       "host_reservation_code": "3000000001",
+                       "decline_flow_type": "Inquiry",
+                       "decline_flow_version": "ReasonPicker"
+                      },
+                      "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                     },
+                     "nextStepKey": "messageForTripLengthDeclineRtbStep",
+                     "subtext": null,
+                     "text": "Trip length can’t be accommodated"
+                    },
+                    {
+                     "__typename": "DeclineRtbReason",
+                     "declineReason": "ISSUE_WITH_TRIP__INCORRECT_PRICE",
+                     "loggingData": {
+                      "__typename": "LoggingEventData",
+                      "loggingId": "host_reservation_details.modal.decline_reason.select",
+                      "eventData": {
+                       "decline_reason": "ISSUE_WITH_TRIP__INCORRECT_PRICE",
+                       "step_depth": 1,
+                       "decline_step": "ChooseReasonDeclineRtbStep",
+                       "listing_id": 1000000000000000000,
+                       "host_reservation_code": "3000000001",
+                       "decline_flow_type": "Inquiry",
+                       "decline_flow_version": "ReasonPicker"
+                      },
+                      "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                     },
+                     "nextStepKey": "messageForPriceIssueDeclineRtbStep",
+                     "subtext": null,
+                     "text": "The listed price is incorrect"
+                    }
+                   ],
+                   "subtitle": null,
+                   "title": "Provide a bit more detail about why you’re unable to host"
+                  }
+                 },
+                 {
+                  "__typename": "HrdDeclineRtbTuple",
+                  "dismissLoggingData": {
+                   "__typename": "LoggingEventData",
+                   "loggingId": "host_reservation_details.modal.decline_reason.dismiss",
+                   "eventData": {
+                    "decline_reason": null,
+                    "step_depth": 1,
+                    "decline_step": "ChooseReasonDeclineRtbStep",
+                    "listing_id": 1000000000000000000,
+                    "host_reservation_code": "3000000001",
+                    "decline_flow_type": "Inquiry",
+                    "decline_flow_version": "ReasonPicker"
+                   },
+                   "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                  },
+                  "key": "provideMoreDetailAboutGoesAgainstHouseRulesDeclineRtbStep",
+                  "step": {
+                   "__typename": "ChooseReasonDeclineRtbStep",
+                   "insightBanner": null,
+                   "reasons": [
+                    {
+                     "__typename": "DeclineRtbReason",
+                     "declineReason": "HOUSE_RULES__PETS",
+                     "loggingData": {
+                      "__typename": "LoggingEventData",
+                      "loggingId": "host_reservation_details.modal.decline_reason.select",
+                      "eventData": {
+                       "decline_reason": "HOUSE_RULES__PETS",
+                       "step_depth": 1,
+                       "decline_step": "ChooseReasonDeclineRtbStep",
+                       "listing_id": 1000000000000000000,
+                       "host_reservation_code": "3000000001",
+                       "decline_flow_type": "Inquiry",
+                       "decline_flow_version": "ReasonPicker"
+                      },
+                      "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                     },
+                     "nextStepKey": "messageForPetsNotAllowedDeclineRtbStep",
+                     "subtext": {
+                      "__typename": "HrdRichText",
+                      "text": "For guidelines on accommodating service animals, review our %{accessibility_policy_link_start}accessibility policy%{accessibility_policy_link_end}.",
+                      "hrdLinks": [
+                       {
+                        "__typename": "HrdLink",
+                        "action": {
+                         "__typename": "NavigateToUrl",
+                         "url": "/help/article/1869",
+                         "loggingData": null,
+                         "htmlTarget": "BLANK"
+                        },
+                        "linkStartDelimiter": "%{accessibility_policy_link_start}",
+                        "linkEndDelimiter": "%{accessibility_policy_link_end}"
+                       }
+                      ]
+                     },
+                     "text": "Pets aren’t allowed"
+                    },
+                    {
+                     "__typename": "DeclineRtbReason",
+                     "declineReason": "HOUSE_RULES__GUEST_AMOUNT",
+                     "loggingData": {
+                      "__typename": "LoggingEventData",
+                      "loggingId": "host_reservation_details.modal.decline_reason.select",
+                      "eventData": {
+                       "decline_reason": "HOUSE_RULES__GUEST_AMOUNT",
+                       "step_depth": 1,
+                       "decline_step": "ChooseReasonDeclineRtbStep",
+                       "listing_id": 1000000000000000000,
+                       "host_reservation_code": "3000000001",
+                       "decline_flow_type": "Inquiry",
+                       "decline_flow_version": "ReasonPicker"
+                      },
+                      "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                     },
+                     "nextStepKey": "messageForTooManyGuestsDeclineRtbStep",
+                     "subtext": null,
+                     "text": "Request includes too many guests"
+                    }
+                   ],
+                   "subtitle": null,
+                   "title": "Provide a bit more detail about why you’re unable to host"
+                  }
+                 },
+                 {
+                  "__typename": "HrdDeclineRtbTuple",
+                  "dismissLoggingData": {
+                   "__typename": "LoggingEventData",
+                   "loggingId": "host_reservation_details.modal.decline_reason.dismiss",
+                   "eventData": {
+                    "decline_reason": null,
+                    "step_depth": 1,
+                    "decline_step": "ChooseReasonDeclineRtbStep",
+                    "listing_id": 1000000000000000000,
+                    "host_reservation_code": "3000000001",
+                    "decline_flow_type": "Inquiry",
+                    "decline_flow_version": "ReasonPicker"
+                   },
+                   "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                  },
+                  "key": "provideMoreDetailAboutGuestPlanningPartyDeclineRtbStep",
+                  "step": {
+                   "__typename": "ChooseReasonDeclineRtbStep",
+                   "insightBanner": null,
+                   "reasons": [
+                    {
+                     "__typename": "DeclineRtbReason",
+                     "declineReason": "PARTY__MESSAGE_FROM_GUEST",
+                     "loggingData": {
+                      "__typename": "LoggingEventData",
+                      "loggingId": "host_reservation_details.modal.decline_reason.select",
+                      "eventData": {
+                       "decline_reason": "PARTY__MESSAGE_FROM_GUEST",
+                       "step_depth": 1,
+                       "decline_step": "ChooseReasonDeclineRtbStep",
+                       "listing_id": 1000000000000000000,
+                       "host_reservation_code": "3000000001",
+                       "decline_flow_type": "Inquiry",
+                       "decline_flow_version": "ReasonPicker"
+                      },
+                      "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                     },
+                     "nextStepKey": "messageAirbnbAndGuestDeclineRtbStep",
+                     "subtext": null,
+                     "text": "Details in the guest’s message"
+                    },
+                    {
+                     "__typename": "DeclineRtbReason",
+                     "declineReason": "PARTY__GUEST_PAST_REVIEWS",
+                     "loggingData": {
+                      "__typename": "LoggingEventData",
+                      "loggingId": "host_reservation_details.modal.decline_reason.select",
+                      "eventData": {
+                       "decline_reason": "PARTY__GUEST_PAST_REVIEWS",
+                       "step_depth": 1,
+                       "decline_step": "ChooseReasonDeclineRtbStep",
+                       "listing_id": 1000000000000000000,
+                       "host_reservation_code": "3000000001",
+                       "decline_flow_type": "Inquiry",
+                       "decline_flow_version": "ReasonPicker"
+                      },
+                      "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                     },
+                     "nextStepKey": "messageAirbnbAndGuestDeclineRtbStep",
+                     "subtext": null,
+                     "text": "Details in the guest’s past reviews"
+                    },
+                    {
+                     "__typename": "DeclineRtbReason",
+                     "declineReason": "PARTY__SOCIAL_MEDIA",
+                     "loggingData": {
+                      "__typename": "LoggingEventData",
+                      "loggingId": "host_reservation_details.modal.decline_reason.select",
+                      "eventData": {
+                       "decline_reason": "PARTY__SOCIAL_MEDIA",
+                       "step_depth": 1,
+                       "decline_step": "ChooseReasonDeclineRtbStep",
+                       "listing_id": 1000000000000000000,
+                       "host_reservation_code": "3000000001",
+                       "decline_flow_type": "Inquiry",
+                       "decline_flow_version": "ReasonPicker"
+                      },
+                      "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                     },
+                     "nextStepKey": "messageAirbnbAndGuestDeclineRtbStep",
+                     "subtext": null,
+                     "text": "Something posted on social media"
+                    },
+                    {
+                     "__typename": "DeclineRtbReason",
+                     "declineReason": "PARTY__LOCAL_OR_LAST_MINUTE_OR_SINGLE_NIGHT",
+                     "loggingData": {
+                      "__typename": "LoggingEventData",
+                      "loggingId": "host_reservation_details.modal.decline_reason.select",
+                      "eventData": {
+                       "decline_reason": "PARTY__LOCAL_OR_LAST_MINUTE_OR_SINGLE_NIGHT",
+                       "step_depth": 1,
+                       "decline_step": "ChooseReasonDeclineRtbStep",
+                       "listing_id": 1000000000000000000,
+                       "host_reservation_code": "3000000001",
+                       "decline_flow_type": "Inquiry",
+                       "decline_flow_version": "ReasonPicker"
+                      },
+                      "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                     },
+                     "nextStepKey": "messageAirbnbAndGuestDeclineRtbStep",
+                     "subtext": null,
+                     "text": "Guest is local and/or requesting a last minute or 1-night reservation"
+                    }
+                   ],
+                   "subtitle": null,
+                   "title": "What made you suspect the guest may have a party?"
+                  }
+                 },
+                 {
+                  "__typename": "HrdDeclineRtbTuple",
+                  "dismissLoggingData": null,
+                  "key": "confirmationDeclineRtbStep",
+                  "step": {
+                   "__typename": "ConfirmationDeclineRtbStep",
+                   "nextStepKey": "messageDeclineRtbStep",
+                   "nextButtonLoggingData": null,
+                   "subtitle": "Since those dates aren’t available, they’ll remain blocked. If your availability info isn’t correct, please update your calendar after you decline.",
+                   "title": "Nov 27 – 28 will remain blocked"
+                  }
+                 },
+                 {
+                  "__typename": "HrdDeclineRtbTuple",
+                  "dismissLoggingData": {
+                   "__typename": "LoggingEventData",
+                   "loggingId": "host_reservation_details.modal.decline_message.dismiss",
+                   "eventData": {
+                    "decline_reason": null,
+                    "step_depth": null,
+                    "decline_step": "MessageDeclineRtbStep",
+                    "listing_id": 1000000000000000000,
+                    "host_reservation_code": "3000000001",
+                    "decline_flow_type": "Inquiry",
+                    "decline_flow_version": "ReasonPicker"
+                   },
+                   "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                  },
+                  "key": "messageDeclineRtbStep",
+                  "step": {
+                   "__typename": "MessageDeclineRtbStep",
+                   "declineButtonLoggingData": {
+                    "__typename": "LoggingEventData",
+                    "loggingId": "host_reservation_details.modal.decline_message.send",
+                    "eventData": {
+                     "decline_reason": null,
+                     "step_depth": null,
+                     "decline_step": "MessageDeclineRtbStep",
+                     "listing_id": 1000000000000000000,
+                     "host_reservation_code": "3000000001",
+                     "decline_flow_type": "Inquiry",
+                     "decline_flow_version": "ReasonPicker"
+                    },
+                    "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                   },
+                   "messageToAirbnbInput": null,
+                   "messageToGuestInput": {
+                    "__typename": "MessageInput",
+                    "isRequired": true,
+                    "minimumNumberOfCharacters": null,
+                    "subtitleRichText": {
+                     "__typename": "HrdRichText",
+                     "text": "Write a personal note to the guest letting them know why you’re unable to host. This can help guests understand and encourage them to book another place that fits their needs.",
+                     "hrdLinks": []
+                    },
+                    "title": "Let Sam Guest know why you’re unable to host"
+                   },
+                   "nextStepKey": null
+                  }
+                 },
+                 {
+                  "__typename": "HrdDeclineRtbTuple",
+                  "dismissLoggingData": {
+                   "__typename": "LoggingEventData",
+                   "loggingId": "host_reservation_details.modal.decline_message.dismiss",
+                   "eventData": {
+                    "decline_reason": null,
+                    "step_depth": null,
+                    "decline_step": "MessageDeclineRtbStep",
+                    "listing_id": 1000000000000000000,
+                    "host_reservation_code": "3000000001",
+                    "decline_flow_type": "Inquiry",
+                    "decline_flow_version": "ReasonPicker"
+                   },
+                   "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                  },
+                  "key": "messageForTripLengthDeclineRtbStep",
+                  "step": {
+                   "__typename": "MessageDeclineRtbStep",
+                   "declineButtonLoggingData": {
+                    "__typename": "LoggingEventData",
+                    "loggingId": "host_reservation_details.modal.decline_message.send",
+                    "eventData": {
+                     "decline_reason": null,
+                     "step_depth": null,
+                     "decline_step": "MessageDeclineRtbStep",
+                     "listing_id": 1000000000000000000,
+                     "host_reservation_code": "3000000001",
+                     "decline_flow_type": "Inquiry",
+                     "decline_flow_version": "ReasonPicker"
+                    },
+                    "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                   },
+                   "messageToAirbnbInput": null,
+                   "messageToGuestInput": {
+                    "__typename": "MessageInput",
+                    "isRequired": true,
+                    "minimumNumberOfCharacters": null,
+                    "subtitleRichText": {
+                     "__typename": "HrdRichText",
+                     "text": "Write a personal note to the guest letting them know why you’re unable to host. This can help guests understand and encourage them to book another place that fits their needs.",
+                     "hrdLinks": []
+                    },
+                    "title": "Let Sam Guest know why you’re unable to host"
+                   },
+                   "nextStepKey": "reviewTripLengthDeclineRtbStep"
+                  }
+                 },
+                 {
+                  "__typename": "HrdDeclineRtbTuple",
+                  "dismissLoggingData": {
+                   "__typename": "LoggingEventData",
+                   "loggingId": "host_reservation_details.modal.decline_message.dismiss",
+                   "eventData": {
+                    "decline_reason": null,
+                    "step_depth": null,
+                    "decline_step": "MessageDeclineRtbStep",
+                    "listing_id": 1000000000000000000,
+                    "host_reservation_code": "3000000001",
+                    "decline_flow_type": "Inquiry",
+                    "decline_flow_version": "ReasonPicker"
+                   },
+                   "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                  },
+                  "key": "messageForPriceIssueDeclineRtbStep",
+                  "step": {
+                   "__typename": "MessageDeclineRtbStep",
+                   "declineButtonLoggingData": {
+                    "__typename": "LoggingEventData",
+                    "loggingId": "host_reservation_details.modal.decline_message.send",
+                    "eventData": {
+                     "decline_reason": null,
+                     "step_depth": null,
+                     "decline_step": "MessageDeclineRtbStep",
+                     "listing_id": 1000000000000000000,
+                     "host_reservation_code": "3000000001",
+                     "decline_flow_type": "Inquiry",
+                     "decline_flow_version": "ReasonPicker"
+                    },
+                    "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                   },
+                   "messageToAirbnbInput": null,
+                   "messageToGuestInput": {
+                    "__typename": "MessageInput",
+                    "isRequired": true,
+                    "minimumNumberOfCharacters": null,
+                    "subtitleRichText": {
+                     "__typename": "HrdRichText",
+                     "text": "Write a personal note to the guest letting them know why you’re unable to host. This can help guests understand and encourage them to book another place that fits their needs.",
+                     "hrdLinks": []
+                    },
+                    "title": "Let Sam Guest know why you’re unable to host"
+                   },
+                   "nextStepKey": "reviewPriceDeclineRtbStep"
+                  }
+                 },
+                 {
+                  "__typename": "HrdDeclineRtbTuple",
+                  "dismissLoggingData": {
+                   "__typename": "LoggingEventData",
+                   "loggingId": "host_reservation_details.modal.decline_message.dismiss",
+                   "eventData": {
+                    "decline_reason": null,
+                    "step_depth": null,
+                    "decline_step": "MessageDeclineRtbStep",
+                    "listing_id": 1000000000000000000,
+                    "host_reservation_code": "3000000001",
+                    "decline_flow_type": "Inquiry",
+                    "decline_flow_version": "ReasonPicker"
+                   },
+                   "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                  },
+                  "key": "messageForPetsNotAllowedDeclineRtbStep",
+                  "step": {
+                   "__typename": "MessageDeclineRtbStep",
+                   "declineButtonLoggingData": {
+                    "__typename": "LoggingEventData",
+                    "loggingId": "host_reservation_details.modal.decline_message.send",
+                    "eventData": {
+                     "decline_reason": null,
+                     "step_depth": null,
+                     "decline_step": "MessageDeclineRtbStep",
+                     "listing_id": 1000000000000000000,
+                     "host_reservation_code": "3000000001",
+                     "decline_flow_type": "Inquiry",
+                     "decline_flow_version": "ReasonPicker"
+                    },
+                    "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                   },
+                   "messageToAirbnbInput": null,
+                   "messageToGuestInput": {
+                    "__typename": "MessageInput",
+                    "isRequired": true,
+                    "minimumNumberOfCharacters": null,
+                    "subtitleRichText": {
+                     "__typename": "HrdRichText",
+                     "text": "Write a personal note to the guest letting them know why you’re unable to host. This can help guests understand and encourage them to book another place that fits their needs.",
+                     "hrdLinks": []
+                    },
+                    "title": "Let Sam Guest know why you’re unable to host"
+                   },
+                   "nextStepKey": "reviewPetsDeclineRtbStep"
+                  }
+                 },
+                 {
+                  "__typename": "HrdDeclineRtbTuple",
+                  "dismissLoggingData": {
+                   "__typename": "LoggingEventData",
+                   "loggingId": "host_reservation_details.modal.decline_message.dismiss",
+                   "eventData": {
+                    "decline_reason": null,
+                    "step_depth": null,
+                    "decline_step": "MessageDeclineRtbStep",
+                    "listing_id": 1000000000000000000,
+                    "host_reservation_code": "3000000001",
+                    "decline_flow_type": "Inquiry",
+                    "decline_flow_version": "ReasonPicker"
+                   },
+                   "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                  },
+                  "key": "messageForTooManyGuestsDeclineRtbStep",
+                  "step": {
+                   "__typename": "MessageDeclineRtbStep",
+                   "declineButtonLoggingData": {
+                    "__typename": "LoggingEventData",
+                    "loggingId": "host_reservation_details.modal.decline_message.send",
+                    "eventData": {
+                     "decline_reason": null,
+                     "step_depth": null,
+                     "decline_step": "MessageDeclineRtbStep",
+                     "listing_id": 1000000000000000000,
+                     "host_reservation_code": "3000000001",
+                     "decline_flow_type": "Inquiry",
+                     "decline_flow_version": "ReasonPicker"
+                    },
+                    "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                   },
+                   "messageToAirbnbInput": null,
+                   "messageToGuestInput": {
+                    "__typename": "MessageInput",
+                    "isRequired": true,
+                    "minimumNumberOfCharacters": null,
+                    "subtitleRichText": {
+                     "__typename": "HrdRichText",
+                     "text": "Write a personal note to the guest letting them know why you’re unable to host. This can help guests understand and encourage them to book another place that fits their needs.",
+                     "hrdLinks": []
+                    },
+                    "title": "Let Sam Guest know why you’re unable to host"
+                   },
+                   "nextStepKey": "reviewGuestCountDeclineRtbStep"
+                  }
+                 },
+                 {
+                  "__typename": "HrdDeclineRtbTuple",
+                  "dismissLoggingData": {
+                   "__typename": "LoggingEventData",
+                   "loggingId": "host_reservation_details.modal.decline_message.dismiss",
+                   "eventData": {
+                    "decline_reason": null,
+                    "step_depth": null,
+                    "decline_step": "MessageDeclineRtbStep",
+                    "listing_id": 1000000000000000000,
+                    "host_reservation_code": "3000000001",
+                    "decline_flow_type": "Inquiry",
+                    "decline_flow_version": "ReasonPicker"
+                   },
+                   "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                  },
+                  "key": "messageAirbnbAndGuestDeclineRtbStep",
+                  "step": {
+                   "__typename": "MessageDeclineRtbStep",
+                   "declineButtonLoggingData": {
+                    "__typename": "LoggingEventData",
+                    "loggingId": "host_reservation_details.modal.decline_message.send",
+                    "eventData": {
+                     "decline_reason": null,
+                     "step_depth": null,
+                     "decline_step": "MessageDeclineRtbStep",
+                     "listing_id": 1000000000000000000,
+                     "host_reservation_code": "3000000001",
+                     "decline_flow_type": "Inquiry",
+                     "decline_flow_version": "ReasonPicker"
+                    },
+                    "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                   },
+                   "messageToAirbnbInput": {
+                    "__typename": "MessageInput",
+                    "isRequired": true,
+                    "minimumNumberOfCharacters": 30,
+                    "subtitleRichText": {
+                     "__typename": "HrdRichText",
+                     "text": "Please share more details about your choice to decline. Remember, declining a trip based on a guest’s identity may violate our %{non_discrimination_policy_link_start}non-discrimination policy%{non_discrimination_policy_link_end}.",
+                     "hrdLinks": [
+                      {
+                       "__typename": "HrdLink",
+                       "action": {
+                        "__typename": "NavigateToUrl",
+                        "url": "/help/article/2867",
+                        "loggingData": null,
+                        "htmlTarget": "BLANK"
+                       },
+                       "linkStartDelimiter": "%{non_discrimination_policy_link_start}",
+                       "linkEndDelimiter": "%{non_discrimination_policy_link_end}"
+                      }
+                     ]
+                    },
+                    "title": "What else would you like Airbnb to know?"
+                   },
+                   "messageToGuestInput": {
+                    "__typename": "MessageInput",
+                    "isRequired": false,
+                    "minimumNumberOfCharacters": null,
+                    "subtitleRichText": {
+                     "__typename": "HrdRichText",
+                     "text": "Optionally, you can write the guest a note to help them understand why you’re unable to host them.",
+                     "hrdLinks": []
+                    },
+                    "title": "Let Sam Guest know why you’re unable to host"
+                   },
+                   "nextStepKey": null
+                  }
+                 },
+                 {
+                  "__typename": "HrdDeclineRtbTuple",
+                  "dismissLoggingData": {
+                   "__typename": "LoggingEventData",
+                   "loggingId": "host_reservation_details.modal.post_decline_settings.dismiss",
+                   "eventData": {
+                    "decline_reason": null,
+                    "step_depth": null,
+                    "decline_step": "ReviewDeclineRtbStep",
+                    "listing_id": 1000000000000000000,
+                    "host_reservation_code": "3000000001",
+                    "decline_flow_type": "Inquiry",
+                    "decline_flow_version": "ReasonPicker"
+                   },
+                   "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                  },
+                  "key": "reviewTripLengthDeclineRtbStep",
+                  "step": {
+                   "__typename": "ReviewDeclineRtbStep",
+                   "buttonAction": {
+                    "__typename": "NavigateToUrl",
+                    "url": "/manage-your-space/1000000000000000001/pricing-and-availability#trip-length",
+                    "loggingData": {
+                     "__typename": "LoggingEventData",
+                     "loggingId": "host_reservation_details.modal.post_decline_settings.review_setting",
+                     "eventData": {
+                      "decline_reason": null,
+                      "step_depth": null,
+                      "decline_step": "ReviewDeclineRtbStep",
+                      "listing_id": 1000000000000000000,
+                      "host_reservation_code": "3000000001",
+                      "decline_flow_type": "Inquiry",
+                      "decline_flow_version": "ReasonPicker"
+                     },
+                     "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                    },
+                    "htmlTarget": null
+                   },
+                   "buttonText": "Review trip length",
+                   "listingId": null,
+                   "subtitle": "Please take a moment to review your trip length settings. Keeping your house rules up to date helps to ensure future guests meet your requirements.",
+                   "title": "The request was declined",
+                   "tripLengthSetting": null
+                  }
+                 },
+                 {
+                  "__typename": "HrdDeclineRtbTuple",
+                  "dismissLoggingData": {
+                   "__typename": "LoggingEventData",
+                   "loggingId": "host_reservation_details.modal.post_decline_settings.dismiss",
+                   "eventData": {
+                    "decline_reason": null,
+                    "step_depth": null,
+                    "decline_step": "ReviewDeclineRtbStep",
+                    "listing_id": 1000000000000000000,
+                    "host_reservation_code": "3000000001",
+                    "decline_flow_type": "Inquiry",
+                    "decline_flow_version": "ReasonPicker"
+                   },
+                   "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                  },
+                  "key": "reviewPriceDeclineRtbStep",
+                  "step": {
+                   "__typename": "ReviewDeclineRtbStep",
+                   "buttonAction": {
+                    "__typename": "NavigateToUrl",
+                    "url": "/multicalendar/1000000000000000001",
+                    "loggingData": {
+                     "__typename": "LoggingEventData",
+                     "loggingId": "host_reservation_details.modal.post_decline_settings.review_setting",
+                     "eventData": {
+                      "decline_reason": null,
+                      "step_depth": null,
+                      "decline_step": "ReviewDeclineRtbStep",
+                      "listing_id": 1000000000000000000,
+                      "host_reservation_code": "3000000001",
+                      "decline_flow_type": "Inquiry",
+                      "decline_flow_version": "ReasonPicker"
+                     },
+                     "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                    },
+                    "htmlTarget": null
+                   },
+                   "buttonText": "Review pricing",
+                   "listingId": null,
+                   "subtitle": "Please take a moment to review your pricing details. Keeping this info up to date helps to ensure future guests meet your requirements.",
+                   "title": "The request was declined",
+                   "tripLengthSetting": null
+                  }
+                 },
+                 {
+                  "__typename": "HrdDeclineRtbTuple",
+                  "dismissLoggingData": {
+                   "__typename": "LoggingEventData",
+                   "loggingId": "host_reservation_details.modal.post_decline_settings.dismiss",
+                   "eventData": {
+                    "decline_reason": null,
+                    "step_depth": null,
+                    "decline_step": "ReviewDeclineRtbStep",
+                    "listing_id": 1000000000000000000,
+                    "host_reservation_code": "3000000001",
+                    "decline_flow_type": "Inquiry",
+                    "decline_flow_version": "ReasonPicker"
+                   },
+                   "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                  },
+                  "key": "reviewPetsDeclineRtbStep",
+                  "step": {
+                   "__typename": "ReviewDeclineRtbStep",
+                   "buttonAction": {
+                    "__typename": "NavigateToUrl",
+                    "url": "/manage-your-space/1000000000000000001/policies-and-rules#house-rules",
+                    "loggingData": {
+                     "__typename": "LoggingEventData",
+                     "loggingId": "host_reservation_details.modal.post_decline_settings.review_setting",
+                     "eventData": {
+                      "decline_reason": null,
+                      "step_depth": null,
+                      "decline_step": "ReviewDeclineRtbStep",
+                      "listing_id": 1000000000000000000,
+                      "host_reservation_code": "3000000001",
+                      "decline_flow_type": "Inquiry",
+                      "decline_flow_version": "ReasonPicker"
+                     },
+                     "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                    },
+                    "htmlTarget": null
+                   },
+                   "buttonText": "Review pet settings",
+                   "listingId": null,
+                   "subtitle": "Please take a moment to review your pet settings. Keeping your house rules up to date helps ensure future guests meet your requirements.",
+                   "title": "The request was declined",
+                   "tripLengthSetting": null
+                  }
+                 },
+                 {
+                  "__typename": "HrdDeclineRtbTuple",
+                  "dismissLoggingData": {
+                   "__typename": "LoggingEventData",
+                   "loggingId": "host_reservation_details.modal.post_decline_settings.dismiss",
+                   "eventData": {
+                    "decline_reason": null,
+                    "step_depth": null,
+                    "decline_step": "ReviewDeclineRtbStep",
+                    "listing_id": 1000000000000000000,
+                    "host_reservation_code": "3000000001",
+                    "decline_flow_type": "Inquiry",
+                    "decline_flow_version": "ReasonPicker"
+                   },
+                   "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                  },
+                  "key": "reviewGuestCountDeclineRtbStep",
+                  "step": {
+                   "__typename": "ReviewDeclineRtbStep",
+                   "buttonAction": {
+                    "__typename": "NavigateToUrl",
+                    "url": "/hosting/listings/editor/1000000000000000001/details/number-of-guests",
+                    "loggingData": {
+                     "__typename": "LoggingEventData",
+                     "loggingId": "host_reservation_details.modal.post_decline_settings.review_setting",
+                     "eventData": {
+                      "decline_reason": null,
+                      "step_depth": null,
+                      "decline_step": "ReviewDeclineRtbStep",
+                      "listing_id": 1000000000000000000,
+                      "host_reservation_code": "3000000001",
+                      "decline_flow_type": "Inquiry",
+                      "decline_flow_version": "ReasonPicker"
+                     },
+                     "eventDataSchemaName": "HostReservationDetails.v1.RtbDeclineContext"
+                    },
+                    "htmlTarget": null
+                   },
+                   "buttonText": "Review number of guests",
+                   "listingId": null,
+                   "subtitle": "Please take a moment to review your settings for the number of guests allowed. Keeping your house rules up to date helps ensure future guests meet your requirements.",
+                   "title": "The request was declined",
+                   "tripLengthSetting": null
+                  }
+                 }
+                ]
+               },
+               "inviteToBookAction": {
+                "__typename": "NavigateToHrdDeclineRtb"
+               },
+               "style": null,
+               "title": "Decline"
+              }
+             ]
+            }
+           ],
+           "linkButton": null
+          }
+         ],
+         "airbnbOrg": null,
+         "seamlessEntryAlert": null
+        }
+       }
+      ]
+     }
+    }
+   }
+  }
+ }
+}

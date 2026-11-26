@@ -1,10 +1,11 @@
 // A fake Airbnb host website for tests/e2e/airbnb-sync-e2e.mjs (the app points at it with AIRBNB_BASE_URL). Shaped like
 // airbnb.com where the app relies on it: /login (one big "Sign in" button sets the session cookie), /account-settings
 // (signed-in marker, else redirect to /login), /hosting/messages and /hosting/messages/<thread> (pages that load their
-// data from /api/v3/… JSON, the way Airbnb's pages do; the thread page has a message box and a Send button that posts
-// to /api/v3/CreateMessage), /hosting/reservations/<upcoming | currently-hosting | canceled> (reservation lists from
+// data from /api/v3/… JSON, the way Airbnb's pages do; the thread page's compose bar is built like the real one, an
+// editable box and "Send quick reply" before Send, which posts to /api/v3/CreateMessage; an inquiry thread also loads
+// its reservation panel, /api/v3/HostReservationDetailsQuery), /hosting/reservations/<upcoming | currently-hosting | canceled> (reservation lists from
 // /api/v3/ReservationsList; a thread's data also shows its booking), /hosting/listings (2 listings at a time, more when
-// scrolled to the end). Test controls: POST /_test/thread, /_test/guest {threadId, text} (a guest writes), /_test/host,
+// scrolled to the end). Test controls: POST /_test/thread {threadId, guestId, guestName, listingId?, summary?, trip?}, /_test/guest {threadId, text} (a guest writes), /_test/host,
 // /_test/reservation (add or change a booking), /_test/listing (add or change a listing), GET /_test/sent (what the
 // host sent), GET /_test/requests (data requests so far), POST /_test/signout (every session is signed out).
 import http from "http";
@@ -53,13 +54,30 @@ export function startFakeAirbnb(port) {
     account: { __typename: "MessageThreadParticipant", accountId: m.senderId, accountType: "user" },
     hydratedContent: { __typename: "MessageContent", content: { body: m.body } },
   });
+  // As a real host thread (26 Nov 2026): names in enrichedParticipantInfo, the listing in the stay_listing_ids tag, and
+  // Airbnb's one-line summary ("Inquiry · Nov 27 – 28 · best tent").
+  const participantNode = (id, name, role) => ({ node: { __typename: "UserMessageThreadParticipantV2", accountId: id, roleDescription: role,
+    enrichedParticipantInfo: { __typename: "EnrichedParticipantInfo", name, threadDisplayName: `${name} · ${role}` } } });
   const threadNode = (t, all) => ({
     __typename: "MessageThread", id: gid(`MessageThread:${t.id}`),
-    participants: { edges: [
-      { node: { __typename: "MessageThreadParticipant", accountId: HOST_ID, displayName: "Host Hana" } },
-      { node: { __typename: "MessageThreadParticipant", accountId: t.guest.id, displayName: t.guest.name } }] },
+    participants: { edges: [participantNode(HOST_ID, "Host Hana", "Host"), participantNode(t.guest.id, t.guest.name, "Booker")] },
+    ...(t.listingId ? { userThreadTags: [{ __typename: "UserThreadTag", userThreadTagName: "stay_listing_ids", additionalValues: [t.listingId] },
+      { __typename: "UserThreadTag", userThreadTagName: "hosting", additionalValues: [] }] } : {}),
+    ...(t.summary ? { inboxDescription: { __typename: "MessagingText", accessibilityText: t.summary } } : {}),
     messages: { edges: (all ? t.messages : t.messages.slice(-1)).map((m) => ({ node: node(m) })) },
   });
+  // The reservation panel beside an inquiry, as HostReservationDetailsQuery's header: its words, and the dates only on
+  // its actions (the "Special offer" button), as on the real page.
+  const tripHeader = (trip) => ({ data: { presentation: { hostReservationDetailsV2: { sectionConfiguration: { rootPlacement: [{
+    __typename: "SectionDataContainer", sectionId: "HEADER_SECTION", sectionData: { __typename: "HrdHeaderSection", reservationDetails: {
+      __typename: "HrdHeaderReservationDetails", reservationStatus: trip.status, tripDatesAndNightsCountText: trip.dates,
+      guestCountAndPriceText: trip.guestsPrice, listingDescription: trip.listing },
+      callsToAction: trip.checkIn ? [{ __typename: "HrdHeaderCallToAction", buttonRows: [{ __typename: "HrdButtonRow", buttons: [
+        { __typename: "HrdButton", action: { __typename: "NavigateToHrdPreApproveInquiry", url: "/hosting/reservations/thread" } },
+        { __typename: "HrdButton", action: { __typename: "OpenSendSpecialOfferModalAction", checkInDate: trip.checkIn, checkOutDate: trip.checkOut } }] }] }] : [] } }] } } } } });
+  // Real Airbnb stores a sent text with a blank line between paragraphs as two, and its answer to a send may not carry
+  // the new message (POST /_test/send-without-id {on}).
+  let sendWithoutId = false;
 
   const signedIn = (req) => (req.headers.cookie ?? "").includes(`fake_abnb=v${sessionVersion}`);
   const html = (res, body) => { res.writeHead(200, { "content-type": "text/html" }); res.end(`<!doctype html><html><body>${body}</body></html>`); };
@@ -73,7 +91,8 @@ export function startFakeAirbnb(port) {
     // ── test controls ──
     if (p === "/_test/thread" && req.method === "POST") {
       const b = await readBody(req);
-      threads.set(String(b.threadId), { id: String(b.threadId), guest: { id: String(b.guestId), name: b.guestName }, messages: [] });
+      threads.set(String(b.threadId), { id: String(b.threadId), guest: { id: String(b.guestId), name: b.guestName }, messages: [],
+        listingId: b.listingId ?? null, summary: b.summary ?? null, trip: b.trip ?? null });
       return json(res, { ok: true });
     }
     if (p === "/_test/guest" && req.method === "POST") {
@@ -96,6 +115,10 @@ export function startFakeAirbnb(port) {
       return json(res, listings.get(String(b.id)));
     }
     if (p === "/_test/sent") return json(res, sent);
+    if (p === "/_test/send-without-id" && req.method === "POST") {
+      sendWithoutId = !!(await readBody(req)).on;
+      return json(res, { ok: true });
+    }
     if (p === "/_test/requests") return json(res, requests);
     if (p === "/_test/signout" && req.method === "POST") { sessionVersion++; return json(res, { ok: true }); }
 
@@ -137,13 +160,21 @@ export function startFakeAirbnb(port) {
     if (threadPage) {
       if (!signedIn(req)) return toLogin(res, p);
       const id = decodeURIComponent(threadPage[1]);
-      return html(res, `<h1>Thread</h1><div id=msgs></div>
-        <textarea placeholder="Write a message"></textarea><button aria-label="Send" type="button">Send</button>
+      // The compose bar as on the real page: an editable box (not a textarea), a "Send quick reply" button before Send,
+      // and Send disabled until something is typed. The page also has a search box.
+      return html(res, `<h1>Thread</h1><input id=inbox-query name=inbox_query placeholder="Search all messages"><div id=msgs></div>
+        <div id=message_input role=textbox contenteditable=plaintext-only data-testid=messaging-composebar aria-label="Write a message..."></div>
+        <button type=button aria-label="Send quick reply" data-testid=compose-bar-button-messaging__open_quick_replies>+</button>
+        <button type=button aria-label="Send" data-testid=messaging_compose_bar_send_button disabled>Send</button>
         <script>
           const id=${JSON.stringify(id)};
+          const box=document.getElementById("message_input"), send=document.querySelector("[data-testid=messaging_compose_bar_send_button]");
           fetch("/api/v3/ViaductGetThreadAndDataQuery?id="+encodeURIComponent(id)).then(r=>r.json()).then(d=>{msgs.textContent=d.data.threadData.messageData.messages.length+" messages"});
-          document.querySelector("button").onclick=async()=>{const t=document.querySelector("textarea");const body=t.value;if(!body.trim())return;
-            await fetch("/api/v3/CreateMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({threadId:id,body})});t.value="";};
+          fetch("/api/v3/HostReservationDetailsQuery?id="+encodeURIComponent(id));
+          box.addEventListener("input",()=>{send.disabled=!box.innerText.trim();});
+          document.querySelector("[data-testid=compose-bar-button-messaging__open_quick_replies]").onclick=()=>fetch("/api/v3/QuickRepliesOpened",{method:"POST"});
+          send.onclick=async()=>{const body=box.innerText;if(!body.trim())return;
+            await fetch("/api/v3/CreateMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({threadId:id,body})});box.textContent="";send.disabled=true;};
         </script>`);
     }
     // ── data API ──
@@ -173,11 +204,15 @@ export function startFakeAirbnb(port) {
         return json(res, { data: { threadData: { ...threadNode(t, false), messageData: { messages: t.messages.map(node) },
           ...(booking ? { reservation: reservationNode(booking) } : {}) } } });
       }
+      if (p === "/api/v3/HostReservationDetailsQuery") {
+        const t = threads.get(u.searchParams.get("id"));
+        return json(res, t?.trip ? tripHeader(t.trip) : { data: { presentation: null } });
+      }
       if (p === "/api/v3/CreateMessage" && req.method === "POST") {
         const b = await readBody(req);
-        const m = addMessage(String(b.threadId), HOST_ID, String(b.body));
+        const m = addMessage(String(b.threadId), HOST_ID, String(b.body).replace(/\n\n/g, "\n\n\n"));
         sent.push({ threadId: String(b.threadId), ...m });
-        return json(res, { data: { createMessage: { message: node(m) } } });
+        return json(res, sendWithoutId ? { data: { createMessage: { ok: true } } } : { data: { createMessage: { message: node(m) } } });
       }
       return json(res, { data: null });
     }

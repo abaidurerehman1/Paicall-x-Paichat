@@ -99,6 +99,18 @@ export async function refreshConflicts(userId: string, propertyId: string): Prom
   return newConflicts.length;
 }
 
+/**
+ * Whether any night from checkIn up to checkOut (exclusive) is already taken in the property's calendar: an active
+ * booking or a block (an owner's block or another channel's booking both mean the nights can't be sold).
+ */
+export async function nightsTaken(userId: string, propertyId: string, checkIn: string, checkOut: string): Promise<boolean> {
+  const { rows } = await pool.query(
+    `SELECT 1 FROM reservations WHERE user_id = $1 AND property_id = $2 AND status = ANY($3::text[])
+       AND check_in < $5::date AND check_out > $4::date LIMIT 1`,
+    [userId, propertyId, ACTIVE, checkIn, checkOut]);
+  return rows.length > 0;
+}
+
 function emit(change: ReservationChange) {
   setImmediate(() => reservationEvents.emit("change", change));
 }

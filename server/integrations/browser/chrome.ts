@@ -6,7 +6,7 @@
  *   BROWSER_HEADLESS         "false" to run as a visible window (on a Linux server: on Xvfb's virtual screen, DISPLAY);
  *                            default hidden. Without a screen it runs hidden anyway (runHidden).
  *
- * A session can pass an optional Webshare proxy id for authorized testing; by default every session connects directly.
+ * A session can pass an optional proxy id (browser/proxy.ts: Webshare 1..10 or "tunnel"); by default it connects directly.
  * The proxy is set on that one context (the browser itself is never launched with one) and is never logged.
  *
  * Every page of a session is fenced: it only navigates to the provider's own sites, and requests to this server's
@@ -129,7 +129,7 @@ export async function openSessionContext(opts: {
   storageState?: string | null;
   locale?: string;
   timezoneId?: string;
-  /** Optional Webshare proxy id (1..10) for authorized testing; absent = direct connection. */
+  /** Optional proxy id (browser/proxy.ts: Webshare 1..10 or "tunnel"); absent = direct connection. */
   proxyId?: string | number;
   /** A page outside the allowed sites was refused (the tab stays where it was). */
   onBlockedPage?: (host: string) => void;

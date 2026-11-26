@@ -30,6 +30,7 @@ import { troubleshootingSteps } from "./troubleshoot";
 import { OPEN_STATUSES, addEvent, createTicket, type Ticket } from "../maintenance/tickets";
 import { handleGuestFixReply } from "../maintenance/job";
 import { guestDoorCode } from "../locks/service";
+import { accessWindowOpen } from "../access-window";
 
 export type TriageInput = {
   userId: string;
@@ -214,7 +215,9 @@ export async function triageGuestMessage(input: TriageInput): Promise<{ handled:
   }
 
   if (c.troubleshootFirst && canReply) {
-    const steps = troubleshootingSteps(c.category, { wifiName: property.wifiName, wifiPassword: property.wifiPassword ?? null, appliances: property.appliances });
+    // The Wi-Fi password only for a guest whose stay is close (access-window.ts), like every other private detail.
+    const mayShare = await accessWindowOpen(input.userId, input.reservationId, settings.shareAccessDays);
+    const steps = troubleshootingSteps(c.category, { wifiName: property.wifiName, wifiPassword: mayShare ? property.wifiPassword ?? null : null, appliances: property.appliances });
     const { rows } = await utcQuery(pool,
       `INSERT INTO guest_issues (user_id, conversation_id, property_id, reservation_id, category, urgency, safety_flags, report, status)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'troubleshooting') RETURNING id`,

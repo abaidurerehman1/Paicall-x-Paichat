@@ -62,8 +62,11 @@ export interface BrowserSessionAuth {
   loginUrl: string;
   /** The window only goes to these sites (and their subdomains); other pages are refused. */
   allowedHosts: string[];
-  /** Optional Webshare proxy id for authorized testing; when absent the session connects directly. */
-  proxyId?: string;
+  /**
+   * Optional proxy for every window and session of this provider (browser/proxy.ts: a Webshare id 1..10 or "tunnel");
+   * absent = direct. May be a getter, read on each use. The local real-Chrome sign-in (desktop-login.ts) doesn't use it.
+   */
+  readonly proxyId?: string;
   /** Shown above the live window. */
   instructions?: string;
   /** In the signed-in window, or a session's page: which account is this? null = not signed in. */

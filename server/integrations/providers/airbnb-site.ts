@@ -5,6 +5,7 @@
  */
 import type { Page, Response } from "playwright-core";
 import { hostAllowed } from "../browser/chrome";
+import { getProxy, proxyLabel, proxyReachable } from "../browser/proxy";
 
 /**
  * AIRBNB_BASE_URL (never in production) points everything at a fake Airbnb site for the e2e suite
@@ -35,9 +36,14 @@ export const AIRBNB = {
     '[data-automation="account-settings"], main h1:has-text("Account settings"), main h1:has-text("Personal info"), h1:text-is("Account")',
   /** A sign-in form on the account page: the session is signed out, whatever the address says. */
   signInFormSelector: 'input[type="password"], form[action*="login"], [data-testid="login-pane"], [data-testid="auth-modal"]',
-  /** The message box of an open thread, and its send button. */
-  composerSelector: 'textarea, [contenteditable="true"][role="textbox"]',
-  sendButtonSelector: 'button[aria-label*="Send" i], button[data-testid*="send" i], button[type="submit"]',
+  /**
+   * The message box of an open thread and its Send button (confirmed on a real host thread, 26 Nov 2026: the box is
+   * div#message_input, data-testid "messaging-composebar", contenteditable="plaintext-only"; the button is
+   * data-testid "messaging_compose_bar_send_button", "Send"). Exact names only: the button next to it is "Send quick
+   * reply", and the page also has a search box.
+   */
+  composerSelector: '[data-testid="messaging-composebar"], #message_input, [role="textbox"][contenteditable]:not([contenteditable="false"]), textarea',
+  sendButtonSelector: '[data-testid="messaging_compose_bar_send_button"], button[aria-label="Send" i]',
   /** Airbnb's own sites (country versions included): the live window and sessions stay on these. */
   hosts: AIRBNB_TEST_BASE ? [...REAL_HOSTS, new URL(AIRBNB_TEST_BASE).hostname] : REAL_HOSTS,
 };
@@ -55,6 +61,26 @@ export function sessionUsableHere(storageState: string): boolean {
   } catch {
     return false;
   }
+}
+
+// ── The way to Airbnb ────────────────────────────────────────────────────────────────
+
+/**
+ * AIRBNB_PROXY: the one proxy every Airbnb page goes through (sign-in, sync, replies, the live inbox page), or unset for
+ * a direct connection. "tunnel" = a computer's own internet through an SSH tunnel (browser/proxy.ts), or a Webshare id
+ * 1..10. Always the same one: Airbnb distrusts a session whose address keeps changing.
+ */
+export function airbnbProxyId(): string | undefined {
+  return process.env.AIRBNB_PROXY?.trim() || undefined;
+}
+
+/** null when Airbnb can be reached now; otherwise why not (the tunnel isn't open), for the owner and the logs. */
+export async function airbnbProxyProblem(): Promise<string | null> {
+  const id = airbnbProxyId();
+  if (!id) return null;
+  const proxy = getProxy(id);
+  if (await proxyReachable(proxy)) return null;
+  return `Airbnb is reached through the tunnel ${proxyLabel(proxy)}, which isn't open. Start the tunnel on the computer that provides it.`;
 }
 
 // ── Is the session signed in? ────────────────────────────────────────────────────────

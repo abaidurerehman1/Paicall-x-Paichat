@@ -26,7 +26,7 @@ import { getProperty, updateProperty } from "../../holiday-homes/properties";
 import { AIRBNB, collectData, loadMore, openAndSettle, readPage } from "./airbnb-site";
 import {
   counterpartName, parseAirbnbData, toPropertyFields, toReservationImport,
-  type AirbnbData, type AirbnbListing, type AirbnbMessage, type AirbnbPropertyFields, type AirbnbReservation,
+  type AirbnbData, type AirbnbListing, type AirbnbMessage, type AirbnbPropertyFields, type AirbnbReservation, type AirbnbTrip,
 } from "./airbnb-data";
 
 export const AIRBNB_SOURCE = "airbnb";
@@ -42,6 +42,8 @@ export type AirbnbCursor = {
   hostListsAt?: string | null;
   /** The same, as stored before listings were read (kept so a deploy doesn't reread everything at once). */
   reservationsAt?: string | null;
+  /** Set while Airbnb's proxy (the tunnel) is unreachable and syncing is paused, so that is logged once, not every run. */
+  proxyDown?: boolean;
 };
 
 /** Threads opened per run at most (busiest first): keeps each run short and light on Airbnb. */
@@ -79,7 +81,7 @@ export async function runAirbnbSync(ctx: ProviderContext, page: Page, mode: "ful
     }
   }
 
-  const conversations = await syncConversations(ctx, page, inbox, bookings, { since, answer: !first });
+  const conversations = await syncConversations(ctx, page, inbox, { bookings, properties }, { since, answer: !first });
   const changed = conversations.stored > 0 || bookings.changed || properties.changed;
   return {
     cursor: {
@@ -128,6 +130,12 @@ class AirbnbProperties {
 
   get changed() {
     return this.stats["listings added"] + this.stats["listings completed"] > 0;
+  }
+
+  /** The property already made for an Airbnb listing number, if any (nothing is created). */
+  async known(listingId: string): Promise<string | null> {
+    this.links ??= await linkedProperties(this.ctx.userId, AIRBNB_SOURCE);
+    return this.links.get(listingId) ?? null;
   }
 
   /** The property for an Airbnb listing number: created when new, gaps filled when known. */
@@ -238,7 +246,8 @@ class AirbnbBookings {
 
 // ── Conversations ────────────────────────────────────────────────────────────────────
 
-async function syncConversations(ctx: ProviderContext, page: Page, inbox: InboxRead, bookings: AirbnbBookings, o: { since: Date; answer: boolean }) {
+async function syncConversations(ctx: ProviderContext, page: Page, inbox: InboxRead,
+  { bookings, properties }: { bookings: AirbnbBookings; properties: AirbnbProperties }, o: { since: Date; answer: boolean }) {
   const due = inbox.data.threads
     .filter((t) => !t.lastMessageAt || t.lastMessageAt >= o.since)
     .sort((a, b) => (b.lastMessageAt?.getTime() ?? 0) - (a.lastMessageAt?.getTime() ?? 0))
@@ -252,12 +261,18 @@ async function syncConversations(ctx: ProviderContext, page: Page, inbox: InboxR
     for (const r of detail.reservations) await bookings.save(r);
     const reservationId = await bookings.idFor(thread.reservationCode ?? listed.reservationCode);
     const guestName = counterpartName(thread, me) ?? counterpartName(listed, me);
+    // Without a booking yet (an inquiry), the listing still says which property it is, and Airbnb's summary what trip.
+    const listingId = thread.listingId ?? listed.listingId;
+    const about = {
+      propertyId: reservationId || !listingId ? null : await properties.known(listingId),
+      trip: reservationId ? null : detail.trip ?? summaryOnly(thread.summary ?? listed.summary),
+    };
     const messages = detail.messages
       .filter((m) => (m.threadId ?? listed.id) === listed.id && (!m.at || m.at >= o.since))
       .sort((a, b) => (a.at?.getTime() ?? 0) - (b.at?.getTime() ?? 0));
     for (const m of messages) {
       try {
-        if (await storeMessage(ctx, listed.id, m, { me, guestName, reservationId, answer: o.answer })) stored++;
+        if (await storeMessage(ctx, listed.id, m, { me, guestName, reservationId, ...about, answer: o.answer })) stored++;
       } catch (e: any) {
         await ctx.log("warn", "message.skipped", `Airbnb message ${m.id} not stored: ${e?.message ?? e}`);
       }
@@ -266,8 +281,11 @@ async function syncConversations(ctx: ProviderContext, page: Page, inbox: InboxR
   return { threads: due.length, stored };
 }
 
+/** A trip known only from the inbox's one-line summary (the thread page's panel didn't load). */
+const summaryOnly = (summary: string | null): AirbnbTrip | null => (summary ? { summary, checkIn: null, checkOut: null } : null);
+
 async function storeMessage(ctx: ProviderContext, threadId: string, m: AirbnbMessage,
-  o: { me: string | null; guestName: string | null; reservationId: string | null; answer: boolean }): Promise<boolean> {
+  o: { me: string | null; guestName: string | null; reservationId: string | null; propertyId: string | null; trip: AirbnbTrip | null; answer: boolean }): Promise<boolean> {
   const threadKey = threadKeyOf(AIRBNB_SOURCE, ctx.connectionId, threadId);
   const outbound = !!o.me && m.senderId === o.me;
   // A reply sent from the app whose Airbnb id wasn't caught when sending: the same text is already in the thread.
@@ -279,7 +297,7 @@ async function storeMessage(ctx: ProviderContext, threadId: string, m: AirbnbMes
   const r = await recordGuestMessage({
     userId: ctx.userId, provider: AIRBNB_SOURCE, connectionId: ctx.connectionId, pmsConversationId: threadId, pmsMessageId: m.id,
     direction: outbound ? "outbound" : "inbound", body: m.body, at: m.at ?? undefined,
-    guestName: o.guestName, reservationId: o.reservationId, allowAutoReply: o.answer && fresh,
+    guestName: o.guestName, reservationId: o.reservationId, propertyId: o.propertyId, trip: o.trip, allowAutoReply: o.answer && fresh,
   });
   if (outbound && r.isNew && handledBefore !== "human") {
     await pool.query(`UPDATE conversations SET handled_by = 'ai' WHERE id = $1 AND handled_by = 'human'`, [r.conversationId]);
@@ -292,11 +310,17 @@ async function handledBy(userId: string, threadKey: string): Promise<string | nu
   return rows[0]?.handled_by ?? null;
 }
 
+/**
+ * Whether the app itself sent this text in the thread lately (the reply whose Airbnb id wasn't caught when sending).
+ * Compared with spaces and line breaks evened out: Airbnb stores a sent text its own way (a blank line between
+ * paragraphs came back as two).
+ */
 async function alreadySent(userId: string, threadKey: string, body: string): Promise<boolean> {
   const { rows } = await pool.query(
     `SELECT 1 FROM conversation_messages m JOIN conversations c ON c.id = m.conversation_id
      WHERE c.user_id = $1 AND c.channel = 'pms' AND c.source_id = $2 AND m.direction = 'outbound'
-       AND btrim(m.body) = btrim($3) AND m.occurred_at > now() - interval '2 days' LIMIT 1`,
+       AND regexp_replace(btrim(m.body), '\\s+', ' ', 'g') = regexp_replace(btrim($3), '\\s+', ' ', 'g')
+       AND m.occurred_at > now() - interval '2 days' LIMIT 1`,
     [userId, threadKey, body]);
   return rows.length > 0;
 }
@@ -307,14 +331,21 @@ async function alreadySent(userId: string, threadKey: string, body: string): Pro
 export async function sendAirbnbReply(page: Page, inbox: AirbnbInbox, threadId: string, text: string): Promise<string> {
   const path = inbox === "guest" ? AIRBNB.guestInboxPath : AIRBNB.hostInboxPath;
   await openAndSettle(page, `${path}/${encodeURIComponent(threadId)}`);
-  const box = page.locator(AIRBNB.composerSelector).last();
+  const box = page.locator(AIRBNB.composerSelector).first();
   await box.waitFor({ state: "visible", timeout: 20_000 }).catch(() => {
     throw new Error("Airbnb's message box did not appear in this conversation");
   });
+  // Compared with spaces and line breaks evened out (an editable box may show line breaks its own way).
+  const even = (s: string) => s.replace(/\s+/g, " ").trim();
+  const typed = even(text);
+  const boxText = async () => even(await box.inputValue().catch(() => box.innerText().catch(() => "")));
   await box.click();
-  await box.fill(text);
+  // As typed text (input events the page listens to), in a textarea or Airbnb's editable box alike.
+  await page.keyboard.insertText(text);
+  if ((await boxText()) !== typed) await box.fill(text);
+  if ((await boxText()) !== typed) throw new Error("The reply could not be typed into Airbnb's message box");
   const bodies = await collectData(page, async () => {
-    const button = page.locator(AIRBNB.sendButtonSelector).last();
+    const button = page.locator(AIRBNB.sendButtonSelector).first();
     if (await button.isEnabled({ timeout: 3_000 }).catch(() => false)) await button.click();
     else await box.press("Enter");
     // Airbnb answers the send with the new message (and the box empties).
@@ -323,7 +354,6 @@ export async function sendAirbnbReply(page: Page, inbox: AirbnbInbox, threadId: 
   });
   const sent = parseAirbnbData(bodies).messages.filter((m) => m.body === text.trim()).at(-1);
   if (sent) return sent.id;
-  const left = (await box.inputValue().catch(() => box.innerText().catch(() => ""))).trim();
-  if (left === text.trim()) throw new Error("Airbnb did not accept the message (it is still in the message box)");
+  if ((await boxText()) === typed) throw new Error("Airbnb did not accept the message (it is still in the message box)");
   return `sent-${Date.now()}`;
 }

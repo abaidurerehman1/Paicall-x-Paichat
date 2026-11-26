@@ -1,25 +1,38 @@
 /**
- * Webshare proxy configuration for authorized testing only.
+ * Proxies a browser session can use. Ids:
  *
- * Credentials live in .env as `WEB_SHARE_PROXY_1=host:port:username:password` (1..10). This module is deliberately
- * provider-agnostic: it never imports the integration registry, a provider, or Airbnb code. A browser session gets a
- * proxy only when a caller explicitly passes its id; nothing here rotates on its own, and the app's integrations
- * (including Airbnb) keep their direct connection.
+ *   "1".."10"  Webshare proxies, in .env as `WEB_SHARE_PROXY_1=host:port:username:password`
+ *   "tunnel"   a SOCKS tunnel on this server's own 127.0.0.1:PROXY_TUNNEL_PORT (default 1080), opened from another
+ *              computer with `ssh -R <port> …` so that traffic leaves through that computer's internet. Only this
+ *              server can reach it (sshd binds it to 127.0.0.1); it has no password.
+ *
+ * This module is deliberately provider-agnostic: it never imports the integration registry, a provider, or Airbnb code.
+ * A browser session gets a proxy only when a caller explicitly passes its id; nothing here rotates on its own.
  *
  * Labels and errors use proxyLabel()/redact(): host and port at most, never the username or password.
  */
+import net from "net";
 
 export const PROXY_COUNT = 10;
+export const TUNNEL_PROXY_ID = "tunnel";
 
 export interface ProxyConfig {
-  /** 1..10 */
+  /** 1..10, or "tunnel" */
   id: string;
   host: string;
   port: number;
   /** The server string Playwright expects (no credentials embedded in it). */
   server: string;
-  username: string;
-  password: string;
+  /** Absent for the tunnel. */
+  username?: string;
+  password?: string;
+}
+
+function tunnelProxy(): ProxyConfig {
+  const raw = process.env.PROXY_TUNNEL_PORT?.trim();
+  const port = raw ? Number(raw) : 1080;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PROXY_TUNNEL_PORT must be a port number");
+  return { id: TUNNEL_PROXY_ID, host: "127.0.0.1", port, server: `socks5://127.0.0.1:${port}` };
 }
 
 /** Direct reads are explicit so env-example.test.ts can see every variable the code uses. */
@@ -63,9 +76,10 @@ export function listProxies(): ProxyConfig[] {
     });
 }
 
-/** One proxy by id ("3" / "webshare-3"), for a single browser session. */
+/** One proxy by id ("3" / "webshare-3" / "tunnel"), for a single browser session. */
 export function getProxy(id: string | number): ProxyConfig {
-  const key = String(id).replace(/^webshare-/i, "");
+  const key = String(id).trim().replace(/^webshare-/i, "");
+  if (key.toLowerCase() === TUNNEL_PROXY_ID) return tunnelProxy();
   const spec = rawSpecs()[key]?.trim();
   if (!spec) throw new Error(`Webshare proxy ${key} is not configured in .env`);
   return parseProxy(key, spec);
@@ -73,12 +87,32 @@ export function getProxy(id: string | number): ProxyConfig {
 
 /** Safe to print: id, host and port only. */
 export function proxyLabel(proxy: Pick<ProxyConfig, "id" | "host" | "port">): string {
-  return `webshare-${proxy.id} (${proxy.host}:${proxy.port})`;
+  return proxy.id === TUNNEL_PROXY_ID ? `tunnel (${proxy.host}:${proxy.port})` : `webshare-${proxy.id} (${proxy.host}:${proxy.port})`;
 }
 
 /** Only the fields Playwright's `newContext({ proxy })` accepts. */
-export function playwrightProxy(proxy: ProxyConfig): { server: string; username: string; password: string } {
-  return { server: proxy.server, username: proxy.username, password: proxy.password };
+export function playwrightProxy(proxy: ProxyConfig): { server: string; username?: string; password?: string } {
+  return proxy.username ? { server: proxy.server, username: proxy.username, password: proxy.password } : { server: proxy.server };
+}
+
+/**
+ * Whether the proxy can be used right now. The tunnel exists only while the other computer keeps it open, so it is
+ * asked for a SOCKS greeting: an open port alone isn't enough, because the server keeps the port for a while after
+ * that computer went away (sleep, lost internet), and then nothing answers behind it. A Webshare proxy is a paid
+ * service that is always there and is not probed.
+ */
+export async function proxyReachable(proxy: ProxyConfig, timeoutMs = 3_000): Promise<boolean> {
+  if (proxy.id !== TUNNEL_PROXY_ID) return true;
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: proxy.host, port: proxy.port });
+    const done = (ok: boolean) => { socket.destroy(); resolve(ok); };
+    socket.setTimeout(timeoutMs, () => done(false));
+    socket.once("error", () => done(false));
+    socket.once("close", () => done(false));
+    // SOCKS5 greeting: version 5, one method, "no authentication". A working tunnel answers version 5, method 0.
+    socket.once("connect", () => socket.write(Buffer.from([0x05, 0x01, 0x00])));
+    socket.once("data", (reply) => done(reply.length >= 2 && reply[0] === 0x05 && reply[1] === 0x00));
+  });
 }
 
 /** Strips any configured password (and generic user:pass@host forms) from text before it is shown or logged. */

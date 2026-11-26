@@ -19,6 +19,7 @@ import { connectWithBrowserSession, IntegrationError, platformCredentials } from
 import { ConnectionBrokenError } from "../types";
 import { openSessionContext, VIEWPORT } from "./chrome";
 import { cancelDesktopLogin, closeAllDesktopLogins, desktopLoginEnabled, finishDesktopLogin, isDesktopSession, startDesktopLogin } from "./desktop-login";
+import { getProxy, proxyReachable } from "./proxy";
 
 const SESSION_TTL_MS = 10 * 60_000;
 const MAX_WINDOWS = 3;
@@ -90,6 +91,10 @@ export async function startLiveLogin(userId: string, providerId: string): Promis
   if (sessions.size >= MAX_WINDOWS) throw new IntegrationError(429, "Too many sign-in windows are open right now. Try again in a few minutes.", "LIVE_LOGIN_BUSY");
 
   const auth = p.browserSession;
+  // A tunnel that isn't open would show Chrome's own error page in the window: say what to do instead.
+  if (auth.proxyId !== undefined && !(await proxyReachable(getProxy(auth.proxyId)))) {
+    throw new IntegrationError(503, `${p.name} is reached through a tunnel that isn't open right now. Start the tunnel on the computer that provides it, then connect again.`, "PROXY_UNREACHABLE");
+  }
   let notify = (_host: string) => {};
   const context = await openSessionContext({ allowedHosts: auth.allowedHosts, proxyId: auth.proxyId, onBlockedPage: (host) => notify(host) });
   try {

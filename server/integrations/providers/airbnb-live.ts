@@ -13,12 +13,13 @@
  *
  * Only working connections whose inbox is known (after their first sync) are watched. A page that ends up anywhere but
  * the inbox (signed out, "confirm it's you", Airbnb's access quota) stops its watcher and asks for a sync, whose session
- * check reports it to the owner; nothing here signs in or retries on its own.
+ * check reports it to the owner; nothing here signs in or retries on its own. The page goes through AIRBNB_PROXY like
+ * the rest of Airbnb, and while that proxy (the tunnel) is down no page is kept open; they reopen once it is back.
  */
 import type { BrowserContext, Page, Response } from "playwright-core";
 import { pool } from "../../db";
 import { browserAvailable, hostAllowed, openSessionContext } from "../browser/chrome";
-import { AIRBNB, sessionUsableHere } from "./airbnb-site";
+import { AIRBNB, airbnbProxyId, airbnbProxyProblem, sessionUsableHere } from "./airbnb-site";
 import { parseAirbnbData } from "./airbnb-data";
 import type { AirbnbInbox } from "./airbnb-sync";
 
@@ -51,7 +52,7 @@ class InboxWatcher {
   }
 
   async start(storageState: string) {
-    this.context = await openSessionContext({ allowedHosts: AIRBNB.hosts, storageState });
+    this.context = await openSessionContext({ allowedHosts: AIRBNB.hosts, storageState, proxyId: airbnbProxyId() });
     this.page = await this.context.newPage();
     this.page.on("response", (r) => void this.onResponse(r));
     // Airbnb may push updates over a socket: anything in them that reads as messages counts too.
@@ -168,7 +169,8 @@ async function reconcile() {
   if (reconciling) return;
   reconciling = true;
   try {
-    const wanted = browserAvailable() ? await wantedConnections() : new Map<string, AirbnbInbox>();
+    const usable = browserAvailable() && !(await airbnbProxyProblem());
+    const wanted = usable ? await wantedConnections() : new Map<string, AirbnbInbox>();
     for (const [id, w] of watchers) if (wanted.get(id) !== w.inbox) await w.stop();
     for (const [id, inbox] of wanted) {
       if (watchers.has(id)) continue;

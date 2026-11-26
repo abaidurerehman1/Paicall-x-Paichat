@@ -74,7 +74,7 @@ export function createHolidayHomesRoutes(): Router {
   router.post("/properties/:id/status", wrap(async (req, res) => res.json({ success: true, data: await setPropertyStatus(userIdOf(req), req.params.id, String(req.body?.status ?? "")) })));
   router.post("/properties/:id/archive", wrap(async (req, res) => res.json({ success: true, data: await archiveProperty(userIdOf(req), req.params.id, req.body?.archived !== false) })));
   router.get("/properties/:id/knowledge", wrap(async (req, res) => {
-    res.json({ success: true, data: { text: await propertyKnowledge(userIdOf(req), req.params.id, { includeAccess: req.query.access === "1" }) } });
+    res.json({ success: true, data: { text: await propertyKnowledge(userIdOf(req), req.params.id, req.query.access === "1" ? "stay" : "public") } });
   }));
   router.get("/property-options", wrap(async (req, res) => {
     const ids = typeof req.query.ids === "string" && req.query.ids ? req.query.ids.split(",").slice(0, 200) : undefined;

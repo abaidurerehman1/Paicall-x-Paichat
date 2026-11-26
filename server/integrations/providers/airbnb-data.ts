@@ -21,6 +21,18 @@ export type AirbnbThread = {
   participants: { id: string; name: string | null }[];
   /** The booking this conversation is about, when Airbnb shows it. */
   reservationCode: string | null;
+  /** The listing it is about (Airbnb's "stay_listing_ids" tag), also for an inquiry, which has no booking yet. */
+  listingId: string | null;
+  /** Airbnb's one-line summary of it, e.g. "Inquiry · Nov 27 – 28 · best tent". */
+  summary: string | null;
+};
+
+/** The trip a guest asks about or booked, as an open thread shows it (dates when Airbnb gives them as dates). */
+export type AirbnbTrip = {
+  /** Airbnb's own words, e.g. "Inquiry · Nov 27 – 28 (1 night) · 1 guest · $14.34 · best tent". */
+  summary: string | null;
+  checkIn: string | null;
+  checkOut: string | null;
 };
 
 export type AirbnbReservationStatus = "inquiry" | "pending" | "confirmed" | "cancelled";
@@ -57,6 +69,8 @@ export type AirbnbListing = {
 export type AirbnbData = {
   /** The signed-in account (outgoing messages are the ones it sent). */
   me: string | null;
+  /** On an open thread's page: the booking or inquiry shown beside it (tripOf). */
+  trip: AirbnbTrip | null;
   threads: AirbnbThread[];
   messages: AirbnbMessage[];
   reservations: AirbnbReservation[];
@@ -149,7 +163,60 @@ function asMessage(o: Obj, threadId: string | null): AirbnbMessage | null {
 function participant(o: Obj): { id: string; name: string | null } | null {
   const id = first(o.accountId, o.userId, typeOf(o) === "User" ? idOf(o, ["rawId"]) : null);
   if (id == null) return null;
-  return { id: String(id), name: text(first(o.displayName, o.preferredName, o.firstName, o.name, o.smartName), 200) };
+  // A real thread's participant keeps the name in enrichedParticipantInfo (confirmed 26 Nov 2026).
+  const info = isObj(o.enrichedParticipantInfo) ? o.enrichedParticipantInfo : {};
+  return { id: String(id), name: text(first(info.name, o.displayName, o.preferredName, o.firstName, o.name, o.smartName), 200) };
+}
+
+/** Airbnb's display text with its typographic spaces (thin, no-break: "Nov 27 – 28") as plain ones. */
+function plainText(v: unknown, max: number): string | null {
+  const t = text(v, max);
+  return t ? t.replace(/[\u00a0\u2000-\u200a\u202f\u205f\u3000]/g, " ").replace(/[\u200b-\u200d\ufeff]/g, "") : null;
+}
+
+/** The listing a thread is about, from its tags: { userThreadTagName: "stay_listing_ids", additionalValues: [id] }. */
+function threadListingId(o: Obj): string | null {
+  const tags = Array.isArray(o.userThreadTags) ? o.userThreadTags : [];
+  const tag = tags.find((t: unknown) => isObj(t) && t.userThreadTagName === "stay_listing_ids");
+  const id = Array.isArray(tag?.additionalValues) ? tag.additionalValues[0] : null;
+  return id != null && /^\d+$/.test(String(id)) ? String(id) : null;
+}
+
+/**
+ * The booking or inquiry an open thread page shows beside the conversation: HostReservationDetailsQuery's header
+ * section (confirmed 26 Nov 2026). Its words, e.g. "Inquiry · Nov 27 – 28 (1 night) · 1 guest · $14.34 · best tent",
+ * and its dates, which only its actions carry as dates (the "Special offer" button: checkInDate / checkOutDate).
+ */
+function tripOf(section: Obj): AirbnbTrip | null {
+  if (typeOf(section) !== "HrdHeaderSection") return null;
+  const d = isObj(section.reservationDetails) ? section.reservationDetails : {};
+  const words = [d.reservationStatus, d.tripDatesAndNightsCountText, d.guestCountAndPriceText, d.listingDescription]
+    .map((v) => plainText(v, 120)).filter(Boolean);
+  const dates = findDates(section.callsToAction, 0);
+  if (!words.length && !dates) return null;
+  return { summary: words.length ? words.join(" · ") : null, checkIn: dates?.checkIn ?? null, checkOut: dates?.checkOut ?? null };
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function findDates(v: unknown, depth: number): { checkIn: string; checkOut: string } | null {
+  if (depth > 12) return null;
+  if (Array.isArray(v)) {
+    for (const x of v) {
+      const found = findDates(x, depth + 1);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (!isObj(v)) return null;
+  if (ISO_DAY.test(String(v.checkInDate)) && ISO_DAY.test(String(v.checkOutDate)) && v.checkInDate < v.checkOutDate) {
+    return { checkIn: v.checkInDate, checkOut: v.checkOutDate };
+  }
+  for (const k of Object.keys(v)) {
+    const found = findDates(v[k], depth + 1);
+    if (found) return found;
+  }
+  return null;
 }
 
 function addParticipant(thread: AirbnbThread, p: { id: string; name: string | null }) {
@@ -313,6 +380,7 @@ function mergeListing(a: AirbnbListing, b: AirbnbListing): AirbnbListing {
 /** Everything the given responses say (several responses: later ones add to earlier ones). */
 export function parseAirbnbData(responses: unknown[]): AirbnbData {
   let me: string | null = null;
+  let trip: AirbnbTrip | null = null;
   const threads = new Map<string, AirbnbThread>();
   const messages = new Map<string, AirbnbMessage>();
   const reservations = new Map<string, AirbnbReservation>();
@@ -325,14 +393,17 @@ export function parseAirbnbData(responses: unknown[]): AirbnbData {
     const t = typeOf(v);
     if (!me && t === "Viewer") me = decodeGlobalId(v.id)?.raw ?? null;
     if (!me && isObj(v.viewer?.user) && v.viewer.user.id != null) me = decodeGlobalId(v.viewer.user.id)?.raw ?? String(v.viewer.user.id);
+    trip ??= tripOf(v);
 
     let current = thread;
     const isThread = !!t && THREAD_TYPES.test(t);
     if (isThread) {
       const id = idOf(v, ["threadId", "rawId"]);
       if (id) {
-        current = threads.get(id) ?? { id, lastMessageAt: null, participants: [], reservationCode: null };
+        current = threads.get(id) ?? { id, lastMessageAt: null, participants: [], reservationCode: null, listingId: null, summary: null };
         threads.set(id, current);
+        current.listingId ??= threadListingId(v);
+        current.summary ??= plainText(isObj(v.inboxDescription) ? v.inboxDescription.accessibilityText : null, 200);
         const last = toDate(first(v.mostRecentMessageAtMs, v.mostRecentMessageAt, v.lastMessageAt, v.updatedAtMs, v.updatedAt));
         if (last && (!current.lastMessageAt || last > current.lastMessageAt)) current.lastMessageAt = last;
       }
@@ -363,7 +434,7 @@ export function parseAirbnbData(responses: unknown[]): AirbnbData {
     for (const k of Object.keys(v)) if (k !== "__typename") visit(v[k], current, depth + 1);
   };
   for (const r of responses) visit(r, null, 0);
-  return { me, threads: [...threads.values()], messages: [...messages.values()], reservations: [...reservations.values()], listings: [...listings.values()] };
+  return { me, trip, threads: [...threads.values()], messages: [...messages.values()], reservations: [...reservations.values()], listings: [...listings.values()] };
 }
 
 /** The other person in a thread (the guest, for a host). */

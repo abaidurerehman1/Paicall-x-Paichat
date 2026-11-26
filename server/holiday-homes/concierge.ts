@@ -28,6 +28,7 @@ import { getProperty, HolidayHomesError } from "./properties";
 import { getHolidayHomesSettings } from "./settings";
 import { sendToGuest } from "./guest-channel";
 import { guestDoorCode } from "./locks/service";
+import { inAccessWindow, localToday } from "./access-window";
 import {
   CONCIERGE_MESSAGES, CONCIERGE_MESSAGE_LABEL, POLICY_TOPIC_LABEL, isDueNow, isWifiQuestion, looksEnglish, messageDueAt, policyRequest, renderTemplate,
   type ConciergeMessage,
@@ -298,10 +299,8 @@ export async function conciergeReply(input: { userId: string; conversationId: st
 
   if (isWifiQuestion(input.text) && r && ["confirmed", "pending"].includes(r.status)) {
     const p = await getProperty(input.userId, input.propertyId, { secrets: true });
-    const zone = p.timezone || "UTC";
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date());
-    const daysToArrival = Math.round((Date.parse(r.check_in_s) - Date.parse(today)) / 86_400_000);
-    const mayShare = daysToArrival <= settings.shareAccessDays && r.check_out_s >= today;
+    // The same rule as every private detail (access-window.ts): a confirmed stay that is close.
+    const mayShare = inAccessWindow({ status: r.status, check_in: r.check_in_s, check_out: r.check_out_s }, localToday(p.timezone || "UTC"), settings.shareAccessDays);
     if (p.wifiName && p.wifiPassword && mayShare) {
       await say(`The Wi-Fi network is "${p.wifiName}" and the password is "${p.wifiPassword}".`, "wifi");
       return true;

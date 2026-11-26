@@ -32,9 +32,14 @@ try {
   ok((r.s === 200 || r.s === 201) && VILLA, "Villa Palm is added with its owner, times and Wi-Fi", r.d);
   r = await call("PATCH", `${H}/properties/${VILLA}`, TA, { houseRules: "No parties. Quiet after 10 pm." });
   ok(r.s === 200, "house rules are added", r.d);
-  r = await call("GET", `${H}/properties/${VILLA}/knowledge`, TA);
+  r = await call("GET", `${H}/properties/${VILLA}/knowledge?access=1`, TA);
   const know = JSON.stringify(r.d.data ?? "");
-  ok(r.s === 200 && know.includes("PalmGuest") && know.includes("No parties"), "the guest AI is told the Wi-Fi and the house rules", know.slice(0, 300));
+  ok(r.s === 200 && know.includes("PalmGuest") && know.includes("sunny2026") && know.includes("Lockbox") && know.includes("No parties"),
+    "during a confirmed stay the guest AI is told the Wi-Fi, the access details and the house rules", know.slice(0, 300));
+  r = await call("GET", `${H}/properties/${VILLA}/knowledge`, TA);
+  const publicKnow = JSON.stringify(r.d.data ?? "");
+  ok(r.s === 200 && publicKnow.includes("No parties") && !publicKnow.includes("PalmGuest") && !publicKnow.includes("sunny2026") && !publicKnow.includes("Lockbox"),
+    "before that (an inquiry, a stay further away) only the public details: no Wi-Fi, no access details", publicKnow.slice(0, 300));
   const OLD = (await call("POST", `${H}/properties`, TA, { name: "Old Studio", ownerId: OWNER })).d.data?.id;
   r = await call("POST", `${H}/properties/${OLD}/archive`, TA, { archived: true });
   const listed = async (qs = "") => ((await call("GET", `${H}/properties${qs}`, TA)).d.data ?? []).map((p) => p.id);
