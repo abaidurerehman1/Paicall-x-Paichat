@@ -214,8 +214,8 @@ function Composer({ conv, people, onTyping }: { conv: ConversationDetail; people
   const disabled = send.isPending || (needTemplate ? !template : !text.trim());
 
   return (
-    <div className="border-t border-border p-3" data-testid="composer">
-      <div className="mb-2 flex flex-wrap items-center gap-1">
+    <div className="border-t border-border px-3 py-2" data-testid="composer">
+      <div className="mb-1.5 flex flex-wrap items-center gap-1">
         <Button size="sm" variant={mode === "reply" ? "default" : "ghost"} disabled={!canReply} onClick={() => setMode("reply")} data-testid="tab-reply">Reply</Button>
         <Button size="sm" variant={mode === "note" ? "default" : "ghost"} onClick={() => setMode("note")} data-testid="tab-note"><StickyNote className="mr-1 h-3.5 w-3.5" />Note</Button>
         <div className="ml-auto flex gap-1">
@@ -234,42 +234,43 @@ function Composer({ conv, people, onTyping }: { conv: ConversationDetail; people
       </div>
       {!canReply && <p className="mb-2 text-xs text-muted-foreground">{CHANNELS[conv.channel]?.label ?? conv.channel} conversations cannot be answered with a message; add a note for your team.</p>}
       {mode === "reply" && conv.channel === "email" && <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" className="mb-2" />}
-      {needTemplate && mode === "reply" ? (
-        <div className="space-y-2 rounded-md border border-border p-2">
-          <p className="text-xs text-muted-foreground">More than 24 hours since the customer last wrote: WhatsApp only allows an approved template.</p>
-          <Select value={template || undefined} onValueChange={setTemplate}>
-            <SelectTrigger><SelectValue placeholder={templateList.length ? "Choose a template" : "No approved templates"} /></SelectTrigger>
-            <SelectContent>{templateList.map((t) => <SelectItem key={`${t.name}-${t.language}`} value={t.name}>{t.name}{t.language ? ` (${t.language})` : ""}</SelectItem>)}</SelectContent>
-          </Select>
-          <Button size="sm" variant="ghost" onClick={() => setNeedTemplate(false)}>Back to text</Button>
-        </div>
-      ) : (
-        <div className="relative">
-          {(cannedMatches.length > 0 || peopleMatches.length > 0) && (
-            <div className="absolute bottom-full left-0 z-10 mb-1 w-72 rounded-md border border-border bg-popover p-1 shadow-md">
-              {cannedMatches.map((c) => <button key={c.id} className="block w-full truncate rounded px-2 py-1 text-left text-sm hover:bg-muted" onClick={() => setText(c.body)}>/{c.shortcut ?? ""} {c.title}</button>)}
-              {peopleMatches.map((p) => (
-                <button key={p.id} className="block w-full truncate rounded px-2 py-1 text-left text-sm hover:bg-muted" data-testid={`mention-${p.id}`}
-                  onClick={() => { setText(text.replace(/@[\w.-]*$/, `@${p.name} `)); setMentions((m) => (m.some((x) => x.id === p.id) ? m : [...m, p])); area.current?.focus(); }}>
-                  @{p.name}
-                </button>
-              ))}
-            </div>
-          )}
-          <Textarea
-            ref={area}
-            rows={3}
-            value={text}
-            onChange={(e) => { setText(e.target.value); if (mode === "reply") onTyping(); }}
-            onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !disabled) { e.preventDefault(); send.mutate(); } }}
-            placeholder={mode === "note" ? "Internal note: only your team sees it. Type @ to mention someone." : `Reply on ${CHANNELS[conv.channel]?.label ?? conv.channel}… (/ for saved replies, Ctrl+Enter to send)`}
-            className={mode === "note" ? "border-amber-500/50 bg-amber-500/5" : ""}
-            data-testid="input-composer"
-          />
-        </div>
-      )}
-      <div className="mt-2 flex justify-end">
-        <Button onClick={() => send.mutate()} disabled={disabled} data-testid="button-send">
+      {/* The message box and Send side by side, so the messages above keep the height. */}
+      <div className="flex items-end gap-2">
+        {needTemplate && mode === "reply" ? (
+          <div className="min-w-0 flex-1 space-y-2 rounded-md border border-border p-2">
+            <p className="text-xs text-muted-foreground">More than 24 hours since the customer last wrote: WhatsApp only allows an approved template.</p>
+            <Select value={template || undefined} onValueChange={setTemplate}>
+              <SelectTrigger><SelectValue placeholder={templateList.length ? "Choose a template" : "No approved templates"} /></SelectTrigger>
+              <SelectContent>{templateList.map((t) => <SelectItem key={`${t.name}-${t.language}`} value={t.name}>{t.name}{t.language ? ` (${t.language})` : ""}</SelectItem>)}</SelectContent>
+            </Select>
+            <Button size="sm" variant="ghost" onClick={() => setNeedTemplate(false)}>Back to text</Button>
+          </div>
+        ) : (
+          <div className="relative min-w-0 flex-1">
+            {(cannedMatches.length > 0 || peopleMatches.length > 0) && (
+              <div className="absolute bottom-full left-0 z-10 mb-1 w-72 rounded-md border border-border bg-popover p-1 shadow-md">
+                {cannedMatches.map((c) => <button key={c.id} className="block w-full truncate rounded px-2 py-1 text-left text-sm hover:bg-muted" onClick={() => setText(c.body)}>/{c.shortcut ?? ""} {c.title}</button>)}
+                {peopleMatches.map((p) => (
+                  <button key={p.id} className="block w-full truncate rounded px-2 py-1 text-left text-sm hover:bg-muted" data-testid={`mention-${p.id}`}
+                    onClick={() => { setText(text.replace(/@[\w.-]*$/, `@${p.name} `)); setMentions((m) => (m.some((x) => x.id === p.id) ? m : [...m, p])); area.current?.focus(); }}>
+                    @{p.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            <Textarea
+              ref={area}
+              rows={2}
+              value={text}
+              onChange={(e) => { setText(e.target.value); if (mode === "reply") onTyping(); }}
+              onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !disabled) { e.preventDefault(); send.mutate(); } }}
+              placeholder={mode === "note" ? "Internal note: only your team sees it. Type @ to mention someone." : `Reply on ${CHANNELS[conv.channel]?.label ?? conv.channel}… (/ for saved replies, Ctrl+Enter to send)`}
+              className={mode === "note" ? "border-amber-500/50 bg-amber-500/5" : ""}
+              data-testid="input-composer"
+            />
+          </div>
+        )}
+        <Button className="shrink-0" onClick={() => send.mutate()} disabled={disabled} data-testid="button-send">
           {send.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : mode === "note" ? <StickyNote className="mr-2 h-4 w-4" /> : <Send className="mr-2 h-4 w-4" />}
           {mode === "note" ? "Add note" : needTemplate ? "Send template" : "Send"}
         </Button>
@@ -322,7 +323,7 @@ export function Thread({ id, me, people, typingName, onTyping, onBack, onShowCon
   const Icon = CHANNELS[conv.channel]?.icon;
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="inbox-thread">
-      <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
         <Button variant="ghost" size="icon" className="lg:hidden" onClick={onBack} aria-label="Back to list"><ArrowLeft className="h-4 w-4" /></Button>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 font-medium">{Icon && <Icon className="h-4 w-4 text-muted-foreground" />}<span className="truncate">{conv.contact.name}</span></div>
@@ -332,15 +333,15 @@ export function Thread({ id, me, people, typingName, onTyping, onBack, onShowCon
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
         <Select value={conv.status} onValueChange={(status) => patch.mutate({ status })}>
-          <SelectTrigger className="h-8 w-[170px]" data-testid="select-thread-status"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-8 w-[150px]" data-testid="select-thread-status"><SelectValue /></SelectTrigger>
           <SelectContent>{Object.entries(STATUS_LABEL).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
         </Select>
         <Select value={conv.handledBy} onValueChange={(v) => handover.mutate(v === "ai" ? "return-to-ai" : "take-over")}>
-          <SelectTrigger className="h-8 w-[130px]" data-testid="select-thread-handler"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-8 w-[120px]" data-testid="select-thread-handler"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="ai">AI handles</SelectItem><SelectItem value="human">Staff handles</SelectItem></SelectContent>
         </Select>
         <Select value={assigneeValue} onValueChange={(v) => patch.mutate({ assignee: v === "none" ? null : { type: v.split(":")[0], id: v.split(":")[1] } })}>
-          <SelectTrigger className="h-8 w-[160px]" data-testid="select-thread-assignee"><SelectValue placeholder="Assign" /></SelectTrigger>
+          <SelectTrigger className="h-8 w-[140px]" data-testid="select-thread-assignee"><SelectValue placeholder="Assign" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="none">Unassigned</SelectItem>
             {people.map((p) => <SelectItem key={`${p.type}:${p.id}`} value={`${p.type}:${p.id}`}>{p.id === me?.id ? `Me (${p.name})` : p.name}</SelectItem>)}

@@ -19,7 +19,8 @@ import { connectWithBrowserSession, IntegrationError, platformCredentials } from
 import { ConnectionBrokenError } from "../types";
 import { openSessionContext, VIEWPORT } from "./chrome";
 import { cancelDesktopLogin, closeAllDesktopLogins, desktopLoginEnabled, finishDesktopLogin, isDesktopSession, startDesktopLogin } from "./desktop-login";
-import { getProxy, proxyReachable } from "./proxy";
+import { proxyProblem } from "./proxy";
+import { ProxyPoolError, proxyForSignIn } from "./proxy-pool";
 
 const SESSION_TTL_MS = 10 * 60_000;
 const MAX_WINDOWS = 3;
@@ -91,12 +92,19 @@ export async function startLiveLogin(userId: string, providerId: string): Promis
   if (sessions.size >= MAX_WINDOWS) throw new IntegrationError(429, "Too many sign-in windows are open right now. Try again in a few minutes.", "LIVE_LOGIN_BUSY");
 
   const auth = p.browserSession;
-  // A tunnel that isn't open would show Chrome's own error page in the window: say what to do instead.
-  if (auth.proxyId !== undefined && !(await proxyReachable(getProxy(auth.proxyId)))) {
-    throw new IntegrationError(503, `${p.name} is reached through a tunnel that isn't open right now. Start the tunnel on the computer that provides it, then connect again.`, "PROXY_UNREACHABLE");
+  // The client's own address for this provider (taken from the pool on their first sign-in), else the platform's.
+  let proxy;
+  try {
+    proxy = await proxyForSignIn(userId, providerId, auth.proxyId);
+  } catch (e) {
+    if (e instanceof ProxyPoolError) throw new IntegrationError(e.status, e.message, "PROXY_POOL_FULL");
+    throw e;
   }
+  // A tunnel that isn't open would show Chrome's own error page in the window: say what to do instead.
+  const problem = await proxyProblem(proxy);
+  if (problem) throw new IntegrationError(503, `${problem} Then connect ${p.name} again.`, "PROXY_UNREACHABLE");
   let notify = (_host: string) => {};
-  const context = await openSessionContext({ allowedHosts: auth.allowedHosts, proxyId: auth.proxyId, onBlockedPage: (host) => notify(host) });
+  const context = await openSessionContext({ allowedHosts: auth.allowedHosts, proxy, onBlockedPage: (host) => notify(host) });
   try {
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);

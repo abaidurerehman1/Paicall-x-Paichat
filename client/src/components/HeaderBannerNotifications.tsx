@@ -4,6 +4,7 @@ import { useLocation } from "wouter";
 import { X, AlertCircle, Sparkles, Clock, CheckCircle, XCircle, Pause, Phone, PhoneOff, PhoneCall, Zap, Bell, Info, AlertTriangle, Gift, Megaphone, CreditCard, Settings, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useLiveNotifications } from "@/hooks/use-live-notifications";
 
 interface BannerNotification {
   id: string;
@@ -89,9 +90,11 @@ export function HeaderBannerNotifications() {
   const { t } = useTranslation();
   const [, setLocation] = useLocation();
 
+  // Refreshed live when notifications change; polled only while the live connection is down.
+  const live = useLiveNotifications();
   const { data: notifications = [], isLoading } = useQuery<BannerNotification[]>({
     queryKey: ["/api/notifications/banner"],
-    refetchInterval: 60000,
+    refetchInterval: live ? false : 60000,
   });
 
   const dismissMutation = useMutation({

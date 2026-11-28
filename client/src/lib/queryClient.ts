@@ -1,5 +1,6 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 import { AuthStorage } from "./auth-storage";
+import { takePrefetched } from "./boot-prefetch";
 
 let isRefreshing = false;
 let refreshPromise: Promise<boolean> | null = null;
@@ -199,7 +200,9 @@ export const getQueryFn: <T>(options: {
       headers["Authorization"] = authHeader;
     }
 
-    let res = await fetch(queryKey.join("/") as string, {
+    const url = queryKey.join("/") as string;
+    // A start-up request the page already made (index.html) is used instead of asking again.
+    let res = (await takePrefetched(url, authHeader)) ?? await fetch(url, {
       headers,
       credentials: "include",
     });
@@ -212,7 +215,7 @@ export const getQueryFn: <T>(options: {
         if (newAuthHeader) {
           headers["Authorization"] = newAuthHeader;
         }
-        res = await fetch(queryKey.join("/") as string, {
+        res = await fetch(url, {
           headers,
           credentials: "include",
         });

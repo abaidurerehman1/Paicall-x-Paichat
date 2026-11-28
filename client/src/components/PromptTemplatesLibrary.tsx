@@ -475,7 +475,7 @@ export default function PromptTemplatesLibrary({ onSelectTemplate, mode = "brows
 
           {/* Pagination Controls */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between pt-4 border-t">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-4 border-t">
               <p className="text-sm text-muted-foreground">
                 Showing {startIndex + 1}-{Math.min(startIndex + ITEMS_PER_PAGE, filteredTemplates.length)} of {filteredTemplates.length} templates
               </p>
@@ -490,7 +490,8 @@ export default function PromptTemplatesLibrary({ onSelectTemplate, mode = "brows
                   <ChevronLeft className="h-4 w-4 mr-1" />
                   Previous
                 </Button>
-                <div className="flex items-center gap-1">
+                {/* Page numbers from tablet width up; on a phone, Previous / Next and the count above are enough. */}
+                <div className="hidden items-center gap-1 sm:flex">
                   {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
                     <Button
                       key={page}

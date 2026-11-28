@@ -16,6 +16,10 @@
 import { useEffect, useState, useRef } from "react";
 import { usePluginRegistry, exposePluginRegistry } from "@/contexts/plugin-registry";
 import { AuthStorage } from "@/lib/auth-storage";
+import { queryClient } from "@/lib/queryClient";
+
+/** A capabilities answer younger than this is reused instead of asking the server again. */
+const CAPABILITIES_FRESH_MS = 10_000;
 
 interface PluginCapabilities {
   capabilities: Record<string, boolean>;
@@ -90,22 +94,19 @@ export function PluginBootstrapper({ children }: { children: React.ReactNode }) 
       setState(prev => ({ ...prev, loading: true }));
       
       try {
-        const headers: Record<string, string> = {};
-        const authHeader = AuthStorage.getAuthHeader();
-        if (authHeader) {
-          headers["Authorization"] = authHeader;
-        }
-        
-        const response = await fetch("/api/plugins/capabilities", {
-          headers,
-          credentials: "include",
-        });
-        
-        if (!response.ok) {
+        let data: { data: PluginCapabilities };
+        try {
+          // Through the shared cache: the same request as usePluginStatus() (and the page's start-up request) is
+          // made once. A cached answer is used only while fresh, so a new login always gets its own plugins.
+          data = await queryClient.fetchQuery<{ data: PluginCapabilities }>({
+            queryKey: ["/api/plugins/capabilities"],
+            staleTime: CAPABILITIES_FRESH_MS,
+          });
+        } catch {
           setState(prev => ({ ...prev, loading: false }));
           isFetchingRef.current = false;
           retryCountRef.current++;
-          
+
           // Stop polling after max retries (auth might not complete)
           if (retryCountRef.current >= MAX_RETRIES) {
             hasLoadedOnceRef.current = true;
@@ -117,7 +118,6 @@ export function PluginBootstrapper({ children }: { children: React.ReactNode }) 
           return;
         }
 
-        const data = await response.json();
         const capabilities: PluginCapabilities = data.data;
         const bundles = capabilities.pluginBundles || {};
 

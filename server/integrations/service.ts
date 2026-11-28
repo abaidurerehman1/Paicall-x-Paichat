@@ -79,9 +79,19 @@ async function providerSettingsRow(providerId: string) {
   return rows[0] ?? null;
 }
 
+/** Every provider's admin settings row, in one query (provider id → row). */
+async function providerSettingsRows(): Promise<Map<string, any>> {
+  const { rows } = await utcQuery(pool, `SELECT * FROM integrations`, []);
+  return new Map(rows.map((r) => [r.provider as string, r]));
+}
+
 /** Client id/secret: admin settings first, then env vars. */
 export async function platformCredentials(p: IntegrationProvider) {
-  const row = await providerSettingsRow(p.id);
+  return credentialsFrom(p, await providerSettingsRow(p.id));
+}
+
+/** platformCredentials() from an already-loaded settings row (null: none saved). */
+function credentialsFrom(p: IntegrationProvider, row: any | null) {
   // Browser-session providers act on a website for the owner: off until the platform admin switches them on, and
   // only usable with a Chrome on this server.
   if (p.browserSession) return { enabled: row?.enabled === true, clientId: null, clientSecret: null, configured: browserAvailable() };
@@ -583,27 +593,28 @@ function connRowOut(c: ConnRow) {
 }
 
 export async function listForUser(userId: string) {
-  const { rows } = await utcQuery(pool, 
-    `SELECT * FROM integration_connections WHERE user_id = $1 AND status <> 'disconnected' ORDER BY connected_at`,
-    [userId],
-  );
-  const providers = await Promise.all(
-    listProviders().map(async (p) => {
-      const creds = await platformCredentials(p);
-      return {
-        id: p.id,
-        name: p.name,
-        description: p.description,
-        category: p.category,
-        auth: authOf(p),
-        credentialFields: p.credentials?.fields.map((f) => ({ key: f.key, label: f.label, secret: Boolean(f.secret), placeholder: f.placeholder ?? null, help: f.help ?? null })) ?? [],
-        instructions: p.credentials?.instructions ?? p.browserSession?.instructions ?? null,
-        available: creds.enabled && creds.configured,
-        connections: rows.filter((r) => r.provider === p.id).map(connRowOut),
-      };
-    }),
-  );
-  return providers;
+  // Two queries in all: the owner's connections and every provider's admin settings.
+  const [{ rows }, settings] = await Promise.all([
+    utcQuery(pool,
+      `SELECT * FROM integration_connections WHERE user_id = $1 AND status <> 'disconnected' ORDER BY connected_at`,
+      [userId],
+    ),
+    providerSettingsRows(),
+  ]);
+  return listProviders().map((p) => {
+    const creds = credentialsFrom(p, settings.get(p.id) ?? null);
+    return {
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      category: p.category,
+      auth: authOf(p),
+      credentialFields: p.credentials?.fields.map((f) => ({ key: f.key, label: f.label, secret: Boolean(f.secret), placeholder: f.placeholder ?? null, help: f.help ?? null })) ?? [],
+      instructions: p.credentials?.instructions ?? p.browserSession?.instructions ?? null,
+      available: creds.enabled && creds.configured,
+      connections: rows.filter((r) => r.provider === p.id).map(connRowOut),
+    };
+  });
 }
 
 async function ownedConn(userId: string, id: string): Promise<ConnRow> {

@@ -167,7 +167,7 @@ export function AppHeader({ showNotifications = true, variant = "user" }: AppHea
               <img
                 src={currentLogo}
                 alt={branding.app_name}
-                className="h-9 w-auto max-w-[150px] object-contain"
+                className="h-8 w-auto max-w-[6rem] object-contain sm:h-9 sm:max-w-[150px]"
               />
             ) : (
               <Zap className="h-6 w-6 text-primary" />
@@ -175,15 +175,17 @@ export function AppHeader({ showNotifications = true, variant = "user" }: AppHea
           </div>
           <Breadcrumbs
             segments={[{ label: pageTitle }]}
-            className="hidden md:flex"
+            className="hidden min-w-0 truncate md:flex"
           />
         </div>
 
-        <div className="flex flex-1 justify-center px-2">
+        {/* Search: an icon on phones, the full box from tablet width. */}
+        <div className="flex min-w-0 flex-1 justify-end px-1 sm:justify-center sm:px-2">
           <button
             type="button"
             onClick={() => setCommandOpen(true)}
-            className="flex w-full max-w-md items-center gap-2 rounded-lg border border-border bg-background/60 px-3 py-1.5 text-sm text-muted-foreground hover-elevate active-elevate-2"
+            aria-label={t("commandPalette.placeholder", "Search anything...")}
+            className="flex items-center gap-2 rounded-lg border border-border bg-background/60 px-2.5 py-1.5 text-sm text-muted-foreground hover-elevate active-elevate-2 sm:w-full sm:max-w-md sm:px-3"
             data-testid="button-open-command-palette"
           >
             <svg
@@ -198,14 +200,14 @@ export function AppHeader({ showNotifications = true, variant = "user" }: AppHea
               <circle cx="11" cy="11" r="8" />
               <path d="m21 21-4.3-4.3" />
             </svg>
-            <span className="flex-1 truncate text-left">{t("commandPalette.placeholder", "Search anything...")}</span>
+            <span className="hidden flex-1 truncate text-left sm:block">{t("commandPalette.placeholder", "Search anything...")}</span>
             <kbd className="hidden shrink-0 rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline">
               ⌘K
             </kbd>
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {workspaceShell && (
             <>
               <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => setAssistantOpen(true)} title="Assistant (Ctrl+J)" data-testid="button-open-assistant">
@@ -221,12 +223,14 @@ export function AppHeader({ showNotifications = true, variant = "user" }: AppHea
               <NotificationBell />
             </>
           )}
+          {/* On phones Help is in the account menu. */}
           <Button
             variant="ghost"
             size="icon"
             onClick={() => window.open(`mailto:support@${  window.location.hostname}`, "_blank")}
             data-testid="button-help"
             title={t("userMenu.help", "Help & Support")}
+            className="hidden sm:inline-flex"
           >
             <HelpCircle className="h-5 w-5" />
           </Button>

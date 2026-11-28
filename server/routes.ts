@@ -113,6 +113,7 @@ import { createConversationsRoutes } from "./routes/conversations-routes";
 import { createInboxRoutes } from "./inbox/routes";
 import { createWhatsAppRoutes } from "./whatsapp/routes";
 import { setupInboxRealtime } from "./inbox/realtime";
+import { setupNotificationsRealtime } from "./notifications/realtime";
 import { setupLiveLoginRealtime } from "./integrations/browser/realtime";
 import { startConversationMaintenance } from "./services/conversations";
 import { createApprovalRoutes, createPublicApprovalRoutes } from "./approvals/routes";
@@ -1900,6 +1901,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // CHT-05: unified inbox (reply, notes, snooze, panel, AI suggestion, canned replies) + realtime socket
   app.use("/api/conversations", routeContext.authenticateHybrid as unknown as import("express").RequestHandler, createInboxRoutes(), createConversationsRoutes());
   setupInboxRealtime(httpServer);
+  setupNotificationsRealtime(httpServer);
   setupLiveLoginRealtime(httpServer);
   // CAL-10: listen to / take over live calls from the browser
   setupLiveCallRealtime(httpServer);
@@ -2169,8 +2171,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   httpServer.on("upgrade", (request, socket, head) => {
     const pathname = request.url?.split("?")[0] || "";
     
-    console.log(`🔌 [Upgrade] Request for: ${request.url}`);
-    console.log(`   Pathname: ${pathname}`);
+    // The path only: query strings carry login tokens (?token=…), which must never reach the logs.
+    console.log(`🔌 [Upgrade] Request for: ${pathname}`);
     
     // Only handle Twilio stream WebSocket upgrades
     if (pathname === "/api/webhooks/twilio/stream") {

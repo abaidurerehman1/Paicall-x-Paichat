@@ -11,6 +11,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { formatDistanceToNow } from "date-fns";
 import { useLocation } from "wouter";
+import { useLiveNotifications } from "@/hooks/use-live-notifications";
 
 interface Notification {
   id: string;
@@ -43,14 +44,16 @@ export function NotificationBell() {
 
   const isNotificationExpanded = (id: string) => expandedNotifications.has(id);
 
+  // Refreshed live when notifications change; polled only while the live connection is down.
+  const live = useLiveNotifications();
   const { data: notifications = [], isLoading } = useQuery<Notification[]>({
     queryKey: ["/api/notifications"],
-    refetchInterval: 30000,
+    refetchInterval: live ? false : 30000,
   });
 
   const { data: unreadData } = useQuery<{ count: number }>({
     queryKey: ["/api/notifications/unread-count"],
-    refetchInterval: 30000,
+    refetchInterval: live ? false : 30000,
   });
 
   const unreadCount = unreadData?.count || 0;

@@ -35,6 +35,7 @@ import { useBranding } from "@/components/BrandingProvider";
 import { TeamAuth } from "@/lib/team-auth";
 import { NAV_GROUPS } from "@/config/navigation";
 import { Badge } from "@/components/ui/badge";
+import { preloadOnIntent } from "@/lib/page-preload";
 
 interface PermissionActions {
   canCreate: boolean;
@@ -412,7 +413,7 @@ export function TeamMemberSidebar() {
                         tooltip={item.label}
                         data-testid={item.testId ?? `link-${item.label.toLowerCase().replace(/\s+/g, "-")}`}
                       >
-                        <Link href={item.url} onClick={handleNavClick}>
+                        <Link href={item.url} onClick={handleNavClick} {...preloadOnIntent(item.url)}>
                           <item.icon className={`h-4 w-4 ${item.iconColor || ""}`} />
                           <span>{item.label}</span>
                         </Link>

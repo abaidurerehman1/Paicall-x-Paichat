@@ -80,13 +80,14 @@ export default function CommandDashboard() {
 
       {!shown.length && <Card className="p-6 text-center text-sm text-muted-foreground">No widgets yet. Use <b>Customize</b> to add some.</Card>}
 
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" data-testid="widget-grid">
+      {/* Columns follow the room left beside the sidebar: one on phones and tablets, two from laptop width. */}
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3" data-testid="widget-grid">
         {shown.map((id, i) => {
           const w = info[id];
           if (!w) return null;
           const res = widgetsRes?.data.widgets[id];
           return (
-            <Card key={id} className={`flex flex-col p-4 ${w.span === 2 ? "md:col-span-2" : ""}`} data-testid={`widget-${id}`}>
+            <Card key={id} className={`flex min-w-0 flex-col p-4 ${w.span === 2 ? "lg:col-span-2" : ""}`} data-testid={`widget-${id}`}>
               <div className="mb-3 flex items-center justify-between gap-2">
                 <Link href={w.link} className="font-semibold hover:underline" data-testid={`widget-link-${id}`}>{w.title}</Link>
                 {editing ? (

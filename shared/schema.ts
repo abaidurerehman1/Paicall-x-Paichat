@@ -2365,8 +2365,37 @@ export const integrationLogs = pgTable("integration_logs", {
   connectionCreatedIdx: index("idx_integration_logs_connection").on(table.connectionId, table.createdAt),
 }));
 
+/**
+ * Proxies for browser-session integrations (Airbnb), a pool the platform admin manages (server/integrations/browser/
+ * proxy-pool.ts). Each client account gets one proxy per browser provider and keeps it, also across reconnects: the
+ * site sees the account at one address. user_id and provider are set together (assigned) or both empty (free). The
+ * password is encrypted (server/integrations/crypto.ts).
+ */
+export const browserProxies = pgTable("browser_proxies", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  label: text("label").notNull(),
+  country: text("country"), // ISO 3166-1 alpha-2, where the proxy's address is
+  protocol: text("protocol").notNull().default("http"), // http | socks5
+  host: text("host").notNull(),
+  port: integer("port").notNull(),
+  username: text("username"),
+  passwordEnc: text("password_enc"),
+  userId: varchar("user_id").references(() => users.id, { onDelete: "set null" }),
+  provider: text("provider"),
+  assignedAt: timestamp("assigned_at"),
+  lastCheckAt: timestamp("last_check_at"),
+  lastCheckIp: text("last_check_ip"),
+  lastCheckError: text("last_check_error"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => ({
+  assignmentUnique: unique("uq_browser_proxies_user_provider").on(table.userId, table.provider),
+  endpointUnique: unique("uq_browser_proxies_endpoint").on(table.host, table.port, table.username),
+}));
+
 export type Integration = typeof integrations.$inferSelect;
 export type IntegrationConnection = typeof integrationConnections.$inferSelect;
+export type BrowserProxy = typeof browserProxies.$inferSelect;
 
 export const calls = pgTable("calls", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

@@ -28,6 +28,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useBranding } from "@/components/BrandingProvider";
+import { preloadOnIntent } from "@/lib/page-preload";
 import { AuthStorage } from "@/lib/auth-storage";
 import { isTabOf, NAV_GROUPS, type NavItem } from "@/config/navigation";
 
@@ -68,7 +69,7 @@ export function AppSidebar() {
           tooltip={title}
           data-testid={`link-${item.key}`}
         >
-          <Link href={item.url} onClick={handleNavClick}>
+          <Link href={item.url} onClick={handleNavClick} {...preloadOnIntent(item.url)}>
             <item.icon className="h-4 w-4" />
             <span>{title}</span>
           </Link>

@@ -2,9 +2,10 @@
 <html lang="en" class="dark">
   <head>
     <!--
-      CSP NOTE: this file contains three script-src 'unsafe-inline' dependencies, all of which
+      CSP NOTE: this file contains four script-src 'unsafe-inline' dependencies, all of which
       ship into dist/public/index.html: this SyntaxError suppressor, the branding/favicon
-      bootstrap further down, and the onload="this.media='all'" handler on the fonts <link>.
+      bootstrap and the start-up requests further down, and the onload="this.media='all'"
+      handler on the fonts <link>.
       Do not add a nonce or a hash to these blocks. Browsers ignore 'unsafe-inline' as soon as
       a nonce or hash is present, which would also kill the inline onload handler and white
       screen the shell before React mounts. See CSP_DIRECTIVES in server/index.ts.
@@ -57,6 +58,34 @@
               }
             }
           }
+        } catch(e) {}
+      })();
+    </script>
+    <!-- Inline on purpose: starts the app's start-up requests while the JavaScript downloads, instead
+         of in waves after it. The app takes them over in client/src/lib/boot-prefetch.ts, which also
+         decides when one is not used. Keep these URLs, the login rules and the header in step with
+         the queries they stand for (queryKey = URL) and with AuthStorage.getAuthHeader(). -->
+    <script>
+      (function() {
+        try {
+          if (!/^\/(app|admin)(\/|$)/.test(location.pathname)) return;
+          var userToken = localStorage.getItem('auth_token');
+          var teamToken = localStorage.getItem('team_member_token');
+          var auth = teamToken ? 'Bearer ' + teamToken : userToken ? 'Bearer ' + userToken : null;
+          var urls = ['/api/branding', '/api/public/platform-languages', '/api/public/analytics-scripts',
+                      '/api/installer/status', '/api/plugins/capabilities'];
+          // A signed-in owner whose token is still valid (an expiring one is refreshed by the app first).
+          var expiry = Number(localStorage.getItem('token_expiry') || 0);
+          if (userToken && !teamToken && expiry && Date.now() < expiry - 60000) {
+            urls.push('/api/auth/me', '/api/module-access', '/api/attention', '/api/notifications',
+                      '/api/notifications/unread-count', '/api/notifications/banner');
+          }
+          var requests = {};
+          urls.forEach(function(url) {
+            requests[url] = fetch(url, { headers: auth ? { Authorization: auth } : {}, credentials: 'include' })
+              .catch(function() { return null; });
+          });
+          window.__bootPrefetch = { auth: auth, started: Date.now(), requests: requests };
         } catch(e) {}
       })();
     </script>

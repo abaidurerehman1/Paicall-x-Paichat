@@ -7,17 +7,20 @@
  *   sync      every AIRBNB_SYNC_MINUTES (default 5): the session check (signed out / "confirm it's you" → reconnect, the
  *             owner is told; Airbnb's access quota → stop), then bookings and messages (./airbnb-sync.ts)
  *   send      replies from the Inbox or the AI are typed into the Airbnb thread (./airbnb-sync.ts)
- *   proxy     AIRBNB_PROXY sends all of it through one fixed proxy (./airbnb-site.ts airbnbProxyId); while that proxy
- *             (the tunnel) is down, syncing pauses without counting as failures, and sign-in and replies say why
+ *   proxy     all of it goes through the client's own proxy from the pool (browser/proxy-pool.ts), else AIRBNB_PROXY
+ *             (./airbnb-site.ts airbnbProxyId); while that proxy (a tunnel) is down, syncing pauses without counting as
+ *             failures, and sign-in and replies say why
  *
  * Airbnb's pages and checks: ./airbnb-site.ts. Its data: ./airbnb-data.ts.
  */
 import { pool } from "../../db";
 import { ConnectionBrokenError, type IntegrationProvider, type ProviderContext } from "../types";
 import { withBrowserSession } from "../browser/session";
+import { proxyProblem } from "../browser/proxy";
+import { proxyForConnection } from "../browser/proxy-pool";
 import { registerPmsSender } from "../../holiday-homes/guest-messages";
 import {
-  AIRBNB, AIRBNB_QUOTA_MESSAGE, AIRBNB_TEST_BASE, AirbnbSessionCheckError, airbnbPageState, airbnbProxyId, airbnbProxyProblem,
+  AIRBNB, AIRBNB_QUOTA_MESSAGE, AIRBNB_TEST_BASE, AirbnbSessionCheckError, airbnbPageState, airbnbProxyId,
   checkAirbnbSession, sessionUsableHere,
 } from "./airbnb-site";
 import { AIRBNB_SOURCE, runAirbnbSync, sendAirbnbReply, type AirbnbCursor } from "./airbnb-sync";
@@ -68,13 +71,14 @@ export const airbnbSession: IntegrationProvider = {
     const last = cursor as AirbnbCursor | null;
     // The tunnel is open only while the computer providing it is on: a pause, not a failure (failures would end in
     // "needs attention" and stop syncing overnight). Said once in the logs; the next run after it reopens catches up.
-    const problem = await airbnbProxyProblem();
+    const proxy = await proxyForConnection(ctx.connectionId, airbnbProxyId());
+    const problem = await proxyProblem(proxy);
     if (problem) {
       if (!last?.proxyDown) await ctx.log("warn", "proxy.down", `${problem} Syncing is paused until it is back.`);
       return { cursor: { ...last, proxyDown: true } satisfies AirbnbCursor, quiet: true };
     }
     if (last?.proxyDown) await ctx.log("info", "proxy.up", "The tunnel to Airbnb is open again: syncing resumed.");
-    return withBrowserSession(ctx, airbnbSession.browserSession!, (page) => runAirbnbSync(ctx, page, mode, last));
+    return withBrowserSession(ctx, airbnbSession.browserSession!, (page) => runAirbnbSync(ctx, page, mode, last), proxy);
   },
   syncIntervalMinutes: Math.max(2, Number(process.env.AIRBNB_SYNC_MINUTES) || 5),
 };
@@ -90,9 +94,10 @@ registerPmsSender(AIRBNB_SOURCE, async (connectionId, threadId, text) => {
   const ctx = await contextForConnection(connectionId);
   if (!ctx) throw new Error("The Airbnb connection is not active");
   if (!(await usableHere(ctx))) throw new Error("This Airbnb connection is not for the test site");
-  const problem = await airbnbProxyProblem();
+  const proxy = await proxyForConnection(connectionId, airbnbProxyId());
+  const problem = await proxyProblem(proxy);
   if (problem) throw new Error(`${problem} The reply was not sent.`);
   const { rows } = await pool.query(`SELECT sync_cursor FROM integration_connections WHERE id = $1`, [connectionId]);
   const inbox = (rows[0]?.sync_cursor as AirbnbCursor | null)?.inbox === "guest" ? "guest" : "host";
-  return withBrowserSession(ctx, airbnbSession.browserSession!, (page) => sendAirbnbReply(page, inbox, threadId, text));
+  return withBrowserSession(ctx, airbnbSession.browserSession!, (page) => sendAirbnbReply(page, inbox, threadId, text), proxy);
 });

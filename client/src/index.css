@@ -338,6 +338,17 @@ html.dark.app-shell {
     @apply border-border;
   }
 
+  /*
+   * Laptop screens (1024–1679 CSS px wide, e.g. 1920×1080 at 125% Windows scaling): the app at 100% zoom looks the
+   * way it does at 80% zoom, so pages such as the inbox show enough at once. Sizes are in rem, so this scales the
+   * whole app; phones and large monitors keep the normal size.
+   */
+  @media (min-width: 1024px) and (max-width: 1679px) {
+    html.app-shell {
+      font-size: 80%;
+    }
+  }
+
   body {
     @apply font-sans antialiased bg-background text-foreground;
   }

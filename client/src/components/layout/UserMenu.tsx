@@ -58,7 +58,7 @@ export function UserMenu({
               {initial}
             </AvatarFallback>
           </Avatar>
-          <span className="hidden max-w-[9rem] truncate text-sm font-medium text-foreground sm:inline">
+          <span className="hidden max-w-[9rem] truncate text-sm font-medium text-foreground xl:inline">
             {name}
           </span>
         </button>
