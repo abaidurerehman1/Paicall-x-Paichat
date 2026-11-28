@@ -187,7 +187,7 @@ function AddDomain() {
         <h2 className="font-semibold">Add a sending domain</h2>
         <p className="text-sm text-muted-foreground">Use a subdomain of your website such as <span className="font-mono">mail.yourcompany.com</span>, so marketing email can't affect your everyday mailbox.</p>
       </div>
-      <form className="grid sm:grid-cols-[1fr,180px,160px,auto] gap-2 items-end" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
+      <form className="grid lg:grid-cols-[1fr,180px,160px,auto] gap-2 items-end" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
         <div className="space-y-1"><Label htmlFor="sd-domain">Domain</Label><Input id="sd-domain" placeholder="mail.yourcompany.com" value={domain} onChange={(e) => setDomain(e.target.value)} data-testid="input-sending-domain" /></div>
         <div className="space-y-1"><Label htmlFor="sd-name">Sender name</Label><Input id="sd-name" placeholder="Your company" value={fromName} onChange={(e) => setFromName(e.target.value)} /></div>
         <div className="space-y-1"><Label htmlFor="sd-local">Sender address</Label><Input id="sd-local" value={fromLocalPart} onChange={(e) => setFromLocalPart(e.target.value)} /></div>

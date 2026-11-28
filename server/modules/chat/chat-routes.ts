@@ -1044,7 +1044,7 @@ export function createChatPlatformRouter(): Router {
   }));
 
   router.get("/subscription", ...requireUser, handle(async (req, res) => {
-    const ent = await resolveChatEntitlements(req.chatUser!.id);
+    const [ent, plans] = await Promise.all([resolveChatEntitlements(req.chatUser!.id), plansPayload()]);
     res.json({
       subscribed: ent.subscribed,
       plan: ent.plan,
@@ -1054,7 +1054,7 @@ export function createChatPlatformRouter(): Router {
       can_embed: ent.limits.embed,
       can_use_api: ent.limits.api,
       limits: ent.limits,
-      plans: await plansPayload(),
+      plans,
     });
   }));
 

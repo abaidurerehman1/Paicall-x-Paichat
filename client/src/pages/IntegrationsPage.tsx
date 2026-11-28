@@ -105,9 +105,9 @@ export default function IntegrationsPage() {
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {providers.map((p) => (
-            <Card key={p.id} className="space-y-4 p-5" data-testid={`card-integration-${p.id}`}>
-              <div className="flex items-start justify-between gap-3">
-                <div>
+            <Card key={p.id} className="min-w-0 space-y-4 p-5 [overflow-wrap:anywhere]" data-testid={`card-integration-${p.id}`}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 font-semibold">
                     {p.name}
                     <Badge variant="outline" className={p.category === "pms" || p.category === "crm" ? "uppercase" : "capitalize"}>{p.category}</Badge>

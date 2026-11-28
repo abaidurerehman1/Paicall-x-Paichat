@@ -505,6 +505,20 @@
       "when": 1795588371182,
       "tag": "0071_instagram_login_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1795780609595,
+      "tag": "0072_browser_proxies",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1795780834219,
+      "tag": "0073_notifications_realtime",
+      "breakpoints": true
     }
   ]
 }

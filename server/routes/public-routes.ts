@@ -91,15 +91,7 @@ export function createPublicRoutes(ctx: RouteContext): Router {
       // Fetch all data in parallel for speed
       const [installed, brandingSettings, seoSettings] = await Promise.all([
         isInstalled(),
-        (async () => {
-          const brandingKeys = ["app_name", "app_tagline", "logo_url", "logo_url_light", "logo_url_dark", "favicon_url"];
-          const branding: Record<string, any> = {};
-          for (const key of brandingKeys) {
-            const setting = await storage.getGlobalSetting(key);
-            if (setting) branding[key] = setting.value;
-          }
-          return branding;
-        })(),
+        storage.getGlobalSettingsByKeys(["app_name", "app_tagline", "logo_url", "logo_url_light", "logo_url_dark", "favicon_url"]),
         storage.getSeoSettings().catch(() => null)
       ]);
       
@@ -626,12 +618,8 @@ export function createPublicRoutes(ctx: RouteContext): Router {
         social_github_url: null
       };
       
-      for (const key of brandingKeys) {
-        const setting = await storage.getGlobalSetting(key);
-        if (setting) {
-          branding[key] = setting.value;
-        }
-      }
+      // One query for all keys (this runs on every page load).
+      Object.assign(branding, await storage.getGlobalSettingsByKeys(brandingKeys));
       
       res.setHeader("Cache-Control", "public, max-age=300");
       res.json(branding);

@@ -84,19 +84,19 @@ export default function InboxPage() {
 
   return (
     <div className="flex h-[calc(100vh-7rem)] min-h-[520px] flex-col gap-3" data-testid="inbox-page">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Inbox className="h-5 w-5 text-primary" />
           <h1 className="text-xl font-semibold">Inbox</h1>
           <span className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-500" : "bg-muted-foreground/40"}`} title={connected ? "Live" : "Reconnecting…"} data-testid="inbox-live" />
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" onClick={() => setHandoverOpen(true)} data-testid="button-handover-rules">Handover rules</Button>
           <Button variant="outline" size="sm" onClick={() => setMemoryOpen(true)} data-testid="button-memory">Memory</Button>
           <Button variant="outline" size="sm" onClick={() => setCannedOpen(true)} data-testid="button-manage-canned"><Settings2 className="mr-1 h-4 w-4" />Saved replies</Button>
         </div>
       </div>
-      <Card className="grid min-h-0 flex-1 overflow-hidden lg:grid-cols-[340px_1fr] xl:grid-cols-[340px_1fr_320px]">
+      <Card className="grid min-h-0 flex-1 overflow-hidden lg:grid-cols-[21.25rem_1fr] xl:grid-cols-[21.25rem_1fr_20rem]">
         <div className={`min-h-0 border-r border-border ${pane === "list" ? "block" : "hidden"} lg:block`}>
           <ConversationList filters={filters} onFilters={setFilters} selectedId={selected} onSelect={open} me={me} people={people} />
         </div>

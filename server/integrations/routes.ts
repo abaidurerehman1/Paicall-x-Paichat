@@ -18,6 +18,12 @@
  * Admin:
  *   GET    /api/admin/integrations                    providers + OAuth app settings
  *   PATCH  /api/admin/integrations/:provider          { enabled, clientId, clientSecret }
+ *   GET    /api/admin/integrations/proxies            the proxy pool for browser-session providers (no passwords)
+ *   POST   /api/admin/integrations/proxies            { address: "host:port:user:pass", label?, country? }
+ *   PATCH  /api/admin/integrations/proxies/:id        { label?, country? }
+ *   DELETE /api/admin/integrations/proxies/:id        a free proxy only
+ *   POST   /api/admin/integrations/proxies/:id/assign   { email, provider }   (unassign: …/unassign)
+ *   POST   /api/admin/integrations/proxies/:id/check    the public address seen through it
  */
 import { Router, type Request, type RequestHandler, type Response } from "express";
 import { checkAdminOrTeamMember, requireAdminPermission } from "../middleware/admin-auth";
@@ -29,12 +35,16 @@ import {
 } from "./service";
 import { cancelSyncJobs } from "./sync";
 import { cancelLiveLogin, finishLiveLogin, startLiveLogin } from "./browser/live-login";
+import {
+  ProxyPoolError, addPoolProxy, assignPoolProxy, checkPoolProxy, listPoolProxies, removePoolProxy, unassignPoolProxy, updatePoolProxy,
+} from "./browser/proxy-pool";
 
 type AuthedRequest = Request & { userId?: string };
 
 const wrap = (fn: (req: AuthedRequest, res: Response) => Promise<unknown>) => (req: Request, res: Response) => {
   fn(req as AuthedRequest, res).catch((e: unknown) => {
     if (e instanceof IntegrationError) return res.status(e.status).json({ success: false, error: e.message, ...(e.code ? { code: e.code } : {}) });
+    if (e instanceof ProxyPoolError) return res.status(e.status).json({ success: false, error: e.message });
     console.error("[Integrations]", e);
     res.status(500).json({ success: false, error: "Something went wrong. Please try again." });
   });
@@ -116,6 +126,34 @@ export function createAdminIntegrationRoutes(): Router {
   }));
   router.patch("/:provider", requireAdminPermission("settings", "system_settings", "update") as any, wrap(async (req, res) => {
     res.json({ success: true, data: await adminUpdateProvider(req.params.provider, req.body || {}) });
+  }));
+
+  // ── The proxy pool for browser-session providers (browser/proxy-pool.ts) ──
+  const read = requireAdminPermission("settings", "system_settings", "read") as any;
+  const update = requireAdminPermission("settings", "system_settings", "update") as any;
+  router.get("/proxies", read, wrap(async (_req, res) => {
+    res.json({ success: true, data: await listPoolProxies() });
+  }));
+  router.post("/proxies", update, wrap(async (req, res) => {
+    res.status(201).json({ success: true, data: await addPoolProxy(req.body || {}) });
+  }));
+  router.patch("/proxies/:id", update, wrap(async (req, res) => {
+    res.json({ success: true, data: await updatePoolProxy(req.params.id, req.body || {}) });
+  }));
+  router.delete("/proxies/:id", update, wrap(async (req, res) => {
+    await removePoolProxy(req.params.id);
+    res.json({ success: true });
+  }));
+  router.post("/proxies/:id/assign", update, wrap(async (req, res) => {
+    const provider = getProvider(String(req.body?.provider ?? ""));
+    if (!provider?.browserSession) throw new IntegrationError(400, "Proxies are for integrations that sign in through a browser (Airbnb)");
+    res.json({ success: true, data: await assignPoolProxy(req.params.id, { email: req.body?.email, provider: provider.id }) });
+  }));
+  router.post("/proxies/:id/unassign", update, wrap(async (req, res) => {
+    res.json({ success: true, data: await unassignPoolProxy(req.params.id) });
+  }));
+  router.post("/proxies/:id/check", update, wrap(async (req, res) => {
+    res.json({ success: true, data: await checkPoolProxy(req.params.id) });
   }));
   return router;
 }

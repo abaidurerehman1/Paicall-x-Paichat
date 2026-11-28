@@ -6,8 +6,9 @@
  *   BROWSER_HEADLESS         "false" to run as a visible window (on a Linux server: on Xvfb's virtual screen, DISPLAY);
  *                            default hidden. Without a screen it runs hidden anyway (runHidden).
  *
- * A session can pass an optional proxy id (browser/proxy.ts: Webshare 1..10 or "tunnel"); by default it connects directly.
- * The proxy is set on that one context (the browser itself is never launched with one) and is never logged.
+ * A session can pass a proxy (a client's from the pool, ./proxy-pool.ts, or the platform's own from .env, ./proxy.ts);
+ * without one it connects directly. The proxy is set on that one context (the browser itself is never launched with
+ * one) and its password is never logged.
  *
  * Every page of a session is fenced: it only navigates to the provider's own sites, and requests to this server's
  * network (localhost, private and link-local addresses) are refused, so the window can't be used to reach them.
@@ -17,7 +18,7 @@ import net from "net";
 import os from "os";
 import path from "path";
 import type { Browser, BrowserContext } from "playwright-core";
-import { getProxy, playwrightProxy, redact } from "./proxy";
+import { playwrightProxy, proxyLabel, redact, type ProxyConfig } from "./proxy";
 
 const IDLE_CLOSE_MS = 5 * 60_000;
 export const VIEWPORT = { width: 1280, height: 800 } as const;
@@ -129,14 +130,13 @@ export async function openSessionContext(opts: {
   storageState?: string | null;
   locale?: string;
   timezoneId?: string;
-  /** Optional proxy id (browser/proxy.ts: Webshare 1..10 or "tunnel"); absent = direct connection. */
-  proxyId?: string | number;
+  /** The proxy this session goes through; absent or null = direct connection. */
+  proxy?: ProxyConfig | null;
   /** A page outside the allowed sites was refused (the tab stays where it was). */
   onBlockedPage?: (host: string) => void;
 }): Promise<BrowserContext> {
   const b = await getBrowser();
-  // Resolved here, never logged: the error text is redacted in case Playwright echoes the proxy config.
-  const proxy = opts.proxyId === undefined ? undefined : playwrightProxy(getProxy(opts.proxyId));
+  const proxy = opts.proxy ? playwrightProxy(opts.proxy) : undefined;
   let context: BrowserContext;
   try {
     context = await b.newContext({
@@ -148,7 +148,10 @@ export async function openSessionContext(opts: {
       ...(proxy ? { proxy } : {}),
     });
   } catch (e) {
-    throw new Error(`Could not open browser context${opts.proxyId === undefined ? "" : ` with proxy ${redact(opts.proxyId)}`}: ${redact(e)}`);
+    // Never the password, should Playwright echo the proxy settings.
+    const secret = opts.proxy?.password;
+    const text = secret ? redact(e).split(secret).join("***") : redact(e);
+    throw new Error(`Could not open browser context${opts.proxy ? ` with proxy ${proxyLabel(opts.proxy)}` : ""}: ${text}`);
   }
   open++;
   if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }

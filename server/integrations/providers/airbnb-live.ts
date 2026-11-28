@@ -13,13 +13,16 @@
  *
  * Only working connections whose inbox is known (after their first sync) are watched. A page that ends up anywhere but
  * the inbox (signed out, "confirm it's you", Airbnb's access quota) stops its watcher and asks for a sync, whose session
- * check reports it to the owner; nothing here signs in or retries on its own. The page goes through AIRBNB_PROXY like
- * the rest of Airbnb, and while that proxy (the tunnel) is down no page is kept open; they reopen once it is back.
+ * check reports it to the owner; nothing here signs in or retries on its own. Each page goes through its client's
+ * proxy like the rest of their Airbnb (browser/proxy-pool.ts); while that proxy (a tunnel) is down, that client's page
+ * isn't kept open and reopens once it is back.
  */
 import type { BrowserContext, Page, Response } from "playwright-core";
 import { pool } from "../../db";
 import { browserAvailable, hostAllowed, openSessionContext } from "../browser/chrome";
-import { AIRBNB, airbnbProxyId, airbnbProxyProblem, sessionUsableHere } from "./airbnb-site";
+import { AIRBNB, airbnbProxyId, sessionUsableHere } from "./airbnb-site";
+import { proxyProblem, type ProxyConfig } from "../browser/proxy";
+import { proxyForConnection } from "../browser/proxy-pool";
 import { parseAirbnbData } from "./airbnb-data";
 import type { AirbnbInbox } from "./airbnb-sync";
 
@@ -51,8 +54,8 @@ class InboxWatcher {
     return this.inbox === "guest" ? AIRBNB.guestInboxPath : AIRBNB.hostInboxPath;
   }
 
-  async start(storageState: string) {
-    this.context = await openSessionContext({ allowedHosts: AIRBNB.hosts, storageState, proxyId: airbnbProxyId() });
+  async start(storageState: string, proxy: ProxyConfig | null) {
+    this.context = await openSessionContext({ allowedHosts: AIRBNB.hosts, storageState, proxy });
     this.page = await this.context.newPage();
     this.page.on("response", (r) => void this.onResponse(r));
     // Airbnb may push updates over a socket: anything in them that reads as messages counts too.
@@ -169,17 +172,19 @@ async function reconcile() {
   if (reconciling) return;
   reconciling = true;
   try {
-    const usable = browserAvailable() && !(await airbnbProxyProblem());
-    const wanted = usable ? await wantedConnections() : new Map<string, AirbnbInbox>();
+    const wanted = browserAvailable() ? await wantedConnections() : new Map<string, AirbnbInbox>();
     for (const [id, w] of watchers) if (wanted.get(id) !== w.inbox) await w.stop();
     for (const [id, inbox] of wanted) {
       if (watchers.has(id)) continue;
+      // That client's address; while it can't be reached (their tunnel is closed), no page until it is back.
+      const proxy = await proxyForConnection(id, airbnbProxyId());
+      if (await proxyProblem(proxy)) continue;
       const { getAccessToken } = await import("../service");
       const state = await getAccessToken(id).catch(() => null);
       if (!state || !sessionUsableHere(state)) continue;
       const w = new InboxWatcher(id, inbox, () => { if (watchers.get(id) === w) watchers.delete(id); });
       watchers.set(id, w);
-      w.start(state).catch(async (e) => {
+      w.start(state, proxy).catch(async (e) => {
         console.warn(`[Airbnb] inbox watcher for ${id} did not start:`, e instanceof Error ? e.message : e);
         await w.stop();
       });

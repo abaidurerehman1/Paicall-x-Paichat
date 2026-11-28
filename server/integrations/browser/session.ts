@@ -7,12 +7,19 @@
 import type { Page } from "playwright-core";
 import { ConnectionBrokenError, type BrowserSessionAuth, type ProviderContext } from "../types";
 import { withSessionContext } from "./chrome";
+import type { ProxyConfig } from "./proxy";
+import { proxyForConnection } from "./proxy-pool";
 
 const DEFAULT_SIGNED_OUT = "The site signed this session out. Reconnect and sign in again.";
 
-export async function withBrowserSession<T>(ctx: ProviderContext, auth: BrowserSessionAuth, work: (page: Page) => Promise<T>, proxyId?: string | number): Promise<T> {
+/**
+ * proxy: the connection's own (pass it when already looked up); by default the client's from the pool, else the
+ * provider's .env proxy, else direct, as at sign-in, so the site keeps seeing the same address.
+ */
+export async function withBrowserSession<T>(ctx: ProviderContext, auth: BrowserSessionAuth, work: (page: Page) => Promise<T>, proxy?: ProxyConfig | null): Promise<T> {
   const storageState = await ctx.getAccessToken();
-  return withSessionContext({ allowedHosts: auth.allowedHosts, storageState, proxyId: proxyId ?? auth.proxyId }, async (context) => {
+  const through = proxy !== undefined ? proxy : await proxyForConnection(ctx.connectionId, auth.proxyId);
+  return withSessionContext({ allowedHosts: auth.allowedHosts, storageState, proxy: through }, async (context) => {
     const page = await context.newPage();
     const account = await auth.identify(page);
     if (!account) throw new ConnectionBrokenError(auth.signedOutReason?.(page) ?? DEFAULT_SIGNED_OUT);

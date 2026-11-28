@@ -214,7 +214,12 @@ try {
   r = await call("POST", "/api/holiday-homes/reservations", T, { propertyId: TENT, kind: "block", channel: "direct", checkIn: day(41), checkOut: day(43), notes: "Owner stay" });
   ok(r.s === 201, "the owner blocks some of those nights", r.d);
   await post("/_test/guest", { threadId: "5151", text: "Is it still free?" });
-  ok(await until(async () => (await answersIn5151()) === 2, 45000), "the guest's next question is answered too", await sentOnAirbnb());
+  ok(await until(async () => (await answersIn5151()) === 2, 45000), "the guest's next question is answered too", {
+    sent: (await sentOnAirbnb()).filter((m) => m.threadId === "5151").map((m) => m.body),
+    inInbox: sql(`SELECT direction || '|' || sender_type || '|' || body FROM conversation_messages WHERE conversation_id = '${INQ}' ORDER BY occurred_at, id`),
+    handledBy: one(`SELECT handled_by FROM conversations WHERE id = '${INQ}'`),
+    sync: one(`SELECT coalesce(last_sync_at::text, '') || ' next ' || coalesce(next_sync_at::text, '') FROM integration_connections WHERE id = '${CONN}'`),
+  });
   ok(aiRequest.includes(`${day(40)} to ${day(42)} (check-out day) are NOT available`),
     "and the AI is told those nights are no longer available", aiRequest.slice(0, 900));
 

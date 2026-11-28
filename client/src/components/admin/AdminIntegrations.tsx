@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { DataCard } from "@/components/layout/DataCard";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { AdminBrowserProxies } from "./AdminBrowserProxies";
 
 type P = {
   id: string; name: string; description: string; category: string; auth?: "oauth" | "credentials" | "browser"; setupHint: string | null; redirectUri: string;
@@ -93,5 +94,12 @@ function ProviderForm({ p }: { p: P }) {
 export function AdminIntegrations() {
   const { data, isLoading } = useQuery<{ data: P[] }>({ queryKey: [KEY] });
   if (isLoading) return <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />;
-  return <div className="space-y-6">{(data?.data ?? []).map((p) => <ProviderForm key={p.id} p={p} />)}</div>;
+  const providers = data?.data ?? [];
+  const browserProviders = providers.filter((p) => p.auth === "browser").map((p) => ({ id: p.id, name: p.name }));
+  return (
+    <div className="space-y-6">
+      {providers.map((p) => <ProviderForm key={p.id} p={p} />)}
+      {browserProviders.length > 0 && <AdminBrowserProxies providers={browserProviders} />}
+    </div>
+  );
 }

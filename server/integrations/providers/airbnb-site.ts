@@ -5,7 +5,6 @@
  */
 import type { Page, Response } from "playwright-core";
 import { hostAllowed } from "../browser/chrome";
-import { getProxy, proxyLabel, proxyReachable } from "../browser/proxy";
 
 /**
  * AIRBNB_BASE_URL (never in production) points everything at a fake Airbnb site for the e2e suite
@@ -66,21 +65,13 @@ export function sessionUsableHere(storageState: string): boolean {
 // ── The way to Airbnb ────────────────────────────────────────────────────────────────
 
 /**
- * AIRBNB_PROXY: the one proxy every Airbnb page goes through (sign-in, sync, replies, the live inbox page), or unset for
- * a direct connection. "tunnel" = a computer's own internet through an SSH tunnel (browser/proxy.ts), or a Webshare id
- * 1..10. Always the same one: Airbnb distrusts a session whose address keeps changing.
+ * Each client's Airbnb goes through their own proxy from the platform's pool (browser/proxy-pool.ts). AIRBNB_PROXY is
+ * the platform's own for a client without one (an empty pool): "tunnel" (a computer's own internet through an SSH
+ * tunnel, browser/proxy.ts) or a Webshare id 1..10; unset = direct. Always the same address per account: Airbnb
+ * distrusts a session whose address keeps changing.
  */
 export function airbnbProxyId(): string | undefined {
   return process.env.AIRBNB_PROXY?.trim() || undefined;
-}
-
-/** null when Airbnb can be reached now; otherwise why not (the tunnel isn't open), for the owner and the logs. */
-export async function airbnbProxyProblem(): Promise<string | null> {
-  const id = airbnbProxyId();
-  if (!id) return null;
-  const proxy = getProxy(id);
-  if (await proxyReachable(proxy)) return null;
-  return `Airbnb is reached through the tunnel ${proxyLabel(proxy)}, which isn't open. Start the tunnel on the computer that provides it.`;
 }
 
 // ── Is the session signed in? ────────────────────────────────────────────────────────

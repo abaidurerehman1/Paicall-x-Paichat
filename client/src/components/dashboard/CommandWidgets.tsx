@@ -14,14 +14,17 @@ const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString([], { we
 
 function Stat({ label, value, tone, testId }: { label: string; value: unknown; tone?: "warn" | "bad"; testId?: string }) {
   return (
-    <div className="rounded-md bg-muted/40 p-2" data-testid={testId}>
+    <div className="min-w-0 rounded-md bg-muted/40 p-2" data-testid={testId}>
       <div className={`text-xl font-semibold ${tone === "bad" ? "text-red-600" : tone === "warn" ? "text-amber-600" : ""}`}>{n(value)}</div>
-      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="break-words text-xs text-muted-foreground">{label}</div>
     </div>
   );
 }
 
-const Stats = ({ children }: { children: React.ReactNode }) => <div className="grid grid-cols-3 gap-2">{children}</div>;
+/** Up to three tiles a row, fewer when the widget is narrow (so labels never run into each other). */
+const Stats = ({ children }: { children: React.ReactNode }) => (
+  <div className="grid grid-cols-[repeat(auto-fit,minmax(6.5rem,1fr))] gap-2">{children}</div>
+);
 
 function Rows({ items, empty }: { items: Array<{ key: string; main: React.ReactNode; side?: React.ReactNode; link?: string | null }>; empty: string }) {
   if (!items.length) return <p className="text-sm text-muted-foreground">{empty}</p>;

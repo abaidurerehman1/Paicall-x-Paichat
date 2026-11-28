@@ -1,5 +1,5 @@
 /**
- * Proxies a browser session can use. Ids:
+ * Proxies a browser session can use. From .env (the platform's own; per-client proxies are the pool in ./proxy-pool.ts):
  *
  *   "1".."10"  Webshare proxies, in .env as `WEB_SHARE_PROXY_1=host:port:username:password`
  *   "tunnel"   a SOCKS tunnel on this server's own 127.0.0.1:PROXY_TUNNEL_PORT (default 1080), opened from another
@@ -17,8 +17,10 @@ export const PROXY_COUNT = 10;
 export const TUNNEL_PROXY_ID = "tunnel";
 
 export interface ProxyConfig {
-  /** 1..10, or "tunnel" */
+  /** 1..10, "tunnel", or a pool proxy's id */
   id: string;
+  /** Shown in labels and messages: "webshare-1", "tunnel", or the pool proxy's label. */
+  name: string;
   host: string;
   port: number;
   /** The server string Playwright expects (no credentials embedded in it). */
@@ -32,7 +34,7 @@ function tunnelProxy(): ProxyConfig {
   const raw = process.env.PROXY_TUNNEL_PORT?.trim();
   const port = raw ? Number(raw) : 1080;
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("PROXY_TUNNEL_PORT must be a port number");
-  return { id: TUNNEL_PROXY_ID, host: "127.0.0.1", port, server: `socks5://127.0.0.1:${port}` };
+  return { id: TUNNEL_PROXY_ID, name: "tunnel", host: "127.0.0.1", port, server: `socks5://127.0.0.1:${port}` };
 }
 
 /** Direct reads are explicit so env-example.test.ts can see every variable the code uses. */
@@ -62,7 +64,46 @@ function parseProxy(id: string, spec: string): ProxyConfig {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`Webshare proxy ${id} has an invalid port`);
   if (!username) throw new Error(`Webshare proxy ${id} is missing a username`);
   if (!password) throw new Error(`Webshare proxy ${id} is missing a password`);
-  return { id, host, port, server: `http://${host}:${port}`, username, password };
+  return { id, name: `webshare-${id}`, host, port, server: `http://${host}:${port}`, username, password };
+}
+
+/** A proxy address as a provider gives it, read by parseProxyAddress. */
+export type ProxyAddress = { protocol: "http" | "socks5"; host: string; port: number; username: string | null; password: string | null };
+
+/**
+ * Reads a proxy address in the forms providers hand out: "host:port", "host:port:username:password" (Webshare, Decodo
+ * …; the password may contain ":"), or "http://user:pass@host:port" / "socks5://host:port". Throws a message fit for
+ * the admin, never echoing the password. Chrome can't sign in to a SOCKS5 proxy, so one with a password is refused.
+ */
+export function parseProxyAddress(input: string): ProxyAddress {
+  const text = String(input ?? "").trim();
+  let protocol: ProxyAddress["protocol"] = "http";
+  let host: string, portText: string, username: string | null = null, password: string | null = null;
+  if (text.includes("://")) {
+    let u: URL;
+    try { u = new URL(text); } catch { throw new Error("The proxy address isn't valid"); }
+    const scheme = u.protocol.replace(/:$/, "");
+    if (scheme !== "http" && scheme !== "socks5") throw new Error("Only http:// and socks5:// proxies are supported");
+    protocol = scheme;
+    host = u.hostname;
+    portText = u.port;
+    username = u.username ? decodeURIComponent(u.username) : null;
+    password = u.password ? decodeURIComponent(u.password) : null;
+  } else {
+    const parts = text.split(":");
+    if (parts.length !== 2 && parts.length < 4) throw new Error("Use host:port or host:port:username:password");
+    [host, portText] = [parts[0].trim(), parts[1].trim()];
+    if (parts.length >= 4) {
+      username = parts[2].trim() || null;
+      password = parts.slice(3).join(":") || null;
+    }
+  }
+  if (!/^[A-Za-z0-9.-]+$/.test(host)) throw new Error("The proxy's host isn't valid");
+  const port = Number(portText);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("The proxy's port isn't valid");
+  if (!username !== !password) throw new Error("Give both the proxy's username and password, or neither");
+  if (protocol === "socks5" && username) throw new Error("Chrome can't use a SOCKS5 proxy with a password: use the provider's HTTP address");
+  return { protocol, host: host.toLowerCase(), port, username, password };
 }
 
 /** Configured proxies in id order; unconfigured slots are simply absent. */
@@ -86,13 +127,18 @@ export function getProxy(id: string | number): ProxyConfig {
 }
 
 /** Safe to print: id, host and port only. */
-export function proxyLabel(proxy: Pick<ProxyConfig, "id" | "host" | "port">): string {
-  return proxy.id === TUNNEL_PROXY_ID ? `tunnel (${proxy.host}:${proxy.port})` : `webshare-${proxy.id} (${proxy.host}:${proxy.port})`;
+export function proxyLabel(proxy: Pick<ProxyConfig, "name" | "host" | "port">): string {
+  return `${proxy.name} (${proxy.host}:${proxy.port})`;
 }
 
-/** Only the fields Playwright's `newContext({ proxy })` accepts. */
-export function playwrightProxy(proxy: ProxyConfig): { server: string; username?: string; password?: string } {
-  return proxy.username ? { server: proxy.server, username: proxy.username, password: proxy.password } : { server: proxy.server };
+/**
+ * Only the fields Playwright's `newContext({ proxy })` accepts. Nothing bypasses the proxy, this machine's own
+ * addresses included ("<-loopback>" removes Chrome's built-in exemption): every request the session makes leaves
+ * through it. Pages on internal addresses are refused by the session's fence anyway (chrome.ts).
+ */
+export function playwrightProxy(proxy: ProxyConfig): { server: string; bypass: string; username?: string; password?: string } {
+  const base = { server: proxy.server, bypass: "<-loopback>" };
+  return proxy.username ? { ...base, username: proxy.username, password: proxy.password } : base;
 }
 
 /**
@@ -113,6 +159,12 @@ export async function proxyReachable(proxy: ProxyConfig, timeoutMs = 3_000): Pro
     socket.once("connect", () => socket.write(Buffer.from([0x05, 0x01, 0x00])));
     socket.once("data", (reply) => done(reply.length >= 2 && reply[0] === 0x05 && reply[1] === 0x00));
   });
+}
+
+/** null when the proxy can be used now; otherwise why not, for the owner and the logs (the tunnel isn't open). */
+export async function proxyProblem(proxy: ProxyConfig | null): Promise<string | null> {
+  if (!proxy || (await proxyReachable(proxy))) return null;
+  return `The connection goes through the tunnel ${proxyLabel(proxy)}, which isn't open. Start the tunnel on the computer that provides it.`;
 }
 
 /** Strips any configured password (and generic user:pass@host forms) from text before it is shown or logged. */
