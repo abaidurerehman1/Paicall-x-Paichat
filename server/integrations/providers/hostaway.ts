@@ -276,5 +276,6 @@ registerPmsSender(SOURCE, async (connectionId, pmsConversationId, text) => {
   const ctx = await contextForConnection(connectionId);
   if (!ctx) throw new Error("The Hostaway connection is not active");
   const sent = await api(ctx, "POST", `/v1/conversations/${encodeURIComponent(pmsConversationId)}/messages`, { body: text, communicationType: "channel" });
-  return String(sent?.id ?? `${Date.now()}`);
+  // No time: the format of Hostaway's message times isn't confirmed, so the reply is filed at the moment sending began.
+  return { id: String(sent?.id ?? `${Date.now()}`), at: null };
 });

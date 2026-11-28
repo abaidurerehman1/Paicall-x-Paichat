@@ -20,7 +20,7 @@
 import type { Page } from "playwright-core";
 import { pool } from "../../db";
 import type { ProviderContext, SyncResult } from "../types";
-import { recordGuestMessage, threadKeyOf } from "../../holiday-homes/guest-messages";
+import { recordGuestMessage, threadKeyOf, type PmsSent } from "../../holiday-homes/guest-messages";
 import { importListing, importReservation, linkedProperties, reservationIdFor } from "../../holiday-homes/pms-import";
 import { getProperty, updateProperty } from "../../holiday-homes/properties";
 import { AIRBNB, collectData, loadMore, openAndSettle, readPage } from "./airbnb-site";
@@ -327,8 +327,11 @@ async function alreadySent(userId: string, threadKey: string, body: string): Pro
 
 // ── Sending ──────────────────────────────────────────────────────────────────────────
 
-/** Types a reply into the Airbnb thread and sends it; returns Airbnb's id for the message when its answer shows it. */
-export async function sendAirbnbReply(page: Page, inbox: AirbnbInbox, threadId: string, text: string): Promise<string> {
+/**
+ * Types a reply into the Airbnb thread and sends it. Returns Airbnb's id and time for the message when its answer
+ * shows them (the time on Airbnb's clock, like the guest's messages), else a placeholder id and no time.
+ */
+export async function sendAirbnbReply(page: Page, inbox: AirbnbInbox, threadId: string, text: string): Promise<PmsSent> {
   const path = inbox === "guest" ? AIRBNB.guestInboxPath : AIRBNB.hostInboxPath;
   await openAndSettle(page, `${path}/${encodeURIComponent(threadId)}`);
   const box = page.locator(AIRBNB.composerSelector).first();
@@ -353,7 +356,7 @@ export async function sendAirbnbReply(page: Page, inbox: AirbnbInbox, threadId: 
     await page.waitForTimeout(1_000);
   });
   const sent = parseAirbnbData(bodies).messages.filter((m) => m.body === text.trim()).at(-1);
-  if (sent) return sent.id;
+  if (sent) return { id: sent.id, at: sent.at };
   if ((await boxText()) === typed) throw new Error("Airbnb did not accept the message (it is still in the message box)");
-  return `sent-${Date.now()}`;
+  return { id: `sent-${Date.now()}`, at: null };
 }
