@@ -311,6 +311,19 @@ const LANGUAGE_NAME: Record<string, string> = {
 export const languageName = (code: string) => LANGUAGE_NAME[code.split("-")[0]] ?? code;
 
 /**
+ * Which language to reply in: the customer's when the employee speaks it, otherwise the employee's first language
+ * (so an Urdu-only employee answers an English question in Urdu). A language typed in Latin letters (Roman Urdu)
+ * counts as that language and gets a reply in the same letters.
+ */
+function languageRule(codes: string[]): string {
+  const names = [...new Set(codes.map(languageName))];
+  const reply = names.length === 1
+    ? `Always reply in ${names[0]}, whatever language the customer writes in.`
+    : `If the customer writes in one of these, reply in that language; otherwise reply in ${names[0]}.`;
+  return `Languages: ${names.join(", ")}. ${reply} A language written in Latin letters (for example Roman Urdu) counts as that language: reply in the same letters the customer uses.`;
+}
+
+/**
  * The system prompt written to every channel. An employee with only instructions gets them as they are (migrated
  * agents and chatbots keep their prompt byte for byte); with a role, objectives, tone or languages a short profile
  * comes first, followed by "## Instructions". A playbook (AGT-02) is added last as "## Playbook".
@@ -328,9 +341,7 @@ function composeCore(e: Pick<EmployeeInput, "name" | "role" | "department" | "ob
   }
   if (e.objectives) profile.push(`Your objectives:\n${e.objectives}`);
   if (e.tone) profile.push(`Tone: ${e.tone}.`);
-  if (e.languages.length) {
-    profile.push(`Languages: ${e.languages.map(languageName).join(", ")}. Reply in the customer's language when it is one of these.`);
-  }
+  if (e.languages.length) profile.push(languageRule(e.languages));
   if (!profile.length) return e.instructions;
   return `${profile.join("\n\n")}\n\n${INSTRUCTIONS_HEADING}\n${e.instructions}`.trim();
 }

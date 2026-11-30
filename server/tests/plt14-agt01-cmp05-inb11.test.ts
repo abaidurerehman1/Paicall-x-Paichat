@@ -61,6 +61,13 @@ describe("AGT-01 AI employees", () => {
     expect(p.endsWith("## Instructions\nBe brief.")).toBe(true);
     expect(composePrompt({ ...full, role: "agent" })).toContain("an agent");
   });
+  it("replies in the customer's language when the employee speaks it, otherwise in the first language", () => {
+    const e = { name: "Sara", role: null, department: null, objectives: null, tone: null, instructions: "Be brief." };
+    expect(composePrompt({ ...e, languages: ["ur"] })).toContain("Languages: Urdu. Always reply in Urdu, whatever language the customer writes in.");
+    expect(composePrompt({ ...e, languages: ["ur", "en", "en-GB"] }))
+      .toContain("Languages: Urdu, English. If the customer writes in one of these, reply in that language; otherwise reply in Urdu.");
+    expect(composePrompt({ ...e, languages: ["ur"] })).toContain("Roman Urdu");
+  });
   it("instructions edited on the old page come back without the profile", () => {
     const e = { name: "Sara", role: "consultant", department: null, objectives: null, tone: null, languages: [] as string[] };
     const prompt = composePrompt({ ...e, instructions: "Old" }).replace("Old", "New text\nline 2");

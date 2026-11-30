@@ -356,7 +356,7 @@ async function runChatFor({
   // CHT-08: answer in the visitor's language (their messages first, else their browser's).
   const lang = typeof locale === "string" && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(locale) ? locale : null;
   if (lang) {
-    instructions = [instructions, `LANGUAGE: reply in the language the visitor writes in. Their browser language is ${lang}; use it when their message doesn't make the language clear.`].filter(Boolean).join("\n\n");
+    instructions = [instructions, `LANGUAGE: unless the instructions above set the reply language, reply in the language the visitor writes in. Their browser language is ${lang}; use it when their message doesn't make the language clear.`].filter(Boolean).join("\n\n");
   }
 
   // CHT-04: website/API visitors can be handed to a person. While staff handle the chat the AI
