@@ -172,7 +172,8 @@ jobs:
         working-directory: tests/e2e
         run: |
           mkdir -p .tools && cd .tools
-          npm init -y >/dev/null
+          # Not `npm init -y`: it names the package after the folder, and ".tools" is not a valid npm name.
+          echo '{ "private": true }' > package.json
           npm install --no-audit --no-fund playwright-core@1.56.1
           npx playwright-core install --with-deps chromium
       - name: Run suites
