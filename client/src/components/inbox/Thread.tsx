@@ -332,16 +332,17 @@ export function Thread({ id, me, people, typingName, onTyping, onBack, onShowCon
         <Button variant="ghost" size="icon" className="xl:hidden" onClick={onShowContact} aria-label="Contact details"><PanelRight className="h-4 w-4" /></Button>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
+        {/* Widths in rem scale with the app (80% on laptops), so status to Close stay on one row. */}
         <Select value={conv.status} onValueChange={(status) => patch.mutate({ status })}>
-          <SelectTrigger className="h-8 w-[150px]" data-testid="select-thread-status"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-8 w-[10rem]" data-testid="select-thread-status"><SelectValue /></SelectTrigger>
           <SelectContent>{Object.entries(STATUS_LABEL).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
         </Select>
         <Select value={conv.handledBy} onValueChange={(v) => handover.mutate(v === "ai" ? "return-to-ai" : "take-over")}>
-          <SelectTrigger className="h-8 w-[120px]" data-testid="select-thread-handler"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-8 w-[7.5rem]" data-testid="select-thread-handler"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="ai">AI handles</SelectItem><SelectItem value="human">Staff handles</SelectItem></SelectContent>
         </Select>
         <Select value={assigneeValue} onValueChange={(v) => patch.mutate({ assignee: v === "none" ? null : { type: v.split(":")[0], id: v.split(":")[1] } })}>
-          <SelectTrigger className="h-8 w-[140px]" data-testid="select-thread-assignee"><SelectValue placeholder="Assign" /></SelectTrigger>
+          <SelectTrigger className="h-8 w-[8.75rem]" data-testid="select-thread-assignee"><SelectValue placeholder="Assign" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="none">Unassigned</SelectItem>
             {people.map((p) => <SelectItem key={`${p.type}:${p.id}`} value={`${p.type}:${p.id}`}>{p.id === me?.id ? `Me (${p.name})` : p.name}</SelectItem>)}

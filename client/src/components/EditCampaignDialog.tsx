@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
+import { usePluginStatus } from "@/hooks/use-plugin-status";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useLocation } from "wouter";
@@ -141,9 +142,11 @@ export function EditCampaignDialog({ open, onOpenChange, campaign }: EditCampaig
     enabled: open,
   });
 
+  // SIP numbers exist only with the SIP plugin (its API is absent otherwise).
+  const { isSipPluginEnabled } = usePluginStatus();
   const { data: sipPhoneNumbersResponse } = useQuery<{ success: boolean; data: SipPhoneNumber[] }>({
     queryKey: ["/api/sip/phone-numbers"],
-    enabled: open,
+    enabled: open && isSipPluginEnabled,
   });
 
   const sipPhoneNumbers = sipPhoneNumbersResponse?.data || [];
