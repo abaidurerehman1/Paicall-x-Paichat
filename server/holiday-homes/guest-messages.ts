@@ -30,8 +30,10 @@ import { getHolidayHomesSettings } from "./settings";
 export const PMS_CHANNEL = "pms" as const;
 const DEBOUNCE_MS = Number(process.env.PMS_AI_DEBOUNCE_MS) || 1500;
 
-/** Sends a text into a PMS conversation; returns the PMS message id. */
-export type PmsSender = (connectionId: string, pmsConversationId: string, text: string) => Promise<string>;
+/** A message the PMS accepted: its id there, and its time on the PMS's clock when the PMS says (else null). */
+export type PmsSent = { id: string; at: Date | null };
+/** Sends a text into a PMS conversation. */
+export type PmsSender = (connectionId: string, pmsConversationId: string, text: string) => Promise<PmsSent>;
 const senders = new Map<string, PmsSender>();
 export function registerPmsSender(provider: string, send: PmsSender) {
   senders.set(provider, send);
@@ -146,15 +148,20 @@ export async function sendGuestMessage(userId: string, conversationId: string, t
   if (!send) throw new GuestMessageError(503, "This booking platform connection is not available");
   const { rows: c } = await utcQuery(pool, `SELECT status FROM integration_connections WHERE id = $1 AND user_id = $2`, [key.connectionId, userId]);
   if (c[0]?.status !== "connected") throw new GuestMessageError(409, "The booking platform connection is not working. Reconnect it in Integrations.");
-  let pmsMessageId: string;
+  // The reply is filed at the PMS's own time for it, or else at the moment sending began, never when sending
+  // finished: the guest's messages carry the PMS's times, and one that arrives while the reply is still being sent
+  // must come after it, or the AI takes the conversation as already answered and never replies to it.
+  const sendingAt = new Date();
+  let sent: PmsSent;
   try {
-    pmsMessageId = await send(key.connectionId, key.pmsConversationId, text);
+    sent = await send(key.connectionId, key.pmsConversationId, text);
   } catch (e: any) {
     throw new GuestMessageError(502, `Not sent: ${e?.message ?? e}`);
   }
   await recordMessage({
     userId, channel: PMS_CHANNEL, threadKey: conv.source_id, direction: "outbound", senderType: by.senderType, senderId: by.senderId ?? null,
-    body: text, provider: key.provider, providerMessageId: `${key.connectionId}:${pmsMessageId}`, deliveryStatus: "sent", metadata: by.metadata ?? {},
+    body: text, provider: key.provider, providerMessageId: `${key.connectionId}:${sent.id}`, deliveryStatus: "sent", metadata: by.metadata ?? {},
+    occurredAt: sent.at ?? sendingAt,
   });
 }
 
