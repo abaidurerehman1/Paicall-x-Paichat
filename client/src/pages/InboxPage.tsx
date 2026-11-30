@@ -96,7 +96,8 @@ export default function InboxPage() {
           <Button variant="outline" size="sm" onClick={() => setCannedOpen(true)} data-testid="button-manage-canned"><Settings2 className="mr-1 h-4 w-4" />Saved replies</Button>
         </div>
       </div>
-      <Card className="grid min-h-0 flex-1 overflow-hidden lg:grid-cols-[21.25rem_1fr] xl:grid-cols-[21.25rem_1fr_20rem]">
+      {/* minmax(0, 1fr): a column never grows wider than the screen to fit a long line (a message preview). */}
+      <Card className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] overflow-hidden lg:grid-cols-[21.25rem_minmax(0,1fr)] xl:grid-cols-[21.25rem_minmax(0,1fr)_20rem]">
         <div className={`min-h-0 border-r border-border ${pane === "list" ? "block" : "hidden"} lg:block`}>
           <ConversationList filters={filters} onFilters={setFilters} selectedId={selected} onSelect={open} me={me} people={people} />
         </div>

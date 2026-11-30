@@ -28,6 +28,7 @@ import {
 import { format } from "date-fns";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { usePluginStatus } from "@/hooks/use-plugin-status";
 import { useTranslation } from "react-i18next";
 import { AuthStorage } from "@/lib/auth-storage";
 import { EntityTasks } from "@/components/tasks/TaskParts";
@@ -164,8 +165,11 @@ export default function CampaignDetail() {
     queryKey: ["/api/plivo/phone-numbers"],
   });
 
+  // SIP numbers exist only with the SIP plugin (its API is absent otherwise).
+  const { isSipPluginEnabled } = usePluginStatus();
   const { data: sipPhoneNumbersResponse } = useQuery<{ success: boolean; data: PhoneNumber[] }>({
     queryKey: ["/api/sip/phone-numbers"],
+    enabled: isSipPluginEnabled,
   });
   const sipPhoneNumbers = sipPhoneNumbersResponse?.data || [];
 

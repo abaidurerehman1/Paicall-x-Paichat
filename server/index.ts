@@ -416,6 +416,11 @@ app.use((req, res, next) => {
     } catch (error) {
       console.error("[Demo Mode] Failed to initialize:", error);
     }
+  } else {
+    // Every page asks whether to show the demo banner; without demo mode the answer is simply "no" (not a 404).
+    app.get("/api/demo-mode/status", (_req, res) => {
+      res.json({ enabled: false, message: "Demo mode is not active." });
+    });
   }
 
   // Refresh email sender from database (From name/email) and apply DB SMTP if no Resend env key
