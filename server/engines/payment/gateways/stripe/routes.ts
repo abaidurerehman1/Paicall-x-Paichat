@@ -23,6 +23,7 @@ import {
   setStripeCurrency,
   lockStripeCurrency,
   getOrCreateStripeCustomer,
+  getOrCreatePlanPrice,
   getStripeWebhookSecret,
   initiateRefund,
 } from "./service";
@@ -315,9 +316,7 @@ router.post("/create-checkout-session", authenticateToken, async (req: AuthReque
         return res.status(404).json({ error: "Plan not found" });
       }
 
-      const priceId = billingPeriod === "yearly" 
-        ? plan.stripeYearlyPriceId 
-        : plan.stripeMonthlyPriceId;
+      const priceId = await getOrCreatePlanPrice(stripe, plan, billingPeriod === "yearly" ? "yearly" : "monthly");
 
       if (!priceId) {
         return res.status(400).json({ error: "Stripe price not configured for this plan" });
@@ -460,9 +459,7 @@ router.post("/change-plan", authenticateToken, async (req: AuthRequest, res: Res
     }
 
     const period = billingPeriod || userSub.billingPeriod || "monthly";
-    const newPriceId = period === "yearly" 
-      ? newPlan.stripeYearlyPriceId 
-      : newPlan.stripeMonthlyPriceId;
+    const newPriceId = await getOrCreatePlanPrice(stripe, newPlan, period === "yearly" ? "yearly" : "monthly");
 
     if (!newPriceId) {
       return res.status(400).json({ error: "Stripe price not configured for this plan" });
