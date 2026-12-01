@@ -24,6 +24,17 @@ const SYNONYMS: Array<[RegExp, (typeof IMPORT_FIELDS)[number]]> = [
   [/time[ _-]?zone|^tz$/i, "timezone"],
 ];
 
+/**
+ * A sample import file: the column names the import recognises (each matched to its field), plus one column
+ * of your own (kept as a custom field), with two example rows. Phone is the only required column.
+ */
+export const SAMPLE_IMPORT_FILE_NAME = "contacts-sample.csv";
+export const SAMPLE_IMPORT_CSV = [
+  "First name,Last name,Phone,Email,Company,Time zone,Notes",
+  "Sara,Khan,+971501234567,sara@example.com,Palm Villas,Asia/Dubai,Interested in a 2-bedroom",
+  "James,Miller,+14155550123,james@example.com,,America/New_York,",
+].join("\r\n");
+
 /** A custom field key from a header ("Budget (AED)" → "budget_aed"). */
 export const customKey = (header: string) =>
   header.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "field";

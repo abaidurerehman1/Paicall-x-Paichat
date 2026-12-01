@@ -16,7 +16,10 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { AuthStorage } from "@/lib/auth-storage";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
-import { IMPORT_FIELD_LABEL, IMPORT_FIELDS, ROW_ISSUE_LABEL, type ImportField, type ImportMapping, type RowIssue } from "@shared/contact-import";
+import {
+  IMPORT_FIELD_LABEL, IMPORT_FIELDS, ROW_ISSUE_LABEL, SAMPLE_IMPORT_CSV, SAMPLE_IMPORT_FILE_NAME,
+  type ImportField, type ImportMapping, type RowIssue,
+} from "@shared/contact-import";
 
 export type ImportTarget = { type: "campaign" | "list"; id: string; name: string };
 type Upload = {
@@ -33,6 +36,15 @@ type Preview = {
 type Report = { imported: number; skipped: number; total: number; seconds: number; issues: Record<string, number> };
 
 const BASE = "/api/contact-imports";
+
+/** Hands the browser a file to save. */
+function saveFile(blob: Blob, name: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
 
 export function ImportWizard({ target, targets, onClose }: { target?: ImportTarget; targets?: ImportTarget[]; onClose: () => void }) {
   const { toast } = useToast();
@@ -98,13 +110,9 @@ export function ImportWizard({ target, targets, onClose }: { target?: ImportTarg
     onError: (e) => toast({ title: "Not imported", description: errText(e), variant: "destructive" }),
   });
   const downloadReport = async () => {
-    const blob = await (await apiRequest("GET", `${BASE}/${up!.id}/report.csv`)).blob();
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "import-report.csv";
-    a.click();
-    URL.revokeObjectURL(a.href);
+    saveFile(await (await apiRequest("GET", `${BASE}/${up!.id}/report.csv`)).blob(), "import-report.csv");
   };
+  const downloadSample = () => saveFile(new Blob([SAMPLE_IMPORT_CSV], { type: "text/csv;charset=utf-8" }), SAMPLE_IMPORT_FILE_NAME);
 
   const current = up?.sheets.find((s) => s.name === sheet);
   const fieldOptions = useMemo(() => [...IMPORT_FIELDS], []);
@@ -139,6 +147,15 @@ export function ImportWizard({ target, targets, onClose }: { target?: ImportTarg
               <input type="file" className="hidden" accept=".xlsx,.csv,.txt" data-testid="input-import-file"
                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} />
             </label>
+            <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground" data-testid="import-format-hint">
+              <p className="max-w-md">
+                One row per contact. <span className="font-medium text-foreground">Phone</span> is required, with the country code (e.g. +971…).
+                Columns named First name, Last name, Phone, Email, Company or Time zone are matched for you; any other column is kept as a custom field.
+              </p>
+              <Button type="button" variant="outline" size="sm" onClick={downloadSample} data-testid="button-download-sample">
+                <Download className="mr-2 h-4 w-4" />Download sample CSV
+              </Button>
+            </div>
           </div>
         )}
 
