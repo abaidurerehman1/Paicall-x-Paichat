@@ -13,6 +13,7 @@
  */
 import { pool } from "../db";
 import { emailService } from "../services/email-service";
+import { button, getEmailBrand, heading, paragraph, renderEmail } from "../services/email-layout";
 import { NotificationService } from "../services/notification-service";
 import { getOrCreateWorkspace } from "../services/workspace";
 import { DEFAULT_HANDOVER_SETTINGS, REASON_LABEL, type HandoverReason, type HandoverSettings } from "./detect";
@@ -141,9 +142,14 @@ async function alertStaff(userId: string, c: any, reason: HandoverReason, detail
   );
   const { getDomain } = await import("../utils/domain");
   const link = `${getDomain().replace(/\/+$/, "")}/app/inbox?c=${c.id}`;
+  const body = renderEmail(await getEmailBrand(), {
+    preheader: message.slice(0, 140),
+    reason: "nobody on your team had the inbox open when this customer asked for a person.",
+    body: [heading(title), paragraph(message), button("Open the conversation", link)],
+  });
   for (const r of rows) {
     if (!r.email) continue;
-    await emailService.sendEmail(r.email, title, `<p><b>${title.replace(/[<>&]/g, "")}</b></p><p>${message.replace(/[<>&]/g, "")}</p><p><a href="${link}">Open the conversation</a></p>`)
+    await emailService.sendEmail(r.email, title, body, undefined, { text: `${title}\n${message}\n${link}` })
       .catch((e) => console.warn("[Handover] email failed:", e?.message));
   }
 }

@@ -17,6 +17,7 @@ import { utcQuery } from "../utils/utc-query";
 import { getOrCreateWorkspace, getWorkspaceSettings } from "../services/workspace";
 import { NotificationService } from "../services/notification-service";
 import { emailService } from "../services/email-service";
+import { button, getEmailBrand, heading, keyValues, paragraph, renderEmail } from "../services/email-layout";
 import { getDomain } from "../utils/domain";
 import {
   DEFAULT_ROUTING_SETTINGS, LeadInputError, normalizeRoutingSettings, pickRep, repCanTake, ruleMatches, type RepState, type RoutableLead, type RoutingSettings,
@@ -230,9 +231,21 @@ async function tellRep(userId: string, rep: ReturnType<typeof repRow>, lead: any
   }).catch(() => {});
   if (rep.email) {
     const url = `${getDomain().replace(/\/+$/, "")}${link}`;
-    const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-    await emailService.sendEmail(rep.email, `New lead for you: ${leadName(lead)}`.slice(0, 150),
-      `<div style="font-family:Arial,sans-serif"><p><b>${esc(leadName(lead))}</b> (${esc(lead.source_label ?? "lead")})</p><p>${esc(lead.phone ?? "")} ${esc(lead.email ?? "")}</p><p>${esc(reason)}</p><p><a href="${esc(url)}">Open the lead</a></p></div>`,
+    const body = renderEmail(await getEmailBrand(), {
+      preheader: `${leadName(lead)} was assigned to you. ${reason}`,
+      reason: "a lead was assigned to you.",
+      body: [
+        heading(`New lead for you: ${leadName(lead)}`),
+        paragraph(reason),
+        keyValues([
+          ["Source", lead.source_label ?? "lead"],
+          ...(lead.phone ? [["Phone", lead.phone] as [string, string]] : []),
+          ...(lead.email ? [["Email", lead.email] as [string, string]] : []),
+        ]),
+        button("Open the lead", url),
+      ],
+    });
+    await emailService.sendEmail(rep.email, `New lead for you: ${leadName(lead)}`.slice(0, 150), body,
       undefined, { text: `${leadName(lead)}\n${lead.phone ?? ""} ${lead.email ?? ""}\n${reason}\n${url}` }).catch(() => {});
   }
 }

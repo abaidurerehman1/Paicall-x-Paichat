@@ -10,6 +10,7 @@
 import { pool } from "../db";
 import { storage } from "../storage";
 import { emailService } from "../services/email-service";
+import { button, callout, getEmailBrand, heading, html, multiline, paragraph, renderEmail } from "../services/email-layout";
 import { utcQuery } from "../utils/utc-query";
 import type { MetricValues } from "./metrics";
 
@@ -157,10 +158,19 @@ async function notify(kind: "fired" | "resolved", rule: RuleDefinition, detail: 
   const when = new Date().toISOString().replace("T", " ").slice(0, 16) + " UTC";
   const link = "/admin?tab=monitoring";
   const runbook = `What to check: docs/PLT-13_OBSERVABILITY.md, section "${rule.title}".`;
-  const html = `<p><strong>${title}</strong> (${when})</p><p>${detail}</p>`
-    + (kind === "fired" ? `<p>${runbook}</p>` : "")
-    + `<p>Open Admin → Monitoring for details.</p>`;
-  await Promise.allSettled(emails.map((to) => emailService.sendEmail(to, title, html, undefined, { text: `${title} (${when})\n${detail}\n${kind === "fired" ? runbook : ""}` })));
+  const brand = await getEmailBrand();
+  const body = renderEmail(brand, {
+    preheader: `${title} (${when})`,
+    reason: "you are a platform admin (or the Admin Email in Admin → Branding).",
+    body: [
+      heading(title),
+      callout(html`<strong>${kind === "fired" ? "Firing" : "Resolved"}</strong> · ${when}`, kind === "fired" ? "danger" : "success"),
+      paragraph(multiline(detail)),
+      kind === "fired" ? paragraph(runbook, { muted: true, small: true }) : null,
+      button("Open Admin → Monitoring", `${brand.baseUrl ?? ""}${link}`),
+    ],
+  });
+  await Promise.allSettled(emails.map((to) => emailService.sendEmail(to, title, body, undefined, { text: `${title} (${when})\n${detail}\n${kind === "fired" ? runbook : ""}` })));
   for (const userId of adminIds) {
     await pool.query(
       `INSERT INTO notifications (user_id, type, title, message, link, icon, priority)

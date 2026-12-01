@@ -10,6 +10,7 @@ import { z } from "zod";
 import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import { emailService } from "../services/email-service";
+import { getEmailBrand, heading, keyValues, paragraph, renderEmail } from "../services/email-layout";
 import { getOrCreateWorkspace, getWorkspaceSettings, isModuleEnabled } from "../services/workspace";
 import { REPORT_DIMENSIONS, aggregate, categoryLabel, monthRange } from "@shared/finance-reports";
 import { reportEntries } from "./reports";
@@ -59,9 +60,22 @@ export async function sendMonthlyReport(userId: string, month: string, s: Report
   const r = { from, to, groupBy: s.groupBy, ...aggregate(entries, s.groupBy, categoryLabel) };
   const file = await toXlsx(reportSheets(r, entries));
   const summary = r.totals.map((t) => `${t.currency}: revenue ${t.revenue}, costs ${t.cost}, profit ${t.profit}`).join("; ") || "No revenue or costs recorded.";
+  const body = renderEmail(await getEmailBrand(), {
+    preheader: `Your finance report for ${month} is attached.`,
+    reason: "your address is on this account's monthly finance report schedule.",
+    body: [
+      heading(`Finance report ${month}`),
+      paragraph(`Your finance report for ${month} is attached (Excel).`),
+      r.totals.length
+        ? keyValues(r.totals.flatMap((t): Array<[string, string]> => [
+            [`Revenue (${t.currency})`, String(t.revenue)], [`Costs (${t.currency})`, String(t.cost)], [`Profit (${t.currency})`, String(t.profit)],
+          ]))
+        : paragraph("No revenue or costs recorded.", { muted: true }),
+    ],
+  });
   const results: string[] = [];
   for (const to of s.recipients) {
-    const sent = await emailService.sendEmail(to, `Finance report ${month}`, `<p>Your finance report for ${month} is attached.</p><p>${summary}</p>`,
+    const sent = await emailService.sendEmail(to, `Finance report ${month}`, body,
       [{ filename: `finance-report-${month}.xlsx`, content: file }], { text: `Your finance report for ${month} is attached. ${summary}` });
     results.push(`${to}: ${sent.success ? "sent" : sent.error}`);
   }

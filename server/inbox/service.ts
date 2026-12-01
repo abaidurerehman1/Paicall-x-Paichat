@@ -21,6 +21,7 @@ import { openSecret } from "../integrations/crypto";
 import pg from "pg";
 import { pool } from "../db";
 import { emailService } from "../services/email-service";
+import { button, getEmailBrand, heading, html, multiline, paragraph, renderEmail } from "../services/email-layout";
 import { NotificationService } from "../services/notification-service";
 import { recordMessage } from "../services/conversations";
 import { importPlugin } from "../utils/plugin-import";
@@ -239,7 +240,18 @@ export async function addNote(userId: string, conversationId: string, actor: Act
     if (m.type === "user") {
       await NotificationService.create({ userId, type: "mention", title: `${actor.name} mentioned you`, message: `${who}: ${text.slice(0, 300)}`, link: `/app/inbox?c=${conv.id}`, priority: 1 });
     } else if (m.email) {
-      await emailService.sendEmail(m.email, `${actor.name} mentioned you`, `<p>${actor.name} mentioned you in a note about <b>${who.replace(/[<>&]/g, "")}</b>:</p><blockquote>${text.replace(/[<>&]/g, "").replace(/\n/g, "<br>")}</blockquote>`)
+      const brand = await getEmailBrand();
+      const body = renderEmail(brand, {
+        preheader: text.slice(0, 140),
+        reason: "a teammate mentioned you in a note.",
+        body: [
+          heading(`${actor.name} mentioned you`),
+          paragraph(html`${actor.name} mentioned you in a note about <strong>${who}</strong>:`),
+          paragraph(html`<span style="display:block;border-left:3px solid #cbd5e1;padding-left:12px">${multiline(text)}</span>`),
+          button("Open the conversation", `${brand.baseUrl ?? ""}/app/inbox?c=${encodeURIComponent(conv.id)}`),
+        ],
+      });
+      await emailService.sendEmail(m.email, `${actor.name} mentioned you`, body, undefined, { text: `${actor.name} mentioned you in a note about ${who}:\n\n${text}` })
         .catch((e) => console.warn("[Inbox] mention email failed:", e?.message));
     }
   }

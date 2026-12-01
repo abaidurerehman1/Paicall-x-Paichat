@@ -12,6 +12,7 @@ import { z } from "zod";
 import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import { emailService } from "../services/email-service";
+import { button, getEmailBrand, heading, list, paragraph, renderEmail } from "../services/email-layout";
 import { NotificationService } from "../services/notification-service";
 import { getOrCreateWorkspace, getWorkspaceSettings, isModuleEnabled } from "../services/workspace";
 import { FINANCE_CATEGORIES, CATEGORY_LABEL, type FinanceCategory } from "@shared/finance";
@@ -231,9 +232,20 @@ async function digest(userId: string) {
   await NotificationService.create({ userId, type: "finance", title, message: byRule, link: "/app/finance/checks", priority: fresh ? 1 : 0 }).catch(() => {});
   const { rows: u } = await utcQuery(pool, `SELECT email FROM users WHERE id = $1`, [userId]);
   if (u[0]?.email) {
-    const list = open.slice(0, 20).map((f) => `• ${f.title}`).join("\n");
-    await emailService.sendEmail(u[0].email, title, `<p>${byRule}</p><pre style="font-family:Arial,sans-serif;white-space:pre-wrap">${list.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!)}</pre>`,
-      undefined, { text: `${byRule}\n\n${list}` }).catch(() => {});
+    const shown = open.slice(0, 20);
+    const brand = await getEmailBrand();
+    const body = renderEmail(brand, {
+      preheader: byRule,
+      reason: "the daily finance checks digest is on for your account.",
+      body: [
+        heading(title),
+        paragraph(byRule, { muted: true }),
+        list(shown.map((f) => String(f.title)), { more: open.length - shown.length }),
+        button("Review the checks", `${brand.baseUrl ?? ""}/app/finance/checks`),
+      ],
+    });
+    const text = shown.map((f) => `• ${f.title}`).join("\n");
+    await emailService.sendEmail(u[0].email, title, body, undefined, { text: `${byRule}\n\n${text}` }).catch(() => {});
   }
   return true;
 }
