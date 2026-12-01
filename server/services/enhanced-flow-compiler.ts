@@ -29,7 +29,7 @@
  */
 
 import { FlowNode, FlowEdge } from "@shared/schema";
-import { generateFormCollectionPrompt, FormFieldDefinition } from "./form-elevenlabs-tool";
+import { generateFormCollectionPrompt, FormFieldDefinition, CLOSE_CALL_STEPS, FORM_NOTED_PHRASE, FORM_SAVED_PHRASE } from "./form-elevenlabs-tool";
 
 // ============================================================================
 // LLM Condition Templates - Natural Language Conditions for ElevenLabs
@@ -62,7 +62,7 @@ export const LLM_CONDITIONS = {
   INTERRUPTING: "The user interrupted the message. Stop speaking and listen, then continue based on their intent.",
   
   // Form collection complete - agent has said the explicit completion phrase
-  FORM_COMPLETE: "The agent has said 'Your information has been saved successfully' or a very similar confirmation phrase indicating the form submission is complete. Do not transition until this phrase is spoken.",
+  FORM_COMPLETE: `The caller's details are done: the agent said they were saved ("${FORM_SAVED_PHRASE}") or confirmed it noted them ("${FORM_NOTED_PHRASE}"), or a very similar confirmation.`,
   
   // Appointment booking complete - agent has confirmed the booking
   APPOINTMENT_COMPLETE: "The agent has said 'Your appointment has been booked successfully' or a very similar confirmation phrase indicating the appointment is confirmed. Do not transition until this phrase is spoken.",
@@ -224,6 +224,9 @@ export interface EnhancedCompileResult {
 // ============================================================================
 // Enhanced Flow Compiler
 // ============================================================================
+
+/** Flow node types compiled to an ElevenLabs End node. */
+const END_NODE_TYPES = new Set(["end", "end_call", "hangup"]);
 
 /**
  * Strips characters that could break out of the quoted "Say exactly: '...'" instruction below
@@ -443,16 +446,19 @@ export class EnhancedFlowCompiler {
    * NOTE: Message nodes have UNCONDITIONAL transitions - they speak and immediately proceed
    * Do NOT say "wait for response" as this conflicts with the unconditional edge
    */
-  private createMessagePrompt(text: string, nodeLabel: string): string {
-    return `Say exactly: '${sanitizeSpokenText(text)}' Do not add anything else. After speaking, proceed immediately to the next step.`;
+  private createMessagePrompt(text: string, nodeLabel: string, closesCall = false): string {
+    return closesCall
+      ? `Say exactly: '${sanitizeSpokenText(text)}' Do not add anything else. Then ${CLOSE_CALL_STEPS}.`
+      : `Say exactly: '${sanitizeSpokenText(text)}' Do not add anything else. After speaking, proceed immediately to the next step.`;
   }
 
   /**
    * Create additional_prompt for question nodes
    * STRICT FORMAT: Locks agent to exact script, prevents improvisation
    */
-  private createQuestionPrompt(question: string, variableName: string, nodeLabel: string): string {
-    return `Say exactly: '${sanitizeSpokenText(question)}' Then stop speaking and wait for response. Do not add anything else.`;
+  private createQuestionPrompt(question: string, variableName: string, nodeLabel: string, closesCall = false): string {
+    const ask = `Say exactly: '${sanitizeSpokenText(question)}' Then stop speaking and wait for response. Do not add anything else.`;
+    return closesCall ? `${ask} When the caller has answered, ${CLOSE_CALL_STEPS}.` : ask;
   }
 
   /**
@@ -460,7 +466,7 @@ export class EnhancedFlowCompiler {
    * CONVERSATIONAL FORMAT: Allows natural conversation to collect appointment details
    * NOTE: Do NOT use "Say exactly" pattern here - it traps the LLM in a repetition loop
    */
-  private createAppointmentPrompt(introMessage: string, config: any, nodeLabel: string): string {
+  private createAppointmentPrompt(introMessage: string, config: any, nodeLabel: string, closesCall = false): string {
     const serviceName = config.serviceName || config.service || "appointment";
     const duration = config.duration || 30;
     
@@ -495,31 +501,26 @@ This phrase signals that you should proceed to the next step.
 
 If the tool fails, apologize and say you were unable to complete the booking at this moment. Offer to try again one more time. If it fails again, let the caller know you'll make sure someone follows up with them, then proceed to the next step.
 
-IMPORTANT: Do NOT repeat your initial greeting. Have a natural conversation to collect the required information.`;
+IMPORTANT: Do NOT repeat your initial greeting. Have a natural conversation to collect the required information.${closesCall ? `
+
+FINISHING: this is the last step. After that, ${CLOSE_CALL_STEPS}.` : ""}`;
   }
 
   /**
-   * Create additional_prompt for form/data collection nodes
-   * Uses the generateFormCollectionPrompt from form-elevenlabs-tool for proper field collection
+   * Create additional_prompt for form/data collection nodes: the opening is said once, only missing details
+   * are asked for, and the answers are saved with submit_form when a form is attached (otherwise confirmed).
    */
-  private createFormPrompt(introMessage: string, config: any, nodeLabel: string): string {
-    const formName = config.formName || "Data Collection";
-    const fields: FormFieldDefinition[] = config.fields || [];
-    
-    // If we have fields defined, use the proper form collection prompt
-    if (fields.length > 0) {
-      return generateFormCollectionPrompt(introMessage, formName, fields);
-    }
-    
-    // Fallback for forms without pre-loaded fields
-    return `Say exactly: '${sanitizeSpokenText(introMessage)}'
+  private createFormPrompt(introMessage: string, config: any, nodeId: string): string {
+    return generateFormCollectionPrompt(sanitizeSpokenText(introMessage), config.formName || "Data Collection", config.fields || [], {
+      canSubmit: Boolean(config.formId),
+      closesCall: this.leadsToEnd(nodeId),
+    });
+  }
 
-FORM COLLECTION INSTRUCTIONS for "${formName}":
-After speaking the introduction, collect the requested information from the caller.
-Ask questions one at a time and wait for responses.
-Once all information is collected, use the submit_form tool to save the responses.
-
-Then stop speaking and wait for response.`;
+  /** The node's every way out goes to an End node: it is the last step and closes the call itself. */
+  private leadsToEnd(nodeId: string): boolean {
+    const next = this.edges.filter((e) => e.source === nodeId).map((e) => this.nodes.find((n) => n.id === e.target));
+    return next.length > 0 && next.every((n) => !!n && END_NODE_TYPES.has(this.getNodeType(n)));
   }
 
   /**
@@ -558,7 +559,7 @@ Then stop speaking and wait for response.`;
           edge_order: [],
           label: label,
           override_prompt: true,  // CRITICAL: Locks agent to exact script
-          additional_prompt: this.createMessagePrompt(messageText, label),
+          additional_prompt: this.createMessagePrompt(messageText, label, this.leadsToEnd(node.id)),
           additional_tool_ids: [],
           additional_knowledge_base: [],
           conversation_config: {}
@@ -577,7 +578,7 @@ Then stop speaking and wait for response.`;
           edge_order: [],
           label: label,
           override_prompt: true,  // CRITICAL: Locks agent to exact script
-          additional_prompt: this.createQuestionPrompt(questionText, variableName, label),
+          additional_prompt: this.createQuestionPrompt(questionText, variableName, label, this.leadsToEnd(node.id)),
           additional_tool_ids: [],
           additional_knowledge_base: [],
           conversation_config: {}
@@ -598,7 +599,7 @@ Then stop speaking and wait for response.`;
           edge_order: [],
           label: label || "Appointment",
           override_prompt: true,  // CRITICAL: Locks agent to exact script
-          additional_prompt: this.createAppointmentPrompt(introMessage, config, label),
+          additional_prompt: this.createAppointmentPrompt(introMessage, config, label, this.leadsToEnd(node.id)),
           additional_tool_ids: [],
           additional_knowledge_base: [],
           conversation_config: {}
@@ -638,7 +639,7 @@ Then stop speaking and wait for response.`;
           edge_order: [],
           label: label || "Form",
           override_prompt: true,  // CRITICAL: Locks agent to exact script
-          additional_prompt: this.createFormPrompt(introMessage, config, label),
+          additional_prompt: this.createFormPrompt(introMessage, config, node.id),
           additional_tool_ids: formId ? [submitFormToolId] : [],
           additional_knowledge_base: [],
           conversation_config: {}
