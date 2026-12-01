@@ -194,6 +194,9 @@ const DEFAULT_EXPRESSIVE_AUDIO_TAGS = [
   { tag: "confident", description: "Use when providing solutions or expert recommendations" },
 ];
 
+/** Smaller than this, a conversation's audio is only a file header (the call never connected). */
+const MIN_CONVERSATION_AUDIO_BYTES = 1024;
+
 // ElevenLabs requires mixed API versions:
 // - v1 for /convai/agents endpoints (agent management)
 // - v2 for /voices endpoint (voice fetching)
@@ -3500,7 +3503,13 @@ You are a script reader, not a conversational AI. Execute the workflow mechanica
       const contentType = response.headers.get("content-type") || "audio/mpeg";
       const arrayBuffer = await response.arrayBuffer();
       const audioBuffer = Buffer.from(arrayBuffer);
-      
+
+      // A call that never connected comes back as a bare file header (44 bytes), which no player can play.
+      if (audioBuffer.length < MIN_CONVERSATION_AUDIO_BYTES) {
+        console.log(`⚠️ Conversation ${conversationId} has no audio (${audioBuffer.length} bytes)`);
+        return { audioBuffer: null, contentType, error: "Audio not available: the call has no audio" };
+      }
+
       console.log(`✅ Audio fetched: ${audioBuffer.length} bytes`);
       return {
         audioBuffer,
