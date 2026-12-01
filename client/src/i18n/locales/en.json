@@ -4126,14 +4126,8 @@
       "copyFailed": "Failed to copy to clipboard",
       "webhookConfig": {
         "title": "Webhook Configuration",
-        "description": "Configure webhooks in your ElevenLabs dashboard to sync call data automatically",
         "viewDocs": "View ElevenLabs Webhook Documentation",
         "webhookUrl": "Webhook URL",
-        "webhookUrlHint": "Add this URL in your ElevenLabs dashboard under Agent Settings → Webhooks",
-        "requiredEvents": "Required Events to Select",
-        "transcriptionDesc": "Conversation data & transcripts",
-        "audioDesc": "Call recording audio",
-        "failureDesc": "Failed call attempts",
         "webhookSecret": "Webhook Secret",
         "hmacSecretDesc": "Enter the HMAC secret from your ElevenLabs webhook settings for signature validation",
         "hmacPlaceholder": "Enter ElevenLabs HMAC secret",
@@ -4144,10 +4138,19 @@
         "secretConfigured": "Secret configured",
         "notConfigured": "Not configured",
         "setupSteps": "Setup Steps",
-        "step1": "Go to ElevenLabs Dashboard → Conversational AI → Your Agent → Settings → Webhooks",
-        "step2": "Click 'Add Webhook' and paste the Webhook URL above",
-        "step3": "Select all three events: post_call_transcription, post_call_audio, call_initiation_failure",
-        "step4": "Enter your webhook secret and save"
+        "postCallDescription": "Calls handled by ElevenLabs reach the app through each account's post-call webhook",
+        "postCallUrlHint": "The post-call webhook of every ElevenLabs account in the pool must point to this URL",
+        "postCallEvents": "Post-call webhook events",
+        "eventTranscript": "Transcript",
+        "eventTranscriptDesc": "Conversation and transcript; selected automatically",
+        "eventAudio": "Audio",
+        "eventAudioDesc": "Call recording (optional)",
+        "eventFailure": "Call initiation failure",
+        "eventFailureDesc": "Failed call attempts (optional)",
+        "stepAuto": "Connecting a phone number (Incoming Connections) sets this up for you: the app selects the account's post-call webhook for this URL, or creates one and saves its secret on the API key.",
+        "stepManual": "To set it up yourself: ElevenLabs → Agents Platform → Settings → Post-call webhook → choose or create a webhook with this URL (HMAC authentication) and save.",
+        "stepSecret": "Copy that webhook's HMAC secret into the matching API key below: the key button on its card, or when adding the key.",
+        "secretNote": "Each ElevenLabs account has its own webhook secret; calls from an account whose secret doesn't match are rejected."
       }
     },
     "systemNumbers": {
