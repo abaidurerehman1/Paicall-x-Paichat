@@ -31,6 +31,25 @@ export function decrypt(stored: string | null | undefined): string | null {
   }
 }
 
+/** True for a value written by `encrypt` (as opposed to plain text saved before encryption). */
+export function isSealed(stored: string): boolean {
+  return stored.startsWith("v1:");
+}
+
+/** Encrypts a secret for storage; a value that is already encrypted is returned as it is. */
+export function sealSecret(plain: string): string {
+  return plain && !isSealed(plain) ? encrypt(plain) : plain;
+}
+
+/**
+ * The usable secret from a stored value: decrypted, or as it is when it was saved before encryption.
+ * null when it is empty or cannot be decrypted (the encryption key changed).
+ */
+export function openSecret(stored: string | null | undefined): string | null {
+  if (!stored) return null;
+  return isSealed(stored) ? decrypt(stored) : stored;
+}
+
 export function randomToken(bytes = 32): string {
   return crypto.randomBytes(bytes).toString("base64url");
 }

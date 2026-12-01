@@ -6,8 +6,9 @@
  * values are re-read every minute in case they were changed some other way (a seed script, a second process).
  *
  * Reads are synchronous (from the copy kept here) so every caller, sync or async, follows the same rule.
- * Until the first load finishes, only .env is used.
+ * Until the first load finishes, only .env is used. Keys saved in Admin are stored encrypted (secret-settings.ts).
  */
+import { openSettingValue } from "./secret-settings";
 
 export const PLATFORM_KEY_SETTINGS = {
   openai: { setting: "openai_api_key", env: "OPENAI_API_KEY" },
@@ -87,7 +88,7 @@ export async function refreshPlatformKeys(): Promise<void> {
       `SELECT key, value FROM global_settings WHERE key = ANY($1)`,
       [[...SETTING_TO_KEY.keys()]],
     );
-    const found = new Map(rows.map((r) => [r.key, r.value]));
+    const found = new Map(rows.map((r) => [r.key, openSettingValue(r.key, r.value)]));
     for (const setting of SETTING_TO_KEY.keys()) notePlatformSettingSaved(setting, found.get(setting));
   } catch (e) {
     console.warn("[PlatformKeys] Could not read the keys saved in Admin; keeping the last ones read:", (e as Error).message);
