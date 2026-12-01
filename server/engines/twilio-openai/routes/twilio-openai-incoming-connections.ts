@@ -2,6 +2,7 @@ import { Router, Response } from "express";
 import { db } from "../../../db";
 import { incomingConnections, agents, phoneNumbers, insertIncomingConnectionSchema, campaigns } from "@shared/schema";
 import { eq, and, isNull, inArray } from "drizzle-orm";
+import { CALL_ANSWERING_AGENT_TYPES } from "@shared/agent-types";
 import { authenticateToken, type AuthRequest } from "../../../middleware/auth";
 import { getDomain } from "../../../utils/domain";
 
@@ -123,7 +124,7 @@ router.get("/", authenticateToken, async (req: AuthRequest, res: Response) => {
       .where(
         and(
           eq(agents.userId, userId), 
-          eq(agents.type, "incoming"), 
+          inArray(agents.type, [...CALL_ANSWERING_AGENT_TYPES]), 
           eq(agents.isActive, true),
           eq(agents.telephonyProvider, "twilio_openai")
         )
@@ -166,7 +167,7 @@ router.post("/", authenticateToken, async (req: AuthRequest, res: Response) => {
         and(
           eq(agents.id, agentId), 
           eq(agents.userId, userId), 
-          eq(agents.type, "incoming"),
+          inArray(agents.type, [...CALL_ANSWERING_AGENT_TYPES]),
           eq(agents.telephonyProvider, "twilio_openai")
         )
       )

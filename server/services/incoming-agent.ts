@@ -81,6 +81,8 @@ export interface IncomingAgentUpdateParams {
   voiceSpeed?: number;
   turnTimeout?: number;
   databaseAgentId?: string;
+  /** The agent was a flow agent: remove its workflow in the same update. */
+  clearWorkflow?: boolean;
 }
 
 interface KnowledgeBaseItem {
@@ -450,6 +452,7 @@ export class IncomingAgentService {
     // CRITICAL: skipWorkflowRebuild prevents any workflow from being added to incoming agents
     // This is the key isolation - incoming agents must NEVER have workflows
     elevenLabsUpdates.skipWorkflowRebuild = true;
+    if (params.clearWorkflow) elevenLabsUpdates.clearWorkflow = true;
     
     let actualElevenLabsAgentId = elevenLabsAgentId;
     let recreatedAgent = false;

@@ -19,6 +19,7 @@ import { ElevenLabsPoolService } from "../../../services/elevenlabs-pool";
 import { verifyPlivoWebhookSignature } from "../../../middleware/plivoWebhookValidation";
 import plivo from "plivo";
 import { elevenLabsKey } from "../../../services/platform-keys";
+import { takesFirstMessageOverride } from "../../../services/elevenlabs";
 
 /**
  * Plivo folds the sorted POST fields into the V3 digest, but the shared verifier hashes the URL
@@ -419,7 +420,8 @@ export function setupPlivoElevenLabsWebhooks(app: Express, rawBaseUrl: string): 
         elevenLabsApiKey,
         agentConfig: {
           agentId: agent.elevenLabsAgentId,
-          firstMessage: agent.firstMessage || undefined,
+          // A flow agent's workflow opens the call itself (ElevenLabs drops calls that override it).
+          firstMessage: (takesFirstMessageOverride(agent) && agent.firstMessage) || undefined,
           language: agent.language || "en",
         },
         fromNumber: From,

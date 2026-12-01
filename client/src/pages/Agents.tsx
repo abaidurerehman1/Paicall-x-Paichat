@@ -519,6 +519,16 @@ export default function Agents() {
 
   const handleUpdate = () => {
     if (!editingAgent) return;
+
+    // Switching type: a flow agent needs its flow, an incoming agent its prompt.
+    if (formData.type === "flow" && !formData.flowId) {
+      toast({ title: t("agents.toast.missingFields"), description: t("agents.toast.flowRequired"), variant: "destructive" });
+      return;
+    }
+    if (formData.type === "incoming" && !formData.systemPrompt.trim()) {
+      toast({ title: t("agents.toast.missingFields"), description: t("agents.toast.systemPromptRequired"), variant: "destructive" });
+      return;
+    }
     
     // Validate call transfer configuration for incoming agents
     if (formData.type === "incoming" && formData.transferEnabled && !formData.transferPhoneNumber.trim()) {
@@ -1185,6 +1195,17 @@ export default function Agents() {
                   </div>
                 </div>
               </div>
+
+              {editingAgent && formData.type !== editingAgent.type && (
+                <div className="flex items-start gap-2 rounded-lg border border-violet-500/30 bg-violet-500/5 p-3 text-sm" data-testid="text-type-switch-note">
+                  <Info className="h-4 w-4 mt-0.5 flex-shrink-0 text-violet-600 dark:text-violet-400" />
+                  <p className="text-muted-foreground">
+                    {formData.type === "flow"
+                      ? t("agents.create.switchToFlowNote")
+                      : t("agents.create.switchToIncomingNote")}
+                  </p>
+                </div>
+              )}
 
               {/* Agent Name - Common for both types */}
               <div className="space-y-2">

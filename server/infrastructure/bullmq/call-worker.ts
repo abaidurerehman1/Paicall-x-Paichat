@@ -152,7 +152,8 @@ async function initiateCall(data: CampaignCallJob): Promise<CallResult> {
           email: contact.email,
           customFields: contact.customFields as Record<string, any> || null,
         };
-        const hydratedFirstMessage = agent.firstMessage 
+        const { takesFirstMessageOverride } = await import("../../services/elevenlabs");
+        const hydratedFirstMessage = agent.firstMessage && takesFirstMessageOverride(agent)
           ? substituteContactVariables(agent.firstMessage, contactInfo)
           : undefined;
         

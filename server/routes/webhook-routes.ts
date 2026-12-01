@@ -5,6 +5,7 @@ import { db } from "../db";
 import { calls, campaigns, users, creditTransactions, contacts, globalSettings, phoneNumbers, incomingAgents, incomingConnections, agents, knowledgeBase, appointments, appointmentSettings, flows, sipCalls, sipPhoneNumbers, elevenLabsCredentials } from "../../shared/schema";
 import { nanoid } from "nanoid";
 import { eq, and, inArray, sql } from "drizzle-orm";
+import { CALL_ANSWERING_AGENT_TYPES } from "@shared/agent-types";
 import WebSocket from "ws";
 import { getTwilioClient } from "../services/twilio-connector";
 import { twilioService } from "../services/twilio";
@@ -923,11 +924,11 @@ export async function handleIncomingCallWebhook(req: Request, res: Response) {
       return res.send(response.toString());
     }
 
-    // Fetch the agent details (type='incoming')
+    // Fetch the agent details (an incoming or flow agent)
     const agent = await db
       .select()
       .from(agents)
-      .where(and(eq(agents.id, incomingConnection.agentId), eq(agents.type, "incoming")))
+      .where(and(eq(agents.id, incomingConnection.agentId), inArray(agents.type, [...CALL_ANSWERING_AGENT_TYPES])))
       .limit(1);
 
     if (!agent || agent.length === 0) {

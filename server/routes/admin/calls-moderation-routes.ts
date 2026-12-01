@@ -3,7 +3,8 @@ import { Router, Response } from "express";
 import { storage } from "../../storage";
 import { AdminRequest, requireAdminPermission } from "../../middleware/admin-auth";
 import { db } from "../../db";
-import { eq, desc, isNotNull, and, or, isNull, sql } from "drizzle-orm";
+import { eq, desc, isNotNull, and, or, isNull, sql, inArray } from "drizzle-orm";
+import { CALL_ANSWERING_AGENT_TYPES } from "@shared/agent-types";
 import { calls, users, bannedWords, contentViolations, agents, campaigns, elevenLabsCredentials, incomingConnections, phoneNumbers } from "@shared/schema";
 import { ElevenLabsPoolService } from "../../services/elevenlabs-pool";
 import { syncElevenLabsNativeInboundForConnection } from "../../services/elevenlabs-native-inbound-sync";
@@ -447,7 +448,7 @@ export function registerCallsModerationRoutes(router: Router) {
         .innerJoin(phoneNumbers, eq(incomingConnections.phoneNumberId, phoneNumbers.id))
         .where(
           and(
-            eq(agents.type, "incoming"),
+            inArray(agents.type, [...CALL_ANSWERING_AGENT_TYPES]),
             or(isNull(agents.telephonyProvider), eq(agents.telephonyProvider, "twilio")),
           ),
         );

@@ -137,7 +137,7 @@ export const agents = pgTable("agents", {
   
   // Agent Type: Determines execution pipeline and usage
   // NO DEFAULT - must be explicitly set to prevent misconfiguration
-  type: text("type").notNull(), // 'incoming' (ElevenLabs Conversational AI for receiving calls) or 'flow' (STT+TTS+FlowExecutionBridge for campaigns)
+  type: text("type").notNull(), // 'incoming' (prompt-driven conversational agent) or 'flow' (follows flow_id's flow); both answer calls, and an agent can switch between them (shared/agent-types.ts)
   
   // Incoming Agent Fields (used when type='incoming')
   // Incoming agents are used for receiving calls on purchased phone numbers with call transfer capability
@@ -291,12 +291,12 @@ export const phoneNumbers = pgTable("phone_numbers", {
   assignedIncomingAgentId: varchar("assigned_incoming_agent_id").references(() => incomingAgents.id, { onDelete: "set null" }),
 });
 
-// Incoming Connections - Links incoming agents (type='incoming') to phone numbers
+// Incoming Connections - Links agents that answer calls (type 'incoming' or 'flow') to phone numbers
 // One connection per phone number, allowing users to route incoming calls to specific agents
 export const incomingConnections = pgTable("incoming_connections", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   userId: varchar("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  agentId: varchar("agent_id").notNull().references(() => agents.id, { onDelete: "cascade" }), // Must be type='incoming'
+  agentId: varchar("agent_id").notNull().references(() => agents.id, { onDelete: "cascade" }), // type 'incoming' or 'flow'
   phoneNumberId: varchar("phone_number_id").notNull().references(() => phoneNumbers.id, { onDelete: "cascade" }).unique(), // One connection per phone number
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),

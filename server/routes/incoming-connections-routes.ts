@@ -2,6 +2,7 @@ import { Router } from "express";
 import { db } from "../db";
 import { incomingConnections, agents, phoneNumbers, insertIncomingConnectionSchema, campaigns } from "@shared/schema";
 import { eq, and, isNull, or, inArray, ne } from "drizzle-orm";
+import { CALL_ANSWERING_AGENT_TYPES } from "@shared/agent-types";
 import { type AuthRequest } from "../middleware/auth";
 import { authenticateHybrid } from "../middleware/hybrid-auth";
 import { twilioService } from "../services/twilio";
@@ -125,12 +126,12 @@ router.get("/", authenticateHybrid, async (req: AuthRequest, res) => {
       };
     });
 
-    // Get incoming agents (type='incoming') for connection selection
+    // Agents that answer calls (incoming and flow agents) for connection selection
     // Filter to only include Twilio + ElevenLabs agents (exclude plivo and twilio_openai)
     const allIncomingAgents = await db
       .select()
       .from(agents)
-      .where(and(eq(agents.userId, userId), eq(agents.type, "incoming"), eq(agents.isActive, true)));
+      .where(and(eq(agents.userId, userId), inArray(agents.type, [...CALL_ANSWERING_AGENT_TYPES]), eq(agents.isActive, true)));
     
     // Filter out OpenAI-based agents
     const incomingAgents = allIncomingAgents.filter(a => {
@@ -172,11 +173,11 @@ router.post("/", authenticateHybrid, async (req: AuthRequest, res) => {
 
     const { agentId, phoneNumberId } = validatedData;
 
-    // Verify agent exists, belongs to user, and is type='incoming'
+    // Verify agent exists, belongs to user, and answers calls (incoming or flow)
     const agent = await db
       .select()
       .from(agents)
-      .where(and(eq(agents.id, agentId), eq(agents.userId, userId), eq(agents.type, "incoming")))
+      .where(and(eq(agents.id, agentId), eq(agents.userId, userId), inArray(agents.type, [...CALL_ANSWERING_AGENT_TYPES])))
       .limit(1);
 
     if (!agent.length) {

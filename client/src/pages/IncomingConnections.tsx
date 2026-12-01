@@ -817,7 +817,7 @@ export default function IncomingConnectionsPage() {
                   ) : (
                     agents.map((agent) => (
                       <SelectItem key={agent.id} value={agent.id}>
-                        {agent.name}
+                        {agent.name}{agent.type === "flow" && ` · ${t("agents.type.flow")}`}
                       </SelectItem>
                     ))
                   )}
