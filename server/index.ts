@@ -32,6 +32,7 @@ import { legacyRedirectPath, withQuery } from "@shared/legacy-routes";
 import { emailService } from "./services/email-service";
 import { initializeDirectories } from "./utils/init-directories";
 import { runAllSeeds } from "./seed-all";
+import { startPlatformKeys } from "./services/platform-keys";
 import { resyncSipAgentTransferTools, resyncSipTrunkConfigs, resyncAppointmentWebhookUrls } from "./services/sip-transfer-resync";
 
 // Setup global error handlers and shutdown signals FIRST
@@ -422,6 +423,9 @@ app.use((req, res, next) => {
       res.json({ enabled: false, message: "Demo mode is not active." });
     });
   }
+
+  // OpenAI / ElevenLabs / Twilio keys saved in Admin → Settings (they win over .env).
+  await startPlatformKeys();
 
   // Refresh email sender from database (From name/email) and apply DB SMTP if no Resend env key
   try {

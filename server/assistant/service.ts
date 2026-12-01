@@ -27,6 +27,7 @@ import { precheck } from "./prechecks";
 import { normalizeAppLinks } from "@shared/app-links";
 import { getDomain } from "../utils/domain";
 
+import { openAiKey } from "../services/platform-keys";
 export class AssistantError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -236,7 +237,7 @@ async function readStream(body: ReadableStream<Uint8Array>, onDelta: (text: stri
 }
 
 async function complete(messages: ChatMessage[], tools: AssistantTool[], onDelta?: (text: string) => void): Promise<ModelReply> {
-  const key = process.env.OPENAI_API_KEY;
+  const key = openAiKey();
   if (!key) throw new AssistantError(503, "The assistant is not available: no AI key is configured on the server.");
   const res = await fetch(`${getOpenAIBaseUrl()}/v1/chat/completions`, {
     method: "POST",

@@ -21,6 +21,7 @@ import {
 import { fieldAliases } from "@shared/inbound";
 import { InboundError } from "./sources";
 
+import { openAiKey } from "../services/platform-keys";
 const CLOSED_STAGES = ["not_interested", "lost", "won", "closed", "converted", "spam"];
 /** New messages are read after the conversation pauses this long (a burst of messages is read once). */
 const SETTLE_MS = Number(process.env.QUALIFICATION_SETTLE_MS) || 15_000;
@@ -100,7 +101,7 @@ async function transcriptFor(lead: any): Promise<string> {
 
 /** The AI reads answers the customer clearly gave (with the words as evidence); unclear → left out. */
 async function aiAnswers(s: QualificationSettings, transcript: string): Promise<Record<string, Answer>> {
-  const key = process.env.OPENAI_API_KEY;
+  const key = openAiKey();
   if (!key || !transcript.trim()) return {};
   const spec = s.criteria.map((c) => ({ key: c.key, question: c.question, type: c.type, ...(c.options ? { options: c.options } : {}) }));
   try {

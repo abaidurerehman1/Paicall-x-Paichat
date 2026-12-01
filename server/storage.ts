@@ -45,6 +45,7 @@ import {
 } from "@shared/schema";
 import { eq, sql, and, gte, lte, lt, desc, asc, isNull, isNotNull, or, inArray } from "drizzle-orm";
 import { calculateGlobalAnalytics, calculateUserAnalytics, calculateDashboardData } from "./storage/analytics-helpers";
+import { notePlatformSettingSaved } from "./services/platform-keys";
 
 // Effective limits type - merges plan limits with per-user subscription overrides
 export interface EffectiveLimits {
@@ -1711,6 +1712,7 @@ export class DbStorage implements IStorage {
           value = ${jsonValue}::jsonb,
           updated_at = NOW()
       `);
+      notePlatformSettingSaved(key, value);
       console.log(`✅ [Settings] Saved setting '${key}' successfully`);
     } catch (error: any) {
       console.error(`❌ [Settings] Failed to save setting '${key}':`, error.message);

@@ -25,6 +25,7 @@ import { fillVoicemail, isMachine } from "@shared/voicemail";
 import type { VoicemailRules } from "@shared/campaign-dialing";
 import { plivoCredsFor, plivoRest, plivoXml, sign, twilioCredsFor, twilioRest, twiml, verify, xmlEscape } from "../telephony/rest";
 
+import { openAiKey } from "../services/platform-keys";
 const AUDIO_DIR = path.join(process.cwd(), "public", "audio");
 const PER_CALL_PREFIX = "vmc-"; // AI messages for one call (pruned after 2 days)
 const RECORDING_PREFIX = "vm-"; // a campaign's generated recording
@@ -97,7 +98,7 @@ const absolute = (url: string) => (url.startsWith("/") ? `${getDomain()}${url}` 
 export async function writeMessage(brief: string, call: any): Promise<string> {
   const vars = { firstName: call.first_name ?? "", lastName: call.last_name ?? "", custom: call.custom_fields ?? {}, agentName: call.agent_name ?? "" };
   const fallback = fillVoicemail(brief, vars);
-  const key = process.env.OPENAI_API_KEY;
+  const key = openAiKey();
   if (!key) return fallback;
   try {
     const res = await fetch(`${getOpenAIBaseUrl()}/v1/chat/completions`, {
@@ -120,7 +121,7 @@ export async function writeMessage(brief: string, call: any): Promise<string> {
 
 /** Speaks `text` in the agent's OpenAI voice into public/audio; returns "/audio/<file>" or null. */
 export async function speak(text: string, voice: string | null | undefined, prefix = PER_CALL_PREFIX): Promise<string | null> {
-  const key = process.env.OPENAI_API_KEY;
+  const key = openAiKey();
   if (!key || !text.trim()) return null;
   for (const v of [...new Set([voice || "alloy", "alloy"])]) {
     try {
@@ -269,7 +270,7 @@ export async function generateRecording(userId: string, campaignId: string, text
   const { rows } = await utcQuery(pool,
     `SELECT a.openai_voice FROM campaigns c LEFT JOIN agents a ON a.id = c.agent_id WHERE c.id = $1 AND c.user_id = $2 AND c.deleted_at IS NULL`, [campaignId, userId]);
   if (!rows[0]) throw new VoicemailError(404, "Campaign not found");
-  if (!process.env.OPENAI_API_KEY) throw new VoicemailError(503, "Text-to-speech needs OPENAI_API_KEY; upload a recording instead");
+  if (!openAiKey()) throw new VoicemailError(503, "Text-to-speech needs OPENAI_API_KEY; upload a recording instead");
   const url = await speak(t, rows[0].openai_voice, RECORDING_PREFIX);
   if (!url) throw new VoicemailError(502, "The recording could not be generated; try again or upload one");
   return { audioUrl: url };

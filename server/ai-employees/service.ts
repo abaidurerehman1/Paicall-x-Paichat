@@ -23,6 +23,7 @@ import {
 import { widgetOf } from "@shared/chat-widget";
 import { EMPTY_PLAYBOOK, isEmptyPlaybook, normalizePlaybook, type Playbook } from "@shared/playbook";
 
+import { openAiKey } from "../services/platform-keys";
 export class EmployeeError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -639,7 +640,7 @@ export async function generatePlaybook(userId: string, src: { url?: unknown; kno
     });
   }
   if (text.trim().length < 50) throw new EmployeeError(400, "Give a web page, a document from the library, or at least a paragraph of text");
-  const key = process.env.OPENAI_API_KEY;
+  const key = openAiKey();
   if (!key) throw new EmployeeError(503, "The AI is not set up on this platform (OPENAI_API_KEY)");
   const { getOpenAIBaseUrl } = await import("../modules/chat/chat-text");
   const res = await fetch(`${getOpenAIBaseUrl()}/v1/chat/completions`, {

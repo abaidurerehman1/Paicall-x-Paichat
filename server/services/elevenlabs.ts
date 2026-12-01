@@ -19,8 +19,7 @@ import { db } from "../db";
 import { sql } from "drizzle-orm";
 import { assertDialable } from "../calling/compliance";
 import { withGroundRules } from "@shared/agent-ground-rules";
-
-const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY;
+import { elevenLabsKey } from "./platform-keys";
 
 export async function isAgentOnSipPhoneNumber(agentId: string): Promise<boolean> {
   try {
@@ -234,10 +233,6 @@ export interface ElevenLabsWorkspaceTool {
   };
 }
 
-if (!ELEVENLABS_API_KEY) {
-  console.warn("⚠️  WARNING: ELEVENLABS_API_KEY not set. ElevenLabs features will not work.");
-}
-
 export interface TransferRule {
   transfer_type: "conference" | "sip_refer";
   number_type: "phone" | "sip_uri";
@@ -395,10 +390,15 @@ export interface ElevenLabsModel {
 const ELEVENLABS_API_TIMEOUT_MS = 30000;
 
 export class ElevenLabsService {
-  private apiKey: string;
+  private readonly ownKey: string | null;
 
+  /** Without a key of its own, the platform key is read on every request (Admin → Settings, else ELEVENLABS_API_KEY). */
   constructor(apiKey?: string) {
-    this.apiKey = apiKey || ELEVENLABS_API_KEY || "";
+    this.ownKey = apiKey || null;
+  }
+
+  private get apiKey(): string {
+    return this.ownKey || elevenLabsKey() || "";
   }
 
   private async request<T>(endpoint: string, options: RequestInit = {}, useV2 = false, timeoutMs = ELEVENLABS_API_TIMEOUT_MS): Promise<T> {

@@ -18,6 +18,7 @@ import { logger } from "../../../utils/logger";
 import { ElevenLabsPoolService } from "../../../services/elevenlabs-pool";
 import { verifyPlivoWebhookSignature } from "../../../middleware/plivoWebhookValidation";
 import plivo from "plivo";
+import { elevenLabsKey } from "../../../services/platform-keys";
 
 /**
  * Plivo folds the sorted POST fields into the V3 digest, but the shared verifier hashes the URL
@@ -399,15 +400,10 @@ export function setupPlivoElevenLabsWebhooks(app: Express, rawBaseUrl: string): 
         return;
       }
       
-      let elevenLabsApiKey: string | undefined;
       const credential = await ElevenLabsPoolService.getCredentialForAgent(agent.id);
-      if (credential?.apiKey) {
-        elevenLabsApiKey = credential.apiKey;
-      } else {
-        elevenLabsApiKey = process.env.ELEVENLABS_API_KEY;
-      }
+      const elevenLabsApiKey = credential?.apiKey || elevenLabsKey();
       if (!elevenLabsApiKey) {
-        logger.error("ElevenLabs API key not configured (no pool credential or env var)", undefined, "PlivoElevenLabs");
+        logger.error("ElevenLabs API key not configured (no pool credential, Admin setting or env var)", undefined, "PlivoElevenLabs");
         res.set("Content-Type", "text/xml");
         res.send(`<?xml version="1.0" encoding="UTF-8"?>
 <Response>

@@ -36,6 +36,7 @@ import {
   type BrandVoice, type CampaignInput, type CampaignStep,
 } from "@shared/messaging-campaigns";
 
+import { openAiKey } from "../services/platform-keys";
 export class CampaignError extends Error {
   constructor(public status: number, message: string, public details?: unknown) { super(message); }
 }
@@ -193,7 +194,7 @@ const templateVars = (t: any) => new Set(templateBody(t).match(/\{\{\d+\}\}/g) ?
  */
 export async function writeCopy(userId: string, id: string, opts: { stepKey?: unknown; instruction?: unknown }) {
   const r = await row(userId, id);
-  const key = process.env.OPENAI_API_KEY;
+  const key = openAiKey();
   if (!key) throw new CampaignError(503, "AI copy needs OPENAI_API_KEY");
   const steps = r.steps as CampaignStep[];
   const targets = steps.filter((s) => MESSAGE_STEPS.includes(s.type) && (!opts.stepKey || s.key === opts.stepKey));

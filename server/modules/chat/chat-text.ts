@@ -2,13 +2,15 @@
  * Chat platform (merged from PaiChat): OpenAI embeddings, prompts and the
  * question-shape classifiers that steer retrieval. Logic is unchanged from PaiChat.
  */
+import { openAiKey } from "../../services/platform-keys";
 
 const EMBEDDING_MODEL = "text-embedding-3-small";
 const EMBEDDING_DIMENSIONS = 1536;
 const EMBED_BATCH_SIZE = 64;
 
+/** The platform's OpenAI key: Admin → Settings, else OPENAI_API_KEY. */
 export function getOpenAIKey(): string {
-  const key = process.env.OPENAI_API_KEY;
+  const key = openAiKey();
   if (!key) throw new Error("OPENAI_API_KEY is not configured on the server");
   return key;
 }

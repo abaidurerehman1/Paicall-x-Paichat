@@ -23,6 +23,7 @@ import {
 } from "@shared/agent-scenarios";
 import { buildSandboxAgent, loadAgent, mockResult, SandboxError, type SandboxAgent } from "./agent";
 
+import { openAiKey } from "../services/platform-keys";
 export { SandboxError };
 
 const MODEL = () => process.env.SANDBOX_AGENT_MODEL || "gpt-4o-mini";
@@ -36,7 +37,7 @@ type Msg = { role: "system" | "user" | "assistant" | "tool"; content: string | n
 export interface ToolUse { name: string; args: Record<string, unknown>; result: unknown; live: boolean }
 
 async function openai(body: Record<string, unknown>, timeoutMs = 45_000) {
-  const key = process.env.OPENAI_API_KEY;
+  const key = openAiKey();
   if (!key) throw new SandboxError(503, "The sandbox needs OPENAI_API_KEY");
   const res = await fetch(`${getOpenAIBaseUrl()}/v1/chat/completions`, {
     method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(timeoutMs),

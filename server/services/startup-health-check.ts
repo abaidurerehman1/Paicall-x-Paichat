@@ -8,6 +8,7 @@ import { emailService } from "./email-service";
 import * as os from "os";
 import fs from "fs";
 import path from "path";
+import { elevenLabsKey, openAiKey, twilioKeys } from "./platform-keys";
 
 async function logSystemResources(): Promise<void> {
   const totalMemoryBytes = os.totalmem();
@@ -246,40 +247,15 @@ async function checkIntegrations(result: HealthCheckResult): Promise<void> {
     const activeCredentials = await db.select()
       .from(elevenLabsCredentials)
       .where(eq(elevenLabsCredentials.isActive, true));
-    const poolConfigured = activeCredentials.length > 0;
-    const envConfigured = !!process.env.ELEVENLABS_API_KEY?.trim();
-    details.elevenlabs = poolConfigured || envConfigured;
+    details.elevenlabs = activeCredentials.length > 0 || !!elevenLabsKey();
   } catch (error) {
-    details.elevenlabs = !!process.env.ELEVENLABS_API_KEY?.trim();
+    details.elevenlabs = !!elevenLabsKey();
   }
-  
-  // Twilio: Check database settings first (production), fallback to env vars (development)
-  details.twilio = false;
-  try {
-    const { storage } = await import("../storage");
-    const twilioSid = await storage.getGlobalSetting("twilio_account_sid");
-    const twilioToken = await storage.getGlobalSetting("twilio_auth_token");
-    const dbConfigured = !!(twilioSid?.value && twilioToken?.value);
-    const envConfigured = !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN);
-    details.twilio = dbConfigured || envConfigured;
-  } catch (error) {
-    // Fallback to env vars if storage check fails
-    details.twilio = !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN);
-  }
-  
-  // OpenAI: Check database settings first (production), fallback to env vars (development)
-  details.openai = false;
-  try {
-    const { storage } = await import("../storage");
-    const openaiKey = await storage.getGlobalSetting("openai_api_key");
-    const dbConfigured = !!(openaiKey?.value);
-    const envConfigured = !!process.env.OPENAI_API_KEY;
-    details.openai = dbConfigured || envConfigured;
-  } catch (error) {
-    // Fallback to env vars if storage check fails
-    details.openai = !!process.env.OPENAI_API_KEY;
-  }
-  
+
+  // Twilio / OpenAI: the key the app will use (Admin → Settings, else .env; loaded before this check runs)
+  details.twilio = !!twilioKeys();
+  details.openai = !!openAiKey();
+
   // Verify SMTP connection with timeout (don't block startup if SMTP is slow)
   // Email service may be configured via env vars OR database settings
   const smtpIsEnabled = emailService.isEnabled();

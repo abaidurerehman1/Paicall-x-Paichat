@@ -9,6 +9,7 @@ import { llmModels, flows, FlowNode, FlowEdge, knowledgeBase } from "@shared/sch
 import { ElevenLabsService, isAgentOnSipPhoneNumber, getSipTrunkOutboundAddress } from "../services/elevenlabs";
 import { ElevenLabsPoolService } from "../services/elevenlabs-pool";
 import { OpenAIPoolService } from "../engines/plivo/services/openai-pool.service";
+import { openAiKey } from "../services/platform-keys";
 import { IncomingAgentService } from "../services/incoming-agent";
 import { FlowAgentService } from "../services/flow-agent";
 import { setupRAGToolForAgent, isRAGEnabled } from "../services/rag-elevenlabs-tool";
@@ -2043,11 +2044,7 @@ export function createAgentRoutes(ctx: RouteContext): Router {
       }
       
       const poolOpenAi = await OpenAIPoolService.getLeastLoadedCredential();
-      const dbOpenai = await storage.getGlobalSetting("openai_api_key");
-      const dbKey =
-        typeof dbOpenai?.value === "string" && dbOpenai.value.trim() ? dbOpenai.value.trim() : "";
-      const openaiKey =
-        poolOpenAi?.apiKey || dbKey || process.env.OPENAI_API_KEY?.trim() || null;
+      const openaiKey = poolOpenAi?.apiKey || openAiKey();
 
       if (!openaiKey) {
         return res.status(500).json({

@@ -20,6 +20,7 @@ import { getOpenAIBaseUrl } from "../modules/chat/chat-text";
 import { answerStaff, applyAction, digitsOf, getDispatch, messageStaff, type DispatchRow, type StaffAction } from "./dispatch";
 import { DAMAGE_REPORT, reportDamage } from "../holiday-homes/cleaning";
 
+import { openAiKey } from "../services/platform-keys";
 export type StaffMessage = {
   userId: string;
   channel: "whatsapp" | "sms";
@@ -50,7 +51,7 @@ async function dispatchFor(userId: string, staffId: string, text: string) {
 
 /** When the rules find nothing: ask the AI what the message means for the task (null if unsure / unavailable). */
 async function aiRead(text: string): Promise<{ intent: StaffIntent; minutesLate: number | null } | null> {
-  const key = process.env.OPENAI_API_KEY;
+  const key = openAiKey();
   if (!key || text.trim().length < 4) return null;
   try {
     const res = await fetch(`${getOpenAIBaseUrl()}/v1/chat/completions`, {

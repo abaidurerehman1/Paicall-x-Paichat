@@ -17,6 +17,7 @@
 
 import OpenAI from "openai";
 import { createOpenAIClient } from "../utils/openai-client";
+import { openAiKey } from "./platform-keys";
 import { z } from "zod";
 import { logger } from "../utils/logger";
 import { nanoid } from "nanoid";
@@ -125,17 +126,16 @@ Rules:
 }
 
 export class FlowGeneratorService {
-  private static openai: OpenAI | null = null;
+  private static openai: { key: string; client: OpenAI } | null = null;
 
+  /** Rebuilt when the key changes (a new key saved in Admin applies without a restart). */
   private static getOpenAIClient(): OpenAI {
-    if (!this.openai) {
-      const envApiKey = process.env.OPENAI_API_KEY;
-      if (!envApiKey) {
-        throw new Error("OPENAI_API_KEY environment variable is not set");
-      }
-      this.openai = createOpenAIClient(envApiKey);
+    const key = openAiKey();
+    if (!key) {
+      throw new Error("No OpenAI key is configured (Admin → Settings or OPENAI_API_KEY)");
     }
-    return this.openai;
+    if (this.openai?.key !== key) this.openai = { key, client: createOpenAIClient(key) };
+    return this.openai.client;
   }
 
   private static async fetchUserForms(userId: string): Promise<AvailableForm[]> {

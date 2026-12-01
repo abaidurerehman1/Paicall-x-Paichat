@@ -1,6 +1,6 @@
 "use strict";
 import twilio from "twilio";
-import { storage } from "../storage";
+import { twilioKeys } from "./platform-keys";
 import { ExternalServiceError } from "../utils/errors";
 import { db } from "../db";
 import { phoneNumbers, userTwilioCredentials } from "@shared/schema";
@@ -8,32 +8,17 @@ import { eq, and } from "drizzle-orm";
 import { openTwilioAuthToken } from "./twilio-credential-secret";
 
 /**
- * Resolve Twilio Account SID + Auth Token.
- * When both `TWILIO_ACCOUNT_SID` and `TWILIO_AUTH_TOKEN` are set in the environment, they win
- * over Admin → global settings so `.env` is not overridden by stale DB rows.
+ * Resolve the platform's Twilio Account SID + Auth Token: the pair saved in Admin → Settings wins (a new one applies
+ * without a restart); `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` in .env are the fallback. See platform-keys.ts.
  */
 export async function resolveTwilioCredentials(): Promise<{
   accountSid: string;
   authToken: string;
   source: "env" | "database";
 } | null> {
-  const envSid = process.env.TWILIO_ACCOUNT_SID?.trim();
-  const envTok = process.env.TWILIO_AUTH_TOKEN?.trim();
-  if (envSid && envTok) {
-    return { accountSid: envSid, authToken: envTok, source: "env" };
-  }
-
-  const dbAccountSid = await storage.getGlobalSetting("twilio_account_sid");
-  const dbAuthToken = await storage.getGlobalSetting("twilio_auth_token");
-  if (dbAccountSid?.value && dbAuthToken?.value) {
-    return {
-      accountSid: String(dbAccountSid.value),
-      authToken: String(dbAuthToken.value),
-      source: "database",
-    };
-  }
-
-  return null;
+  const keys = twilioKeys();
+  if (!keys) return null;
+  return { accountSid: keys.accountSid, authToken: keys.authToken, source: keys.source === "admin" ? "database" : "env" };
 }
 
 /**

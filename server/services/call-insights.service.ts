@@ -9,6 +9,7 @@
 
 import OpenAI from "openai";
 import { createOpenAIClient } from "../utils/openai-client";
+import { openAiKey } from "./platform-keys";
 import { logger } from "../utils/logger";
 
 export interface CallInsights {
@@ -50,23 +51,21 @@ Sentiment guide:
 - "negative": Frustrated, complained, or was hostile`;
 
 export class CallInsightsService {
-  private static openai: OpenAI | null = null;
+  private static openai: { key: string; client: OpenAI } | null = null;
 
   private static getOpenAIClient(apiKey?: string): OpenAI {
     // If a specific API key is provided, create a new client for it
     if (apiKey) {
       return createOpenAIClient(apiKey);
     }
-    
-    // Otherwise use the cached client with env var
-    if (!this.openai) {
-      const envApiKey = process.env.OPENAI_API_KEY;
-      if (!envApiKey) {
-        throw new Error("OPENAI_API_KEY environment variable is not set");
-      }
-      this.openai = createOpenAIClient(envApiKey);
+
+    // Otherwise the platform key, with the client rebuilt when the key changes (a new key saved in Admin applies at once)
+    const key = openAiKey();
+    if (!key) {
+      throw new Error("No OpenAI key is configured (Admin → Settings or OPENAI_API_KEY)");
     }
-    return this.openai;
+    if (this.openai?.key !== key) this.openai = { key, client: createOpenAIClient(key) };
+    return this.openai.client;
   }
 
   static async analyzeTranscript(
