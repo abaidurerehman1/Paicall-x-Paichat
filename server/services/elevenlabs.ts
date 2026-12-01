@@ -194,6 +194,9 @@ const DEFAULT_EXPRESSIVE_AUDIO_TAGS = [
   { tag: "confident", description: "Use when providing solutions or expert recommendations" },
 ];
 
+/** Smaller than this, a conversation's audio is only a file header (the call never connected). */
+const MIN_CONVERSATION_AUDIO_BYTES = 1024;
+
 // ElevenLabs requires mixed API versions:
 // - v1 for /convai/agents endpoints (agent management)
 // - v2 for /voices endpoint (voice fetching)
@@ -233,9 +236,6 @@ function writePath(obj: Record<string, any>, path: readonly string[], value: unk
   }
   node[path[path.length - 1]] = value;
 }
-
-/** Smaller than this, a conversation's audio is only a file header (the call never connected). */
-const MIN_CONVERSATION_AUDIO_BYTES = 1024;
 
 // In-memory cache for workspace tool IDs
 // Keyed by "{apiKeyPrefix}:{toolName}" to prevent cross-workspace confusion
