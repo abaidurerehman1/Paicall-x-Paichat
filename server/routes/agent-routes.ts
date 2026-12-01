@@ -18,6 +18,7 @@ import { applyAgentVoiceExtras, applyAgentVoiceExtrasLater } from "../voices/ext
 import { normalizeLanguageVoices, VoiceInputError } from "@shared/voice";
 import { randomUUID } from "crypto";
 import { checkSufficientCredits, calculateCreditsForDuration, deductCallCredits } from "../services/credit-service";
+import { END_CALL_TOOL } from "../services/end-call-tool";
 
 // Fields that must never be settable via a generic agent update payload -- reassigning
 // these lets a caller hijack another tenant's account/credentials or bypass ownership checks.
@@ -455,7 +456,7 @@ export function createAgentRoutes(ctx: RouteContext): Router {
             transferEnabled: transferEnabled || false,
             transferPhoneNumber: transferPhoneNumber || undefined,
             detectLanguageEnabled: detectLanguageEnabled || false,
-            endConversationEnabled: endConversationEnabled || false,
+            endConversationEnabled: endConversationEnabled !== false,
             suggestedAudioTags: expressiveMode || false,
             voiceStability: voiceStability ?? 0.65,
             voiceSimilarityBoost: voiceSimilarityBoost ?? 0.85,
@@ -567,7 +568,7 @@ export function createAgentRoutes(ctx: RouteContext): Router {
         transferEnabled: type === "incoming" ? (transferEnabled || false) : false,
         transferPhoneNumber: type === "incoming" ? (transferPhoneNumber || null) : null,
         detectLanguageEnabled: (type === "incoming" || type === "flow") ? (detectLanguageEnabled || false) : false,
-        endConversationEnabled: type === "incoming" ? (endConversationEnabled || false) : false,
+        endConversationEnabled: endConversationEnabled !== false,
         appointmentBookingEnabled: type === "incoming" ? (appointmentBookingEnabled || false) : false,
         messagingEmailEnabled: (type === "incoming") ? (messagingEmailEnabled || false) : false,
         messagingWhatsappEnabled: (type === "incoming") ? (messagingWhatsappEnabled || false) : false,
@@ -632,7 +633,7 @@ export function createAgentRoutes(ctx: RouteContext): Router {
               transferEnabled: transferEnabled || false,
               transferPhoneNumber: transferPhoneNumber || undefined,
               detectLanguageEnabled: detectLanguageEnabled || false,
-              endConversationEnabled: endConversationEnabled || false,
+              endConversationEnabled: endConversationEnabled !== false,
               databaseAgentId: agent.id,
               skipWorkflowRebuild: true,
             });
@@ -665,7 +666,7 @@ export function createAgentRoutes(ctx: RouteContext): Router {
               transferEnabled: transferEnabled || false,
               transferPhoneNumber: transferPhoneNumber || undefined,
               detectLanguageEnabled: detectLanguageEnabled || false,
-              endConversationEnabled: endConversationEnabled || false,
+              endConversationEnabled: endConversationEnabled !== false,
               appointmentBookingEnabled: appointmentBookingEnabled || false,
               databaseAgentId: agent.id,
               skipWorkflowRebuild: true,
@@ -728,13 +729,7 @@ export function createAgentRoutes(ctx: RouteContext): Router {
                 description: "Automatically detect and switch to the user's preferred language"
               });
             }
-            if (endConversationEnabled) {
-              systemTools.push({
-                type: "system",
-                name: "end_call",
-                description: "End the call when the user is finished or says goodbye"
-              });
-            }
+            if (endConversationEnabled) systemTools.push(END_CALL_TOOL);
           }
           
           if (type === "flow") {
@@ -745,6 +740,8 @@ export function createAgentRoutes(ctx: RouteContext): Router {
                 description: "Automatically detect and switch to the user's preferred language"
               });
             }
+            // The tools are relinked below with exactly this list: without it the flow agent lost end_call.
+            systemTools.push(END_CALL_TOOL);
           }
           
           await setupRAGToolForAgent(
