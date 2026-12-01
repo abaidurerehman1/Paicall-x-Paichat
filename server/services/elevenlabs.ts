@@ -216,6 +216,14 @@ const ELEVENLABS_V2_BASE_URL = `${ELEVENLABS_API_ROOT}/v2`;
  */
 export type AgentCallOverride = "first_message" | "language" | "voice_id" | "prompt";
 
+/**
+ * Flow agents run their saved ElevenLabs workflow, which opens the call itself; ElevenLabs drops a call
+ * that overrides their first message even when the agent allows it. Their calls send no first message.
+ */
+export function takesFirstMessageOverride(agent: { type?: string | null }): boolean {
+  return agent.type !== "flow";
+}
+
 /** Where each field sits in the agent's platform_settings.overrides.conversation_config_override. */
 const CALL_OVERRIDE_PATHS: Record<AgentCallOverride, readonly string[]> = {
   first_message: ["agent", "first_message"],

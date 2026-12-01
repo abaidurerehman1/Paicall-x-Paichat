@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 vi.mock("../db", () => ({ db: {}, pool: { query: vi.fn(async () => ({ rows: [] })) } }));
 vi.mock("../calling/compliance", () => ({ assertDialable: vi.fn(async () => {}) }));
 
-import { ElevenLabsService } from "../services/elevenlabs";
+import { ElevenLabsService, takesFirstMessageOverride } from "../services/elevenlabs";
 
 type Call = { method: string; path: string; body?: any };
 
@@ -121,5 +121,14 @@ describe("ElevenLabsService.initiateOutboundCall", () => {
     mockElevenLabs(agent, { success: false, message: "Number not allowed", conversation_id: null, callSid: null });
 
     await expect(service.initiateOutboundCall(call(agent.id))).rejects.toThrow("Number not allowed");
+  });
+});
+
+describe("takesFirstMessageOverride", () => {
+  it("is false for flow agents (their workflow opens the call) and true for the others", () => {
+    expect(takesFirstMessageOverride({ type: "flow" })).toBe(false);
+    expect(takesFirstMessageOverride({ type: "natural" })).toBe(true);
+    expect(takesFirstMessageOverride({ type: "incoming" })).toBe(true);
+    expect(takesFirstMessageOverride({})).toBe(true);
   });
 });

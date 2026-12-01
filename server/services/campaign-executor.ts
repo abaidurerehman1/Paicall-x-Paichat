@@ -1,5 +1,5 @@
 "use strict";
-import { ElevenLabsService } from "./elevenlabs";
+import { ElevenLabsService, takesFirstMessageOverride } from "./elevenlabs";
 import { ElevenLabsPoolService } from "./elevenlabs-pool";
 import { BatchCallingService, BatchJob, BatchJobStatus, BatchJobWithRecipients } from "./batch-calling";
 import { screenContacts, scheduleOf, type ScreenResult } from "../calling/compliance";
@@ -2608,7 +2608,7 @@ export class CampaignExecutor {
 
       try {
         // Substitute contact variables in firstMessage (e.g., {{contact_name}})
-        const hydratedFirstMessage = agent.firstMessage && !config.customScript
+        const hydratedFirstMessage = agent.firstMessage && !config.customScript && takesFirstMessageOverride(agent)
           ? substituteContactVariables(agent.firstMessage, {
               firstName: contact.firstName,
               lastName: contact.lastName,
