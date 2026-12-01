@@ -10,11 +10,14 @@
  *   DELETE /:id        delete the employee with its phone agent and chatbot
  *   GET    /:id/versions                     saved versions (instructions + playbook, AGT-02)
  *   POST   /:id/versions/:version/rollback   put a version back on every channel
+ *   GET    /connections                      which messaging channels are connected { whatsapp, sms, email, messenger }
  *   POST   /playbook/generate { url | knowledgeId | text, goal? }   a draft playbook (not saved)
  * Writes are for the account owner (chatbots are owner-only, CHT).
  */
 import { Router, type Request, type Response } from "express";
-import { createEmployee, deleteEmployee, EmployeeError, generatePlaybook, getEmployee, listEmployees, listVersions, rollbackEmployee, updateEmployee } from "./service";
+import {
+  createEmployee, deleteEmployee, EmployeeError, generatePlaybook, getEmployee, listEmployees, listVersions, messagingConnections, rollbackEmployee, updateEmployee,
+} from "./service";
 
 type Req = Request & { userId?: string; isTeamMember?: boolean };
 const userIdOf = (req: Request) => (req as Req).userId!;
@@ -35,6 +38,7 @@ export function createAiEmployeeRoutes(): Router {
   const router = Router();
   router.get("/", wrap(async (req, res) => res.json({ success: true, data: await listEmployees(userIdOf(req)) })));
   router.post("/playbook/generate", wrap(async (req, res) => { ownerOnly(req); res.json({ success: true, data: await generatePlaybook(userIdOf(req), req.body ?? {}) }); }));
+  router.get("/connections", wrap(async (req, res) => res.json({ success: true, data: await messagingConnections(userIdOf(req)) })));
   router.get("/:id/versions", wrap(async (req, res) => res.json({ success: true, data: await listVersions(userIdOf(req), req.params.id) })));
   router.post("/:id/versions/:version/rollback", wrap(async (req, res) => {
     ownerOnly(req);

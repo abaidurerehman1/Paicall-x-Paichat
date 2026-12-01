@@ -288,16 +288,28 @@ export function normalizeEmployee(raw: unknown, base?: EmployeeInput): EmployeeI
       }
     }, base?.playbook ?? EMPTY_PLAYBOOK),
   };
-  if (out.playbook.escalations.some((x) => x.action === "transfer") && out.channels.phone.enabled && !out.channels.phone.transferNumber) {
-    throw new EmployeeInputError("An escalation rule transfers calls: give the number to transfer to (Phone)");
-  }
   if (!out.instructions && !out.objectives && !out.role && !out.playbook.objective && !out.playbook.questions.length) {
     throw new EmployeeInputError("Write the instructions, or fill in the playbook");
   }
-  if (out.tools.includes("transfer_call") && out.channels.phone.enabled && !out.channels.phone.transferNumber) {
-    throw new EmployeeInputError("Call transfer needs the number to transfer to");
-  }
+  const missing = transferNumberMissing(out);
+  if (missing) throw new EmployeeInputError(missing);
   return out;
+}
+
+/** The playbook has an escalation rule that transfers the call to a person. */
+export const hasTransferEscalation = (p: Playbook | null | undefined) => Boolean(p?.escalations.some((x) => x.action === "transfer"));
+
+/**
+ * Calls can be transferred: the "Transfer calls" tool is ticked, or an escalation rule transfers. Either way the phone
+ * agent gets the transfer tool, so a rule never tells the agent to use a tool it doesn't have.
+ */
+export const wantsCallTransfer = (e: Pick<EmployeeInput, "tools" | "playbook">) => e.tools.includes("transfer_call") || hasTransferEscalation(e.playbook);
+
+/** Why the employee can't be saved for lack of a transfer number (null when it can). Shared by the form and the API. */
+export function transferNumberMissing(e: Pick<EmployeeInput, "tools" | "playbook"> & { channels: Pick<ChannelSettings, "phone"> }): string | null {
+  if (!e.channels.phone.enabled || e.channels.phone.transferNumber || !wantsCallTransfer(e)) return null;
+  const why = e.tools.includes("transfer_call") ? "The \"Transfer calls\" tool is on" : "A playbook escalation rule transfers calls";
+  return `${why}: give the number to transfer to under Phone → "Transfer calls to" (e.g. +12025550123), or turn the transfer off`;
 }
 
 // ── The prompt every channel gets ────────────────────────────────────────────────────
@@ -362,12 +374,15 @@ export function instructionsFromPrompt(prompt: string | null | undefined, e: Omi
 /** The spoken language of the phone agent: the one chosen for calls, else the employee's first language. */
 export const callLanguage = (call: PhoneCallSettings, languages: string[]) => call.language || languages[0]?.split("-")[0] || "en";
 
-/** Voice tool switches for the phone agent. */
-export function phoneToolFlags(tools: EmployeeTool[], transferNumber: string | null) {
+/**
+ * Voice tool switches for the phone agent. `transferWanted` (default: the "Transfer calls" tool) is also true when a
+ * playbook escalation rule transfers calls (wantsCallTransfer).
+ */
+export function phoneToolFlags(tools: EmployeeTool[], transferNumber: string | null, transferWanted = tools.includes("transfer_call")) {
   return {
     appointmentBookingEnabled: tools.includes("book_appointment"),
-    transferEnabled: tools.includes("transfer_call") && Boolean(transferNumber),
-    transferPhoneNumber: tools.includes("transfer_call") ? transferNumber : null,
+    transferEnabled: transferWanted && Boolean(transferNumber),
+    transferPhoneNumber: transferWanted ? transferNumber : null,
   };
 }
 

@@ -17,7 +17,7 @@ import { utcQuery } from "../utils/utc-query";
 import { callInternalApi } from "../mcp/internal-api-client";
 import {
   agentLibraryKnowledge, callLanguage, chatTools, composePrompt, DEFAULT_CHANNELS, EMPLOYEE_CHANNELS, EmployeeInputError, instructionsFromPrompt, isElevenLabsEngine,
-  normalizeChannels, normalizeEmployee, phoneKnowledge, phoneToolFlags, sharesKnowledge, TEXT_CHANNELS,
+  normalizeChannels, normalizeEmployee, phoneKnowledge, phoneToolFlags, sharesKnowledge, TEXT_CHANNELS, wantsCallTransfer,
   type ChannelSettings, type EmployeeChannel, type EmployeeInput, type EmployeeTool, type PhoneCallSettings,
 } from "@shared/ai-employees";
 import { widgetOf } from "@shared/chat-widget";
@@ -143,10 +143,14 @@ const chatVoiceOn = (r: any) => Boolean(r.appearance?.voice_enabled || r.chatbot
 function view(r: any, text: Map<string, Set<EmployeeChannel>>, activity?: { agents: Map<string, Date>; bots: Map<string, Date> }) {
   const stored = normalizeChannels(r.channel_settings ?? {}, DEFAULT_CHANNELS);
   const botChannels = r.chatbot_id ? text.get(r.chatbot_id) ?? new Set<EmployeeChannel>() : new Set<EmployeeChannel>();
+  // A paused employee's agent and chatbot are switched off, so their on / off says nothing about the channel switch:
+  // the saved switch is kept, and resuming the employee turns the same channels back on.
+  const paused = r.status === "paused";
   const channels: ChannelSettings = {
     phone: {
       ...stored.phone,
-      enabled: Boolean((r.agent_id && r.agent_active) || (r.incoming_agent_id && r.incoming_active)),
+      enabled: paused ? Boolean(r.agent_id || r.incoming_agent_id) && stored.phone.enabled
+        : Boolean((r.agent_id && r.agent_active) || (r.incoming_agent_id && r.incoming_active)),
       provider: (r.telephony_provider ?? stored.phone.provider) as any,
       voice: r.agent_id ? (isElevenLabsEngine(r.telephony_provider) ? r.eleven_labs_voice_id : r.openai_voice) ?? stored.phone.voice : stored.phone.voice,
       firstMessage: r.agent_id ? r.agent_first_message ?? null : stored.phone.firstMessage,
@@ -154,7 +158,7 @@ function view(r: any, text: Map<string, Set<EmployeeChannel>>, activity?: { agen
       call: r.agent_id ? callSettingsOf(r) : stored.phone.call,
     },
     web_chat: r.chatbot_id ? {
-      enabled: Boolean(r.chatbot_active && r.is_public !== false),
+      enabled: paused ? r.is_public !== false && stored.web_chat.enabled : Boolean(r.chatbot_active && r.is_public !== false),
       welcomeMessage: r.welcome_message ?? null,
       primaryColor: r.primary_color ?? null,
       leadCapture: r.lead_capture_enabled == null ? null : Boolean(r.lead_capture_enabled),
@@ -236,7 +240,8 @@ async function checkKnowledge(userId: string, ids: string[]) {
 
 function agentBody(e: EmployeeInput, current: { knowledgeBaseIds?: string[] | null; provider?: string | null } = {}) {
   const provider = current.provider ?? e.channels.phone.provider;
-  const flags = phoneToolFlags(e.tools, e.channels.phone.transferNumber);
+  // A playbook rule that transfers calls needs the transfer tool too, or the prompt names a tool the agent lacks.
+  const flags = phoneToolFlags(e.tools, e.channels.phone.transferNumber, wantsCallTransfer(e));
   const call = { ...e.channels.phone.call };
   // As on the Agents page: ElevenLabs takes a temperature up to 1, the OpenAI engines up to 2.
   if (call.temperature !== undefined && isElevenLabsEngine(provider)) call.temperature = Math.min(call.temperature, 1);
@@ -284,10 +289,31 @@ async function voiceBody(chatbotId: string, on: boolean | null) {
 
 const needsChatbot = (e: EmployeeInput) => TEXT_CHANNELS.some((c) => e.channels[c].enabled);
 
+export type MessagingConnections = Record<"whatsapp" | "sms" | "email" | "messenger", boolean>;
+
+/** Which messaging channels are connected (Settings → Messaging); an employee can only answer a connected one. */
+export async function messagingConnections(userId: string): Promise<MessagingConnections> {
+  const has = (sql: string) => pool.query(sql, [userId]).then((r) => Boolean(r.rows[0]), () => false);
+  const [whatsapp, sms, email, messenger] = await Promise.all([
+    has(`SELECT 1 FROM messaging_whatsapp_settings WHERE user_id = $1 AND provider = 'meta' LIMIT 1`),
+    has(`SELECT 1 FROM phone_numbers WHERE user_id = $1 UNION ALL SELECT 1 FROM plivo_phone_numbers WHERE user_id = $1 LIMIT 1`),
+    has(`SELECT 1 FROM mailboxes WHERE user_id = $1 LIMIT 1`),
+    has(`SELECT 1 FROM meta_lead_pages WHERE user_id = $1 AND messaging_enabled UNION ALL SELECT 1 FROM instagram_accounts WHERE user_id = $1 AND messaging_enabled LIMIT 1`),
+  ]);
+  return { whatsapp, sms, email, messenger };
+}
+
+const NOT_CONNECTED: Record<"sms" | "messenger", string> = {
+  sms: "Add a phone number first (Phone numbers), then switch SMS on",
+  messenger: "Connect a Facebook page or Instagram account with messaging on first (Settings → Messaging → Messenger & Instagram)",
+};
+
 /** Points (or un-points) a messaging channel's AI at the employee's chatbot. */
 async function setTextChannel(userId: string, channel: EmployeeChannel, chatbotId: string, on: boolean) {
   const patch = JSON.stringify({ aiEnabled: on, chatbotId });
   if (channel === "sms" || channel === "messenger") {
+    // Like WhatsApp and email below: refuse to switch on a channel with nothing connected, instead of showing it "on".
+    if (on && !(await messagingConnections(userId))[channel]) throw new EmployeeError(409, NOT_CONNECTED[channel]);
     const col = channel === "sms" ? "sms_settings" : "social_settings";
     await utcQuery(pool,
       on ? `UPDATE workspaces SET ${col} = coalesce(${col}, '{}'::jsonb) || $2::jsonb, updated_at = now() WHERE user_id = $1`
@@ -383,7 +409,7 @@ async function linkKnowledge(userId: string, chatbotId: string, wanted: string[]
 }
 
 /** Writes the employee into its channels: creates what a newly switched-on channel needs, updates the rest. */
-async function writeChannels(userId: string, id: string, e: EmployeeInput, before: EmployeeView | null) {
+async function writeChannels(userId: string, id: string, e: EmployeeInput, before: { channels: ChannelSettings } | null) {
   const { rows } = await utcQuery(pool, `SELECT agent_id, chatbot_id, incoming_agent_id FROM ai_employees WHERE id = $1`, [id]);
   let { agent_id: agentId, chatbot_id: chatbotId } = rows[0];
   const created: Array<() => Promise<unknown>> = [];
@@ -408,7 +434,12 @@ async function writeChannels(userId: string, id: string, e: EmployeeInput, befor
       agentId = made?.id;
       if (!agentId) throw new EmployeeError(502, "The phone agent was not created");
       mark(agentId);
-      created.push(() => api(userId, "DELETE", `/api/agents/${agentId}`));
+      const madeAgent = agentId;
+      // Undo: delete the agent and un-link it, so the employee never points at a deleted agent.
+      created.push(async () => {
+        await api(userId, "DELETE", `/api/agents/${madeAgent}`);
+        await utcQuery(pool, `UPDATE ai_employees SET agent_id = NULL WHERE id = $1 AND agent_id = $2`, [id, madeAgent]);
+      });
       await linkChannel(id, "agent_id", agentId);
     }
     if (rows[0].incoming_agent_id) {
@@ -426,7 +457,11 @@ async function writeChannels(userId: string, id: string, e: EmployeeInput, befor
       chatbotId = made?.data?.id;
       if (!chatbotId) throw new EmployeeError(502, "The chatbot was not created");
       mark(chatbotId);
-      created.push(() => api(userId, "DELETE", `/api/chat-platform/chatbots/${chatbotId}`));
+      const madeBot = chatbotId;
+      created.push(async () => {
+        await api(userId, "DELETE", `/api/chat-platform/chatbots/${madeBot}`);
+        await utcQuery(pool, `UPDATE ai_employees SET chatbot_id = NULL WHERE id = $1 AND chatbot_id = $2`, [id, madeBot]);
+      });
       await linkChannel(id, "chatbot_id", chatbotId);
       await api(userId, "PATCH", `/api/chat-platform/chatbots/${chatbotId}`, { ...chatbotBody(e), ...(await voiceBody(chatbotId, e.channels.web_chat.voiceEnabled)) });
     }
@@ -539,7 +574,10 @@ export async function updateEmployee(userId: string, id: string, raw: unknown, o
   try {
     await writeChannels(userId, id, e, before);
   } catch (err) {
+    // Put the row back, then the channels that were already written (e.g. the phone agent got the new prompt and the
+    // chatbot failed), so phone and chat don't end up with different instructions. Best effort: the first error wins.
     await saveRow(userId, id, inputOf(before));
+    await writeChannels(userId, id, inputOf(before), { channels: e.channels }).catch((undoErr) => console.error("[AI employees] undo failed", undoErr));
     throw err;
   }
   // The first versioned save also keeps what was there before (migrated employees start with a history).
@@ -646,6 +684,7 @@ export async function generatePlaybook(userId: string, src: { url?: unknown; kno
           "\"objections\": [{\"objection\": string, \"response\": string}], \"dos\": [string], \"donts\": [string], \"closing\": string,",
           "\"escalations\": [{\"trigger\": \"keyword\"|\"negative_sentiment\"|\"asks_for_human\"|\"high_value\", \"value\": string|null, \"action\": \"transfer\"|\"notify\"|\"task\", \"note\": string|null}]}.",
           "4–7 qualification questions, 3–6 common objections with answers based only on the material (no invented prices or promises), short rules.",
+          "Escalation actions: use \"notify\" or \"task\" by default; use \"transfer\" only when the customer explicitly asks for a person (a transfer needs a phone number the business has to add).",
         ].join("\n") },
         { role: "user", content: `${typeof src.goal === "string" && src.goal.trim() ? `Goal of the agent: ${src.goal.trim().slice(0, 300)}\n\n` : ""}Material:\n"""${text.slice(0, 15_000)}"""` },
       ],

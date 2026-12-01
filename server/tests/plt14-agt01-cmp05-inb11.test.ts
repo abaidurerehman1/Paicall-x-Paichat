@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { exportToCsv, normalizeRetentionSettings, PrivacyInputError, retentionCutoff } from "@shared/privacy";
 import {
-  composePrompt, EmployeeInputError, instructionsFromPrompt, normalizeEmployee, phoneKnowledge, phoneToolFlags, chatTools,
+  composePrompt, EmployeeInputError, instructionsFromPrompt, normalizeEmployee, phoneKnowledge, phoneToolFlags, chatTools, transferNumberMissing, wantsCallTransfer,
 } from "@shared/ai-employees";
 import { isAutoReply, normalizeReplySettings, parseClassification, planReply, quickIntent, ReplyInputError, DEFAULT_REPLY_SETTINGS } from "@shared/replies";
 import {
@@ -74,7 +74,20 @@ describe("AGT-01 AI employees", () => {
     expect(instructionsFromPrompt(prompt, e)).toBe("New text\nline 2");
     expect(instructionsFromPrompt("Just text", { ...e, role: null })).toBe("Just text");
   });
+  it("a playbook rule that transfers: needs the number, and turns the transfer tool on", () => {
+    const playbook = { objective: "Sell", escalations: [{ trigger: "asks_for_human", action: "transfer" }] };
+    expect(() => normalizeEmployee({ ...base, playbook })).toThrow(/escalation rule transfers calls.*Transfer calls to/);
+    // Phone off: no number needed.
+    expect(() => normalizeEmployee({ ...base, playbook, channels: { phone: { enabled: false }, web_chat: { enabled: true } } })).not.toThrow();
+    const e = normalizeEmployee({ ...base, playbook, channels: { ...base.channels, phone: { enabled: true, transferNumber: "+1 202 555 0123" } } });
+    expect(wantsCallTransfer(e)).toBe(true);
+    expect(phoneToolFlags(e.tools, e.channels.phone.transferNumber, wantsCallTransfer(e))).toMatchObject({ transferEnabled: true, transferPhoneNumber: "+12025550123" });
+    expect(transferNumberMissing({ tools: [], playbook: e.playbook, channels: { phone: { ...e.channels.phone, transferNumber: null } } })).toMatch(/playbook escalation rule/);
+    expect(transferNumberMissing({ tools: ["transfer_call"], playbook: e.playbook, channels: { phone: { ...e.channels.phone, transferNumber: null } } })).toMatch(/"Transfer calls" tool/);
+  });
   it("tools and knowledge per channel", () => {
+    expect(phoneToolFlags(["transfer_call"], null)).toMatchObject({ transferEnabled: false });
+    expect(phoneToolFlags([], "+15551234567")).toMatchObject({ transferEnabled: false, transferPhoneNumber: null });
     expect(phoneToolFlags(["book_appointment", "transfer_call"], "+15551234567")).toEqual({ appointmentBookingEnabled: true, transferEnabled: true, transferPhoneNumber: "+15551234567" });
     expect(chatTools(["book_appointment", "transfer_call", "handover_to_human"])).toEqual(["book_appointment", "handover_to_human"]);
     const k = "11111111-2222-3333-4444-555555555555";
