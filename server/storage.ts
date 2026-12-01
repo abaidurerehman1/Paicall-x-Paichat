@@ -2,7 +2,7 @@
 import { db } from "./db";
 import { nanoid } from "nanoid";
 import { 
-  users, agents, knowledgeBase, campaigns, contacts, calls, 
+  users, agents, knowledgeBase, campaigns, contacts, calls, globalContacts,
   creditTransactions, tools, voices, plans, userSubscriptions,
   phoneNumbers, usageRecords, globalSettings, creditPackages,
   webhookSubscriptions, webhookDeliveryLogs, phoneNumberRentals, notifications,
@@ -47,6 +47,24 @@ import { eq, sql, and, gte, lte, lt, desc, asc, isNull, isNotNull, or, inArray }
 import { calculateGlobalAnalytics, calculateUserAnalytics, calculateDashboardData } from "./storage/analytics-helpers";
 import { notePlatformSettingSaved } from "./services/platform-keys";
 import { openSettingValue, sealSettingValue } from "./services/secret-settings";
+
+/** The CRM contact a call is linked to (global_contact_id): enough to show who was on the call. */
+const CALL_PERSON = {
+  id: globalContacts.id, firstName: globalContacts.firstName, lastName: globalContacts.lastName,
+  displayName: globalContacts.displayName, phone: globalContacts.primaryPhone,
+};
+type CallPerson = { id: string | null; firstName: string | null; lastName: string | null; displayName: string | null; phone: string | null };
+
+/**
+ * Who was on a call: the campaign contact, else the call's CRM contact once it has a name (given on the
+ * call, in a chat, at a booking…). Null when neither is known, so the call shows its number.
+ */
+function callContact(contact: Contact | null, person: CallPerson | null) {
+  if (contact) return { id: contact.id, firstName: contact.firstName, lastName: contact.lastName, phone: contact.phone };
+  const firstName = person?.firstName || person?.displayName;
+  if (!person?.id || !firstName) return null;
+  return { id: person.id, firstName, lastName: person.firstName ? person.lastName : null, phone: person.phone };
+}
 
 /** A stored setting's usable value: a secret decrypted, and a legacy double-encoded JSON string ("\"x\"") parsed. */
 function readSettingValue(key: string, stored: unknown): unknown {
@@ -1020,6 +1038,7 @@ export class DbStorage implements IStorage {
       call: calls,
       campaign: campaigns,
       contact: contacts,
+      person: CALL_PERSON,
       incomingConnection: incomingConnections,
       widget: websiteWidgets,
       agent: { id: agents.id, name: agents.name },
@@ -1027,6 +1046,7 @@ export class DbStorage implements IStorage {
       .from(calls)
       .leftJoin(campaigns, eq(calls.campaignId, campaigns.id))
       .leftJoin(contacts, eq(calls.contactId, contacts.id))
+      .leftJoin(globalContacts, eq(calls.globalContactId, globalContacts.id))
       .leftJoin(incomingConnections, eq(calls.incomingConnectionId, incomingConnections.id))
       .leftJoin(websiteWidgets, eq(calls.widgetId, websiteWidgets.id))
       // The agent that took the call: its own, else its campaign's, else its incoming line's.
@@ -1042,7 +1062,7 @@ export class DbStorage implements IStorage {
         ...r.call,
         engine: engine as "elevenlabs" | "openai" | "twilio-openai" | "plivo-openai",
         campaign: r.campaign ? { id: r.campaign.id, name: r.campaign.name } : null,
-        contact: r.contact ? { id: r.contact.id, firstName: r.contact.firstName, lastName: r.contact.lastName, phone: r.contact.phone } : null,
+        contact: callContact(r.contact, r.person),
         incomingConnection: r.incomingConnection ? { id: r.incomingConnection.id, agentId: r.incomingConnection.agentId } : null,
         widget: r.widget ? { id: r.widget.id, name: r.widget.name } : null,
         agent: r.agent?.id ? r.agent : null,
@@ -1054,11 +1074,13 @@ export class DbStorage implements IStorage {
       call: twilioOpenaiCalls,
       campaign: campaigns,
       contact: contacts,
+      person: CALL_PERSON,
       agent: agents,
     })
       .from(twilioOpenaiCalls)
       .leftJoin(campaigns, eq(twilioOpenaiCalls.campaignId, campaigns.id))
       .leftJoin(contacts, eq(twilioOpenaiCalls.contactId, contacts.id))
+      .leftJoin(globalContacts, eq(twilioOpenaiCalls.globalContactId, globalContacts.id))
       .leftJoin(agents, eq(twilioOpenaiCalls.agentId, agents.id))
       .where(eq(twilioOpenaiCalls.id, id));
 
@@ -1093,7 +1115,7 @@ export class DbStorage implements IStorage {
         openaiVoice: r.call.openaiVoice,
         openaiModel: r.call.openaiModel,
         campaign: r.campaign ? { id: r.campaign.id, name: r.campaign.name } : null,
-        contact: r.contact ? { id: r.contact.id, firstName: r.contact.firstName, lastName: r.contact.lastName, phone: r.contact.phone } : null,
+        contact: callContact(r.contact, r.person),
         incomingConnection: null,
         agent: r.agent ? { id: r.agent.id, name: r.agent.name } : null,
       };
@@ -1104,11 +1126,13 @@ export class DbStorage implements IStorage {
       call: plivoCalls,
       campaign: campaigns,
       contact: contacts,
+      person: CALL_PERSON,
       agent: agents,
     })
       .from(plivoCalls)
       .leftJoin(campaigns, eq(plivoCalls.campaignId, campaigns.id))
       .leftJoin(contacts, eq(plivoCalls.contactId, contacts.id))
+      .leftJoin(globalContacts, eq(plivoCalls.globalContactId, globalContacts.id))
       .leftJoin(agents, eq(plivoCalls.agentId, agents.id))
       .where(eq(plivoCalls.id, id));
 
@@ -1147,7 +1171,7 @@ export class DbStorage implements IStorage {
         openaiVoice: r.call.openaiVoice,
         openaiModel: r.call.openaiModel,
         campaign: r.campaign ? { id: r.campaign.id, name: r.campaign.name } : null,
-        contact: r.contact ? { id: r.contact.id, firstName: r.contact.firstName, lastName: r.contact.lastName, phone: r.contact.phone } : null,
+        contact: callContact(r.contact, r.person),
         incomingConnection: null,
         agent: r.agent ? { id: r.agent.id, name: r.agent.name } : null,
       };
@@ -1158,10 +1182,12 @@ export class DbStorage implements IStorage {
       call: sipCalls,
       agent: agents,
       contact: contacts,
+      person: CALL_PERSON,
     })
       .from(sipCalls)
       .leftJoin(agents, eq(sipCalls.agentId, agents.id))
       .leftJoin(contacts, eq(sipCalls.contactId, contacts.id))
+      .leftJoin(globalContacts, eq(sipCalls.globalContactId, globalContacts.id))
       .where(eq(sipCalls.id, id));
 
     if (sipResults.length > 0) {
@@ -1198,7 +1224,7 @@ export class DbStorage implements IStorage {
         creditsUsed: r.call.creditsUsed,
         sipHeaders: r.call.sipHeaders,
         campaign: null,
-        contact: r.contact ? { id: r.contact.id, firstName: r.contact.firstName, lastName: r.contact.lastName, phone: r.contact.phone } : null,
+        contact: callContact(r.contact, r.person),
         incomingConnection: null,
         agent: r.agent ? { id: r.agent.id, name: r.agent.name } : null,
       };
@@ -1306,12 +1332,14 @@ export class DbStorage implements IStorage {
       call: calls,
       campaign: campaigns,
       contact: contacts,
+      person: CALL_PERSON,
       incomingConnection: incomingConnections,
       widget: websiteWidgets,
     })
       .from(calls)
       .leftJoin(campaigns, eq(calls.campaignId, campaigns.id))
       .leftJoin(contacts, eq(calls.contactId, contacts.id))
+      .leftJoin(globalContacts, eq(calls.globalContactId, globalContacts.id))
       .leftJoin(incomingConnections, eq(calls.incomingConnectionId, incomingConnections.id))
       .leftJoin(websiteWidgets, eq(calls.widgetId, websiteWidgets.id))
       .where(
@@ -1336,7 +1364,7 @@ export class DbStorage implements IStorage {
         ...r.call,
         engine: engine as "elevenlabs" | "openai" | "twilio-openai" | "plivo-openai",
         campaign: r.campaign ? { id: r.campaign.id, name: r.campaign.name } : null,
-        contact: r.contact ? { id: r.contact.id, firstName: r.contact.firstName, lastName: r.contact.lastName, phone: r.contact.phone } : null,
+        contact: callContact(r.contact, r.person),
         incomingConnection: r.incomingConnection ? { id: r.incomingConnection.id, agentId: r.incomingConnection.agentId } : null,
         widget: r.widget ? { id: r.widget.id, name: r.widget.name } : null,
       };
@@ -1347,11 +1375,13 @@ export class DbStorage implements IStorage {
       call: twilioOpenaiCalls,
       campaign: campaigns,
       contact: contacts,
+      person: CALL_PERSON,
       agent: agents,
     })
       .from(twilioOpenaiCalls)
       .leftJoin(campaigns, eq(twilioOpenaiCalls.campaignId, campaigns.id))
       .leftJoin(contacts, eq(twilioOpenaiCalls.contactId, contacts.id))
+      .leftJoin(globalContacts, eq(twilioOpenaiCalls.globalContactId, globalContacts.id))
       .leftJoin(agents, eq(twilioOpenaiCalls.agentId, agents.id))
       .where(eq(twilioOpenaiCalls.userId, userId))
       .orderBy(sql`${twilioOpenaiCalls.createdAt} DESC`) as any;
@@ -1387,7 +1417,7 @@ export class DbStorage implements IStorage {
       openaiVoice: r.call.openaiVoice,
       openaiModel: r.call.openaiModel,
       campaign: r.campaign ? { id: r.campaign.id, name: r.campaign.name } : null,
-      contact: r.contact ? { id: r.contact.id, firstName: r.contact.firstName, lastName: r.contact.lastName, phone: r.contact.phone } : null,
+      contact: callContact(r.contact, r.person),
       incomingConnection: null,
       agent: r.agent ? { id: r.agent.id, name: r.agent.name } : null,
     }));
@@ -1397,11 +1427,13 @@ export class DbStorage implements IStorage {
       call: plivoCalls,
       campaign: campaigns,
       contact: contacts,
+      person: CALL_PERSON,
       agent: agents,
     })
       .from(plivoCalls)
       .leftJoin(campaigns, eq(plivoCalls.campaignId, campaigns.id))
       .leftJoin(contacts, eq(plivoCalls.contactId, contacts.id))
+      .leftJoin(globalContacts, eq(plivoCalls.globalContactId, globalContacts.id))
       .leftJoin(agents, eq(plivoCalls.agentId, agents.id))
       .where(eq(plivoCalls.userId, userId))
       .orderBy(sql`${plivoCalls.createdAt} DESC`) as any;
@@ -1441,7 +1473,7 @@ export class DbStorage implements IStorage {
       openaiVoice: r.call.openaiVoice,
       openaiModel: r.call.openaiModel,
       campaign: r.campaign ? { id: r.campaign.id, name: r.campaign.name } : null,
-      contact: r.contact ? { id: r.contact.id, firstName: r.contact.firstName, lastName: r.contact.lastName, phone: r.contact.phone } : null,
+      contact: callContact(r.contact, r.person),
       incomingConnection: null,
       agent: r.agent ? { id: r.agent.id, name: r.agent.name } : null,
     }));
@@ -1451,10 +1483,12 @@ export class DbStorage implements IStorage {
       call: sipCalls,
       agent: agents,
       contact: contacts,
+      person: CALL_PERSON,
     })
       .from(sipCalls)
       .leftJoin(agents, eq(sipCalls.agentId, agents.id))
       .leftJoin(contacts, eq(sipCalls.contactId, contacts.id))
+      .leftJoin(globalContacts, eq(sipCalls.globalContactId, globalContacts.id))
       .where(eq(sipCalls.userId, userId))
       .orderBy(sql`${sipCalls.createdAt} DESC`) as any;
     if (perTableLimit !== undefined) sipCallQuery = sipCallQuery.limit(perTableLimit);
@@ -1489,7 +1523,7 @@ export class DbStorage implements IStorage {
       elevenlabsConversationId: r.call.elevenlabsConversationId,
       creditsUsed: r.call.creditsUsed,
       campaign: null,
-      contact: r.contact ? { id: r.contact.id, firstName: r.contact.firstName, lastName: r.contact.lastName, phone: r.contact.phone } : null,
+      contact: callContact(r.contact, r.person),
       incomingConnection: null,
       agent: r.agent ? { id: r.agent.id, name: r.agent.name } : null,
     }));
