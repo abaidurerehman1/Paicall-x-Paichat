@@ -226,14 +226,32 @@ export function getSubmitFormWebhookTool(
   };
 }
 
+/** How the last step of a call flow closes the call (it does not wait for the move to the End node). */
+export const CLOSE_CALL_STEPS = "thank the caller, say goodbye and end the call with the end_call tool";
+
+/** Said after the answers were saved; the flow moves on once the step has said it. */
+export const FORM_SAVED_PHRASE = "Your information has been saved successfully.";
+/** Said after the answers were confirmed on a step without a form to save them to. */
+export const FORM_NOTED_PHRASE = "Thank you, I have noted your details.";
+
+export interface FormPromptOptions {
+  /** The step has the submit_form tool (a form is attached), so answers can really be saved. */
+  canSubmit: boolean;
+  /** The step leads straight to the End: it closes the call itself once done. */
+  closesCall: boolean;
+}
+
 /**
- * Generate the prompt for collecting form data
- * This creates detailed instructions for the AI to collect each field
+ * The instructions for a form step of a call flow. The opening is said once, only missing details are
+ * asked for, other questions get a short answer before collecting continues (so the step never loops back
+ * to its opening), and the step only says the answers were saved when it could save them.
+ * `introMessage` must already be safe to put inside double quotes.
  */
 export function generateFormCollectionPrompt(
   introMessage: string,
   formName: string,
-  fields: FormFieldDefinition[]
+  fields: FormFieldDefinition[],
+  options: FormPromptOptions = { canSubmit: true, closesCall: false },
 ): string {
   const sortedFields = [...fields].sort((a, b) => a.order - b.order);
   
@@ -272,29 +290,45 @@ export function generateFormCollectionPrompt(
     
     return instruction;
   }).join("\n");
-  
-  const formIdSuffix = sortedFields[0]?.id ? sortedFields[0].id.split("_")[0] : "form";
-  
-  return `Say exactly: '${introMessage}'
 
-FORM COLLECTION INSTRUCTIONS for "${formName}":
-After the caller responds, collect the following information in order:
+  const details = fields.length
+    ? `DETAILS TO COLLECT, in this order:\n${fieldInstructions}`
+    : "DETAILS TO COLLECT: the details asked for in the opening.";
 
-${fieldInstructions}
+  const saving = options.canSubmit
+    ? [
+        "SAVING:",
+        "- When every required detail is collected, call the submit_form tool once with all the answers.",
+        `- When it succeeds, say: "${FORM_SAVED_PHRASE}"`,
+        "- If it fails, apologise and try once more. If it fails again, tell the caller the team will follow up.",
+      ]
+    : [
+        "CONFIRMING (nothing is saved on this step):",
+        "- When every detail is collected, read the details back briefly so the caller can correct them.",
+        `- Then say: "${FORM_NOTED_PHRASE}" Never say the details were saved.`,
+      ];
 
-IMPORTANT RULES:
-1. Ask each question one at a time, wait for the response before proceeding.
-2. If the caller's response is unclear, politely ask for clarification.
-3. For required fields, do not skip - gently re-ask if needed.
-4. Once all required fields are collected, use the submit_form tool to save the responses.
-5. CRITICAL: After successful submission, you MUST say exactly: "Your information has been saved successfully." This exact phrase signals completion.
-6. If submission fails, apologize and try again.
-7. Only after saying "Your information has been saved successfully" should you proceed to the next step.
+  const finishing = options.closesCall
+    ? `FINISHING: this is the last step. After that, ${CLOSE_CALL_STEPS}.`
+    : "FINISHING: after that, move on to the next step.";
 
-PHONE NUMBER PRONUNCIATION: When reading back or confirming any phone number, ALWAYS speak each digit separately with brief pauses. For example:
-- "9990155993" should be spoken as "nine, nine, nine, zero, one, five, five, nine, nine, three"
-- Never read phone numbers as large numbers (do NOT say "nine hundred ninety-nine million...")
-- Group digits in sets of 3 or 4 for natural reading rhythm
-
-Then stop speaking and wait for response.`;
+  return [
+    `YOUR ROLE: collect the caller's details for "${formName}".`,
+    "",
+    "OPENING (say this ONCE, only when this step starts; never repeat it):",
+    `"${introMessage}"`,
+    "",
+    details,
+    "",
+    "HOW TO COLLECT:",
+    "- Ask only for details you do not have yet, one at a time. If the caller gives several at once, take them all. Never ask again for a detail already given.",
+    "- If an answer is unclear, ask again for that one detail only.",
+    "- If the caller asks something else, answer briefly if you can (use your knowledge base if you have one); otherwise say you cannot help with that on this call. Then continue with the next missing detail. Never start the questions again.",
+    "",
+    ...saving,
+    "",
+    finishing,
+    "",
+    "PHONE NUMBERS: when reading back a phone number, say each digit separately in small groups (\"nine, nine, nine, zero, one, five…\"), never as one large number.",
+  ].join("\n");
 }
