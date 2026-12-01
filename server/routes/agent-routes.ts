@@ -12,6 +12,8 @@ import { OpenAIPoolService } from "../engines/plivo/services/openai-pool.service
 import { openAiKey } from "../services/platform-keys";
 import { IncomingAgentService } from "../services/incoming-agent";
 import { FlowAgentService } from "../services/flow-agent";
+import { switchAgentType, AgentTypeSwitchError } from "../services/agent-type-switch";
+import { isAgentType } from "@shared/agent-types";
 import { setupRAGToolForAgent, isRAGEnabled } from "../services/rag-elevenlabs-tool";
 import { strictRateLimiter } from "../middleware/rateLimiter";
 import { applyAgentVoiceExtras, applyAgentVoiceExtrasLater } from "../voices/extras";
@@ -1207,11 +1209,14 @@ export function createAgentRoutes(ctx: RouteContext): Router {
         return res.status(404).json({ error: "Agent not found" });
       }
 
-      if (req.body.type && req.body.type !== agent.type) {
-        return res.status(400).json({ error: "Cannot change agent type after creation" });
+      // The type can be switched between incoming and flow (below, after the version is kept).
+      const switchingType = Boolean(req.body.type) && req.body.type !== agent.type;
+      const targetType = switchingType ? req.body.type : agent.type;
+      if (switchingType && !isAgentType(targetType)) {
+        return res.status(400).json({ error: "Agent type must be 'incoming' or 'flow'" });
       }
 
-      if (agent.type === "incoming" && req.body.transferEnabled === true && !req.body.transferPhoneNumber?.trim()) {
+      if (targetType === "incoming" && req.body.transferEnabled === true && !req.body.transferPhoneNumber?.trim()) {
         return res.status(400).json({ error: "Transfer phone number is required when call transfer is enabled" });
       }
 
@@ -1259,7 +1264,7 @@ export function createAgentRoutes(ctx: RouteContext): Router {
           "voiceStability", "voiceSimilarityBoost", "voiceSpeed", "turnTimeout",
           "transferPhoneNumber", "transferEnabled", "detectLanguageEnabled",
           "endConversationEnabled", "knowledgeBaseIds", "maxDurationSeconds",
-          "flowId", "config"
+          "flowId", "config", "type"
         ];
         
         for (const field of fieldsToCheck) {
@@ -1283,6 +1288,8 @@ export function createAgentRoutes(ctx: RouteContext): Router {
                 changeDescriptions.push("Updated agent configuration");
               } else if (field === "flowId") {
                 changeDescriptions.push("Changed conversation flow");
+              } else if (field === "type") {
+                changeDescriptions.push(`Switched from ${agent.type} to ${reqValue} agent`);
               } else {
                 changeDescriptions.push(`Changed ${field.replace(/([A-Z])/g, " $1").toLowerCase()}`);
               }
@@ -1358,6 +1365,17 @@ export function createAgentRoutes(ctx: RouteContext): Router {
             });
           }
         }
+      }
+
+      if (switchingType) {
+        try {
+          await switchAgentType(agent, req.body.type, sanitizeAgentUpdateBody(req.body));
+        } catch (error) {
+          if (error instanceof AgentTypeSwitchError) return res.status(error.status).json({ error: error.message });
+          throw error;
+        }
+        applyAgentVoiceExtrasLater(req.params.id); // AGT-07
+        return res.json(await storage.getAgent(req.params.id));
       }
 
       if (agent.type === "flow") {

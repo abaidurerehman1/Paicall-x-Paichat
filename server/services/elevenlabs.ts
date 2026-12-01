@@ -20,6 +20,7 @@ import { sql } from "drizzle-orm";
 import { assertDialable } from "../calling/compliance";
 import { MIN_RECORDING_BYTES } from "./recording-store";
 import { withGroundRules } from "@shared/agent-ground-rules";
+import { runsWorkflow } from "@shared/agent-types";
 import { elevenLabsKey } from "./platform-keys";
 
 export async function isAgentOnSipPhoneNumber(agentId: string): Promise<boolean> {
@@ -217,11 +218,11 @@ const ELEVENLABS_V2_BASE_URL = `${ELEVENLABS_API_ROOT}/v2`;
 export type AgentCallOverride = "first_message" | "language" | "voice_id" | "prompt";
 
 /**
- * Flow agents run their saved ElevenLabs workflow, which opens the call itself; ElevenLabs drops a call
- * that overrides their first message even when the agent allows it. Their calls send no first message.
+ * An agent with a workflow (a flow agent) runs it, and the workflow opens the call itself; ElevenLabs drops
+ * a call that overrides its first message even when the agent allows it. Those calls send no first message.
  */
 export function takesFirstMessageOverride(agent: { type?: string | null }): boolean {
-  return agent.type !== "flow";
+  return !runsWorkflow(agent);
 }
 
 /** Where each field sits in the agent's platform_settings.overrides.conversation_config_override. */
@@ -335,6 +336,8 @@ interface CreateAgentParams {
   skipWorkflow?: boolean;
   // Skip workflow rebuild during updateAgent - used for Flow agents whose workflow is managed by the flow builder
   skipWorkflowRebuild?: boolean;
+  // Remove a flow's workflow and scripted mode during updateAgent (a flow agent switching back to incoming)
+  clearWorkflow?: boolean;
   // TTS model override (admin setting)
   tts_model?: string;
   // Voice quality settings
@@ -2065,6 +2068,11 @@ You are a script reader, not a conversational AI. Execute the workflow mechanica
       }
     }
     
+    if (params.clearWorkflow) {
+      updatePayload.workflow = { nodes: {}, edges: {} };
+      conversationConfigUpdates.agent = { ...conversationConfigUpdates.agent, prompt: { ...conversationConfigUpdates.agent?.prompt, ignore_default_personality: false } };
+    }
+
     if (Object.keys(conversationConfigUpdates).length > 0) {
       updatePayload.conversation_config = conversationConfigUpdates;
     }
