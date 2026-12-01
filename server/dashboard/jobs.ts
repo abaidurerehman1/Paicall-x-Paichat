@@ -8,10 +8,11 @@ import { utcQuery } from "../utils/utc-query";
 import { emailService } from "../services/email-service";
 import { getOrCreateWorkspace, getWorkspaceSettings } from "../services/workspace";
 import { importPlugin } from "../utils/plugin-import";
-import { storage } from "../storage";
 import { runNotificationDeliveries, getNotificationSettings } from "../notifications/delivery";
+import { getEmailBrand } from "../services/email-layout";
 import { briefing } from "./briefing";
-import { briefingText, isBriefingDue, normalizeBriefingSchedule, DEFAULT_BRIEFING_SCHEDULE, type BriefingSchedule } from "@shared/briefing";
+import { briefingEmail } from "./briefing-email";
+import { isBriefingDue, normalizeBriefingSchedule, DEFAULT_BRIEFING_SCHEDULE, type BriefingSchedule } from "@shared/briefing";
 
 export async function getBriefingSchedule(userId: string): Promise<BriefingSchedule> {
   const { rows } = await utcQuery(pool, `SELECT briefing_settings FROM workspaces WHERE user_id = $1`, [userId]);
@@ -29,33 +30,21 @@ export async function saveBriefingSchedule(userId: string, raw: unknown) {
   return next;
 }
 
-async function appName() {
-  try {
-    return String((await storage.getGlobalSetting("app_name"))?.value ?? "") || "Your business";
-  } catch {
-    return "Your business";
-  }
-}
-
-const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
-
 /** Sends the briefing on the schedule's channels. Returns the channels it reached. */
 export async function sendBriefing(userId: string, schedule?: BriefingSchedule) {
   const s = schedule ?? (await getBriefingSchedule(userId));
-  const [b, name, alerts, user] = await Promise.all([
-    briefing(userId), appName(), getNotificationSettings(userId),
+  const [b, brand, alerts, user] = await Promise.all([
+    briefing(userId), getEmailBrand(), getNotificationSettings(userId),
     utcQuery(pool, `SELECT u.email, w.approval_whatsapp FROM users u LEFT JOIN workspaces w ON w.user_id = u.id WHERE u.id = $1`, [userId]).then((r) => r.rows[0]),
   ]);
-  const text = briefingText(b, name);
+  const { html, text } = briefingEmail(b, brand);
   const reached: string[] = [];
   const errors: string[] = [];
   if (s.channels.email) {
     const to = alerts.alertEmail || user?.email;
     if (!to) errors.push("Email: no address (add one in Settings → Notifications)");
     else {
-      const res = await emailService.sendEmail(to, `Your briefing for ${b.date}`,
-        `<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto"><pre style="font-family:inherit;white-space:pre-wrap;line-height:1.5">${esc(text)}</pre></div>`,
-        undefined, { text });
+      const res = await emailService.sendEmail(to, `Your briefing for ${b.date}`, html, undefined, { text });
       if (res.success) reached.push("email"); else errors.push(`Email: ${res.error ?? "not sent"}`);
     }
   }

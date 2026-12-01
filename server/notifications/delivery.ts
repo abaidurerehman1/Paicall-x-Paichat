@@ -13,6 +13,7 @@
 import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import { emailService } from "../services/email-service";
+import { button, getEmailBrand, heading, html, link, multiline, paragraph, renderEmail, section } from "../services/email-layout";
 import { getOrCreateWorkspace, getWorkspaceSettings } from "../services/workspace";
 import { importPlugin } from "../utils/plugin-import";
 import { getDomain } from "../utils/domain";
@@ -75,7 +76,6 @@ export async function routeNotification(n: RoutedNotification): Promise<{ inApp:
 
 // ── Sending ──────────────────────────────────────────────────────────────────────────
 
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 const absolute = (link: string | null) => (link ? (/^https?:\/\//.test(link) ? link : `${getDomain().replace(/\/+$/, "")}${link.startsWith("/") ? "" : "/"}${link}`) : null);
 
 type Row = {
@@ -100,20 +100,25 @@ class SkipError extends Error {}
 
 async function sendEmail(to: string | null, subject: string, items: Row[]) {
   if (!to) throw new SkipError("No email address for alerts");
-  const html = `
-    <div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">
-      ${items.map((r) => {
-        const link = absolute(r.link);
-        return `<div style="margin:0 0 16px">
-          <p style="margin:0 0 4px;font-weight:bold">${esc(r.title)}</p>
-          <p style="margin:0 0 4px;white-space:pre-wrap">${esc(r.message)}</p>
-          ${link ? `<a href="${esc(link)}" style="color:#4f46e5">Open</a>` : ""}
-        </div>`;
-      }).join("")}
-      <p style="color:#666;font-size:12px">Change what you receive in Settings → Notifications.</p>
-    </div>`;
+  const [first] = items;
+  const firstLink = absolute(first.link);
+  // One notification: its title as the heading and a button. A digest: one titled part per notification.
+  const body = items.length === 1
+    ? [heading(first.title), paragraph(multiline(first.message)), firstLink ? button("Open", firstLink) : null]
+    : [
+        heading(subject),
+        items.map((r) => {
+          const url = absolute(r.link);
+          return section(r.title, paragraph(html`${multiline(r.message)}${url ? html`<br>${link("Open", url)}` : ""}`));
+        }),
+      ];
+  const markup = renderEmail(await getEmailBrand(), {
+    preheader: items.length === 1 ? first.message.slice(0, 140) : items.map((r) => r.title).slice(0, 3).join(" · "),
+    reason: "these alerts are turned on for your account. Change what you receive in Settings → Notifications.",
+    body,
+  });
   const text = items.map((r) => [r.title, r.message, absolute(r.link)].filter(Boolean).join("\n")).join("\n\n");
-  const res = await emailService.sendEmail(to, subject, html, undefined, { text });
+  const res = await emailService.sendEmail(to, subject, markup, undefined, { text });
   if (!res.success) throw new Error(res.error ?? "Email not sent");
 }
 

@@ -11,12 +11,10 @@
 import { pool } from "../db";
 import { NotificationService } from "../services/notification-service";
 import { emailService } from "../services/email-service";
+import { button, getEmailBrand, heading, html, paragraph, renderEmail } from "../services/email-layout";
 import { getDomain } from "../utils/domain";
 import { importPlugin } from "../utils/plugin-import";
 import type { Approver } from "@shared/schema";
-
-const esc = (s: unknown) =>
-  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 async function contactOf(userId: string, approver: Approver): Promise<{ email: string | null; name: string | null }> {
   if (approver.type === "property_owner") {
@@ -62,14 +60,19 @@ export async function notifyApprovers(r: any, token: string, index: number) {
   tasks.push((async () => {
     const who = await contactOf(r.user_id, approver);
     if (!who.email) return;
-    const html = `
-      <div style="font-family:Arial,sans-serif;max-width:560px;margin:auto">
-        <h2 style="margin:0 0 12px">Approval needed</h2>
-        ${lines.map((l, i) => `<p style="margin:0 0 8px;${i === 0 ? "font-weight:bold" : ""}">${esc(l)}</p>`).join("")}
-        <p style="margin:20px 0"><a href="${esc(link)}" style="background:#4f46e5;color:#fff;padding:12px 20px;border-radius:6px;text-decoration:none">Review and decide</a></p>
-        <p style="color:#666;font-size:12px">Nothing runs until someone approves. If nobody answers in time, it goes to the next approver or the owner is told.</p>
-      </div>`;
-    const res = await emailService.sendEmail(who.email, `Approval needed: ${String(r.title).slice(0, 80)}`, html, undefined, { text: `${lines.join("\n")}\n\nDecide: ${link}` });
+    const [title, ...details] = lines;
+    const body = renderEmail(await getEmailBrand(), {
+      preheader: `${index > 0 ? "Escalated: " : ""}${title}`,
+      reason: "you are an approver for this request.",
+      body: [
+        heading(index > 0 ? "Escalated: approval needed" : "Approval needed"),
+        paragraph(html`<strong>${title}</strong>`),
+        details.map((l) => paragraph(l)),
+        button("Review and decide", link),
+        paragraph("Nothing runs until someone approves. If nobody answers in time, it goes to the next approver or the owner is told.", { muted: true, small: true }),
+      ],
+    });
+    const res = await emailService.sendEmail(who.email, `Approval needed: ${String(r.title).slice(0, 80)}`, body, undefined, { text: `${lines.join("\n")}\n\nDecide: ${link}` });
     if (!res.success) console.warn("[Approvals] approval email not sent:", res.error);
   })());
 

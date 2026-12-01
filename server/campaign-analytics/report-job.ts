@@ -8,7 +8,7 @@ import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import { emailService } from "../services/email-service";
 import { getOrCreateWorkspace, getWorkspaceSettings } from "../services/workspace";
-import { getDomain } from "../utils/domain";
+import { button, dataTable, getEmailBrand, heading, html, htmlToText, muted, paragraph, renderEmail, stats, type EmailBrand } from "../services/email-layout";
 import { costs, funnel } from "@shared/campaign-analytics";
 import { callFacts } from "./service";
 import { costOfCampaign } from "../campaign-costs/service";
@@ -37,7 +37,6 @@ export async function saveCampaignReportSchedule(userId: string, raw: unknown) {
   return s;
 }
 
-const esc = (s: unknown) => String(s ?? "").replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]!));
 const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "–");
 const money = (n: number | null | undefined, currency: string | undefined) =>
   n === null || n === undefined || !currency ? "–" : new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 2 }).format(n);
@@ -62,26 +61,41 @@ export async function buildReport(userId: string, from: Date, to: Date, zone: st
   return rows;
 }
 
-export function reportHtml(rows: Awaited<ReturnType<typeof buildReport>>, label: string) {
-  const link = `${getDomain()}/app/campaigns`;
-  const body = rows.length
-    ? rows.map((r) => `<tr><td style="padding:6px 8px">${esc(r.name)}</td><td align="right">${r.funnel.dialed}</td><td align="right">${r.funnel.connected} (${pct(r.funnel.connected, r.funnel.dialed)})</td><td align="right">${r.funnel.interested}</td><td align="right">${r.funnel.appointments}</td><td align="right">${money(r.money?.total, r.money?.currency)}</td><td align="right">${money(r.money?.perAppointment, r.money?.currency)}</td><td align="right">${r.costs.credits}</td></tr>`).join("")
-    : `<tr><td colspan="8" style="padding:8px">No campaign calls in this period.</td></tr>`;
-  return `<div style="font-family:Arial,sans-serif;font-size:14px;color:#111">
-  <h2 style="margin:0 0 4px">Campaign report</h2><p style="margin:0 0 12px;color:#555">${esc(label)}</p>
-  <table cellspacing="0" style="border-collapse:collapse;border:1px solid #ddd">
-    <tr style="background:#f4f4f5"><th align="left" style="padding:6px 8px">Campaign</th><th>Dialed</th><th>Connected</th><th>Interested</th><th>Appointments</th><th>Total cost</th><th>Cost per appointment</th><th>Credits</th></tr>
-    ${body}
-  </table>
-  <p style="margin-top:12px"><a href="${link}">Open the campaigns</a></p></div>`;
+export function reportHtml(rows: Awaited<ReturnType<typeof buildReport>>, label: string, brand: EmailBrand) {
+  const total = (k: "dialed" | "connected" | "interested" | "appointments") => rows.reduce((a, r) => a + r.funnel[k], 0);
+  const dialed = total("dialed");
+  const connected = total("connected");
+  return renderEmail(brand, {
+    preheader: `${label}: ${dialed} dialed, ${connected} connected, ${total("appointments")} appointments.`,
+    reason: "your address is on this account's campaign report schedule.",
+    body: [
+      heading("Campaign report"),
+      paragraph(label, { muted: true }),
+      stats([
+        { label: "Dialed", value: dialed },
+        { label: "Connected", value: connected, hint: pct(connected, dialed) },
+        { label: "Interested", value: total("interested") },
+        { label: "Appointments", value: total("appointments"), tone: "success" },
+      ]),
+      dataTable(["Campaign", "Dialed", "Connected", "Interested", "Appts", "Cost", "Credits"],
+        rows.map((r) => [
+          r.name, r.funnel.dialed, html`${r.funnel.connected} ${muted(pct(r.funnel.connected, r.funnel.dialed))}`, r.funnel.interested, r.funnel.appointments,
+          html`${money(r.money?.total, r.money?.currency)}<br>${muted(`${money(r.money?.perAppointment, r.money?.currency)} / appt`)}`, r.costs.credits,
+        ]),
+        { empty: "No campaign calls in this period." }),
+      button("Open the campaigns", `${brand.baseUrl ?? ""}/app/campaigns`),
+    ],
+  });
 }
 
 export async function sendReport(userId: string, s: CampaignReportSchedule, period: { from: Date; to: Date; label: string }, zone: string) {
   const rows = await buildReport(userId, period.from, period.to, zone);
   const subject = `Campaign report: ${period.label}`;
+  const body = reportHtml(rows, period.label, await getEmailBrand());
+  const text = htmlToText(body);
   let ok = 0;
   for (const to of s.recipients) {
-    const r = await emailService.sendEmail(to, subject, reportHtml(rows, period.label)).catch((e: any) => ({ success: false, error: String(e?.message ?? e) }));
+    const r = await emailService.sendEmail(to, subject, body, undefined, { text }).catch((e: any) => ({ success: false, error: String(e?.message ?? e) }));
     if (r.success) ok++;
   }
   return `${ok}/${s.recipients.length} sent, ${rows.length} campaign(s)`;

@@ -4,6 +4,7 @@ import { storage } from "../../storage";
 import { AdminRequest, requireAdminPermission } from "../../middleware/admin-auth";
 import nodemailer from "nodemailer";
 import { emailService } from "../../services/email-service";
+import { callout, getEmailBrand, heading, paragraph, renderEmail } from "../../services/email-layout";
 
 export function registerSmtpRoutes(router: Router) {
   router.get("/smtp", requireAdminPermission("communications", "email_settings", "read"), async (req: AdminRequest, res: Response) => {
@@ -96,7 +97,15 @@ export function registerSmtpRoutes(router: Router) {
         to: testEmail,
         subject: "SMTP Test Email",
         text: "This is a test email to verify your SMTP configuration.",
-        html: "<p>This is a test email to verify your SMTP configuration.</p><p>If you received this email, your SMTP settings are working correctly.</p>"
+        html: renderEmail(await getEmailBrand(), {
+          preheader: "Your SMTP settings are working.",
+          reason: "an admin sent a test from Admin → SMTP settings.",
+          body: [
+            heading("SMTP Test Email"),
+            paragraph("This is a test email to verify your SMTP configuration."),
+            callout("If you received this email, your SMTP settings are working correctly.", "success"),
+          ],
+        }),
       });
       
       await emailService.reinitializeFromDatabase();

@@ -20,6 +20,7 @@ import { pool } from "../../db";
 import { utcQuery } from "../../utils/utc-query";
 import { NotificationService } from "../../services/notification-service";
 import { emailService } from "../../services/email-service";
+import { button, callout, getEmailBrand, heading, html, multiline, paragraph, renderEmail } from "../../services/email-layout";
 import { importPlugin } from "../../utils/plugin-import";
 import { isAiPaused } from "../../handover/service";
 import { getProperty } from "../properties";
@@ -103,7 +104,19 @@ export async function alertHost(userId: string, t: Ticket) {
       .then(() => { channels.dashboard = "sent"; }, (e) => { channels.dashboard = `failed: ${e?.message ?? e}`; }),
     (async () => {
       if (!rows[0]?.email) { channels.email = "no email"; return; }
-      const r = await emailService.sendEmail(rows[0].email, title.slice(0, 150), `<p><strong>${title}</strong></p><p>${message}</p><p>${t.description ?? ""}</p>`, undefined, { text: `${title}\n${message}\n${t.description ?? ""}` });
+      const brand = await getEmailBrand();
+      const body = renderEmail(brand, {
+        preheader: message,
+        reason: "you are the host for this property.",
+        body: [
+          heading("Emergency reported"),
+          callout(html`<strong>${title}</strong>`, "danger"),
+          paragraph(message),
+          t.description ? paragraph(multiline(t.description), { muted: true }) : null,
+          button("Open the ticket", `${brand.baseUrl ?? ""}${link}`),
+        ],
+      });
+      const r = await emailService.sendEmail(rows[0].email, title.slice(0, 150), body, undefined, { text: `${title}\n${message}\n${t.description ?? ""}` });
       channels.email = r.success ? "sent" : `failed: ${r.error}`;
     })().catch((e) => { channels.email = `failed: ${e?.message ?? e}`; }),
     (async () => {

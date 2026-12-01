@@ -9,16 +9,7 @@ import fs from "fs";
 import path from "path";
 import { runAllSeedsForInstaller } from "../seed-all";
 import { createRateLimiter } from "../middleware/rateLimiter";
-
-/** Escapes HTML-significant characters so contact-form input can't inject markup into the admin email. */
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+import { getEmailBrand, heading, keyValues, link, multiline, paragraph, renderEmail, type Content } from "../services/email-layout";
 
 // The contact form is unauthenticated and sends mail through the platform's own SMTP/Resend
 // identity - the same sender that carries OTPs and password resets. Without a cap anyone can
@@ -997,71 +988,25 @@ ${allUrls.map(u => {
       }
       
       // Everything below is attacker-controlled on an unauthenticated route and goes out from the
-      // platform's own sender, so escape it - raw markup would let anyone render a convincing
-      // phishing panel (or hide the real submission) inside the admin's inbox.
-      const safeName = escapeHtml(name);
-      const safeEmail = escapeHtml(email);
-      const safeCompany = company ? escapeHtml(company) : "";
-      const safePhone = phone ? escapeHtml(phone) : "";
-      const safeMessage = escapeHtml(message);
-      // app_name is admin-set, not attacker-set, but it lands in the same HTML body: escape it
-      // too so a brand name containing & < > renders literally instead of as markup (same
-      // treatment it already gets in server/routes/api-docs-page.ts).
-      // String() because app_name is jsonb and the `as string` above is unchecked - an admin
-      // could have stored a number, and escapeHtml must not throw on the send path.
-      const safeAppName = escapeHtml(String(appName));
-
-      const htmlContent = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="utf-8">
-          <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; }
-            .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-            .header { background: linear-gradient(135deg, #f59e0b, #ea580c); color: white; padding: 24px; border-radius: 8px 8px 0 0; }
-            .content { background: #f9fafb; padding: 24px; border: 1px solid #e5e7eb; }
-            .field { margin-bottom: 16px; }
-            .label { font-weight: 600; color: #6b7280; font-size: 12px; text-transform: uppercase; }
-            .value { margin-top: 4px; font-size: 15px; }
-            .message-box { background: white; padding: 16px; border-radius: 8px; border: 1px solid #e5e7eb; margin-top: 8px; white-space: pre-wrap; }
-            .footer { text-align: center; padding: 16px; font-size: 12px; color: #9ca3af; }
-          </style>
-        </head>
-        <body>
-          <div class="container">
-            <div class="header">
-              <h2 style="margin: 0;">${safeAppName} - New Contact Form Submission</h2>
-            </div>
-            <div class="content">
-              <div class="field">
-                <div class="label">Name</div>
-                <div class="value">${safeName}</div>
-              </div>
-              <div class="field">
-                <div class="label">Email</div>
-                <div class="value"><a href="mailto:${safeEmail}">${safeEmail}</a></div>
-              </div>
-              ${company ? `<div class="field">
-                <div class="label">Company</div>
-                <div class="value">${safeCompany}</div>
-              </div>` : ""}
-              ${phone ? `<div class="field">
-                <div class="label">Phone</div>
-                <div class="value"><a href="tel:${safePhone}">${safePhone}</a></div>
-              </div>` : ""}
-              <div class="field">
-                <div class="label">Message</div>
-                <div class="message-box">${safeMessage}</div>
-              </div>
-            </div>
-            <div class="footer">
-              Sent from ${safeAppName} Contact Form
-            </div>
-          </div>
-        </body>
-        </html>
-      `;
+      // platform's own sender. The layout helpers escape every value - raw markup would let anyone
+      // render a convincing phishing panel (or hide the real submission) inside the admin's inbox.
+      // String() because app_name is jsonb and the `as string` above is unchecked.
+      const brand = { ...(await getEmailBrand()), appName: String(appName) };
+      const htmlContent = renderEmail(brand, {
+        preheader: `${name}${company ? ` from ${company}` : ""}: ${message.slice(0, 100)}`,
+        reason: "you are the Admin Email for the site's contact form.",
+        body: [
+          heading("New contact form submission"),
+          keyValues([
+            ["Name", name],
+            ["Email", link(email, `mailto:${email}`)],
+            ...(company ? [["Company", company] as [string, Content]] : []),
+            ...(phone ? [["Phone", link(phone, `tel:${phone}`)] as [string, Content]] : []),
+          ]),
+          paragraph(multiline(message)),
+          paragraph("Reply to this email to answer the sender directly.", { muted: true, small: true }),
+        ],
+      });
       
       // A header value must stay on one line - drop any CR/LF the submitter put in before it
       // reaches the transport, so nothing can be appended as an extra mail header.
