@@ -18,6 +18,7 @@ import { db } from "../db";
 import { eq } from "drizzle-orm";
 import { llmModels } from "@shared/schema";
 import { setupRAGToolForAgent, isRAGEnabled } from "./rag-elevenlabs-tool";
+import { END_CALL_TOOL } from "./end-call-tool";
 
 const DEFAULT_VOICE_IDS = [
   "21m00Tcm4TlvDq8ikWAM", "CYw3kZ02Hs0563khs1Fj", "CwhRBWXzGAHq8TQ4Fs17",
@@ -241,7 +242,7 @@ export class IncomingAgentService {
       transferEnabled: params.transferEnabled || false,
       transferPhoneNumber: params.transferPhoneNumber || undefined,
       detectLanguageEnabled: params.detectLanguageEnabled || false,
-      endConversationEnabled: params.endConversationEnabled || false,
+      endConversationEnabled: params.endConversationEnabled !== false,
       // Appointment booking webhook tool
       appointmentBookingEnabled: params.appointmentBookingEnabled || false,
       databaseAgentId: params.databaseAgentId,
@@ -570,13 +571,7 @@ export class IncomingAgentService {
       }
       
       // End Call tool
-      if (effectiveEndConversation) {
-        systemTools.push({
-          type: "system",
-          name: "end_call",
-          description: "End the call when the user is finished or says goodbye"
-        });
-      }
+      if (effectiveEndConversation) systemTools.push(END_CALL_TOOL);
       
       console.log(`📚 [Incoming] Passing ${systemTools.length} system tools to RAG setup`);
       await setupRAGToolForAgent(actualElevenLabsAgentId, agentId, hasKnowledgeBases, systemTools, effectiveAppointmentBooking);

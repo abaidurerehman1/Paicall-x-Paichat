@@ -19,6 +19,7 @@ import { db } from "../db";
 import { sql } from "drizzle-orm";
 import { assertDialable } from "../calling/compliance";
 import { MIN_RECORDING_BYTES } from "./recording-store";
+import { END_CALL_TOOL } from "./end-call-tool";
 import { withGroundRules } from "@shared/agent-ground-rules";
 import { elevenLabsKey } from "./platform-keys";
 
@@ -587,11 +588,7 @@ export class ElevenLabsService {
 
     // End Call tool - allows agent to gracefully terminate calls
     if (agentConfig.endConversationEnabled) {
-      systemTools.push({
-        type: "system",
-        name: "end_call",
-        description: "End the call when the user is finished or says goodbye"
-      });
+      systemTools.push(END_CALL_TOOL);
       console.log(`   ✓ System Tool: end_call`);
     }
 
@@ -1037,11 +1034,6 @@ IMPORTANT: Do NOT ask the caller for their phone number - you already have it fr
     // Note: ElevenLabs handles transfers via workflow nodes directly, not via prompt.tools
     const hasTransferNodes = Object.values(workflowNodes).some((node: any) => node.type === "phone_number");
 
-    // Detect if workflow has explicit end nodes (type === 'end')
-    // Only true end nodes should trigger the end_call tool, not transfer or tool nodes at leaf positions
-    // This enables the agent to properly hang up when the workflow reaches an explicit end
-    const hasEndNodes = Object.values(workflowNodes).some((node: any) => node.type === "end");
-
     // Extract tool nodes for custom webhook tool definitions
     // ElevenLabs expects server tools with tool_id matching the workflow node reference
     // ONLY auto-generate if webhookTools are NOT provided (they have full config from compiler)
@@ -1146,16 +1138,10 @@ You are a script reader, not a conversational AI. Execute the workflow mechanica
       console.log(`   ✓ System Tool: language_detection`);
     }
 
-    // End call system tool - allows agent to hang up when reaching workflow end
-    // This is essential for Flow Agents to properly terminate calls
-    if (hasEndNodes) {
-      systemTools.push({
-        type: "system",
-        name: "end_call",
-        description: "End the call when the conversation is complete, the user says goodbye, or the workflow reaches its end"
-      });
-      console.log(`   ✓ System Tool: end_call`);
-    }
+    // End call: a flow agent always hangs up when the conversation is done (also when the caller says
+    // goodbye before the workflow reaches an End node).
+    systemTools.push(END_CALL_TOOL);
+    console.log(`   ✓ System Tool: end_call`);
 
     // Note: Transfer functionality is handled by workflow phone_number nodes directly
     // ElevenLabs uses the workflow edges to determine when to transfer calls
@@ -1396,10 +1382,6 @@ You are a script reader, not a conversational AI. Execute the workflow mechanica
     // Note: ElevenLabs handles transfers via workflow nodes directly, not via prompt.tools
     const hasTransferNodes = Object.values(workflowNodes).some((node: any) => node.type === "phone_number");
 
-    // Detect if workflow has explicit end nodes (type === 'end')
-    // Only true end nodes should trigger the end_call tool, not transfer or tool nodes at leaf positions
-    const hasEndNodes = Object.values(workflowNodes).some((node: any) => node.type === "end");
-
     // Extract tool nodes for custom webhook tool definitions
     // ONLY auto-generate if webhookTools are NOT provided (they have full config from compiler)
     let webhookTools: any[] = [];
@@ -1466,16 +1448,10 @@ You are a script reader, not a conversational AI. Execute the workflow mechanica
       console.log(`   ✓ System Tool: language_detection`);
     }
 
-    // End call system tool - allows agent to hang up when reaching workflow end
-    // This is essential for Flow Agents to properly terminate calls
-    if (hasEndNodes) {
-      systemTools.push({
-        type: "system",
-        name: "end_call",
-        description: "End the call when the conversation is complete, the user says goodbye, or the workflow reaches its end"
-      });
-      console.log(`   ✓ System Tool: end_call`);
-    }
+    // End call: a flow agent always hangs up when the conversation is done (also when the caller says
+    // goodbye before the workflow reaches an End node).
+    systemTools.push(END_CALL_TOOL);
+    console.log(`   ✓ System Tool: end_call`);
 
     // Note: Transfer functionality is handled by workflow phone_number nodes directly
     // ElevenLabs uses the workflow edges to determine when to transfer calls

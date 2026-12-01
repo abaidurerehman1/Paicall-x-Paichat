@@ -75,7 +75,7 @@ type PhoneChannel = ChannelSettings["phone"];
 /** What the Agents page starts a new agent with, for settings the employee hasn't set yet. */
 const CALL_DEFAULTS = {
   voiceTone: "professional", personality: "helpful", voiceStability: 0.5, voiceSimilarityBoost: 0.85, voiceSpeed: 1.0, turnTimeout: 1.5,
-  expressiveMode: false, temperature: 0.5, detectLanguageEnabled: false, endConversationEnabled: false,
+  expressiveMode: false, temperature: 0.5, detectLanguageEnabled: false, endConversationEnabled: true,
   messagingEmailEnabled: false, messagingEmailTemplate: "", messagingWhatsappEnabled: false, messagingWhatsappTemplate: "", messagingWhatsappVariables: "",
 };
 /** The call settings the employee saves (booking and transfer come from its tools; voice and greeting from the card). */

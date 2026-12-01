@@ -30,6 +30,7 @@ import { callbackContext, callbackText, isTimeZone, parseCallbackTime, validCall
 import { answersPrompt, isEmptyPlaybook, normalizePlaybook, parseAnswers, ruleHits, type EscalationRule, type Playbook } from "@shared/playbook";
 
 import { openAiKey } from "../services/platform-keys";
+import { CALLER_DETAILS_PROMPT, parseCallerDetails, saveCallerDetails, type CallerDetails } from "./caller-details";
 const WRAPUP_MS = Math.max(Number(process.env.CALL_WRAPUP_MS) || 10_000, 500);
 const SETTLE_MS = Number(process.env.CALL_WRAPUP_SETTLE_MS) || 2 * 60_000;
 const CALLBACK_MS = Math.max(Number(process.env.CALLBACK_JOB_MS) || 15_000, 500);
@@ -318,12 +319,14 @@ async function wrapUp(m: any) {
   let callbackWhen: string | null = null;
   let answers: Record<string, string | number> = {};
   let upset = false, askedForHuman = false;
+  let caller: CallerDetails = { firstName: null, lastName: null, email: null };
   if (transcript.trim().length > 20) {
     const system = [
       classifyPrompt(list),
       playbook?.questions.length ? `\nAlso extract the customer's answers.\n${answersPrompt(playbook)}` : "",
       "\nAlso say whether the customer was upset or angry (\"upset\": true/false) and whether they asked for a person (\"askedForHuman\": true/false).",
-      "Put everything in one JSON object: {\"outcome\", \"confidence\", \"callbackWhen\", \"summary\", \"answers\", \"upset\", \"askedForHuman\"}.",
+      CALLER_DETAILS_PROMPT,
+      "Put everything in one JSON object: {\"outcome\", \"confidence\", \"callbackWhen\", \"summary\", \"answers\", \"upset\", \"askedForHuman\", \"caller\"}.",
     ].join("\n");
     const raw = await ask(system, `Transcript:\n"""${transcript.slice(0, 14_000)}"""`);
     if (raw) {
@@ -332,6 +335,7 @@ async function wrapUp(m: any) {
       callbackWhen = c.callbackWhen;
       if (!outcome) { outcome = c.outcome; confidence = c.confidence; }
       if (playbook?.questions.length) answers = parseAnswers(playbook, raw);
+      caller = parseCallerDetails(raw);
       try {
         const j = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
         upset = j?.upset === true;
@@ -345,7 +349,12 @@ async function wrapUp(m: any) {
   }
   if (!outcome) { outcome = FALLBACK_OUTCOME; source = "fallback"; }
   const def = list.find((o) => o.key === outcome)!;
-  const name = lead ? [lead.first_name, lead.last_name].filter(Boolean).join(" ") || lead.phone : customerPhone(call) ?? "the caller";
+
+  // The caller's name / email said on the call, on their contact and lead where missing.
+  const detailsAdded = await saveCallerDetails(userId, contactId, lead?.id ?? null, caller);
+  if (detailsAdded.length) done.push(`Caller's ${detailsAdded.join(" and ")} saved`);
+  const name = (lead ? [lead.first_name, lead.last_name].filter(Boolean).join(" ") : "")
+    || [caller.firstName, caller.lastName].filter(Boolean).join(" ") || lead?.phone || customerPhone(call) || "the caller";
 
   // 2. Lead: stage, last outcome, activity.
   if (lead) {

@@ -159,7 +159,7 @@ export const agents = pgTable("agents", {
   detectLanguageEnabled: boolean("detect_language_enabled").default(false),
   // AGT-07: the voice per detected language [{ language: "ar", voiceId }] (ElevenLabs language presets / OpenAI voice per call language).
   languageVoices: jsonb("language_voices").$type<Array<{ language: string; voiceId: string }>>().notNull().default(sql`'[]'::jsonb`),
-  endConversationEnabled: boolean("end_conversation_enabled").default(false),
+  endConversationEnabled: boolean("end_conversation_enabled").default(true),
   appointmentBookingEnabled: boolean("appointment_booking_enabled").default(false),
   messagingEmailEnabled: boolean("messaging_email_enabled").default(false),
   messagingWhatsappEnabled: boolean("messaging_whatsapp_enabled").default(false),

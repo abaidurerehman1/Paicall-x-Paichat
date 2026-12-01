@@ -487,6 +487,14 @@ app.use((req, res, next) => {
     console.warn("[Startup] Platform key encryption failed (non-fatal):", err);
   });
 
+  // Give existing ElevenLabs agents the end_call tool once (migration 0074; non-blocking)
+  import("./services/end-call-tool").then(async ({ backfillEndCallTool }) => {
+    const { added, failed } = await backfillEndCallTool();
+    if (added || failed) console.log(`📞 [Startup] end_call tool added to ${added} agent(s)${failed ? `, ${failed} failed (retried next start)` : ""}`);
+  }).catch(err => {
+    console.warn("[Startup] end_call backfill failed (non-fatal):", err);
+  });
+
   // Resync SIP agents' transfer tools on startup (non-blocking)
   resyncSipAgentTransferTools().catch(err => {
     console.warn("[Startup] SIP transfer resync failed (non-fatal):", err);
