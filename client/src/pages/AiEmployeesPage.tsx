@@ -38,6 +38,7 @@ import { AgentPhoneNumbers, connectAgentNumber } from "@/components/agents/Agent
 import { ChatAppearanceFields, ChatTemperatureField, type ChatLook } from "@/chat/components/dashboard/ChatLookFields";
 import { WidgetSettingsPanel } from "@/chat/components/dashboard/WidgetSettingsPanel";
 import { useConfirm } from "@/components/ui/confirm";
+import { isProviderSupported } from "@/lib/languages";
 
 type Employee = {
   id: string; name: string; role: string | null; department: string | null; objectives: string | null; instructions: string; tone: string | null;
@@ -75,7 +76,31 @@ const CALL_KEYS = ["language", "llmModel", ...Object.keys(CALL_DEFAULTS)] as Arr
 /** Fields of the Agents page form that the employee sets elsewhere. */
 const OWNED_ELSEWHERE = new Set(["transferEnabled", "transferPhoneNumber", "appointmentBookingEnabled"]);
 
-function callFieldsOf(phone: PhoneChannel, languages: string[]): CallFields {
+/** "ur, en ar" → ["ur", "en", "ar"]: codes split by commas or spaces, each once. */
+function parseLanguages(text: string): string[] {
+  return [...new Set(text.split(/[\s,]+/).filter(Boolean))];
+}
+
+/** The language a call is spoken in for an employee's language code ("en-GB" → "en"). */
+const callLanguageOf = (code: string | undefined) => code?.split("-")[0] ?? "";
+
+/** A call language set before that differs from the employee's first language is a choice made in the Language section. */
+function followsLanguages(employee: Employee | null): boolean {
+  const chosen = employee?.channels.phone.call?.language;
+  return !chosen || chosen === callLanguageOf(employee?.languages[0]);
+}
+
+/**
+ * Calls are spoken in the employee's first language while `follow` is on and the engine can speak it; otherwise in the
+ * language chosen in the Language section.
+ */
+function callLanguage(phone: PhoneChannel, languages: string[], follow: boolean): string {
+  const first = callLanguageOf(languages[0]);
+  const followed = follow && isProviderSupported(first, isElevenLabsEngine(phone.provider) ? "elevenlabs" : "openai");
+  return (followed ? first : phone.call?.language) || first || "en";
+}
+
+function callFieldsOf(phone: PhoneChannel, languages: string[], follow: boolean): CallFields {
   const el = isElevenLabsEngine(phone.provider);
   const set = Object.fromEntries(Object.entries(phone.call ?? {}).filter(([, v]) => v !== undefined && v !== null));
   return {
@@ -84,7 +109,7 @@ function callFieldsOf(phone: PhoneChannel, languages: string[]): CallFields {
     telephonyProvider: phone.provider,
     elevenLabsVoiceId: el ? phone.voice ?? "" : "",
     openaiVoice: el ? "alloy" : phone.voice ?? "alloy",
-    language: phone.call?.language ?? languages[0]?.split("-")[0] ?? "en",
+    language: callLanguage(phone, languages, follow),
     llmModel: phone.call?.llmModel ?? (el ? "gpt-4o-mini" : "gpt-4o-realtime-preview"),
     firstMessage: phone.firstMessage ?? "",
     transferEnabled: false, transferPhoneNumber: "", appointmentBookingEnabled: false,
@@ -119,8 +144,8 @@ function optionPatch<K extends "voiceTone" | "personality">(key: K, suggestion: 
 }
 
 /** What the card shows is what the agent gets: every call setting is saved, defaults included. */
-function callToSave(phone: PhoneChannel, languages: string[]): PhoneCallSettings {
-  const shown = callFieldsOf(phone, languages) as unknown as Record<string, unknown>;
+function callToSave(phone: PhoneChannel, languages: string[], follow: boolean): PhoneCallSettings {
+  const shown = callFieldsOf(phone, languages, follow) as unknown as Record<string, unknown>;
   return Object.fromEntries(CALL_KEYS.map((k) => [k, shown[k]])) as PhoneCallSettings;
 }
 
@@ -200,7 +225,15 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
   const confirm = useConfirm();
   const { toast } = useToast();
   const [f, setF] = useState<Form>(() => (employee ? { ...employee } : EMPTY));
-  useEffect(() => { if (employee) setF({ ...employee }); }, [employee]);
+  // The Languages box keeps what is typed (a trailing comma or space included); the codes are read from it.
+  const [languagesText, setLanguagesText] = useState(() => f.languages.join(", "));
+  const [followLanguages, setFollowLanguages] = useState(() => followsLanguages(employee));
+  useEffect(() => {
+    if (!employee) return;
+    setF({ ...employee });
+    setLanguagesText(employee.languages.join(", "));
+    setFollowLanguages(followsLanguages(employee));
+  }, [employee]);
   const { data: kbRaw } = useQuery<{ data: Array<{ id: string; name: string; kind: string }> }>({ queryKey: ["/api/knowledge-library"] });
   const kb = kbRaw?.data ?? [];
   const [showPlaybook, setShowPlaybook] = useState(() => !isEmptyPlaybook(employee?.playbook));
@@ -214,8 +247,16 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
 
   // Phone: the same call settings as the Agents page.
   const callOpts = useCallSettingsOptions(f.channels.phone.provider);
-  const callValue = useMemo(() => callFieldsOf(f.channels.phone, f.languages), [f.channels.phone, f.languages]);
-  const setCall = (patch: Partial<CallFields>) => setF((x) => ({ ...x, channels: { ...x.channels, phone: withCallPatch(x.channels.phone, patch) } }));
+  const callValue = useMemo(() => callFieldsOf(f.channels.phone, f.languages, followLanguages), [f.channels.phone, f.languages, followLanguages]);
+  const setCall = (patch: Partial<CallFields>) => {
+    // Picking a call language other than the first language stops calls following the Languages box.
+    if (patch.language !== undefined) setFollowLanguages(patch.language === callLanguageOf(f.languages[0]));
+    setF((x) => ({ ...x, channels: { ...x.channels, phone: withCallPatch(x.channels.phone, patch) } }));
+  };
+  const typeLanguages = (text: string) => {
+    setLanguagesText(text);
+    set({ languages: parseLanguages(text) });
+  };
   const { data: agentsList } = useQuery<Array<{ id: string; languageVoices?: Array<{ language: string; voiceId: string }> }>>({ queryKey: ["/api/agents"], enabled: phoneExists });
   const agentLanguageVoices = agentsList?.find((a) => a.id === employee?.links.agentId)?.languageVoices ?? [];
   const [pendingNumber, setPendingNumber] = useState<string | null>(null);
@@ -257,8 +298,8 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
   const save = useMutation({
     mutationFn: async () => {
       const body = {
-        ...f, languages: f.languages.filter(Boolean), playbook: cleanPlaybook(f.playbook),
-        channels: { ...f.channels, phone: { ...f.channels.phone, call: callToSave(f.channels.phone, f.languages) } },
+        ...f, playbook: cleanPlaybook(f.playbook),
+        channels: { ...f.channels, phone: { ...f.channels.phone, call: callToSave(f.channels.phone, f.languages, followLanguages) } },
       };
       return (await apiRequest(employee ? "PATCH" : "POST", employee ? `${KEY}/${employee.id}` : KEY, body)).json() as Promise<{ data: Employee }>;
     },
@@ -278,7 +319,6 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
     },
     onError: (e) => toast({ title: "Not saved", description: errText(e), variant: "destructive" }),
   });
-  const languages = useMemo(() => f.languages.join(", "), [f.languages]);
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -294,7 +334,8 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
             <div className="space-y-1"><Label>Department</Label><Input value={f.department ?? ""} onChange={(e) => set({ department: e.target.value || null })} placeholder="Sales" /></div>
             <div className="space-y-1"><Label>Tone</Label><Input value={f.tone ?? ""} onChange={(e) => set({ tone: e.target.value || null })} placeholder="Warm and concise" /></div>
             <div className="space-y-1 sm:col-span-2"><Label>Languages (codes, e.g. en, ar)</Label>
-              <Input value={languages} onChange={(e) => set({ languages: e.target.value.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean) })} data-testid="input-employee-languages" /></div>
+              <Input value={languagesText} onChange={(e) => typeLanguages(e.target.value)} placeholder="en, ar" data-testid="input-employee-languages" />
+              <p className="text-xs text-muted-foreground">The languages it replies in. Calls use the first one, unless you pick another in the phone's Language section.</p></div>
             <div className="space-y-1 sm:col-span-2"><Label>Objectives</Label><Textarea rows={2} value={f.objectives ?? ""} onChange={(e) => set({ objectives: e.target.value || null })} placeholder="Qualify enquiries and book viewings" /></div>
             <div className="space-y-1 sm:col-span-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
