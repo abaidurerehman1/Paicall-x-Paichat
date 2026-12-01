@@ -48,7 +48,8 @@ import VoiceSearchPicker from "@/components/VoiceSearchPicker";
 import VoicePreviewButton from "@/components/VoicePreviewButton";
 import OpenAIVoicePreviewButton from "@/components/OpenAIVoicePreviewButton";
 import PromptTemplatesLibrary from "@/components/PromptTemplatesLibrary";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { apiRequest } from "@/lib/queryClient";
+import { invalidateAgentsAndNumbers } from "@/lib/agent-number-lists";
 import { useToast } from "@/hooks/use-toast";
 import { SUPPORTED_LANGUAGES, getLanguageLabel, isProviderSupported } from "@/lib/languages";
 import { LanguageOptionLabel } from "@/components/LanguageProviderBadges";
@@ -220,6 +221,8 @@ export function AgentCreationWizard({ open, onOpenChange, onSuccess }: AgentCrea
   const { data: sipPhoneNumbersResponse } = useQuery<{ success: boolean; data: SipPhoneNumber[] }>({
     queryKey: ["/api/sip/phone-numbers"],
     enabled: isSipPluginEnabled,
+    // SIP numbers are managed by the SIP plugin, outside this app's mutations: reload them whenever this picker mounts.
+    refetchOnMount: "always",
   });
   const sipPhoneNumbers = sipPhoneNumbersResponse?.data || [];
 
@@ -367,7 +370,7 @@ export function AgentCreationWizard({ open, onOpenChange, onSuccess }: AgentCrea
         title: "Agent Created!",
         description: `Your ${formData.name} agent is ready to use.`,
       });
-      queryClient.invalidateQueries({ queryKey: ["/api/agents"] });
+      invalidateAgentsAndNumbers();
       onOpenChange(false);
       resetWizard();
       onSuccess?.();

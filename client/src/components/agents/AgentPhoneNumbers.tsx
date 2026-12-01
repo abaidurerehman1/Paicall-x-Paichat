@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { invalidateAgentsAndNumbers, refreshAgentsAndNumbersIfMissing } from "@/lib/agent-number-lists";
 import { useToast } from "@/hooks/use-toast";
 
 type Engine = "twilio" | "twilio_openai" | "plivo" | "elevenlabs-sip" | "openai-sip";
@@ -39,7 +40,7 @@ export async function connectAgentNumber(engine: Engine, agentId: string, phoneN
   const url = ENDPOINT[engine];
   if (!url) return;
   await apiRequest("POST", url, { agentId, phoneNumberId });
-  await queryClient.invalidateQueries({ queryKey: [url] });
+  await invalidateAgentsAndNumbers();
 }
 
 export function AgentPhoneNumbers({ engine, agentId, pending, onPendingChange }: {
@@ -47,15 +48,19 @@ export function AgentPhoneNumbers({ engine, agentId, pending, onPendingChange }:
 }) {
   const { toast } = useToast();
   const url = ENDPOINT[engine];
-  const { data, isLoading } = useQuery<any>({ queryKey: [url ?? "none"], enabled: Boolean(url) });
+  // The picker sends a number id, so it never offers numbers cached from an earlier visit.
+  const { data, isLoading } = useQuery<any>({ queryKey: [url ?? "none"], enabled: Boolean(url), refetchOnMount: "always" });
   const connected = url ? connectionsOf(engine, data).filter((c) => agentId && c.agentId === agentId) : [];
   const available: Available[] = Array.isArray(data?.availablePhoneNumbers) ? data.availablePhoneNumbers : [];
-  const refresh = () => queryClient.invalidateQueries({ predicate: (q) => [url, "/api/ai-employees", "/api/agents"].includes(String(q.queryKey[0])) });
+  const refresh = () => Promise.all([invalidateAgentsAndNumbers(), queryClient.invalidateQueries({ queryKey: ["/api/ai-employees"] })]);
 
   const connect = useMutation({
     mutationFn: async (phoneNumberId: string) => (await apiRequest("POST", url!, { agentId, phoneNumberId })).json(),
     onSuccess: () => { refresh(); toast({ title: "Number connected", description: "Calls to it are now answered by this agent." }); },
-    onError: (e: any) => toast({ title: "Not connected", description: e?.message ?? String(e), variant: "destructive" }),
+    onError: (e: any) => {
+      refreshAgentsAndNumbersIfMissing(e);
+      toast({ title: "Not connected", description: e?.message ?? String(e), variant: "destructive" });
+    },
   });
   const disconnect = useMutation({
     mutationFn: async (key: string) => (await apiRequest("DELETE", `${url}/${key}`)).json().catch(() => ({})),

@@ -4,6 +4,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useTranslation } from "react-i18next";
 import { queryClient, apiRequest } from "@/lib/queryClient";
+import { invalidateAgentsAndNumbers, refreshAgentsAndNumbersIfMissing } from "@/lib/agent-number-lists";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -126,20 +127,24 @@ export function CreateCampaignDialog({ open, onOpenChange }: CreateCampaignDialo
     queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
   };
 
+  // The pickers below send ids to the server: refetch them each time the dialog opens (staleTime 0), not once per session.
   const { data: agents = [] } = useQuery<Agent[]>({
     queryKey: ["/api/agents"],
     enabled: open,
+    staleTime: 0,
   });
 
 
   const { data: phoneNumbers = [] } = useQuery<PhoneNumber[]>({
     queryKey: ["/api/phone-numbers"],
     enabled: open,
+    staleTime: 0,
   });
 
   const { data: sipPhoneNumbersResponse } = useQuery<{ success: boolean; data: SipPhoneNumber[] }>({
     queryKey: ["/api/sip/phone-numbers"],
     enabled: open && isSipPluginEnabled,
+    staleTime: 0,
   });
 
   const sipPhoneNumbers = sipPhoneNumbersResponse?.data || [];
@@ -147,6 +152,7 @@ export function CreateCampaignDialog({ open, onOpenChange }: CreateCampaignDialo
   const { data: plivoPhoneNumbers = [] } = useQuery<PlivoPhoneNumber[]>({
     queryKey: ["/api/plivo/phone-numbers"],
     enabled: open,
+    staleTime: 0,
   });
 
   const selectedAgent = agents.find(a => a.id === formData.agentId);
@@ -215,6 +221,7 @@ export function CreateCampaignDialog({ open, onOpenChange }: CreateCampaignDialo
       }
 
       queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
+      invalidateAgentsAndNumbers();
       setAnimationState("success");
       toast({ title: t("campaigns.toast.createdSuccess") });
       setTimeout(() => {
@@ -223,6 +230,7 @@ export function CreateCampaignDialog({ open, onOpenChange }: CreateCampaignDialo
       }, 1500);
     },
     onError: (error: any) => {
+      refreshAgentsAndNumbersIfMissing(error);
       setAnimationState("error");
       setTimeout(() => setAnimationState("idle"), 600);
 

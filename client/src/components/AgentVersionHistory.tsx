@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { queryClient, apiRequest } from "@/lib/queryClient";
+import { apiRequest } from "@/lib/queryClient";
+import { invalidateAgentsAndNumbers } from "@/lib/agent-number-lists";
 import { AuthStorage } from "@/lib/auth-storage";
 import { useTranslation } from "react-i18next";
 import { format } from "date-fns";
@@ -134,8 +135,7 @@ export default function AgentVersionHistory({ agentId, agentName }: AgentVersion
         title: t("agentVersions.rollbackSuccess", "Version Restored"),
         description: t("agentVersions.rollbackSuccessDesc", "Agent has been reverted to the selected version."),
       });
-      queryClient.invalidateQueries({ queryKey: ["/api/agents"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/agents", agentId, "versions"] });
+      invalidateAgentsAndNumbers();
       setRollbackVersion(null);
     },
     onError: (error: Error) => {

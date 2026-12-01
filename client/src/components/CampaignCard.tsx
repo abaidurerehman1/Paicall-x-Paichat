@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { invalidateAgentsAndNumbers } from "@/lib/agent-number-lists";
 import { useToast } from "@/hooks/use-toast";
 import { PhoneConflictDialog, PhoneConflictState, initialPhoneConflictState } from "./PhoneConflictDialog";
 
@@ -138,6 +139,7 @@ export function CampaignCard({
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
+      invalidateAgentsAndNumbers();
       setDeleteDialogOpen(false);
       toast({ title: "Campaign deleted successfully" });
     },

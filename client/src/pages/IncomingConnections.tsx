@@ -9,7 +9,8 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { queryClient, apiRequest } from "@/lib/queryClient";
+import { apiRequest } from "@/lib/queryClient";
+import { invalidateAgentsAndNumbers, refreshAgentsAndNumbersIfMissing } from "@/lib/agent-number-lists";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -176,16 +177,20 @@ export default function IncomingConnectionsPage() {
 
   const { data, isLoading: connectionsLoading } = useQuery<IncomingConnectionsResponse>({
     queryKey: ["/api/incoming-connections"],
+    // The create dialogs send the picked agent and number ids, so never offer ones cached from an earlier visit.
+    refetchOnMount: "always",
   });
 
   // Plivo incoming connections query
   const { data: plivoData, isLoading: plivoConnectionsLoading } = useQuery<PlivoIncomingConnectionsResponse>({
     queryKey: ["/api/plivo/incoming-connections"],
+    refetchOnMount: "always",
   });
 
   // Twilio + OpenAI incoming connections query
   const { data: twilioOpenaiData, isLoading: twilioOpenaiConnectionsLoading } = useQuery<TwilioOpenaiIncomingConnectionsResponse>({
     queryKey: ["/api/twilio-openai/incoming-connections"],
+    refetchOnMount: "always",
   });
 
   // Voice engine settings to determine which engines are enabled
@@ -222,7 +227,7 @@ export default function IncomingConnectionsPage() {
       return apiRequest("POST", "/api/incoming-connections", data);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/incoming-connections"] });
+      invalidateAgentsAndNumbers();
       toast({
         title: t("incomingConnections.toast.created"),
         description: t("incomingConnections.toast.createdDesc"),
@@ -232,6 +237,7 @@ export default function IncomingConnectionsPage() {
       setSelectedPhoneId("");
     },
     onError: (error: any) => {
+      refreshAgentsAndNumbersIfMissing(error);
       toast({
         variant: "destructive",
         title: t("incomingConnections.toast.createFailed"),
@@ -245,7 +251,7 @@ export default function IncomingConnectionsPage() {
       return apiRequest("DELETE", `/api/incoming-connections/${id}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/incoming-connections"] });
+      invalidateAgentsAndNumbers();
       toast({
         title: t("incomingConnections.toast.deleted"),
         description: t("incomingConnections.toast.deletedDesc"),
@@ -276,7 +282,7 @@ export default function IncomingConnectionsPage() {
       return apiRequest("POST", "/api/plivo/incoming-connections", data);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/plivo/incoming-connections"] });
+      invalidateAgentsAndNumbers();
       toast({
         title: "Connection Created",
         description: "Plivo incoming connection has been created successfully.",
@@ -286,6 +292,7 @@ export default function IncomingConnectionsPage() {
       setSelectedPlivoPhoneId("");
     },
     onError: (error: any) => {
+      refreshAgentsAndNumbersIfMissing(error);
       toast({
         variant: "destructive",
         title: "Failed to Create Connection",
@@ -299,7 +306,7 @@ export default function IncomingConnectionsPage() {
       return apiRequest("DELETE", `/api/plivo/incoming-connections/${phoneNumberId}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/plivo/incoming-connections"] });
+      invalidateAgentsAndNumbers();
       toast({
         title: "Connection Removed",
         description: "Plivo incoming connection has been removed successfully.",
@@ -345,7 +352,7 @@ export default function IncomingConnectionsPage() {
       return apiRequest("POST", "/api/twilio-openai/incoming-connections", data);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/twilio-openai/incoming-connections"] });
+      invalidateAgentsAndNumbers();
       toast({
         title: "Connection Created",
         description: "Twilio + OpenAI incoming connection has been created successfully.",
@@ -355,6 +362,7 @@ export default function IncomingConnectionsPage() {
       setSelectedTwilioOpenaiPhoneId("");
     },
     onError: (error: any) => {
+      refreshAgentsAndNumbersIfMissing(error);
       toast({
         variant: "destructive",
         title: "Failed to Create Connection",
@@ -368,7 +376,7 @@ export default function IncomingConnectionsPage() {
       return apiRequest("DELETE", `/api/twilio-openai/incoming-connections/${id}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/twilio-openai/incoming-connections"] });
+      invalidateAgentsAndNumbers();
       toast({
         title: "Connection Removed",
         description: "Twilio + OpenAI incoming connection has been removed successfully.",

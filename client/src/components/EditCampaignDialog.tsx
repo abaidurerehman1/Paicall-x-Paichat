@@ -3,6 +3,7 @@ import { describeUpload } from "@/components/calling/messages";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { queryClient, apiRequest } from "@/lib/queryClient";
+import { invalidateAgentsAndNumbers, refreshAgentsAndNumbersIfMissing } from "@/lib/agent-number-lists";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -127,19 +128,23 @@ export function EditCampaignDialog({ open, onOpenChange, campaign }: EditCampaig
     }
   }, [campaign]);
 
+  // The pickers below send ids to the server: refetch them each time the dialog opens (staleTime 0), not once per session.
   const { data: agents = [] } = useQuery<Agent[]>({
     queryKey: ["/api/agents"],
     enabled: open,
+    staleTime: 0,
   });
 
   const { data: phoneNumbers = [] } = useQuery<PhoneNumber[]>({
     queryKey: ["/api/phone-numbers"],
     enabled: open,
+    staleTime: 0,
   });
 
   const { data: plivoPhoneNumbers = [] } = useQuery<PlivoPhoneNumber[]>({
     queryKey: ["/api/plivo/phone-numbers"],
     enabled: open,
+    staleTime: 0,
   });
 
   // SIP numbers exist only with the SIP plugin (its API is absent otherwise).
@@ -147,6 +152,7 @@ export function EditCampaignDialog({ open, onOpenChange, campaign }: EditCampaig
   const { data: sipPhoneNumbersResponse } = useQuery<{ success: boolean; data: SipPhoneNumber[] }>({
     queryKey: ["/api/sip/phone-numbers"],
     enabled: open && isSipPluginEnabled,
+    staleTime: 0,
   });
 
   const sipPhoneNumbers = sipPhoneNumbersResponse?.data || [];
@@ -203,11 +209,13 @@ export function EditCampaignDialog({ open, onOpenChange, campaign }: EditCampaig
       }
 
       queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
+      invalidateAgentsAndNumbers();
       toast({ title: t("campaigns.toast.updatedSuccess") });
       setCsvFile(null);
       onOpenChange(false);
     },
     onError: (error: any) => {
+      refreshAgentsAndNumbersIfMissing(error);
       toast({
         title: t("campaigns.toast.updateFailed"),
         description: error.message || t("common.tryAgain"),

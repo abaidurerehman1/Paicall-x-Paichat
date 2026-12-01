@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
+import { invalidateAgentsAndNumbers } from "@/lib/agent-number-lists";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -234,6 +235,8 @@ export default function Agents() {
   const { data: sipPhoneNumbersResponse } = useQuery<{ success: boolean; data: SipPhoneNumber[] }>({
     queryKey: ["/api/sip/phone-numbers"],
     enabled: isSipPluginEnabled,
+    // SIP numbers are managed by the SIP plugin, outside this app's mutations: reload them whenever this picker mounts.
+    refetchOnMount: "always",
   });
   const sipPhoneNumbers = sipPhoneNumbersResponse?.data || [];
 
@@ -247,7 +250,7 @@ export default function Agents() {
       setAnimationState("success");
       setTimeout(() => {
         setAnimationState("idle");
-        queryClient.invalidateQueries({ queryKey: ["/api/agents"] });
+        invalidateAgentsAndNumbers();
         setCreateDialogOpen(false);
         resetForm();
       }, 1500);
@@ -275,7 +278,7 @@ export default function Agents() {
       setAnimationState("success");
       setTimeout(() => {
         setAnimationState("idle");
-        queryClient.invalidateQueries({ queryKey: ["/api/agents"] });
+        invalidateAgentsAndNumbers();
         setEditingAgent(null);
         resetForm();
       }, 1500);
@@ -307,7 +310,7 @@ export default function Agents() {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/agents"] });
+      invalidateAgentsAndNumbers();
       setDeletingAgent(null);
       toast({ title: t("agents.toast.deleted") });
     },
@@ -1672,7 +1675,7 @@ export default function Agents() {
         open={wizardOpen}
         onOpenChange={setWizardOpen}
         onSuccess={() => {
-          queryClient.invalidateQueries({ queryKey: ["/api/agents"] });
+          invalidateAgentsAndNumbers();
         }}
       />
       </TabsContent>
