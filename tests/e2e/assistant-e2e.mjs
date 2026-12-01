@@ -53,7 +53,7 @@ const ai = http.createServer(async (rq, rs) => {
 await new Promise((r) => ai.listen(7814, r));
 
 const A_EMAIL = "e2e-asst-a@local.test", B_EMAIL = "e2e-asst-b@local.test", M_EMAIL = "e2e-asst-member@local.test", PW = "Assistant12345";
-const A = makeUser(A_EMAIL, PW), BU = makeUser(B_EMAIL, PW, { name: "Other" });
+const A = makeUser(A_EMAIL, PW, { teams: true }), BU = makeUser(B_EMAIL, PW, { name: "Other" });
 sql(`INSERT INTO leads (user_id, source_type, first_name, last_name, phone, stage) VALUES ('${A}', 'api', 'Lina', 'Haddad', '+971501112233', 'new')`);
 sql(`INSERT INTO leads (user_id, source_type, first_name, last_name, phone, stage) VALUES ('${BU}', 'api', 'Lina', 'Secretkey', '+971501119999', 'new')`);
 const B_CONTACT = one(`SELECT gc_resolve('${BU}', '+971501119998', NULL, NULL, NULL, 'Other Person', NULL, 'manual', false)`);

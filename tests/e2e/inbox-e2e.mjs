@@ -21,7 +21,7 @@ const ai = http.createServer(async (rq, rs) => {
 await new Promise((r) => ai.listen(7814, r));
 
 const A_EMAIL = "e2e-inbox-a@local.test", B_EMAIL = "e2e-inbox-b@local.test", M_EMAIL = "e2e-inbox-member@local.test", N_EMAIL = "e2e-inbox-nomsg@local.test", PW = "Inbox12345";
-const A = makeUser(A_EMAIL, PW), BU = makeUser(B_EMAIL, PW, { name: "Other" });
+const A = makeUser(A_EMAIL, PW, { teams: true }), BU = makeUser(B_EMAIL, PW, { name: "Other" });
 
 // Website chat: a visitor's message creates the conversation (the database trigger, as in real use).
 const BOT = one(`INSERT INTO chat_chatbots (user_id, name, system_prompt, status) VALUES ('${A}', 'Villa bot', 'x', true) RETURNING id`);

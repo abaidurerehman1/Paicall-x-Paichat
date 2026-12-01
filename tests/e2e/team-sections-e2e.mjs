@@ -19,7 +19,7 @@ const ai = http.createServer(async (rq, rs) => {
 await new Promise((r) => ai.listen(7814, r));
 
 const O_EMAIL = "e2e-sect-owner@local.test", M_EMAIL = "e2e-sect-member@local.test", V_EMAIL = "e2e-sect-viewer@local.test", PW = "Sections12345";
-const A = makeUser(O_EMAIL, PW);
+const A = makeUser(O_EMAIL, PW, { teams: true });
 const VILLA = one(`INSERT INTO properties (user_id, name) VALUES ('${A}', 'Villa Sectiontest') RETURNING id`);
 sql(`INSERT INTO maintenance_tickets (user_id, number, property_id, category, urgency, title) VALUES ('${A}', 77, '${VILLA}', 'plumbing', 'emergency', 'Sectiontest burst pipe')`);
 sql(`INSERT INTO finance_records (user_id, number, type, direction, status, category, description, amount, tax_rate, tax_amount, total, currency, record_date, created_by_type)

@@ -8,7 +8,7 @@
 import { bcryptHash, call, crashed, dropUsers, finish, login, makeUser, ok, one, sql } from "./lib.mjs";
 
 const A_EMAIL = "e2e-dash-a@local.test", B_EMAIL = "e2e-dash-b@local.test", M_EMAIL = "e2e-dash-member@local.test", PW = "Dashboard12345";
-const A = makeUser(A_EMAIL, PW), BU = makeUser(B_EMAIL, PW, { name: "Other" });
+const A = makeUser(A_EMAIL, PW, { teams: true }), BU = makeUser(B_EMAIL, PW, { name: "Other" });
 const TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dubai" }).format(new Date());
 const inDays = (n) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dubai" }).format(new Date(Date.now() + n * 86400000));
 

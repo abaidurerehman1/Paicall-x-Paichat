@@ -67,7 +67,9 @@ try {
   await chat.getByTestId("check-proactive").click();
   await dlg.screenshot({ path: `${SHOTS}/employee-form.png` });
   await dlg.getByTestId("button-save-employee").click();
-  const EMP = await until(() => one(`SELECT id FROM ai_employees WHERE user_id = '${U}' AND name = 'Nadia'`), 30000);
+  // The employee row is written first, its phone agent and chatbot after it: the dialog closes once all of it is saved.
+  await dlg.waitFor({ state: "hidden", timeout: 60000 }).catch(() => {});
+  const EMP =await until(() => one(`SELECT id FROM ai_employees WHERE user_id = '${U}' AND name = 'Nadia'`), 30000);
   const links = EMP ? one(`SELECT agent_id || '|' || chatbot_id FROM ai_employees WHERE id = '${EMP}'`).split("|") : [];
   const ag = links[0] ? one(`SELECT openai_voice || '|' || temperature || '|' || end_conversation_enabled || '|' || first_message || '|' || voice_tone || '|' || appointment_booking_enabled FROM agents WHERE id = '${links[0]}'`) : "";
   ok(ag === "cedar|1|true|Hello, Palm Clinic, Nadia speaking|friendly|true", "the agent got the card's voice, temperature, actions, greeting, tone and booking", ag);

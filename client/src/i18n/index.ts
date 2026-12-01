@@ -74,6 +74,9 @@ i18n
     interpolation: {
       escapeValue: false,
     },
+    // Re-render when a language's file arrives after the language is already showing (addTranslations: the
+    // database's words show at once, the file's underneath them once it is downloaded).
+    react: { bindI18n: "languageChanged loaded" },
   });
 
 export default i18n;
