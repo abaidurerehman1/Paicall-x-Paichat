@@ -3141,7 +3141,7 @@ You are a script reader, not a conversational AI. Execute the workflow mechanica
 
   /**
    * Initiate an outbound call via ElevenLabs Twilio integration
-   * POST /v1/twilio/outbound-call
+   * POST /v1/convai/twilio/outbound-call
    * 
    * @see https://elevenlabs.io/docs/api-reference/twilio/outbound-call
    * 
@@ -3206,15 +3206,15 @@ You are a script reader, not a conversational AI. Execute the workflow mechanica
       }
     }
     
-    console.log(`📤 Sending outbound call request to /twilio/outbound-call:`, JSON.stringify(requestBody, null, 2));
+    console.log(`📤 Sending outbound call request to /convai/twilio/outbound-call:`, JSON.stringify(requestBody, null, 2));
     
-    // Use the correct Twilio outbound call endpoint
+    // ElevenLabs native Twilio outbound call (lives under /convai, like every agent API)
     const result = await this.request<{
       success: boolean;
       message: string;
       conversation_id: string | null;
       callSid: string | null;
-    }>(`/twilio/outbound-call`, {
+    }>(`/convai/twilio/outbound-call`, {
       method: "POST",
       body: JSON.stringify(requestBody),
     });
@@ -3226,7 +3226,7 @@ You are a script reader, not a conversational AI. Execute the workflow mechanica
         "ElevenLabs",
         msg,
         undefined,
-        { operation: "/twilio/outbound-call", responseBody: JSON.stringify(result) },
+        { operation: "/convai/twilio/outbound-call", responseBody: JSON.stringify(result) },
       );
     }
 
