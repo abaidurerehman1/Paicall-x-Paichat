@@ -286,7 +286,9 @@ export default function Calls() {
   };
 
   const hasRecording = (call: Call) => {
-    if (call.recordingUrl || call.elevenLabsConversationId) return true;
+    if (call.recordingUrl) return true;
+    // ElevenLabs keeps audio only for a call that connected; an unanswered or failed one has none.
+    if (call.elevenLabsConversationId) return (call.duration ?? 0) > 0;
     // Twilio/Plivo+OpenAI recordings are fetched on-demand from the provider using these
     // ids rather than a stored URL (see /api/calls/:id/recording) — checking engine alone
     // enabled the Play button for calls that ended before a recording ever started (e.g.

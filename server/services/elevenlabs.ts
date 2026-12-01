@@ -234,6 +234,9 @@ function writePath(obj: Record<string, any>, path: readonly string[], value: unk
   node[path[path.length - 1]] = value;
 }
 
+/** Smaller than this, a conversation's audio is only a file header (the call never connected). */
+const MIN_CONVERSATION_AUDIO_BYTES = 1024;
+
 // In-memory cache for workspace tool IDs
 // Keyed by "{apiKeyPrefix}:{toolName}" to prevent cross-workspace confusion
 const workspaceToolCache = new Map<string, string>();
@@ -3500,7 +3503,13 @@ You are a script reader, not a conversational AI. Execute the workflow mechanica
       const contentType = response.headers.get("content-type") || "audio/mpeg";
       const arrayBuffer = await response.arrayBuffer();
       const audioBuffer = Buffer.from(arrayBuffer);
-      
+
+      // A call that never connected comes back as a bare file header (44 bytes), which no player can play.
+      if (audioBuffer.length < MIN_CONVERSATION_AUDIO_BYTES) {
+        console.log(`⚠️ Conversation ${conversationId} has no audio (${audioBuffer.length} bytes)`);
+        return { audioBuffer: null, contentType, error: "Audio not available: the call has no audio" };
+      }
+
       console.log(`✅ Audio fetched: ${audioBuffer.length} bytes`);
       return {
         audioBuffer,
