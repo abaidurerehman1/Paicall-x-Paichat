@@ -13,6 +13,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { invalidateAgentsAndNumbers } from "@/lib/agent-number-lists";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 
@@ -86,6 +87,7 @@ export function AgentPermissions() {
     },
     onSuccess: (id) => {
       queryClient.invalidateQueries({ predicate: (q) => /\/api\/(approvals|agents)/.test(String(q.queryKey[0])) });
+      invalidateAgentsAndNumbers();
       setAgentId(id);
       toast({ title: "Agent imported", description: "Its settings and permissions were copied. Check its phone number and knowledge base." });
     },

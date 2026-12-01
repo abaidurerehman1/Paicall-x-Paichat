@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, Suspense } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { queryClient, apiRequest } from "@/lib/queryClient";
+import { invalidateAgentsAndNumbers } from "@/lib/agent-number-lists";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -344,8 +345,7 @@ export default function PhoneNumbers() {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/phone-numbers"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/incoming-connections"] });
+      invalidateAgentsAndNumbers();
       queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
       setBuyDialogOpen(false);
       setSelectedNumber(null);
@@ -412,8 +412,7 @@ export default function PhoneNumbers() {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/phone-numbers"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/incoming-connections"] });
+      invalidateAgentsAndNumbers();
       setReleaseDialogOpen(false);
       setNumberToRelease(null);
       toast({ title: t("phoneNumbers.toast.releaseSuccess") });
@@ -434,7 +433,7 @@ export default function PhoneNumbers() {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/plivo/phone-numbers"] });
+      invalidateAgentsAndNumbers();
       queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
       setPlivoBuyDialogOpen(false);
       setSelectedPlivoNumber(null);
@@ -459,8 +458,7 @@ export default function PhoneNumbers() {
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/plivo/phone-numbers"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/plivo/incoming-connections"] });
+      invalidateAgentsAndNumbers();
       setPlivoReleaseDialogOpen(false);
       setPlivoNumberToRelease(null);
       toast({ title: "Number Released", description: "The phone number has been released." });

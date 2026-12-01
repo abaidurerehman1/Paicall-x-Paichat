@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
+import { invalidateAgentsAndNumbers } from "@/lib/agent-number-lists";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -271,7 +272,7 @@ function ImportNumbersDialog({ connectionId, onClose }: { connectionId: string |
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/twilio-connections/${connectionId}/numbers`] });
-      queryClient.invalidateQueries({ queryKey: ["/api/phone-numbers"] });
+      invalidateAgentsAndNumbers();
       toast({ title: "Number imported", description: "You can now assign an agent to it from your phone numbers list." });
     },
     onError: (error: any) => {

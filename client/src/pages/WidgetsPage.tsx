@@ -547,6 +547,7 @@ export default function WidgetsPage() {
 
   const { data: agents = [] } = useQuery<Agent[]>({
     queryKey: ["/api/agents"],
+    refetchOnMount: "always",
   });
 
   const { data: stats } = useQuery<WidgetStats>({

@@ -40,6 +40,7 @@ import { FilterBar } from "@/components/ui/filter-bar";
 import { SearchInput } from "@/components/ui/search-input";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { invalidateAgentsAndNumbers } from "@/lib/agent-number-lists";
 import { useToast } from "@/hooks/use-toast";
 import { usePluginStatus } from "@/hooks/use-plugin-status";
 import { DataPagination, usePagination } from "@/components/ui/data-pagination";
@@ -334,6 +335,7 @@ export default function Campaigns() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
+      invalidateAgentsAndNumbers();
       queryClient.invalidateQueries({ queryKey: ["/api/campaigns/deleted"] });
       toast({ title: t("campaigns.toast.deletedSuccess", "Campaign deleted successfully") });
       setDeleteTarget(null);

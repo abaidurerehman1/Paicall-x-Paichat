@@ -391,6 +391,7 @@ export default function FlowBuilderPage() {
   // Fetch agents for selection
   const { data: agents } = useQuery<any[]>({
     queryKey: ["/api/agents"],
+    refetchOnMount: "always",
   });
 
   // Check if selected agent uses ElevenLabs engine (doesn't support audio playback)

@@ -21,6 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { apiRequest, queryClient } from "@/lib/queryClient";
+import { invalidateAgentsAndNumbers } from "@/lib/agent-number-lists";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -60,7 +61,11 @@ const EMPTY: Form = {
     whatsapp: { enabled: false }, sms: { enabled: false }, email: { enabled: false }, messenger: { enabled: false },
   },
 };
-const refresh = () => queryClient.invalidateQueries({ predicate: (q) => /^\/api\/(ai-employees|ai-routing|agents|chat-platform\/chatbots)/.test(String(q.queryKey[0])) });
+// An employee owns a phone agent, so saving or deleting one also changes the agent and number pickers.
+const refresh = () => Promise.all([
+  queryClient.invalidateQueries({ predicate: (q) => /^\/api\/(ai-employees|ai-routing|agents|chat-platform\/chatbots)/.test(String(q.queryKey[0])) }),
+  invalidateAgentsAndNumbers(),
+]);
 
 // ── The Phone card: the Agents page's call settings, mapped to the employee's phone channel ──────────────
 
