@@ -18,6 +18,7 @@ function redactSecretsForLogging(payload: string): string {
 import { db } from "../db";
 import { sql } from "drizzle-orm";
 import { assertDialable } from "../calling/compliance";
+import { MIN_RECORDING_BYTES } from "./recording-store";
 import { withGroundRules } from "@shared/agent-ground-rules";
 import { elevenLabsKey } from "./platform-keys";
 
@@ -194,8 +195,11 @@ const DEFAULT_EXPRESSIVE_AUDIO_TAGS = [
   { tag: "confident", description: "Use when providing solutions or expert recommendations" },
 ];
 
-/** Smaller than this, a conversation's audio is only a file header (the call never connected). */
-const MIN_CONVERSATION_AUDIO_BYTES = 1024;
+/**
+ * Post-call webhook events the app handles: the transcript (call results), the audio (the recording,
+ * saved on our disk) and call initiation failures (unanswered / failed calls).
+ */
+const POST_CALL_WEBHOOK_EVENTS = ["transcript", "audio", "call_initiation_failure"];
 
 // ElevenLabs requires mixed API versions:
 // - v1 for /convai/agents endpoints (agent management)
@@ -211,6 +215,14 @@ const ELEVENLABS_V2_BASE_URL = `${ELEVENLABS_API_ROOT}/v2`;
  * so calls allow them on the agent first (`ensureCallOverridesAllowed`).
  */
 export type AgentCallOverride = "first_message" | "language" | "voice_id" | "prompt";
+
+/**
+ * Flow agents run their saved ElevenLabs workflow, which opens the call itself; ElevenLabs drops a call
+ * that overrides their first message even when the agent allows it. Their calls send no first message.
+ */
+export function takesFirstMessageOverride(agent: { type?: string | null }): boolean {
+  return agent.type !== "flow";
+}
 
 /** Where each field sits in the agent's platform_settings.overrides.conversation_config_override. */
 const CALL_OVERRIDE_PATHS: Record<AgentCallOverride, readonly string[]> = {
@@ -3505,7 +3517,7 @@ You are a script reader, not a conversational AI. Execute the workflow mechanica
       const audioBuffer = Buffer.from(arrayBuffer);
 
       // A call that never connected comes back as a bare file header (44 bytes), which no player can play.
-      if (audioBuffer.length < MIN_CONVERSATION_AUDIO_BYTES) {
+      if (audioBuffer.length < MIN_RECORDING_BYTES) {
         console.log(`⚠️ Conversation ${conversationId} has no audio (${audioBuffer.length} bytes)`);
         return { audioBuffer: null, contentType, error: "Audio not available: the call has no audio" };
       }
@@ -3628,14 +3640,15 @@ You are a script reader, not a conversational AI. Execute the workflow mechanica
 
     const current = (await this.getConvaiSettings()).webhooks ?? {};
     const events = current.events ?? [];
-    const selected = current.post_call_webhook_id !== webhookId || !events.includes("transcript");
+    const missingEvents = POST_CALL_WEBHOOK_EVENTS.filter((e) => !events.includes(e));
+    const selected = current.post_call_webhook_id !== webhookId || missingEvents.length > 0;
 
     if (selected) {
       await this.updateConvaiSettings({
         webhooks: {
           ...current,
           post_call_webhook_id: webhookId,
-          events: events.includes("transcript") ? events : [...events, "transcript"],
+          events: [...events, ...missingEvents],
         },
       });
       const replaced = current.post_call_webhook_id && current.post_call_webhook_id !== webhookId

@@ -6,7 +6,7 @@ import { eq, and } from "drizzle-orm";
 import { 
   campaigns, contacts, calls, agents, phoneNumbers, incomingConnections, sipPhoneNumbers, plivoPhoneNumbers 
 } from "@shared/schema";
-import { ElevenLabsService } from "../services/elevenlabs";
+import { ElevenLabsService, takesFirstMessageOverride } from "../services/elevenlabs";
 import { ElevenLabsPoolService } from "../services/elevenlabs-pool";
 import { BatchCallingService } from "../services/batch-calling";
 import { PlanLimitExceededError } from "../services/contact-upload-service";
@@ -1318,7 +1318,9 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
           ownerUserId: campaign.userId,
           agentId: agent.elevenLabsAgentId,
           // An override replaces the agent's first message, so it carries the notices too (CAL-02).
-          firstMessage: agent.firstMessage ? firstWords(await callGreeting(campaign.userId), agent.firstMessage) : undefined,
+          firstMessage: agent.firstMessage && takesFirstMessageOverride(agent)
+            ? firstWords(await callGreeting(campaign.userId), agent.firstMessage)
+            : undefined,
         });
 
         console.log(`✅ [Test Call] ElevenLabs call initiated`);
