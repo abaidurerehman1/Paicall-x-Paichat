@@ -16,7 +16,7 @@ import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import { callInternalApi } from "../mcp/internal-api-client";
 import {
-  callLanguage, chatTools, composePrompt, DEFAULT_CHANNELS, EMPLOYEE_CHANNELS, EmployeeInputError, instructionsFromPrompt, isElevenLabsEngine,
+  agentLibraryKnowledge, callLanguage, chatTools, composePrompt, DEFAULT_CHANNELS, EMPLOYEE_CHANNELS, EmployeeInputError, instructionsFromPrompt, isElevenLabsEngine,
   normalizeChannels, normalizeEmployee, phoneKnowledge, phoneToolFlags, sharesKnowledge, TEXT_CHANNELS,
   type ChannelSettings, type EmployeeChannel, type EmployeeInput, type EmployeeTool, type PhoneCallSettings,
 } from "@shared/ai-employees";
@@ -578,20 +578,12 @@ export async function syncFromChannel(userId: string, kind: "agent" | "chatbot",
     : (await utcQuery(pool, `SELECT name, system_prompt AS prompt FROM chat_chatbots WHERE id = $1`, [channelId])).rows[0];
   if (!src || src.type === "flow") return;
   const instructions = instructionsFromPrompt(src.prompt, v);
+  // The library documents ticked on the agent's page are the employee's knowledge, as the chatbot's linked ones are.
   const knowledge = kind === "chatbot"
     ? ((await utcQuery(pool, `SELECT knowledge_id FROM chat_chatbot_knowledge WHERE chatbot_id = $1 ORDER BY knowledge_id`, [channelId])).rows.map((r) => r.knowledge_id))
-    : v.knowledgeIds;
+    : sharesKnowledge(src.telephony_provider) ? agentLibraryKnowledge(src.knowledge_base_ids) : v.knowledgeIds;
   const sameKnowledge = [...knowledge].sort().join() === [...v.knowledgeIds].sort().join();
-  if (instructions === v.instructions && src.name === v.name && sameKnowledge) {
-    // The agent page may have dropped the shared knowledge entries: put them back.
-    if (kind === "agent" && sharesKnowledge(src.telephony_provider)) {
-      const want = phoneKnowledge(src.knowledge_base_ids, v.knowledgeIds, src.telephony_provider);
-      if ([...want].sort().join() !== [...(src.knowledge_base_ids ?? [])].sort().join()) {
-        await utcQuery(pool, `UPDATE agents SET knowledge_base_ids = $2 WHERE id = $1`, [channelId, want]);
-      }
-    }
-    return;
-  }
+  if (instructions === v.instructions && src.name === v.name && sameKnowledge) return;
   await updateEmployee(userId, v.id, { name: src.name, instructions, knowledgeIds: knowledge }, { note: `Edited on the ${kind === "agent" ? "Agents" : "Chatbots"} page` });
 }
 

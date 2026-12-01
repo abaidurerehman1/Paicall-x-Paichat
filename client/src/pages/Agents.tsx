@@ -22,13 +22,6 @@ import Voices from "@/pages/Voices";
 import PromptTemplates from "@/pages/PromptTemplates";
 import AgentVersionHistory from "@/components/AgentVersionHistory";
 import { useToast } from "@/hooks/use-toast";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -62,6 +55,8 @@ import {
   CallActionsSection, EngineSection, FirstMessageField, LanguageModelSection, MODEL_COSTS, OPENAI_VOICE_OPTIONS, VOICE_COST, VoiceSection,
   useCallSettingsOptions,
 } from "@/components/agents/CallSettingsSections";
+import { agentHasKnowledge, withAgentKnowledge } from "@shared/ai-employees";
+import { KNOWLEDGE_KIND_LABEL, type KnowledgeKind } from "@shared/knowledge";
 
 interface SipPhoneNumber {
   id: string;
@@ -116,16 +111,13 @@ interface Voice {
   preview_url?: string;
 }
 
-interface KnowledgeBaseItem {
+// A Knowledge library item (/api/knowledge-library); agents list it as "chat:<id>" (@shared/ai-employees).
+interface LibraryItem {
   id: string;
-  type: string;
-  title: string;
-  content?: string;
-  url?: string;
-  fileUrl?: string;
-  elevenLabsDocId: string | null;
-  storageSize: number;
-  createdAt: string;
+  name: string;
+  kind: KnowledgeKind;
+  status: string;
+  legacyVoiceId: string | null;
 }
 
 // Full-page create/edit agent wizard steps
@@ -150,7 +142,6 @@ export default function Agents() {
   const [engineFilter, setEngineFilter] = useState<"all" | "twilio" | "plivo" | "twilio_openai" | "elevenlabs-sip" | "openai-sip">("all");
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
-  const [knowledgeUploadOpen, setKnowledgeUploadOpen] = useState(false);
   const [editingAgent, setEditingAgent] = useState<Agent | null>(null);
   const [deletingAgent, setDeletingAgent] = useState<Agent | null>(null);
   const [wizardStepIndex, setWizardStepIndex] = useState(0);
@@ -191,12 +182,7 @@ export default function Agents() {
     // SIP phone number selection (for SIP engines)
     sipPhoneNumberId: "",
   });
-  const [knowledgeData, setKnowledgeData] = useState({
-    title: "",
-    type: "document",
-    content: "",
-  });
-  
+
   // Animation state for success/failure feedback
   const [animationState, setAnimationState] = useState<"idle" | "success" | "error">("idle");
 
@@ -217,9 +203,10 @@ export default function Agents() {
     };
   }, [voices]);
 
-  const { data: knowledgeBase = [] } = useQuery<KnowledgeBaseItem[]>({
-    queryKey: ["/api/knowledge-base"],
+  const { data: knowledgeLibrary } = useQuery<{ data: LibraryItem[] }>({
+    queryKey: ["/api/knowledge-library"],
   });
+  const libraryItems = knowledgeLibrary?.data ?? [];
 
   const { data: flows = [] } = useQuery<Array<{ id: string; name: string; description: string }>>({
     queryKey: ["/api/flow-automation/flows"],
@@ -317,26 +304,6 @@ export default function Agents() {
     onError: (error: any) => {
       toast({
         title: t("agents.toast.deleteFailed"),
-        description: error.message || t("agents.toast.tryAgain"),
-        variant: "destructive",
-      });
-    },
-  });
-
-  const uploadKnowledgeMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiRequest("POST", "/api/knowledge-base", knowledgeData);
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/knowledge-base"] });
-      setKnowledgeUploadOpen(false);
-      setKnowledgeData({ title: "", type: "document", content: "" });
-      toast({ title: t("agents.toast.knowledgeUploaded") });
-    },
-    onError: (error: any) => {
-      toast({
-        title: t("agents.toast.knowledgeUploadFailed"),
         description: error.message || t("agents.toast.tryAgain"),
         variant: "destructive",
       });
@@ -1387,7 +1354,7 @@ export default function Agents() {
             <div className="space-y-6">
               <div>
                 <h3 className="text-base font-semibold">{t("agents.create.knowledgeBase")}</h3>
-                <p className="text-sm text-muted-foreground">Attach knowledge base documents this agent can reference.</p>
+                <p className="text-sm text-muted-foreground">{t("agents.create.libraryDescription")}</p>
               </div>
               <div className="space-y-2">
                 <div className="flex items-center">
@@ -1395,39 +1362,38 @@ export default function Agents() {
                   <InfoTooltip content={t("agents.create.knowledgeBaseTooltipFull")} />
                 </div>
                 <div className="border rounded-md p-4 max-h-72 overflow-y-auto space-y-2">
-                  {knowledgeBase.length === 0 ? (
-                    <p className="text-sm text-muted-foreground" data-testid="text-no-knowledge-base">{t("agents.create.noKnowledgeItems")}</p>
+                  {libraryItems.length === 0 ? (
+                    <p className="text-sm text-muted-foreground" data-testid="text-no-knowledge-base">
+                      {t("agents.create.noLibraryItems")}{" "}
+                      <a href="/app/knowledge" target="_blank" rel="noopener noreferrer" className="text-primary underline" data-testid="link-knowledge-library">
+                        {t("agents.create.openKnowledgeLibrary")}
+                      </a>
+                    </p>
                   ) : (
-                    knowledgeBase.map((kb) => (
+                    libraryItems.map((kb) => (
                       <label
                         key={kb.id}
                         className="flex items-center gap-2 cursor-pointer hover-elevate rounded-md p-2"
                         data-testid={`label-kb-${kb.id}`}
                       >
                         <Checkbox
-                          checked={formData.knowledgeBaseIds.includes(kb.id)}
-                          onCheckedChange={(checked) => {
-                            if (checked) {
-                              setFormData({
-                                ...formData,
-                                knowledgeBaseIds: [...formData.knowledgeBaseIds, kb.id],
-                              });
-                            } else {
-                              setFormData({
-                                ...formData,
-                                knowledgeBaseIds: formData.knowledgeBaseIds.filter(id => id !== kb.id),
-                              });
-                            }
-                          }}
+                          checked={agentHasKnowledge(formData.knowledgeBaseIds, kb)}
+                          onCheckedChange={(checked) => patchForm({ knowledgeBaseIds: withAgentKnowledge(formData.knowledgeBaseIds, kb, checked === true) })}
                           data-testid={`checkbox-kb-${kb.id}`}
                         />
-                        <span className="text-sm">{kb.title}</span>
+                        <span className="text-sm flex-1 min-w-0 truncate">{kb.name}</span>
+                        <span className="text-xs text-muted-foreground">{KNOWLEDGE_KIND_LABEL[kb.kind] ?? kb.kind}</span>
+                        {kb.status !== "ready" && (
+                          <Badge variant="outline" className="text-xs">
+                            {kb.status === "failed" || kb.status === "error" ? t("agents.create.libraryFailed") : t("agents.create.libraryIndexing")}
+                          </Badge>
+                        )}
                       </label>
                     ))
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {t("agents.create.selectKnowledgeHint")}
+                  {t("agents.create.selectLibraryHint")}
                 </p>
               </div>
             </div>
@@ -1623,52 +1589,6 @@ export default function Agents() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-      <Dialog open={knowledgeUploadOpen} onOpenChange={setKnowledgeUploadOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("agents.knowledge.uploadTitle")}</DialogTitle>
-            <DialogDescription>
-              {t("agents.knowledge.uploadDescription")}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="knowledge-title">{t("agents.knowledge.titleLabel")} *</Label>
-              <Input
-                id="knowledge-title"
-                placeholder={t("agents.knowledge.titlePlaceholder")}
-                value={knowledgeData.title}
-                onChange={(e) => setKnowledgeData({ ...knowledgeData, title: e.target.value })}
-                data-testid="input-knowledge-title"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="knowledge-content">{t("agents.knowledge.contentLabel")} *</Label>
-              <Textarea
-                id="knowledge-content"
-                placeholder={t("agents.knowledge.contentPlaceholder")}
-                rows={10}
-                value={knowledgeData.content}
-                onChange={(e) => setKnowledgeData({ ...knowledgeData, content: e.target.value })}
-                data-testid="input-knowledge-content"
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setKnowledgeUploadOpen(false)}>
-              {t("common.cancel")}
-            </Button>
-            <Button
-              onClick={() => uploadKnowledgeMutation.mutate()}
-              disabled={!knowledgeData.title || !knowledgeData.content || uploadKnowledgeMutation.isPending}
-              data-testid="button-upload-knowledge-submit"
-            >
-              {uploadKnowledgeMutation.isPending ? t("agents.knowledge.uploading") : t("agents.knowledge.uploadButton")}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
 
       {/* Guided Agent Creation Wizard */}
       <AgentCreationWizard

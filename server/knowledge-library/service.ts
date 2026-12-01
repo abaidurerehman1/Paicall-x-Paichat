@@ -40,7 +40,7 @@ export async function listLibrary(userId: string) {
      FROM chat_knowledge_base k WHERE k.user_id = $1 ORDER BY k.updated_at DESC`, [userId]);
   return rows.map((r) => ({
     id: r.id, name: r.file_name, fileType: r.file_type, kind: r.kind, status: r.status, sourceUrl: r.source_url, refresh: r.refresh,
-    refreshedAt: r.refreshed_at, structured: r.structured, migratedFromVoice: Boolean(r.legacy_voice_id), chunks: r.chunks,
+    refreshedAt: r.refreshed_at, structured: r.structured, migratedFromVoice: Boolean(r.legacy_voice_id), legacyVoiceId: r.legacy_voice_id ?? null, chunks: r.chunks,
     usedBy: { employees: r.employees, chatbots: r.chatbots, agents: r.agents },
     createdAt: r.created_at, updatedAt: r.updated_at,
   }));
