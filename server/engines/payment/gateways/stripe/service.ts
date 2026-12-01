@@ -223,6 +223,77 @@ export async function getOrCreateStripeCustomer(
   return customer.id;
 }
 
+type PlanForPrice = {
+  id: string;
+  name: string;
+  displayName: string;
+  description?: string | null;
+  monthlyPrice: string | number;
+  yearlyPrice?: string | number | null;
+  stripeProductId?: string | null;
+  stripeMonthlyPriceId?: string | null;
+  stripeYearlyPriceId?: string | null;
+};
+
+const isMissing = (error: any) => error?.code === "resource_missing";
+
+/**
+ * The plan's Stripe price for a billing period, in the Stripe account the app uses now. A saved price
+ * (or product) that this account does not have, e.g. after switching between test and live keys, is
+ * created again here and saved on the plan. Null when the plan costs nothing for that period.
+ */
+export async function getOrCreatePlanPrice(stripe: Stripe, plan: PlanForPrice, billingPeriod: "monthly" | "yearly"): Promise<string | null> {
+  const yearly = billingPeriod === "yearly";
+  const savedPriceId = yearly ? plan.stripeYearlyPriceId : plan.stripeMonthlyPriceId;
+  const amount = Number((yearly ? plan.yearlyPrice : plan.monthlyPrice) ?? 0);
+  if (!(amount > 0)) return null;
+
+  if (savedPriceId) {
+    try {
+      const price = await stripe.prices.retrieve(savedPriceId);
+      if (price.active) return savedPriceId;
+    } catch (error: any) {
+      if (!isMissing(error)) throw error;
+    }
+    console.log(`⚠️ [Stripe] Price ${savedPriceId} of plan ${plan.id} is not usable in this Stripe account; creating it again`);
+  }
+
+  let productId = plan.stripeProductId ?? null;
+  if (productId) {
+    try {
+      const product = await stripe.products.retrieve(productId);
+      if (product.deleted) productId = null;
+    } catch (error: any) {
+      if (!isMissing(error)) throw error;
+      productId = null;
+    }
+  }
+  if (!productId) {
+    const product = await stripe.products.create({
+      name: plan.displayName,
+      description: plan.description || undefined,
+      metadata: { planId: plan.id, planName: plan.name },
+    });
+    productId = product.id;
+  }
+
+  const { currency } = await getStripeCurrency();
+  const price = await stripe.prices.create({
+    product: productId,
+    unit_amount: Math.round(amount * 100),
+    currency: currency.toLowerCase(),
+    recurring: { interval: yearly ? "year" : "month" },
+    metadata: { planId: plan.id, billingPeriod },
+  });
+
+  await storage.updatePlan(plan.id, {
+    stripeProductId: productId,
+    ...(yearly ? { stripeYearlyPriceId: price.id } : { stripeMonthlyPriceId: price.id }),
+  });
+  console.log(`✅ [Stripe] Created ${billingPeriod} price ${price.id} for plan ${plan.id}`);
+  return price.id;
+}
+
 export async function initiateRefund(
   transactionId: string,
   reason?: string,
