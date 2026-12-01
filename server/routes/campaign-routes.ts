@@ -1297,6 +1297,7 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
           userId: campaign.userId,
           campaignId: campaign.id,
           contactId: null,
+          agentId: agent.id,
           phoneNumber: phoneNumber,
           fromNumber: campaignPhone.phoneNumber,
           toNumber: phoneNumber,

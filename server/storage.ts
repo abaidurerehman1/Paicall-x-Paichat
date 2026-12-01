@@ -1022,12 +1022,15 @@ export class DbStorage implements IStorage {
       contact: contacts,
       incomingConnection: incomingConnections,
       widget: websiteWidgets,
+      agent: { id: agents.id, name: agents.name },
     })
       .from(calls)
       .leftJoin(campaigns, eq(calls.campaignId, campaigns.id))
       .leftJoin(contacts, eq(calls.contactId, contacts.id))
       .leftJoin(incomingConnections, eq(calls.incomingConnectionId, incomingConnections.id))
       .leftJoin(websiteWidgets, eq(calls.widgetId, websiteWidgets.id))
+      // The agent that took the call: its own, else its campaign's, else its incoming line's.
+      .leftJoin(agents, eq(agents.id, sql`coalesce(${calls.agentId}, ${campaigns.agentId}, ${incomingConnections.agentId})`))
       .where(eq(calls.id, id));
     
     if (elevenLabsResults.length > 0) {
@@ -1042,6 +1045,7 @@ export class DbStorage implements IStorage {
         contact: r.contact ? { id: r.contact.id, firstName: r.contact.firstName, lastName: r.contact.lastName, phone: r.contact.phone } : null,
         incomingConnection: r.incomingConnection ? { id: r.incomingConnection.id, agentId: r.incomingConnection.agentId } : null,
         widget: r.widget ? { id: r.widget.id, name: r.widget.name } : null,
+        agent: r.agent?.id ? r.agent : null,
       };
     }
 
