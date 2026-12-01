@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { AlertCircle, CheckCircle2, Plus, Trash2, Power, PowerOff, RefreshCw, Server, Activity, Info, ExternalLink, Save, Loader2, Copy, Check, Webhook, Globe, Eye, EyeOff } from "lucide-react";
+import { AlertCircle, CheckCircle2, Plus, Trash2, Power, PowerOff, RefreshCw, Server, Activity, Info, ExternalLink, Save, Loader2, Copy, Check, Webhook, Globe, Eye, EyeOff, KeyRound } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "react-i18next";
 import type { ElevenLabsCredential } from "@shared/schema";
@@ -58,6 +58,9 @@ export default function ElevenLabsPool() {
   const [selectedTtsModel, setSelectedTtsModel] = useState("eleven_v3_conversational");
   const [ttsModelHasChanges, setTtsModelHasChanges] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [secretCredential, setSecretCredential] = useState<{ id: string; name: string } | null>(null);
+  const [editWebhookSecret, setEditWebhookSecret] = useState("");
+  const [showEditWebhookSecret, setShowEditWebhookSecret] = useState(false);
 
   const copyToClipboard = async (text: string, field: string) => {
     try {
@@ -220,6 +223,34 @@ export default function ElevenLabsPool() {
         variant: "destructive",
         title: t("common.error"),
         description: error.message || t("admin.elevenLabsPool.deleteFailed"),
+      });
+    },
+  });
+
+  const closeSecretDialog = () => {
+    setSecretCredential(null);
+    setEditWebhookSecret("");
+    setShowEditWebhookSecret(false);
+  };
+
+  const updateWebhookSecretMutation = useMutation({
+    mutationFn: async ({ id, webhookSecret }: { id: string; webhookSecret: string }) => {
+      return apiRequest("PATCH", `/api/admin/elevenlabs-pool/${id}/webhook-secret`, { webhookSecret });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/elevenlabs-pool"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/elevenlabs-pool/stats"] });
+      closeSecretDialog();
+      toast({
+        title: t("common.success"),
+        description: "Webhook secret updated",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        variant: "destructive",
+        title: t("common.error"),
+        description: error.message || "Failed to update webhook secret",
       });
     },
   });
@@ -671,6 +702,15 @@ export default function ElevenLabsPool() {
                         <Button
                           variant="outline"
                           size="sm"
+                          onClick={() => setSecretCredential({ id: cred.id, name: cred.name })}
+                          title={cred.hasWebhookSecret ? "Replace webhook secret" : "Set webhook secret"}
+                          data-testid={`button-webhook-secret-${cred.id}`}
+                        >
+                          <KeyRound className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
                           onClick={() => toggleActiveMutation.mutate({ id: cred.id, isActive: cred.isActive })}
                           disabled={toggleActiveMutation.isPending}
                           data-testid={`button-toggle-${cred.id}`}
@@ -819,6 +859,61 @@ export default function ElevenLabsPool() {
                 </>
               ) : (
                 t("admin.elevenLabsPool.addKey")
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!secretCredential} onOpenChange={(next) => { if (!next) closeSecretDialog(); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Webhook Secret (HMAC)</DialogTitle>
+            <DialogDescription>
+              Set the secret ElevenLabs signs webhooks with for {secretCredential?.name}. It replaces the current one.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div>
+            <Label htmlFor="editWebhookSecret">Webhook Secret</Label>
+            <div className="relative">
+              <Input
+                id="editWebhookSecret"
+                type={showEditWebhookSecret ? "text" : "password"}
+                placeholder="Enter the webhook secret from ElevenLabs dashboard"
+                value={editWebhookSecret}
+                onChange={(e) => setEditWebhookSecret(e.target.value)}
+                data-testid="input-edit-webhook-secret"
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="absolute right-0 top-0 h-full px-3"
+                onClick={() => setShowEditWebhookSecret(!showEditWebhookSecret)}
+                data-testid="button-toggle-edit-webhook-secret"
+              >
+                {showEditWebhookSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </Button>
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={closeSecretDialog} data-testid="button-cancel-webhook-secret">
+              {t("common.cancel")}
+            </Button>
+            <Button
+              onClick={() => secretCredential && updateWebhookSecretMutation.mutate({ id: secretCredential.id, webhookSecret: editWebhookSecret.trim() })}
+              disabled={updateWebhookSecretMutation.isPending || !editWebhookSecret.trim()}
+              data-testid="button-save-webhook-secret"
+            >
+              {updateWebhookSecretMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Save"
               )}
             </Button>
           </DialogFooter>

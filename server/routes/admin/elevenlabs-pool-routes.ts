@@ -210,6 +210,26 @@ export function registerElevenlabsPoolRoutes(router: Router) {
     }
   });
 
+  router.patch("/elevenlabs-pool/:credentialId/webhook-secret", requireAdminPermission("settings", "elevenlabs_settings", "update"), async (req: AdminRequest, res: Response) => {
+    try {
+      const { credentialId } = req.params;
+      const parsed = z.object({ webhookSecret: z.string().trim().min(1) }).safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: "Webhook secret is required" });
+      }
+
+      const updated = await ElevenLabsPoolService.setWebhookSecret(credentialId, parsed.data.webhookSecret);
+      if (!updated) {
+        return res.status(404).json({ error: "Credential not found" });
+      }
+
+      res.json({ success: true, hasWebhookSecret: true });
+    } catch (error) {
+      console.error("Error updating webhook secret:", error);
+      res.status(500).json({ error: "Failed to update webhook secret" });
+    }
+  });
+
   router.post("/elevenlabs-pool/migrate-user", requireAdminPermission("settings", "elevenlabs_settings", "update"), async (req: AdminRequest, res: Response) => {
     try {
       const { userId, targetCredentialId } = req.body;

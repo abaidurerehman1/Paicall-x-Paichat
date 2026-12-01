@@ -510,6 +510,18 @@ export class ElevenLabsPoolService {
   }
 
   /**
+   * Set or replace the HMAC secret used to verify webhooks from this credential's workspace
+   */
+  static async setWebhookSecret(id: string, webhookSecret: string): Promise<boolean> {
+    const updated = await db
+      .update(elevenLabsCredentials)
+      .set({ webhookSecret, updatedAt: new Date() })
+      .where(eq(elevenLabsCredentials.id, id))
+      .returning({ id: elevenLabsCredentials.id });
+    return updated.length > 0;
+  }
+
+  /**
    * Deactivate a credential
    */
   static async deactivateCredential(id: string): Promise<void> {

@@ -386,6 +386,23 @@ export interface ElevenLabsModel {
   concurrency_group?: string;
 }
 
+// GET /v1/workspace/webhooks entry (fields we use)
+export interface ElevenLabsWorkspaceWebhook {
+  webhook_id: string;
+  name: string;
+  webhook_url: string;
+  is_disabled: boolean;
+  is_auto_disabled?: boolean;
+  auth_type: string;
+}
+
+// `webhooks` object of GET/PATCH /v1/convai/settings; other fields are passed through untouched
+export interface ElevenLabsConvaiWebhooks {
+  post_call_webhook_id?: string | null;
+  events?: string[];
+  [key: string]: unknown;
+}
+
 // Default timeout for ElevenLabs API calls (30 seconds)
 const ELEVENLABS_API_TIMEOUT_MS = 30000;
 
@@ -3461,78 +3478,99 @@ You are a script reader, not a conversational AI. Execute the workflow mechanica
   }
 
   /**
-   * Get agent webhook configuration
-   * Used to configure conversation.completed and other webhooks
-   * 
-   * @param agentId - ElevenLabs agent ID
-   * @returns Current webhook configuration
+   * List the workspace's webhooks
+   * GET /v1/workspace/webhooks
    */
-  async getAgentWebhook(agentId: string): Promise<{
-    webhook?: {
-      url: string;
-      events: string[];
-      secret?: string;
-    };
-  }> {
-    console.log(`🔗 Fetching webhook config for agent: ${agentId}`);
-    
-    const agent = await this.getAgent(agentId);
-    const webhookConfig = (agent as any).webhook;
-    
-    console.log(`✅ Webhook config: ${webhookConfig ? JSON.stringify({ ...webhookConfig, secret: webhookConfig.secret ? "[REDACTED]" : undefined }) : "Not configured"}`);
-    return { webhook: webhookConfig };
+  async listWorkspaceWebhooks(): Promise<ElevenLabsWorkspaceWebhook[]> {
+    const response = await this.request<{ webhooks?: ElevenLabsWorkspaceWebhook[] }>("/workspace/webhooks");
+    return response.webhooks ?? [];
   }
 
   /**
-   * Configure webhook for agent to receive call completion notifications
-   * PATCH /v1/convai/agents/{agent_id}
-   * 
-   * @param agentId - ElevenLabs agent ID
-   * @param webhookUrl - URL to receive webhook notifications
-   * @param events - Array of events to subscribe to (default: ['conversation.completed'])
-   * @param secret - Optional secret for webhook signature verification
+   * Create an HMAC-signed workspace webhook
+   * POST /v1/workspace/webhooks
+   * The signing secret is returned only here, at creation.
    */
-  async configureAgentWebhook(agentId: string, params: {
-    webhookUrl: string;
-    events?: string[];
-    secret?: string;
-  }): Promise<void> {
-    console.log(`🔗 Configuring webhook for agent: ${agentId}`);
-    console.log(`   URL: ${params.webhookUrl}`);
-    console.log(`   Events: ${params.events?.join(", ") || "conversation.completed"}`);
-    
-    const updatePayload = {
-      webhook: {
-        url: params.webhookUrl,
-        events: params.events || ["conversation.completed"],
-        ...(params.secret && { secret: params.secret }),
-      },
-    };
-    
-    await this.request(`/convai/agents/${agentId}`, {
-      method: "PATCH",
-      body: JSON.stringify(updatePayload),
-    });
-    
-    console.log(`✅ Webhook configured for agent`);
-  }
-
-  /**
-   * Remove webhook configuration from agent
-   * 
-   * @param agentId - ElevenLabs agent ID
-   */
-  async removeAgentWebhook(agentId: string): Promise<void> {
-    console.log(`🔗 Removing webhook from agent: ${agentId}`);
-    
-    await this.request(`/convai/agents/${agentId}`, {
-      method: "PATCH",
+  async createWorkspaceWebhook(params: { name: string; webhookUrl: string }): Promise<{ webhook_id: string; webhook_secret?: string | null }> {
+    return this.request("/workspace/webhooks", {
+      method: "POST",
       body: JSON.stringify({
-        webhook: null,
+        settings: { auth_type: "hmac", name: params.name, webhook_url: params.webhookUrl },
       }),
     });
-    
-    console.log(`✅ Webhook removed from agent`);
+  }
+
+  /**
+   * Get the workspace's Conversational AI settings
+   * GET /v1/convai/settings
+   */
+  async getConvaiSettings(): Promise<{ webhooks?: ElevenLabsConvaiWebhooks | null }> {
+    return this.request("/convai/settings");
+  }
+
+  /**
+   * Update the workspace's Conversational AI settings
+   * PATCH /v1/convai/settings
+   */
+  async updateConvaiSettings(payload: { webhooks: ElevenLabsConvaiWebhooks }): Promise<void> {
+    await this.request("/convai/settings", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  /**
+   * Point the workspace post-call webhook at `webhookUrl`. ElevenLabs sends call transcripts
+   * only to the webhook selected in the workspace ConvAI settings, so without this no
+   * natively-handled call ever reaches the app.
+   *
+   * With `reuseExisting` (the caller already holds the signing secret) an enabled workspace
+   * webhook with that URL is reused; otherwise one is created and its new secret handed to
+   * `onCreated` straight away, so it is kept even if selecting it fails.
+   * It is then selected as the post-call webhook with the "transcript" event, keeping the
+   * other webhook settings. Nothing is changed when it is already in place.
+   */
+  async ensurePostCallWebhook(webhookUrl: string, options: {
+    reuseExisting: boolean;
+    onCreated: (webhook: { webhookId: string; webhookSecret: string | null }) => Promise<void>;
+  }): Promise<{ webhookId: string; created: boolean; selected: boolean }> {
+    let webhookId: string | undefined;
+    let created = false;
+
+    if (options.reuseExisting) {
+      const webhooks = await this.listWorkspaceWebhooks();
+      webhookId = webhooks.find(
+        (w) => w.webhook_url === webhookUrl && !w.is_disabled && !w.is_auto_disabled,
+      )?.webhook_id;
+    }
+
+    if (!webhookId) {
+      const result = await this.createWorkspaceWebhook({ name: "Post-call webhook", webhookUrl });
+      webhookId = result.webhook_id;
+      created = true;
+      console.log(`🔗 Created ElevenLabs workspace webhook ${webhookId} → ${webhookUrl}`);
+      await options.onCreated({ webhookId, webhookSecret: result.webhook_secret ?? null });
+    }
+
+    const current = (await this.getConvaiSettings()).webhooks ?? {};
+    const events = current.events ?? [];
+    const selected = current.post_call_webhook_id !== webhookId || !events.includes("transcript");
+
+    if (selected) {
+      await this.updateConvaiSettings({
+        webhooks: {
+          ...current,
+          post_call_webhook_id: webhookId,
+          events: events.includes("transcript") ? events : [...events, "transcript"],
+        },
+      });
+      const replaced = current.post_call_webhook_id && current.post_call_webhook_id !== webhookId
+        ? ` (was ${current.post_call_webhook_id})`
+        : "";
+      console.log(`🔗 ElevenLabs post-call webhook set to ${webhookId}${replaced}`);
+    }
+
+    return { webhookId, created, selected };
   }
 }
 
