@@ -21,6 +21,7 @@ import { AudioConverter } from "./audio-converter";
 import type { CallSession, TranscriptPart, ElevenLabsAgentConfig, ElevenLabsWebSocketMessage } from "../types";
 import { PlivoElevenLabsConfig } from "../config/config";
 import { logger } from "../../../utils/logger";
+import { ElevenLabsService, type AgentCallOverride } from "../../../services/elevenlabs";
 
 const SESSION_PREFIX = "plivo-elevenlabs:";
 const SESSION_MAX_AGE_MS = 30 * 60 * 1000;
@@ -113,6 +114,7 @@ export class ElevenLabsBridgeService {
     this.activeSessions.set(sessionKey, session);
 
     try {
+      await this.allowCallOverrides(elevenLabsApiKey, agentConfig?.agentId || agentId, agentConfig);
       await this.connectToElevenLabs(session, elevenLabsApiKey, agentConfig);
       return session;
     } catch (error: any) {
@@ -123,6 +125,21 @@ export class ElevenLabsBridgeService {
     }
   }
   
+  /**
+   * The start message below overrides the agent's greeting, language and voice; ElevenLabs drops the
+   * call unless the agent allows that. A failed check is only logged, so a live call still connects.
+   */
+  private static async allowCallOverrides(apiKey: string, agentId: string, agentConfig?: ElevenLabsAgentConfig): Promise<void> {
+    const fields: AgentCallOverride[] = ["language"];
+    if (agentConfig?.firstMessage) fields.push("first_message");
+    if (agentConfig?.voiceId) fields.push("voice_id");
+    try {
+      await new ElevenLabsService(apiKey).ensureCallOverridesAllowed(agentId, fields);
+    } catch (error: any) {
+      logger.warn(`Could not allow call overrides on agent ${agentId}: ${error.message}`, undefined, "PlivoElevenLabsBridge");
+    }
+  }
+
   /**
    * Connect to ElevenLabs WebSocket
    */

@@ -202,7 +202,39 @@ const ELEVENLABS_API_ROOT = ((process.env.NODE_ENV !== "production" && process.e
 const ELEVENLABS_V1_BASE_URL = `${ELEVENLABS_API_ROOT}/v1`;
 const ELEVENLABS_V2_BASE_URL = `${ELEVENLABS_API_ROOT}/v2`;
 
-// In-memory cache for workspace tool IDs 
+/**
+ * Fields the app overrides per call (greeting, language, voice, prompt). ElevenLabs drops a call that
+ * overrides a field its agent does not allow ("Override for field ... is not allowed by config"),
+ * so calls allow them on the agent first (`ensureCallOverridesAllowed`).
+ */
+export type AgentCallOverride = "first_message" | "language" | "voice_id" | "prompt";
+
+/** Where each field sits in the agent's platform_settings.overrides.conversation_config_override. */
+const CALL_OVERRIDE_PATHS: Record<AgentCallOverride, readonly string[]> = {
+  first_message: ["agent", "first_message"],
+  language: ["agent", "language"],
+  prompt: ["agent", "prompt", "prompt"],
+  voice_id: ["tts", "voice_id"],
+};
+
+/** "<agentId>:<field>" -> until when the field is known to be allowed (rechecked later, in case it is switched off). */
+const callOverridesAllowedUntil = new Map<string, number>();
+const CALL_OVERRIDES_RECHECK_MS = 10 * 60 * 1000;
+
+function readPath(obj: Record<string, any>, path: readonly string[]): unknown {
+  return path.reduce<any>((node, key) => (node && typeof node === "object" ? node[key] : undefined), obj);
+}
+
+function writePath(obj: Record<string, any>, path: readonly string[], value: unknown): void {
+  let node = obj;
+  for (const key of path.slice(0, -1)) {
+    if (!node[key] || typeof node[key] !== "object") node[key] = {};
+    node = node[key];
+  }
+  node[path[path.length - 1]] = value;
+}
+
+// In-memory cache for workspace tool IDs
 // Keyed by "{apiKeyPrefix}:{toolName}" to prevent cross-workspace confusion
 const workspaceToolCache = new Map<string, string>();
 
@@ -2099,6 +2131,33 @@ You are a script reader, not a conversational AI. Execute the workflow mechanica
     return { id: r.id ?? dictionaryId, versionId: r.version_id };
   }
 
+  /**
+   * Makes sure the agent allows the given per-call overrides, switching on any that are off
+   * (the rest of its override settings are kept). Checked at most every 10 minutes per agent and field.
+   */
+  async ensureCallOverridesAllowed(agentId: string, fields: AgentCallOverride[]): Promise<void> {
+    const now = Date.now();
+    const unchecked = fields.filter((f) => (callOverridesAllowedUntil.get(`${agentId}:${f}`) ?? 0) <= now);
+    if (unchecked.length === 0) return;
+
+    const agent: any = await this.getAgent(agentId);
+    const overrides = agent?.platform_settings?.overrides ?? {};
+    const allowed: Record<string, any> = structuredClone(overrides.conversation_config_override ?? {});
+    const missing = unchecked.filter((f) => readPath(allowed, CALL_OVERRIDE_PATHS[f]) !== true);
+
+    if (missing.length > 0) {
+      for (const f of missing) writePath(allowed, CALL_OVERRIDE_PATHS[f], true);
+      await this.request(`/convai/agents/${agentId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ platform_settings: { overrides: { ...overrides, conversation_config_override: allowed } } }),
+      });
+      console.log(`🔓 Agent ${agentId} now allows per-call override of: ${missing.join(", ")}`);
+    }
+
+    const until = now + CALL_OVERRIDES_RECHECK_MS;
+    for (const f of unchecked) callOverridesAllowedUntil.set(`${agentId}:${f}`, until);
+  }
+
   async patchAgentRaw(agentId: string, payload: Record<string, any>): Promise<ElevenLabsAgent> {
     console.log(`📤 Raw PATCH to agent ${agentId}:`, JSON.stringify(payload, null, 2));
     
@@ -3206,6 +3265,12 @@ You are a script reader, not a conversational AI. Execute the workflow mechanica
       }
     }
     
+    const overridden: AgentCallOverride[] = [
+      ...(params.firstMessage ? (["first_message"] as const) : []),
+      ...(params.customSystemPrompt ? (["prompt"] as const) : []),
+    ];
+    if (overridden.length > 0) await this.ensureCallOverridesAllowed(params.agentId, overridden);
+
     console.log(`📤 Sending outbound call request to /convai/twilio/outbound-call:`, JSON.stringify(requestBody, null, 2));
     
     // ElevenLabs native Twilio outbound call (lives under /convai, like every agent API)
