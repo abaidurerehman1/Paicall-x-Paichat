@@ -25,7 +25,7 @@ STAMP="$(date -u +%Y%m%d-%H%M%S)"
 # Server-only content, copied into the new release (files and folders, relative to APP_DIR).
 CARRY=(.env .appointment-webhook-secret data uploads public exports kyc client/public/uploads dist/public/uploads)
 # Moved (not copied) at the swap: large, and written to by the running app.
-MOVE=(logs backups)
+MOVE=(logs backups recordings)
 
 say() { printf '[deploy %s] %s\n' "$(date -u +%T)" "$*"; }
 die() { say "FAILED: $*"; exit 1; }

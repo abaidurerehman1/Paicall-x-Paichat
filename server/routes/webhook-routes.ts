@@ -32,6 +32,7 @@ import * as chrono from "chrono-node";
 import { format as formatDate, addDays } from "date-fns";
 import { validateAppointmentWebhookToken } from "../services/appointment-elevenlabs-tool";
 import { findCallForWebhook } from "../services/call-matcher";
+import { saveRecording } from "../services/recording-store";
 
 const activeConnections = new Map<string, WebSocket>();
 
@@ -1848,13 +1849,12 @@ export async function handleElevenLabsWebhook(req: Request, res: Response) {
       return res.sendStatus(200);
     }
     
-    // Handle post_call_audio webhooks (contains recording URL)
-    // IMPORTANT: ElevenLabs recording URLs expire quickly, so we DON'T store them
-    // Instead, we fetch ElevenLabs audio on-demand during playback
-    // We only store Twilio recording URLs (stable/permanent)
+    // Handle post_call_audio webhooks: the whole recording (base64 MP3 in full_audio) is saved on our
+    // disk, so it stays playable when ElevenLabs no longer has the conversation. Expiring ElevenLabs
+    // URLs are not stored; Twilio recording URLs (stable) are.
     if (type === "post_call_audio") {
       console.log(`📞 [ElevenLabs Webhook] Received post_call_audio`);
-      const { conversation_id: audioConvId, recording_url, audio_url, metadata: audioMetadata } = data || {};
+      const { conversation_id: audioConvId, recording_url, audio_url, full_audio, metadata: audioMetadata } = data || {};
       
       console.log(`   Conversation ID: ${audioConvId || "N/A"}`);
       console.log(`   ElevenLabs recording present: ${recording_url || audio_url ? "yes (not storing - expires)" : "no"}`);
@@ -1872,6 +1872,15 @@ export async function handleElevenLabsWebhook(req: Request, res: Response) {
             .limit(1);
           
           if (existingCall) {
+            if (typeof full_audio === "string" && full_audio) {
+              try {
+                const saved = await saveRecording(existingCall.id, Buffer.from(full_audio, "base64"), "audio/mpeg");
+                console.log(`   ${saved ? "💾 Recording saved" : "⚠️ Recording not saved (no audio)"} for call ${existingCall.id}`);
+              } catch (saveError: any) {
+                console.warn(`   ⚠️ Recording not saved for call ${existingCall.id}: ${saveError.message}`);
+              }
+            }
+
             const twilioSid = callSid || existingCall.twilioSid;
             
             let twilioRecordingUrl: string | null = null;

@@ -1,6 +1,7 @@
 "use strict";
 import express, { type Request, Response, NextFunction } from "express";
 import path from "path";
+import type { IncomingMessage } from "http";
 import cookieParser from "cookie-parser";
 import compression from "compression";
 import helmet from "helmet";
@@ -95,16 +96,17 @@ declare module "http" {
     rawBody: unknown
   }
 }
-const jsonBody = express.json({
-  limit: "2mb",
-  verify: (req, _res, buf) => {
-    req.rawBody = buf;
-  }
-});
+const keepRawBody = (req: IncomingMessage, _res: unknown, buf: Buffer) => {
+  req.rawBody = buf;
+};
+const jsonBody = express.json({ limit: "2mb", verify: keepRawBody });
+// ElevenLabs' post-call audio webhook carries the whole call recording (base64), far over 2 MB for a long call.
+const recordingWebhookBody = express.json({ limit: "60mb", verify: keepRawBody });
+const carriesRecording = (req: express.Request) => req.path === "/api/webhooks/elevenlabs";
 const formBody = express.urlencoded({ extended: false, limit: "2mb" });
 // FIN-02: forwarded invoice emails carry attachments; that webhook parses its own (larger) body.
 const ownBody = (req: express.Request) => req.path.startsWith("/api/webhooks/finance-inbox/");
-app.use((req, res, next) => (ownBody(req) ? next() : jsonBody(req, res, next)));
+app.use((req, res, next) => (ownBody(req) ? next() : (carriesRecording(req) ? recordingWebhookBody : jsonBody)(req, res, next)));
 app.use((req, res, next) => (ownBody(req) ? next() : formBody(req, res, next)));
 app.use(cookieParser()); // Parse cookies for refresh token handling
 

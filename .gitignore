@@ -18,6 +18,8 @@ logs/
 exports/
 backups/
 client/public/uploads/
+# Call recordings saved by the app (server/services/recording-store.ts)
+/recordings/
 uploads/
 .play-audio-webhook-secret
 .migrations-check-*/
