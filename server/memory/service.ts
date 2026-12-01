@@ -18,6 +18,7 @@ import { getOrCreateWorkspace } from "../services/workspace";
 import { getOpenAIBaseUrl } from "../modules/chat/chat-text";
 import { DEFAULT_MEMORY_SETTINGS, isVerifiedChannel, memoryContext, normalizeMemorySettings, VISITOR_ID, channelLabel, type MemorySettings } from "@shared/memory";
 
+import { openAiKey } from "../services/platform-keys";
 /** A conversation counts as finished for summarising after this quiet time. */
 const SETTLE_MS = Number(process.env.MEMORY_SETTLE_MS) || 5 * 60_000;
 const MAX_NEW_MESSAGES = 120;
@@ -57,7 +58,7 @@ export async function memoryStats(userId: string) {
 // ── Summarising ──────────────────────────────────────────────────────────────────────
 
 async function summarize(previous: string | null, transcript: string): Promise<string | null> {
-  const key = process.env.OPENAI_API_KEY;
+  const key = openAiKey();
   if (!key) return null;
   const res = await fetch(`${getOpenAIBaseUrl()}/v1/chat/completions`, {
     method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(45_000),

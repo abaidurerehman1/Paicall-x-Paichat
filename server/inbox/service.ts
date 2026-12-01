@@ -16,6 +16,7 @@ import { GuestMessageError, sendGuestMessage } from "../holiday-homes/guest-mess
 import crypto from "crypto";
 import OpenAI from "openai";
 import { createOpenAIClient } from "../utils/openai-client";
+import { openAiKey } from "../services/platform-keys";
 import pg from "pg";
 import { pool } from "../db";
 import { emailService } from "../services/email-service";
@@ -300,9 +301,13 @@ export async function panel(userId: string, conversationId: string) {
 
 // ── AI suggested reply ───────────────────────────────────────────────────────────────
 
+/** The platform key (Admin → Settings, else OPENAI_API_KEY); a calling-pool key only when neither is set. */
 async function openAiClient(): Promise<OpenAI | null> {
-  const { rows } = await pool.query(`SELECT api_key FROM openai_credentials WHERE is_active = true ORDER BY created_at LIMIT 1`).catch(() => ({ rows: [] as any[] }));
-  const key = rows[0]?.api_key || process.env.OPENAI_API_KEY;
+  let key = openAiKey();
+  if (!key) {
+    const { rows } = await pool.query(`SELECT api_key FROM openai_credentials WHERE is_active = true ORDER BY created_at LIMIT 1`).catch(() => ({ rows: [] as any[] }));
+    key = rows[0]?.api_key ?? null;
+  }
   return key ? createOpenAIClient(key) : null;
 }
 

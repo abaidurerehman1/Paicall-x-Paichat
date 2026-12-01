@@ -1,6 +1,7 @@
 "use strict";
 import OpenAI from "openai";
 import { createOpenAIClient } from "../utils/openai-client";
+import { openAiKey } from "./platform-keys";
 import { storage } from "../storage";
 import { db } from "../db";
 import { openaiCredentials } from "@shared/schema";
@@ -35,12 +36,9 @@ async function getOpenAIClient(): Promise<OpenAI | null> {
     console.warn("[AI Violation Detection] Could not fetch OpenAI credential from database:", err);
   }
   
-  // Fall back to environment variable
-  if (process.env.OPENAI_API_KEY) {
-    return createOpenAIClient(process.env.OPENAI_API_KEY);
-  }
-  
-  return null;
+  // Fall back to the platform key (Admin → Settings, else OPENAI_API_KEY)
+  const key = openAiKey();
+  return key ? createOpenAIClient(key) : null;
 }
 
 export async function analyzeTranscriptWithAI(

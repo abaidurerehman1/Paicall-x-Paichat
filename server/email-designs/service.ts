@@ -22,6 +22,7 @@ import {
   type BrandKit, type EmailDesign,
 } from "@shared/email-design";
 
+import { openAiKey } from "../services/platform-keys";
 export class DesignError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -136,7 +137,7 @@ export async function designEmail(userId: string, designId: string, ctx: unknown
 // ── AI: write this section ───────────────────────────────────────────────────────────
 
 export async function writeSection(userId: string, raw: any) {
-  const key = process.env.OPENAI_API_KEY;
+  const key = openAiKey();
   if (!key) throw new DesignError(503, "AI writing needs OPENAI_API_KEY");
   const kind = ["heading", "text", "button", "columns"].includes(raw?.blockType) ? raw.blockType : "text";
   const instruction = String(raw?.instruction ?? "").trim().slice(0, 500);

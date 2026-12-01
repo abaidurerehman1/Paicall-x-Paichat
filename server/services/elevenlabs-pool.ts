@@ -4,6 +4,7 @@ import { elevenLabsCredentials, agents, incomingAgents, phoneNumbers, users } fr
 import { eq, and, desc, asc, sql, isNull, notInArray, or } from "drizzle-orm";
 import type { InsertElevenLabsCredential, ElevenLabsCredential } from "@shared/schema";
 import { ElevenLabsService } from "./elevenlabs";
+import { elevenLabsKey } from "./platform-keys";
 import { NotificationService } from "./notification-service";
 import { getCorrelationHeaders } from "../middleware/correlation-id";
 
@@ -880,42 +881,17 @@ export class ElevenLabsPoolService {
   }
 
   /**
-   * Normalize API key from global_settings jsonb (string, legacy quoted JSON, or rare object shapes).
-   */
-  private static normalizeStoredElevenLabsApiKey(value: unknown): string | null {
-    if (value == null) return null;
-    if (typeof value === "string") {
-      const t = value.trim();
-      return t.length > 0 ? t : null;
-    }
-    if (typeof value === "object" && value !== null && "apiKey" in (value as object)) {
-      const inner = (value as { apiKey?: unknown }).apiKey;
-      if (typeof inner === "string" && inner.trim()) return inner.trim();
-    }
-    const coerced = String(value).trim();
-    if (coerced && coerced !== "[object Object]") return coerced;
-    return null;
-  }
-
-  /**
-   * Env / global_settings key only (no pool). Shared by Voice Library and agent creation fallbacks.
+   * The platform key only (no pool): Admin → Settings, else ELEVENLABS_API_KEY. Shared by Voice Library and agent
+   * creation fallbacks.
    */
   private static async getEnvOrGlobalElevenLabsApiKeyOnly(): Promise<string | null> {
     // Ensure project-root `.env` was applied (same as db.ts); avoids missing ELEVENLABS_API_KEY if load order differs.
     await import("../load-env");
-
-    const envKey = process.env.ELEVENLABS_API_KEY?.trim();
-    if (envKey) {
-      return envKey;
-    }
-
-    const { storage } = await import("../storage");
-    const row = await storage.getGlobalSetting("elevenlabs_api_key");
-    return this.normalizeStoredElevenLabsApiKey(row?.value);
+    return elevenLabsKey();
   }
 
   /**
-   * API key for ElevenLabs REST calls: pool credential for user, else ELEVENLABS_API_KEY, else global_settings.
+   * API key for ElevenLabs REST calls: pool credential for user, else the platform key (Admin → Settings, else ELEVENLABS_API_KEY).
    * Used when no pool keys exist (typical local dev) so Voice Library and related reads still work.
    */
   static async getApiKeyForUserWithEnvFallback(userId: string): Promise<string | null> {

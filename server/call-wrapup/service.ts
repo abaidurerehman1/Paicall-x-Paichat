@@ -29,6 +29,7 @@ import {
 import { callbackContext, callbackText, isTimeZone, parseCallbackTime, validCallbackTime } from "@shared/callbacks";
 import { answersPrompt, isEmptyPlaybook, normalizePlaybook, parseAnswers, ruleHits, type EscalationRule, type Playbook } from "@shared/playbook";
 
+import { openAiKey } from "../services/platform-keys";
 const WRAPUP_MS = Math.max(Number(process.env.CALL_WRAPUP_MS) || 10_000, 500);
 const SETTLE_MS = Number(process.env.CALL_WRAPUP_SETTLE_MS) || 2 * 60_000;
 const CALLBACK_MS = Math.max(Number(process.env.CALLBACK_JOB_MS) || 15_000, 500);
@@ -253,7 +254,7 @@ export async function createCallback(userId: string, c: CallbackInput) {
 // ── Wrap-up job ──────────────────────────────────────────────────────────────────────
 
 async function ask(system: string, user: string) {
-  const key = process.env.OPENAI_API_KEY;
+  const key = openAiKey();
   if (!key) return null;
   const res = await fetch(`${getOpenAIBaseUrl()}/v1/chat/completions`, {
     method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(45_000),

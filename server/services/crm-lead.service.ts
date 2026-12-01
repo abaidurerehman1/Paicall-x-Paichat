@@ -6,6 +6,7 @@ import { nanoid } from "nanoid";
 import OpenAI from "openai";
 import { createOpenAIClient } from "../utils/openai-client";
 
+import { openAiKey } from "./platform-keys";
 interface CallData {
   userId: string;
   callId: string;
@@ -186,7 +187,7 @@ export class CRMLeadService {
 
   static async updateLeadScore(leadId: string, userId: string, transcript: string): Promise<void> {
     try {
-      const openaiApiKey = process.env.OPENAI_API_KEY;
+      const openaiApiKey = openAiKey();
       if (!openaiApiKey) {
         console.log("[CRM] No OpenAI API key for lead scoring");
         return;

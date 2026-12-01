@@ -27,6 +27,7 @@ import { liveHub, type LiveEngine } from "./hub";
 import { getLiveSettings } from "./settings";
 import { plivoCredsFor, plivoRest, plivoXml, twilioCredsFor, twilioRest, twiml, xmlEscape } from "../telephony/rest";
 
+import { openAiKey } from "../services/platform-keys";
 export class TransferError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -82,7 +83,7 @@ async function busyReps(userId: string): Promise<Set<string>> {
 async function summarize(call: any, transcript: Array<{ role: string; text: string }>): Promise<string> {
   const prospectName = [call.first_name, call.last_name].filter(Boolean).join(" ") || null;
   const fallback = fallbackSummary({ prospectName, campaignName: call.campaign_name ?? null, transcript });
-  const key = process.env.OPENAI_API_KEY;
+  const key = openAiKey();
   if (!key || !transcript.length) return fallback;
   try {
     const res = await fetch(`${getOpenAIBaseUrl()}/v1/chat/completions`, {

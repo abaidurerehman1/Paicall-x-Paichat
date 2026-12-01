@@ -33,6 +33,7 @@ import { DOCS_ONLY_SYSTEM_PROMPT } from "./chat-text";
 import { assertCanCreateChatbot, resolveChatEntitlements, chatLimitsFromPlanRow, chatUsageSummary } from "./chat-plans";
 import { fetchAdminStripeAnalytics } from "./chat-admin-stripe";
 
+import { openAiKey } from "../../services/platform-keys";
 type Req = HybridAuthRequest & { chatUser?: ChatUser };
 type ChatUser = { id: string; email: string; name: string; role: string };
 
@@ -498,7 +499,7 @@ export function createChatPlatformRouter(): Router {
 
   router.get("/health", handle(async (_req, res) => {
     await pool.query("SELECT 1");
-    res.json({ ok: true, db: true, openai: Boolean(process.env.OPENAI_API_KEY) });
+    res.json({ ok: true, db: true, openai: Boolean(openAiKey()) });
   }));
 
   // Profile bits PaiChat kept on its own users table; name/company live on PaiCall's user.

@@ -1,10 +1,11 @@
 /** PRO-03 / PRO-06: one JSON answer from the AI (OpenAI chat completions, JSON mode). */
 import { getOpenAIBaseUrl } from "../modules/chat/chat-text";
 
+import { openAiKey } from "../services/platform-keys";
 export class AiUnavailableError extends Error {}
 
 export async function aiJson(system: string, user: unknown, opts: { model: string; maxTokens?: number; temperature?: number; timeoutMs?: number }): Promise<Record<string, any>> {
-  const key = process.env.OPENAI_API_KEY;
+  const key = openAiKey();
   if (!key) throw new AiUnavailableError("OPENAI_API_KEY is not set");
   const res = await fetch(`${getOpenAIBaseUrl()}/v1/chat/completions`, {
     method: "POST",

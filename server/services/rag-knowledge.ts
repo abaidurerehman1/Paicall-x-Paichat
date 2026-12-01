@@ -23,11 +23,11 @@ import {
   knowledgeChunks, 
   knowledgeProcessingQueue,
   userKnowledgeStorageLimits,
-  globalSettings,
   type KnowledgeChunk,
   type KnowledgeBase
 } from "@shared/schema";
 import { eq, and, inArray, sql } from "drizzle-orm";
+import { openAiKey } from "./platform-keys";
 
 // the newest OpenAI model is "gpt-5" which was released August 7, 2025
 // Using text-embedding-3-small for cost-effective embeddings
@@ -52,26 +52,8 @@ let openaiClient: OpenAI | null = null;
 let lastApiKey: string | null = null;
 
 async function getOpenAIApiKey(): Promise<string> {
-  // First check database for configured key
-  try {
-    const [dbSetting] = await db
-      .select()
-      .from(globalSettings)
-      .where(eq(globalSettings.key, "openai_api_key"))
-      .limit(1);
-    
-    if (dbSetting?.value) {
-      return dbSetting.value as string;
-    }
-  } catch (e) {
-    // Table might not exist yet, fall back to env var
-  }
-  
-  // Fall back to environment variable
-  if (process.env.OPENAI_API_KEY) {
-    return process.env.OPENAI_API_KEY;
-  }
-  
+  const key = openAiKey();
+  if (key) return key;
   throw new Error("OPENAI_API_KEY is required for RAG knowledge system. Configure it in Admin Settings or as an environment variable.");
 }
 

@@ -26,6 +26,7 @@ import {
   REPLY_INTENT_LABEL, REPLY_INTENTS, ReplyInputError, type ReplyIntent, type ReplySettings,
 } from "@shared/replies";
 
+import { openAiKey } from "../services/platform-keys";
 const JOB_MS = Math.max(Number(process.env.REPLY_JOB_MS) || 5_000, 500);
 const BATCH = 20;
 const SUPPRESSIBLE = ["email", "sms", "whatsapp"];
@@ -98,7 +99,7 @@ export async function noteInboundReply(userId: string, messageId: string): Promi
 // ── 2. Classify and act (job) ────────────────────────────────────────────────────────
 
 async function classify(text: string, campaignText: string | null): Promise<{ intent: ReplyIntent; confidence: number; summary: string }> {
-  const key = process.env.OPENAI_API_KEY;
+  const key = openAiKey();
   if (!key) return { intent: "other", confidence: 0, summary: "" };
   const res = await fetch(`${getOpenAIBaseUrl()}/v1/chat/completions`, {
     method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(30_000),

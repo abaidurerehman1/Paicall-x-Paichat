@@ -21,6 +21,7 @@ import { identifiersOfField, matchHashesOf, type Identifier } from "./identity";
 import { addEvent, stopProspectRuns } from "./records";
 import { aiJson } from "./ai";
 
+import { openAiKey } from "../services/platform-keys";
 const channelsOf = (steps: CampaignStep[]) => ({
   email: steps.some((s) => s.type === "email"),
   phone: steps.some((s) => s.type === "sms" || s.type === "whatsapp" || s.type === "call"),
@@ -85,7 +86,7 @@ export async function prospectPreviewContext(userId: string, searchId: string, p
 
 async function writeIntro(userId: string, p: { kind: string; display_name: string; fields: Record<string, string> }, offer: string | null): Promise<string> {
   const fallback = templateIntro(p.fields ?? {});
-  if (!process.env.OPENAI_API_KEY) return fallback;
+  if (!openAiKey()) return fallback;
   try {
     const j = await aiJson(
       `Write ONE short, natural opening sentence (max 25 words) for a cold business email to this prospect, based only on the facts given (their listing, area, company). No greeting, no flattery, no questions, no claims not in the facts. Answer JSON {"intro":"..."}.`,

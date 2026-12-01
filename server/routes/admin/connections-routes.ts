@@ -93,9 +93,10 @@ export function registerConnectionsRoutes(router: Router) {
       const dbKey =
         typeof dbEl?.value === "string" && dbEl.value.trim() ? dbEl.value.trim() : "";
 
+      // Same order the app uses: the key saved in Admin wins over .env.
       const tryOrder: { label: string; key: string }[] = [];
-      if (envApiKey) tryOrder.push({ label: "Environment variable", key: envApiKey });
       if (dbKey) tryOrder.push({ label: "Database (global settings)", key: dbKey });
+      if (envApiKey) tryOrder.push({ label: "Environment variable", key: envApiKey });
 
       const poolRows = await db.select().from(elevenLabsCredentials).where(eq(elevenLabsCredentials.isActive, true));
       for (const row of poolRows) {
