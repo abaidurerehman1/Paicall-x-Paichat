@@ -379,3 +379,21 @@ export function phoneKnowledge(current: string[] | null | undefined, employeeKno
   const own = (current ?? []).filter((id) => !id.startsWith(CHAT_KNOWLEDGE_PREFIX));
   return sharesKnowledge(provider) ? [...own, ...employeeKnowledge.map((id) => `${CHAT_KNOWLEDGE_PREFIX}${id}`)] : own;
 }
+
+/** The library documents in a voice agent's knowledge list (its "chat:<id>" entries), each once. */
+export function agentLibraryKnowledge(ids: string[] | null | undefined): string[] {
+  return Array.from(new Set((ids ?? []).filter((id) => id.startsWith(CHAT_KNOWLEDGE_PREFIX)).map((id) => id.slice(CHAT_KNOWLEDGE_PREFIX.length))));
+}
+
+/** A library item as an agent may list it: "chat:<id>", or the old voice id it was migrated from (AGT-04). */
+export interface AgentKnowledgeItem { id: string; legacyVoiceId?: string | null }
+
+export const agentHasKnowledge = (ids: string[], item: AgentKnowledgeItem) =>
+  ids.includes(`${CHAT_KNOWLEDGE_PREFIX}${item.id}`) || Boolean(item.legacyVoiceId && ids.includes(item.legacyVoiceId));
+
+/** Ticks or unticks a library item in an agent's knowledge list; the other entries stay as they are. */
+export function withAgentKnowledge(ids: string[], item: AgentKnowledgeItem, on: boolean): string[] {
+  const entry = `${CHAT_KNOWLEDGE_PREFIX}${item.id}`;
+  const rest = ids.filter((id) => id !== entry && id !== item.legacyVoiceId);
+  return on ? [...rest, entry] : rest;
+}
