@@ -43,18 +43,20 @@ export async function startFakeProxy(users) {
     req.pipe(up);
   });
   server.on("connect", (req, socket, head) => {
+    let up = null;
+    // Before anything else: a client that drops the connection (e.g. after a 407) must not crash the suite.
+    socket.on("error", () => up?.destroy());
     const user = userOf(req);
     if (!user) return socket.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="e2e"\r\n\r\n');
     seen.push({ user, host: req.url });
     const [host, port] = req.url.split(":");
-    const up = net.connect(Number(port), host, () => {
+    up = net.connect(Number(port), host, () => {
       socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
       up.write(head);
       up.pipe(socket);
       socket.pipe(up);
     });
     up.on("error", () => socket.destroy());
-    socket.on("error", () => up.destroy());
   });
   await new Promise((r) => server.listen(PROXY_PORT, r));
   return {

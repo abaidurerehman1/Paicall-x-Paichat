@@ -70,7 +70,8 @@ for t in "${suites[@]}"; do
   echo "== $t: ${summary:-no result} ($((SECONDS - began)) s)"
   if echo "$summary" | grep -q " 0 failed"; then :; else
     failed=1
-    if [ -n "${E2E_CI:-}" ]; then echo "$out"; else echo "$out" | grep -E "^FAIL" | head -20; fi
+    # CI: the whole output, and the end of the server log (the artifact only keeps the last suite's log).
+    if [ -n "${E2E_CI:-}" ]; then echo "$out"; echo "-- server log (last 60 lines) --"; tail -60 "$LOG"; else echo "$out" | grep -E "^FAIL" | head -20; fi
   fi
 done
 

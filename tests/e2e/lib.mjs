@@ -38,8 +38,21 @@ export const one = (q) => sql(q).split("\n")[0];
 /** A bcrypt hash made with the app's own bcrypt, for test users. */
 export const bcryptHash = (s) => execFileSync("node", ["-e", `require('bcrypt').hash(${JSON.stringify(s)},10).then(h=>process.stdout.write(h))`], { cwd: APP }).toString();
 
-/** A test user with a workspace; returns its id. Deleting the user removes everything it owns. */
-export function makeUser(email, password, { name = "Palm Clinic", timezone = "Asia/Dubai" } = {}) {
+/**
+ * Team access on the Pro plan (what Admin → Plans turns on): the seeded Pro plan has none, so on a fresh database
+ * (CI) team members can't sign in. Only raises the limits, never lowers a database's own.
+ */
+export function allowTeamsOnPro() {
+  sql(`UPDATE plans SET team_management_enabled = true, max_team_members = GREATEST(max_team_members, 5),
+    max_custom_roles = GREATEST(max_custom_roles, 3) WHERE name = 'pro'`);
+}
+
+/**
+ * A test user (Pro plan) with a workspace; returns its id. Deleting the user removes everything it owns.
+ * teams: the Pro plan gets team access, for suites that sign in team members.
+ */
+export function makeUser(email, password, { name = "Palm Clinic", timezone = "Asia/Dubai", teams = false } = {}) {
+  if (teams) allowTeamsOnPro();
   sql(`DELETE FROM users WHERE email = '${email}'`);
   const id = one(`INSERT INTO users (email,password,name,role,plan_type,plan_expires_at,is_active,timezone,consent_timestamp,cookie_consent)
     VALUES ('${email}','${bcryptHash(password)}','${name}','user','pro',now() + interval '1 day',true,'${timezone}',now(),true) RETURNING id`);

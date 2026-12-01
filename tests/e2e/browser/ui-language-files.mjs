@@ -1,7 +1,7 @@
 // In the browser — translations load only when needed: in English no other language's file is downloaded; with German
 // set as the platform's default language (Admin → Languages, with one custom translation), the German file is fetched
 // and the sidebar is German, the custom translation on top of the file's.
-import { B, browserSession, crashed, dropUsers, finish, makeUser, ok, sql } from "../lib.mjs";
+import { B, browserSession, crashed, dropUsers, finish, makeUser, ok, sql, until } from "../lib.mjs";
 
 const EMAIL = "e2e-uilangfiles@local.test", PW = "UiLangFiles!x12";
 makeUser(EMAIL, PW);
@@ -26,7 +26,9 @@ try {
   await custom.waitFor({ timeout: 20000 });
   ok(fetched.length === 1 && /de/.test(fetched[0]), "German as the default: only the German file is fetched", fetched);
   ok(await custom.isVisible(), "the custom translation shows (Campaigns → Meine Kampagnen, on top of the file's Kampagnen)");
-  ok(await page.locator('[data-sidebar="menu-button"]', { hasText: /^Startseite$/ }).count() > 0, "and the file's own words show too (Home → Startseite)");
+  // The database's words show at once; the file's arrive when it is downloaded.
+  ok(await until(async () => await page.locator('[data-sidebar="menu-button"]', { hasText: /^Startseite$/ }).count() > 0, 15000),
+    "and the file's own words show too (Home → Startseite)");
 
   ok(errors.length === 0, "no page errors", errors);
 } catch (e) {
