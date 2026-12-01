@@ -1,7 +1,8 @@
 /**
  * Full ElevenLabs native inbound sync for a connection (SaaS: no manual ElevenLabs UI when APIs succeed):
  * 1) PATCH ConvAI phone — assign inbound agent + supports_inbound
- * 2) Configure conversation.completed webhook on the ElevenLabs agent (uses APP_DOMAIN / getDomain())
+ * 2) Point the workspace post-call webhook at /api/webhooks/elevenlabs (uses APP_DOMAIN / getDomain()),
+ *    creating it when missing and storing its signing secret on the pool credential
  * 3) Resolve Twilio SID from account if missing, then set Voice URL to ElevenLabs’ fixed inbound URL
  */
 import { eq } from "drizzle-orm";
@@ -106,16 +107,20 @@ export async function syncElevenLabsNativeInboundForConnection(
   await elevenLabsService.assignAgentToPhoneNumber(row.elevenLabsPhoneNumberId, row.elevenLabsAgentId);
   steps.push("elevenlabs_phone_inbound_assigned");
 
-  const domain = getDomain();
-  const webhookUrl = `${domain}/api/webhooks/elevenlabs`;
-  const webhookSecret = process.env.ELEVENLABS_WEBHOOK_SECRET;
-
-  await elevenLabsService.configureAgentWebhook(row.elevenLabsAgentId, {
-    webhookUrl,
-    events: ["conversation.completed"],
-    secret: webhookSecret,
+  // An existing webhook can only be reused when we hold its signing secret; otherwise a new one is
+  // created so incoming webhooks can be verified.
+  const postCall = await elevenLabsService.ensurePostCallWebhook(`${getDomain()}/api/webhooks/elevenlabs`, {
+    reuseExisting: !!credential.webhookSecret,
+    onCreated: async ({ webhookId, webhookSecret }) => {
+      if (webhookSecret) {
+        await ElevenLabsPoolService.setWebhookSecret(credential.id, webhookSecret);
+      } else {
+        console.warn(`⚠️  ElevenLabs returned no secret for webhook ${webhookId}; set it in Admin → ElevenLabs Pool`);
+      }
+    },
   });
-  steps.push("elevenlabs_conversation_webhook");
+  if (postCall.created) steps.push("elevenlabs_post_call_webhook_created");
+  steps.push(postCall.selected ? "elevenlabs_post_call_webhook_selected" : "elevenlabs_post_call_webhook_already_selected");
 
   let twilioSid = row.twilioSid;
   if (needsTwilioSidLookup(twilioSid)) {

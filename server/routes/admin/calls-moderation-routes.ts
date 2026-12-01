@@ -479,7 +479,7 @@ export function registerCallsModerationRoutes(router: Router) {
         conversationWebhookUrl: webhookUrl,
         elevenLabsTwilioVoiceUrl: ELEVENLABS_NATIVE_TWILIO_VOICE_URL,
         notes: [
-          "APP_DOMAIN only affects the conversation.completed webhook URL above.",
+          "APP_DOMAIN only affects the post-call webhook URL above.",
           "Inbound assignment and Twilio Voice URL are applied automatically when credentials and APIs allow.",
         ],
         errors: errors.length ? errors : undefined,

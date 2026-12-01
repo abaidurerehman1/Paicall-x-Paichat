@@ -407,7 +407,7 @@ router.post("/", authenticateHybrid, async (req: AuthRequest, res) => {
   }
 });
 
-// POST /api/incoming-connections/:id/sync-webhook - Full ElevenLabs native sync: EL phone inbound + agent webhook + Twilio → ElevenLabs inbound_call
+// POST /api/incoming-connections/:id/sync-webhook - Full ElevenLabs native sync: EL phone inbound + post-call webhook + Twilio → ElevenLabs inbound_call
 router.post("/:id/sync-webhook", authenticateHybrid, async (req: AuthRequest, res) => {
   try {
     const userId = req.userId;
@@ -452,13 +452,13 @@ router.post("/:id/sync-webhook", authenticateHybrid, async (req: AuthRequest, re
     res.json({
       success: true,
       message:
-        "ElevenLabs native inbound synced (agent ↔ phone, conversation webhook). Twilio Voice URL for native inbound is fixed by ElevenLabs and does not follow APP_DOMAIN.",
+        "ElevenLabs native inbound synced (agent ↔ phone, post-call webhook). Twilio Voice URL for native inbound is fixed by ElevenLabs and does not follow APP_DOMAIN.",
       webhookUrl: conversationWebhookUrl,
       conversationWebhookUrl,
       elevenLabsTwilioVoiceUrl: ELEVENLABS_NATIVE_TWILIO_VOICE_URL,
       notes: [
         "Provisioning runs via API: agent ↔ phone, webhooks, and Twilio Voice URL when your Twilio account owns the number.",
-        "APP_DOMAIN only affects the conversation.completed webhook URL above.",
+        "APP_DOMAIN only affects the post-call webhook URL above.",
         "If the number is not in this app’s Twilio account, add the same Twilio credentials here or manage the number in ElevenLabs.",
       ],
       steps: result.steps,
