@@ -77,16 +77,35 @@ interface Call {
   widget?: { id: string; name: string } | null;
 }
 
+/** Statuses of a call that has not ended yet (its recording does not exist until it does). */
+const IN_PROGRESS_STATUSES = new Set(["pending", "queued", "initiated", "connecting", "ringing", "answered", "in-progress", "in_progress", "active"]);
+/** How often an unfinished call is reloaded, and for how long after it started (a call whose end was never reported stops polling). */
+const LIVE_REFRESH_MS = 4000;
+const LIVE_REFRESH_WINDOW_MS = 3 * 60 * 60 * 1000;
+
+const isInProgress = (call: Pick<Call, "status"> | undefined) => !!call && IN_PROGRESS_STATUSES.has(call.status);
+const isRecent = (call: Pick<Call, "startedAt" | "createdAt">) =>
+  Date.now() - new Date(call.startedAt ?? call.createdAt).getTime() < LIVE_REFRESH_WINDOW_MS;
+
+type RecordingState = "loading" | "ready" | "unavailable";
+
 export default function CallDetail() {
   const { id } = useParams();
   const [, setLocation] = useLocation();
   const [recordingBlobUrl, setRecordingBlobUrl] = useState<string | null>(null);
+  const [recordingState, setRecordingState] = useState<RecordingState>("loading");
   const [seekToTime, setSeekToTime] = useState<number | null>(null);
 
   const { data: call, isLoading: callLoading } = useQuery<Call>({
     queryKey: [`/api/calls/${id}`],
     enabled: !!id,
+    // Keeps the status live (ringing → in progress → ended) while the call is still going.
+    refetchInterval: (query) => {
+      const current = query.state.data;
+      return current && isInProgress(current) && isRecent(current) ? LIVE_REFRESH_MS : false;
+    },
   });
+  const callInProgress = isInProgress(call);
 
   // Fetch all calls to enable next/previous navigation
   const { data: allCalls } = useQuery<Call[]>({
@@ -113,7 +132,8 @@ export default function CallDetail() {
 
     // Fetch recording if we have either a recordingUrl OR an elevenLabsConversationId
     // Skip OpenAI widget calls - they use WebRTC and don't have server-side recordings
-    if (call?.engine !== "openai" && (call?.recordingUrl || call?.elevenLabsConversationId) && id) {
+    if (call?.engine !== "openai" && (call?.recordingUrl || call?.elevenLabsConversationId) && id && !callInProgress) {
+      setRecordingState("loading");
       const fetchRecording = async () => {
         try {
           if (!AuthStorage.isAuthenticated()) {
@@ -147,14 +167,17 @@ export default function CallDetail() {
                 }
                 return fetchedBlobUrl;
               });
+              setRecordingState("ready");
             }
           } else {
-            console.error("Failed to fetch recording:", response.statusText);
+            // 404: the call has no recording (e.g. it was never answered).
+            setRecordingState("unavailable");
           }
         } catch (error: any) {
           // Ignore abort errors
           if (error.name !== "AbortError") {
             console.error("Failed to fetch recording:", error);
+            setRecordingState("unavailable");
           }
         }
       };
@@ -179,7 +202,7 @@ export default function CallDetail() {
         return null;
       });
     };
-  }, [call?.engine, call?.recordingUrl, call?.elevenLabsConversationId, id]);
+  }, [call?.engine, call?.recordingUrl, call?.elevenLabsConversationId, id, callInProgress]);
 
   // Whenever a transcript timestamp is clicked, seek the underlying <audio> element
   useEffect(() => {
@@ -394,10 +417,14 @@ export default function CallDetail() {
             <h3 className="text-sm font-medium text-foreground">Audio Recording</h3>
           </div>
 
-          {recordingBlobUrl ? (
+          {callInProgress ? (
+            <p className="py-4 text-sm text-muted-foreground">The recording will be available when the call ends.</p>
+          ) : recordingBlobUrl ? (
             <div data-call-audio-player>
               <AudioPlayer src={recordingBlobUrl} />
             </div>
+          ) : recordingState === "unavailable" ? (
+            <p className="py-4 text-sm text-muted-foreground" data-testid="text-no-recording">No recording for this call.</p>
           ) : (
             <div className="flex items-center gap-3 py-4">
               <Loader2 className="h-5 w-5 animate-spin text-primary" />
