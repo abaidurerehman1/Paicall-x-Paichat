@@ -24,30 +24,11 @@ import {
 import {
   resetMercadoPagoClient,
 } from "../../services/mercadopago-service";
+import { SECRET_SETTING_KEYS, isSecretSettingKey } from "../../services/secret-settings";
 
-// Credentials stored in global_settings must never leave the server in plaintext: a settings
-// "read" permission is meant to show whether a provider is configured, not to hand out the live
-// Stripe/Twilio/ElevenLabs/SMTP keys. Shared by both read paths so the per-key lookup can't be
-// used to walk around the masking the bulk endpoint applies.
-const SECRET_SETTING_KEYS = [
-  "stripe_secret_key", "stripe_webhook_secret", "twilio_auth_token", "plivo_auth_token",
-  "openai_api_key", "elevenlabs_api_key", "elevenlabs_hmac_secret", "smtp_password",
-  "razorpay_key_secret", "razorpay_webhook_secret", "paypal_client_secret",
-  "paystack_secret_key", "paystack_webhook_secret", "mercadopago_access_token",
-  "mercadopago_webhook_secret", "elevenlabs_webhook_secret"
-];
-
-// GET /settings/:key is a wildcard read over the whole global_settings table, so an explicit
-// list can only ever cover the credentials that exist today - it already missed
-// elevenlabs_webhook_secret (webhookValidation.ts:308), and any credential a future module
-// stores would leak the same way. Anything whose key names it as a credential is masked too,
-// mirroring the guard the PATCH handler below already applies to the same key space.
-const SECRET_KEY_PATTERN = /(secret|password|api_key|auth_token|access_token|private_key)/;
-
-function isSecretSettingKey(key: string): boolean {
-  const normalized = key.toLowerCase();
-  return SECRET_SETTING_KEYS.includes(normalized) || SECRET_KEY_PATTERN.test(normalized);
-}
+// Credentials stored in global_settings must never leave the server in plaintext: both read paths
+// mask them (so the per-key lookup can't be used to walk around the bulk endpoint's masking), and
+// they are stored encrypted. The same list decides both (services/secret-settings.ts).
 
 export function registerSettingsRoutes(router: Router) {
   router.get("/settings", requireAdminPermission("settings", "system_settings", "read"), async (req: AdminRequest, res: Response) => {

@@ -477,6 +477,14 @@ app.use((req, res, next) => {
     console.warn("[Startup] Twilio auth token encryption failed (non-fatal):", err);
   });
 
+  // Encrypt platform keys (Admin settings, ElevenLabs / OpenAI pools) still stored in plain text (non-blocking)
+  import("./services/secret-settings").then(async ({ encryptStoredSecrets }) => {
+    const converted = await encryptStoredSecrets();
+    if (converted > 0) console.log(`🔐 [Startup] Encrypted ${converted} stored platform key(s)`);
+  }).catch(err => {
+    console.warn("[Startup] Platform key encryption failed (non-fatal):", err);
+  });
+
   // Resync SIP agents' transfer tools on startup (non-blocking)
   resyncSipAgentTransferTools().catch(err => {
     console.warn("[Startup] SIP transfer resync failed (non-fatal):", err);

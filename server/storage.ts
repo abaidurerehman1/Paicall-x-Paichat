@@ -46,6 +46,20 @@ import {
 import { eq, sql, and, gte, lte, lt, desc, asc, isNull, isNotNull, or, inArray } from "drizzle-orm";
 import { calculateGlobalAnalytics, calculateUserAnalytics, calculateDashboardData } from "./storage/analytics-helpers";
 import { notePlatformSettingSaved } from "./services/platform-keys";
+import { openSettingValue, sealSettingValue } from "./services/secret-settings";
+
+/** A stored setting's usable value: a secret decrypted, and a legacy double-encoded JSON string ("\"x\"") parsed. */
+function readSettingValue(key: string, stored: unknown): unknown {
+  const val = openSettingValue(key, stored);
+  if (typeof val === "string" && val.startsWith('"') && val.endsWith('"')) {
+    try {
+      return JSON.parse(val);
+    } catch {
+      // Keep original value if parsing fails
+    }
+  }
+  return val;
+}
 
 // Effective limits type - merges plan limits with per-user subscription overrides
 export interface EffectiveLimits {
@@ -1662,40 +1676,21 @@ export class DbStorage implements IStorage {
   async getGlobalSetting(key: string): Promise<GlobalSettings | undefined> {
     const [setting] = await db.select().from(globalSettings).where(eq(globalSettings.key, key));
     if (setting && setting.value !== null && setting.value !== undefined) {
-      // Handle double-encoded JSON strings (legacy data fix)
-      // If value is a string that looks like a JSON-encoded string (starts/ends with quotes), parse it
-      let val = setting.value;
-      if (typeof val === "string" && val.startsWith('"') && val.endsWith('"')) {
-        try {
-          val = JSON.parse(val);
-        } catch {
-          // Keep original value if parsing fails
-        }
-      }
-      return { ...setting, value: val };
+      return { ...setting, value: readSettingValue(setting.key, setting.value) };
     }
     return setting;
   }
 
   // Bulk variant of getGlobalSetting for callers that need many keys at once (e.g. the admin
   // settings page previously issued one query per key - 42 sequential round trips on every
-  // dashboard load/focus). Single IN-query, same double-encoded-JSON handling as the per-key
-  // version.
+  // dashboard load/focus). Single IN-query, same handling as the per-key version.
   async getGlobalSettingsByKeys(keys: string[]): Promise<Record<string, any>> {
     if (keys.length === 0) return {};
     const rows = await db.select().from(globalSettings).where(inArray(globalSettings.key, keys));
     const result: Record<string, any> = {};
     for (const setting of rows) {
       if (setting.value === null || setting.value === undefined) continue;
-      let val = setting.value;
-      if (typeof val === "string" && val.startsWith('"') && val.endsWith('"')) {
-        try {
-          val = JSON.parse(val);
-        } catch {
-          // Keep original value if parsing fails
-        }
-      }
-      result[setting.key] = val;
+      result[setting.key] = readSettingValue(setting.key, setting.value);
     }
     return result;
   }
@@ -1704,7 +1699,8 @@ export class DbStorage implements IStorage {
     // Use raw SQL to properly store values in jsonb column without double-encoding
     // This ensures strings are stored as JSON strings, not as JSON strings of JSON strings
     try {
-      const jsonValue = JSON.stringify(value);
+      // Secrets (API keys, tokens, passwords) are stored encrypted; see services/secret-settings.ts.
+      const jsonValue = JSON.stringify(sealSettingValue(key, value));
       await db.execute(sql`
         INSERT INTO global_settings (id, key, value, updated_at)
         VALUES (gen_random_uuid(), ${key}, ${jsonValue}::jsonb, NOW())

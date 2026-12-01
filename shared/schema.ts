@@ -3,6 +3,7 @@ import { pgTable, text, varchar, integer, timestamp, boolean, jsonb, decimal, do
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { NEW_LEADS_COLUMN, NEW_LEADS_LABEL, NEW_LEADS_COLOR } from "./crm-board";
+import { secretText } from "./secret-column";
 
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -84,7 +85,7 @@ export const refreshTokens = pgTable("refresh_tokens", {
 export const elevenLabsCredentials = pgTable("eleven_labs_credentials", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(), // Friendly name for the key (e.g., "Primary Account", "Backup Key 1")
-  apiKey: text("api_key").notNull(),
+  apiKey: secretText("api_key").notNull(), // stored encrypted (shared/secret-column.ts)
   webhookSecret: text("webhook_secret"), // HMAC secret for verifying webhooks from this ElevenLabs workspace (nullable for migration)
   isActive: boolean("is_active").notNull().default(true),
   maxConcurrency: integer("max_concurrency").notNull().default(30), // ElevenLabs default limit
@@ -2856,7 +2857,7 @@ export const insertUserSchema = createInsertSchema(users).pick({
   role: true,
 });
 
-export const insertElevenLabsCredentialSchema = createInsertSchema(elevenLabsCredentials).omit({
+export const insertElevenLabsCredentialSchema = createInsertSchema(elevenLabsCredentials, { apiKey: z.string().min(1) }).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
@@ -4108,7 +4109,7 @@ export type ContentViolation = typeof contentViolations.$inferSelect;
 export const openaiCredentials = pgTable("openai_credentials", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
-  apiKey: text("api_key").notNull(),
+  apiKey: secretText("api_key").notNull(), // stored encrypted (shared/secret-column.ts)
   modelTier: text("model_tier").notNull().default("free"), // 'free' (gpt-realtime-mini) or 'pro' (gpt-realtime-1.5)
   isActive: boolean("is_active").notNull().default(true),
   maxConcurrency: integer("max_concurrency").notNull().default(50),
@@ -4123,7 +4124,7 @@ export const openaiCredentials = pgTable("openai_credentials", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
-export const insertOpenaiCredentialSchema = createInsertSchema(openaiCredentials).omit({
+export const insertOpenaiCredentialSchema = createInsertSchema(openaiCredentials, { apiKey: z.string().min(1) }).omit({
   id: true,
   currentLoad: true,
   totalAssignedAgents: true,

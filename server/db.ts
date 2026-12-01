@@ -3,6 +3,12 @@ import "./load-env";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "@shared/schema";
+import { setSecretColumnCodec } from "@shared/secret-column";
+import { openSecret, sealSecret } from "./integrations/crypto";
+
+// Secret columns (the pools' API keys) are written encrypted and read decrypted; one that can no longer be
+// decrypted (the encryption key changed) reads as empty, i.e. not set.
+setSecretColumnCodec({ seal: sealSecret, open: (stored) => openSecret(stored) ?? "" });
 
 if (!process.env.DATABASE_URL) {
   throw new Error(

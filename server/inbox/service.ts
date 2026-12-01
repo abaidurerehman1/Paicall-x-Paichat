@@ -17,6 +17,7 @@ import crypto from "crypto";
 import OpenAI from "openai";
 import { createOpenAIClient } from "../utils/openai-client";
 import { openAiKey } from "../services/platform-keys";
+import { openSecret } from "../integrations/crypto";
 import pg from "pg";
 import { pool } from "../db";
 import { emailService } from "../services/email-service";
@@ -306,7 +307,7 @@ async function openAiClient(): Promise<OpenAI | null> {
   let key = openAiKey();
   if (!key) {
     const { rows } = await pool.query(`SELECT api_key FROM openai_credentials WHERE is_active = true ORDER BY created_at LIMIT 1`).catch(() => ({ rows: [] as any[] }));
-    key = rows[0]?.api_key ?? null;
+    key = openSecret(rows[0]?.api_key); // raw SQL: the pool's key is stored encrypted
   }
   return key ? createOpenAIClient(key) : null;
 }
