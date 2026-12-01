@@ -64,7 +64,7 @@ describe("ElevenLabsService.ensurePostCallWebhook", () => {
     const create = calls.find((c) => c.method === "POST");
     expect(create?.body).toEqual({ settings: { auth_type: "hmac", name: "Post-call webhook", webhook_url: URL_OURS } });
     const patch = calls.find((c) => c.method === "PATCH");
-    expect(patch?.body).toEqual({ webhooks: { post_call_webhook_id: "wh_new", events: ["transcript"] } });
+    expect(patch?.body).toEqual({ webhooks: { post_call_webhook_id: "wh_new", events: ["transcript", "audio", "call_initiation_failure"] } });
   });
 
   it("selects an existing enabled webhook with our URL without creating one", async () => {
@@ -81,10 +81,10 @@ describe("ElevenLabsService.ensurePostCallWebhook", () => {
     expect(calls.find((c) => c.method === "PATCH")?.body.webhooks.post_call_webhook_id).toBe("wh_ours");
   });
 
-  it("changes nothing when our webhook is already selected with the transcript event", async () => {
+  it("changes nothing when our webhook is already selected with every event the app handles", async () => {
     const calls = mockElevenLabs({
       webhooks: [webhook()],
-      settings: { webhooks: { post_call_webhook_id: "wh_ours", events: ["transcript", "audio"] } },
+      settings: { webhooks: { post_call_webhook_id: "wh_ours", events: ["call_initiation_failure", "transcript", "audio"] } },
     });
 
     const result = await service.ensurePostCallWebhook(URL_OURS, { reuseExisting: true, onCreated });
@@ -93,13 +93,13 @@ describe("ElevenLabsService.ensurePostCallWebhook", () => {
     expect(calls.map((c) => c.method)).toEqual(["GET", "GET"]);
   });
 
-  it("keeps the other webhook settings and adds transcript to the existing events", async () => {
+  it("keeps the other webhook settings and adds the missing events to the existing ones", async () => {
     const calls = mockElevenLabs({
       webhooks: [webhook()],
       settings: {
         webhooks: {
           post_call_webhook_id: "wh_previous",
-          events: ["audio", "call_initiation_failure"],
+          events: ["call_initiation_failure"],
           transcript_format: "json",
           exclude_transcript: false,
         },
@@ -111,11 +111,23 @@ describe("ElevenLabsService.ensurePostCallWebhook", () => {
     expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({
       webhooks: {
         post_call_webhook_id: "wh_ours",
-        events: ["audio", "call_initiation_failure", "transcript"],
+        events: ["call_initiation_failure", "transcript", "audio"],
         transcript_format: "json",
         exclude_transcript: false,
       },
     });
+  });
+
+  it("selects the audio event (the recording) when only the transcript is sent", async () => {
+    const calls = mockElevenLabs({
+      webhooks: [webhook()],
+      settings: { webhooks: { post_call_webhook_id: "wh_ours", events: ["transcript"] } },
+    });
+
+    const result = await service.ensurePostCallWebhook(URL_OURS, { reuseExisting: true, onCreated });
+
+    expect(result.selected).toBe(true);
+    expect(calls.find((c) => c.method === "PATCH")?.body.webhooks.events).toEqual(["transcript", "audio", "call_initiation_failure"]);
   });
 
   it("creates a new webhook instead of reusing one whose secret the caller does not hold", async () => {

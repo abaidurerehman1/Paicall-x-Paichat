@@ -12,6 +12,7 @@ import { ElevenLabsPoolService } from "./elevenlabs-pool";
 import { getTwilioClient } from "./twilio-connector";
 import { storage } from "../storage";
 import { validateWebhookUrl } from "../utils/url-validator";
+import { deleteRecording, readRecording, saveRecording } from "./recording-store";
 
 /**
  * A stored Plivo recordingUrl is not a trusted value: the Plivo recording callbacks that persist
@@ -117,7 +118,7 @@ function fetchPinnedAudio(url: string, resolvedIp: string): Promise<PinnedAudioR
 export interface RecordingResult {
   audioBuffer: Buffer;
   contentType: string;
-  source: "elevenlabs" | "twilio" | "plivo" | "url";
+  source: "disk" | "elevenlabs" | "twilio" | "plivo" | "url";
 }
 
 /**
@@ -162,6 +163,25 @@ export class RecordingService {
     if ((call.metadata as any)?.recordingDeletedAt) {
       return { error: "This recording was deleted", details: "Removed under the account's data retention policy or a privacy request" };
     }
+
+    // The copy on our disk first: it stays when the provider no longer has the call.
+    const stored = await readRecording(call.id).catch((e) => {
+      console.warn(`[Recording] Saved recording for call ${call.id} not readable:`, e?.message ?? e);
+      return null;
+    });
+    if (stored) return { ...stored, source: "disk" };
+
+    const result = await this.fetchRecordingFromProvider(call);
+    if ("audioBuffer" in result) {
+      await saveRecording(call.id, result.audioBuffer, result.contentType).catch((e) =>
+        console.warn(`[Recording] Recording for call ${call.id} not saved:`, e?.message ?? e),
+      );
+    }
+    return result;
+  }
+
+  /** The recording from where the provider keeps it (ElevenLabs first, then Twilio). */
+  private async fetchRecordingFromProvider(call: Call): Promise<RecordingResult | RecordingError> {
     // Check for ElevenLabs conversation ID in the dedicated field or in metadata (for widget calls)
     const elevenLabsConvId = call.elevenLabsConversationId || 
       (call.metadata as any)?.conversationId;
@@ -234,11 +254,16 @@ export class RecordingService {
    * to be streamed directly to the client.
    */
   /**
-   * PLT-14: deletes a call's recording where the provider keeps it — the ElevenLabs conversation (audio and
+   * PLT-14: deletes a call's recording from our disk and where the provider keeps it — the ElevenLabs conversation (audio and
    * transcript) and / or the Twilio recording. Best effort: returns what happened, never throws.
    */
   async deleteRecordingAtProvider(call: Pick<Call, "id" | "elevenLabsConversationId" | "recordingUrl" | "metadata"> & Partial<Call>): Promise<string[]> {
     const done: string[] = [];
+    try {
+      if (await deleteRecording(call.id)) done.push("disk");
+    } catch (e: any) {
+      console.warn(`[Recording] Saved recording for call ${call.id} not deleted:`, e?.message ?? e);
+    }
     const conversationId = call.elevenLabsConversationId || (call.metadata as any)?.conversationId;
     if (conversationId) {
       try {

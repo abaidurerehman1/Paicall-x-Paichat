@@ -281,6 +281,19 @@ export async function applyRetention(userId: string, s: RetentionSettings, now =
   return out;
 }
 
+/** Saved recordings whose call is gone (removed with its campaign, contact or account) are deleted too. */
+async function sweepRecordings() {
+  const { sweepOrphanRecordings } = await import("../services/recording-store");
+  const removed = await sweepOrphanRecordings(async (ids) => {
+    const { rows } = await pool.query<{ id: string }>(`SELECT id FROM calls WHERE id = ANY ($1)`, [ids]);
+    return new Set(rows.map((r) => r.id));
+  }).catch((e) => {
+    console.error("[Retention] recording sweep:", e?.message ?? e);
+    return 0;
+  });
+  if (removed) console.log(`[Retention] removed ${removed} saved recording file(s) of deleted calls`);
+}
+
 export async function runRetentionJob() {
   const lock = await pool.connect();
   try {
@@ -296,6 +309,7 @@ export async function runRetentionJob() {
           await audit({ userId: w.user_id, actor: { type: "system", label: "Data retention" }, action: "privacy.retention", outcome: "done", data: out }).catch(() => {});
         }
       }
+      await sweepRecordings();
     } finally {
       await lock.query(`SELECT pg_advisory_unlock(hashtext('plt14-retention'))`).catch(() => {});
     }
