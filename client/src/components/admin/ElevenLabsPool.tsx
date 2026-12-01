@@ -484,7 +484,7 @@ export default function ElevenLabsPool() {
                 </a>
               </CardTitle>
               <CardDescription>
-                {t("admin.elevenLabsPool.webhookConfig.description", "Configure webhooks in your ElevenLabs dashboard to sync call data automatically")}
+                {t("admin.elevenLabsPool.webhookConfig.postCallDescription", "Calls handled by ElevenLabs reach the app through each account's post-call webhook")}
               </CardDescription>
             </div>
           </div>
@@ -513,33 +513,33 @@ export default function ElevenLabsPool() {
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              {t("admin.elevenLabsPool.webhookConfig.webhookUrlHint", "Add this URL in your ElevenLabs dashboard under Agent Settings → Webhooks")}
+              {t("admin.elevenLabsPool.webhookConfig.postCallUrlHint", "The post-call webhook of every ElevenLabs account in the pool must point to this URL")}
             </p>
           </div>
 
-          {/* Required Events */}
+          {/* Events */}
           <div className="space-y-2">
-            <Label>{t("admin.elevenLabsPool.webhookConfig.requiredEvents", "Required Events to Select")}</Label>
+            <Label>{t("admin.elevenLabsPool.webhookConfig.postCallEvents", "Post-call webhook events")}</Label>
             <div className="grid gap-2 md:grid-cols-3">
               <div className="flex items-center gap-2 p-3 rounded-md bg-muted">
                 <CheckCircle2 className="h-4 w-4 text-green-500" />
                 <div>
-                  <p className="text-sm font-medium">post_call_transcription</p>
-                  <p className="text-xs text-muted-foreground">{t("admin.elevenLabsPool.webhookConfig.transcriptionDesc", "Conversation data & transcripts")}</p>
+                  <p className="text-sm font-medium">{t("admin.elevenLabsPool.webhookConfig.eventTranscript", "Transcript")}</p>
+                  <p className="text-xs text-muted-foreground">{t("admin.elevenLabsPool.webhookConfig.eventTranscriptDesc", "Conversation and transcript; selected automatically")}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2 p-3 rounded-md bg-muted">
                 <CheckCircle2 className="h-4 w-4 text-green-500" />
                 <div>
-                  <p className="text-sm font-medium">post_call_audio</p>
-                  <p className="text-xs text-muted-foreground">{t("admin.elevenLabsPool.webhookConfig.audioDesc", "Call recording audio")}</p>
+                  <p className="text-sm font-medium">{t("admin.elevenLabsPool.webhookConfig.eventAudio", "Audio")}</p>
+                  <p className="text-xs text-muted-foreground">{t("admin.elevenLabsPool.webhookConfig.eventAudioDesc", "Call recording (optional)")}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2 p-3 rounded-md bg-muted">
                 <CheckCircle2 className="h-4 w-4 text-green-500" />
                 <div>
-                  <p className="text-sm font-medium">call_initiation_failure</p>
-                  <p className="text-xs text-muted-foreground">{t("admin.elevenLabsPool.webhookConfig.failureDesc", "Failed call attempts")}</p>
+                  <p className="text-sm font-medium">{t("admin.elevenLabsPool.webhookConfig.eventFailure", "Call initiation failure")}</p>
+                  <p className="text-xs text-muted-foreground">{t("admin.elevenLabsPool.webhookConfig.eventFailureDesc", "Failed call attempts (optional)")}</p>
                 </div>
               </div>
             </div>
@@ -551,24 +551,20 @@ export default function ElevenLabsPool() {
             <div className="p-4 rounded-md bg-muted space-y-3">
               <div className="flex items-start gap-3">
                 <Badge variant="outline" className="mt-0.5">1</Badge>
-                <p className="text-sm">{t("admin.elevenLabsPool.webhookConfig.step1", "Go to ElevenLabs Dashboard → Conversational AI → Your Agent → Settings → Webhooks")}</p>
+                <p className="text-sm">{t("admin.elevenLabsPool.webhookConfig.stepAuto", "Connecting a phone number (Incoming Connections) sets this up for you: the app selects the account's post-call webhook for this URL, or creates one and saves its secret on the API key.")}</p>
               </div>
               <div className="flex items-start gap-3">
                 <Badge variant="outline" className="mt-0.5">2</Badge>
-                <p className="text-sm">{t("admin.elevenLabsPool.webhookConfig.step2", "Click 'Add Webhook' and paste the Webhook URL above")}</p>
+                <p className="text-sm">{t("admin.elevenLabsPool.webhookConfig.stepManual", "To set it up yourself: ElevenLabs → Agents Platform → Settings → Post-call webhook → choose or create a webhook with this URL (HMAC authentication) and save.")}</p>
               </div>
               <div className="flex items-start gap-3">
                 <Badge variant="outline" className="mt-0.5">3</Badge>
-                <p className="text-sm">{t("admin.elevenLabsPool.webhookConfig.step3", "Select all three events: post_call_transcription, post_call_audio, call_initiation_failure")}</p>
-              </div>
-              <div className="flex items-start gap-3">
-                <Badge variant="outline" className="mt-0.5">4</Badge>
-                <p className="text-sm">{t("admin.elevenLabsPool.webhookConfig.step4", "Copy the webhook secret from your ElevenLabs agent and add it when creating each API Key below")}</p>
+                <p className="text-sm">{t("admin.elevenLabsPool.webhookConfig.stepSecret", "Copy that webhook's HMAC secret into the matching API key below: the key button on its card, or when adding the key.")}</p>
               </div>
               <div className="flex items-center gap-2 p-2 rounded-md bg-amber-500/10 border border-amber-500/20 mt-2">
                 <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
                 <p className="text-xs text-amber-700 dark:text-amber-300">
-                  Each API key requires its own unique webhook secret from the corresponding ElevenLabs account.
+                  {t("admin.elevenLabsPool.webhookConfig.secretNote", "Each ElevenLabs account has its own webhook secret; calls from an account whose secret doesn't match are rejected.")}
                 </p>
               </div>
             </div>
@@ -826,7 +822,7 @@ export default function ElevenLabsPool() {
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground mt-1">
-                Each API key requires its own webhook secret. Get it from your ElevenLabs agent settings → Webhook Secret.
+                The HMAC secret of this account's post-call webhook (ElevenLabs → Agents Platform → Settings → Post-call webhook). Leave the old one if unsure; you can change it later from the key's card.
               </p>
             </div>
           </div>

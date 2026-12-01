@@ -3275,14 +3275,8 @@
       "copyFailed": "Failed to copy to clipboard",
       "webhookConfig": {
         "title": "Webhook Configuration",
-        "description": "Configure webhooks in your ElevenLabs dashboard to sync call data automatically",
         "viewDocs": "View ElevenLabs Webhook Documentation",
         "webhookUrl": "Webhook URL",
-        "webhookUrlHint": "Add this URL in your ElevenLabs dashboard under Agent Settings → Webhooks",
-        "requiredEvents": "Required Events to Select",
-        "transcriptionDesc": "Conversation data & transcripts",
-        "audioDesc": "Call recording audio",
-        "failureDesc": "Failed call attempts",
         "webhookSecret": "Webhook Secret",
         "hmacSecretDesc": "Enter the HMAC secret from your ElevenLabs webhook settings for signature validation",
         "hmacPlaceholder": "Enter ElevenLabs HMAC secret",
@@ -3292,11 +3286,7 @@
         "hmacSaveFailed": "Failed to save webhook secret",
         "secretConfigured": "Secret configured",
         "notConfigured": "Not configured",
-        "setupSteps": "Setup Steps",
-        "step1": "Go to ElevenLabs Dashboard → Conversational AI → Your Agent → Settings → Webhooks",
-        "step2": "Click 'Add Webhook' and paste the Webhook URL above",
-        "step3": "Select all three events: post_call_transcription, post_call_audio, call_initiation_failure",
-        "step4": "Enter your webhook secret and save"
+        "setupSteps": "Setup Steps"
       }
     },
     "plans": {
