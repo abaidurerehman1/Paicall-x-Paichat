@@ -4718,6 +4718,20 @@
       "missingFieldsDesc": "Please fill in all required fields.",
       "copied": "Copied",
       "copiedDesc": "Secret copied to clipboard."
+    },
+    "testCall": {
+      "description": "Calls this number now with the campaign's agent and phone number, so you can hear it before starting.",
+      "phone": "Phone number",
+      "phoneHint": "With the country code, e.g. +1 for the USA.",
+      "start": "Call now"
+    },
+    "addContacts": {
+      "button": "Add contacts",
+      "description": "Upload a CSV file with a phone column (and optionally firstName, lastName, email). Numbers on your do-not-call list are skipped.",
+      "file": "CSV file",
+      "upload": "Upload",
+      "added": "Contacts added",
+      "failed": "The contacts could not be added"
     }
   },
   "incomingConnections": {

@@ -2,6 +2,7 @@ import { CampaignOutcomes } from "@/components/campaigns/CampaignOutcomes";
 import { CampaignDialing } from "@/components/campaigns/CampaignDialing";
 import { CampaignAnalytics } from "@/components/campaigns/CampaignAnalytics";
 import { CampaignVariants } from "@/components/campaigns/CampaignVariants";
+import { CampaignQuickActions } from "@/components/campaigns/CampaignQuickActions";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, useLocation } from "wouter";
 import { Card } from "@/components/ui/card";
@@ -575,6 +576,7 @@ export default function CampaignDetail() {
               {t("campaignDetail.actions.stopCampaign")}
             </Button>
           )}
+          <CampaignQuickActions campaignId={campaign.id} canAddContacts={campaign.status !== "completed"} />
           <Button variant="outline" onClick={handleExportCSV} data-testid="button-export">
             <Download className="h-4 w-4 mr-2" />
             {t("campaignDetail.actions.exportCSV")}
