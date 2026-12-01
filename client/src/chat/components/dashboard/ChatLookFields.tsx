@@ -7,6 +7,22 @@ import { Checkbox } from "@/chat/components/ui/checkbox";
 import { Input } from "@/chat/components/ui/input";
 import { Label } from "@/chat/components/ui/label";
 import { Slider } from "@/chat/components/ui/slider";
+import { useEffect, useState } from "react";
+
+/** The colour as typed text: only a full #rrggbb is passed on, so a half-typed code never reaches the save. */
+function HexInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  return (
+    <Input className="w-32 font-mono uppercase" value={text} maxLength={7} aria-label="Colour hex code" data-testid="input-chat-color-hex"
+      onChange={(e) => {
+        const v = e.target.value.trim();
+        setText(v);
+        if (/^#[0-9a-f]{6}$/i.test(v)) onChange(v.toLowerCase());
+      }}
+      onBlur={() => setText(value)} />
+  );
+}
 
 export interface ChatLook {
   welcomeMessage: string;
@@ -31,7 +47,11 @@ export function ChatAppearanceFields({ value, onChange, showPublic = true }: {
       </div>
       <div className="space-y-2">
         <Label>Primary color</Label>
-        <Input type="color" value={value.primaryColor} onChange={(e) => onChange({ primaryColor: e.target.value })} data-testid="input-chat-color" />
+        {/* A swatch plus the hex value, instead of a full-width colour bar. */}
+        <div className="flex items-center gap-2">
+          <Input type="color" className="h-10 w-14 shrink-0 cursor-pointer p-1" value={value.primaryColor} onChange={(e) => onChange({ primaryColor: e.target.value })} aria-label="Pick a colour" data-testid="input-chat-color" />
+          <HexInput value={value.primaryColor} onChange={(primaryColor) => onChange({ primaryColor })} />
+        </div>
       </div>
       {showPublic && (
         <label className="flex items-center gap-2 text-sm">

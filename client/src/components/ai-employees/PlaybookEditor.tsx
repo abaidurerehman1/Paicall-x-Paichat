@@ -121,6 +121,11 @@ export function PlaybookEditor({ value, onChange }: { value: Playbook; onChange:
       <Section title="Closing / call to action"><Textarea rows={2} value={p.closing ?? ""} onChange={(e) => set({ closing: e.target.value || null })} placeholder="Offer Tuesday or Thursday for a viewing" /></Section>
 
       <Section title="Escalation rules" hint="Transfer works on calls with a transfer number, and hands chats to your team.">
+        {p.escalations.some((e) => e.action === "transfer") && (
+          <p className="text-xs text-amber-600 dark:text-amber-400" data-testid="escalation-transfer-note">
+            A rule transfers calls: enter the number under Channels → Phone → "Transfer calls to" (only needed while the phone is on).
+          </p>
+        )}
         <div className="space-y-2" data-testid="playbook-escalations">
           {p.escalations.map((e, i) => (
             <div key={i} className="grid gap-2 rounded-md border p-2 sm:grid-cols-[1.2fr_1fr_1.2fr_auto] sm:items-center">

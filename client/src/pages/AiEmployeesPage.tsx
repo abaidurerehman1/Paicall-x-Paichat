@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { Bot, Briefcase, FileText, History, Globe, Loader2, Mail, MessageCircle, MessageSquare, Pencil, Phone, Plus, Smartphone, Trash2 } from "lucide-react";
+import { AlertTriangle, Bot, Briefcase, FileText, History, Globe, Loader2, Mail, MessageCircle, MessageSquare, Pencil, Phone, Plus, Smartphone, Trash2 } from "lucide-react";
 import PromptTemplatesLibrary from "@/components/PromptTemplatesLibrary";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  EMPLOYEE_CHANNEL_LABEL, EMPLOYEE_TOOL_LABEL, EMPLOYEE_TOOLS, isElevenLabsEngine,
+  EMPLOYEE_CHANNEL_LABEL, EMPLOYEE_CHANNELS, EMPLOYEE_TOOL_LABEL, EMPLOYEE_TOOLS, isElevenLabsEngine, transferNumberMissing, wantsCallTransfer,
   type ChannelSettings, type EmployeeChannel, type EmployeeTool, type PhoneCallSettings,
 } from "@shared/ai-employees";
 import { DEFAULT_WIDGET } from "@shared/chat-widget";
@@ -52,7 +52,9 @@ type Employee = {
 type Form = Omit<Employee, "id" | "origin" | "activeChannels" | "links" | "lastActivityAt">;
 
 const KEY = "/api/ai-employees";
-const ICON: Record<EmployeeChannel, typeof Phone> = { phone: Phone, web_chat: Globe, whatsapp: MessageCircle, sms: Smartphone, email: Mail, messenger: MessageSquare };
+const MESSAGING = ["whatsapp", "sms", "email", "messenger"] as const;
+type MessagingChannel = (typeof MESSAGING)[number];
+const ICON: Record<EmployeeChannel, typeof Phone> ={ phone: Phone, web_chat: Globe, whatsapp: MessageCircle, sms: Smartphone, email: Mail, messenger: MessageSquare };
 const EMPTY: Form = {
   name: "", role: null, department: null, objectives: null, instructions: "", tone: null, languages: ["en"], knowledgeIds: [], tools: [], status: "active", playbook: EMPTY_PLAYBOOK,
   channels: {
@@ -300,10 +302,26 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
     ...(p.voiceEnabled !== undefined ? { voiceEnabled: p.voiceEnabled } : {}),
   });
 
+  // The playbook that is saved: none when its switch is off (rules hidden from view must not block or change the save).
+  const playbook = showPlaybook ? cleanPlaybook(f.playbook) : EMPTY_PLAYBOOK;
+  const transferShown = f.channels.phone.enabled && !isFlow && wantsCallTransfer({ tools: f.tools, playbook });
+  const transferMissing = transferNumberMissing({ tools: f.tools, playbook, channels: f.channels });
+  const { data: connRaw } = useQuery<{ data: Record<MessagingChannel, boolean> }>({ queryKey: [`${KEY}/connections`], staleTime: 30_000 });
+  const connected = (c: MessagingChannel) => connRaw?.data?.[c] ?? true; // unknown yet: don't flag it
+  // What stops the save, shown above the button (the API checks the same and more).
+  const blockers = [
+    !f.name.trim() && "Give the employee a name",
+    !f.instructions.trim() && !f.objectives?.trim() && !f.role?.trim() && !playbook.objective && !playbook.questions.length && "Write the instructions, or fill in the playbook",
+    !employee && !EMPLOYEE_CHANNELS.some((c) => f.channels[c].enabled) && "Switch on at least one channel",
+    transferMissing,
+    ...MESSAGING.filter((c) => f.channels[c].enabled && !(employee?.channels[c].enabled) && !connected(c))
+      .map((c) => `${EMPLOYEE_CHANNEL_LABEL[c]} isn't connected yet: connect it in Settings → Messaging, or switch it off`),
+  ].filter(Boolean) as string[];
+
   const save = useMutation({
     mutationFn: async () => {
       const body = {
-        ...f, playbook: cleanPlaybook(f.playbook),
+        ...f, playbook,
         channels: { ...f.channels, phone: { ...f.channels.phone, call: callToSave(f.channels.phone, f.languages, followLanguages) } },
       };
       return (await apiRequest(employee ? "PATCH" : "POST", employee ? `${KEY}/${employee.id}` : KEY, body)).json() as Promise<{ data: Employee }>;
@@ -327,40 +345,41 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92vh] max-w-3xl overflow-y-auto" data-testid="employee-dialog">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[92vh] max-w-3xl flex-col gap-0 overflow-hidden p-0" data-testid="employee-dialog">
+        <DialogHeader className="border-b px-6 pb-4 pt-6">
           <DialogTitle>{employee ? `Edit ${employee.name}` : "New AI employee"}</DialogTitle>
           <DialogDescription>Instructions, knowledge and tools apply to every channel this employee works on.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-5 text-sm">
-          <section className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1"><Label>Name</Label><Input value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="Sara" data-testid="input-employee-name" /></div>
-            <div className="space-y-1"><Label>Role</Label><Input value={f.role ?? ""} onChange={(e) => set({ role: e.target.value || null })} placeholder="Leasing consultant" data-testid="input-employee-role" /></div>
-            <div className="space-y-1"><Label>Department</Label><Input value={f.department ?? ""} onChange={(e) => set({ department: e.target.value || null })} placeholder="Sales" /></div>
-            <div className="space-y-1"><Label>Tone</Label><Input value={f.tone ?? ""} onChange={(e) => set({ tone: e.target.value || null })} placeholder="Warm and concise" /></div>
-            <div className="space-y-1 sm:col-span-2"><Label>Languages (codes, e.g. en, ar)</Label>
-              <Input value={languagesText} onChange={(e) => typeLanguages(e.target.value)} placeholder="en, ar" data-testid="input-employee-languages" />
-              <p className="text-xs text-muted-foreground">The languages it replies in. Calls use the first one, unless you pick another in the phone's Language section.</p></div>
-            <div className="space-y-1 sm:col-span-2"><Label>Objectives</Label><Textarea rows={2} value={f.objectives ?? ""} onChange={(e) => set({ objectives: e.target.value || null })} placeholder="Qualify enquiries and book viewings" /></div>
-            <div className="space-y-1 sm:col-span-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label htmlFor="employee-instructions">Instructions (the prompt for phone and chat)</Label>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setShowTemplates((v) => !v)} data-testid="button-employee-templates">
-                  <FileText className="mr-1 h-4 w-4" />{showTemplates ? "Hide prompt templates" : "Use a prompt template"}
-                </Button>
-              </div>
-              {showTemplates && (
-                <div className="rounded-md border p-3" data-testid="employee-templates">
-                  <PromptTemplatesLibrary mode="select" onSelectTemplate={applyTemplate} />
+        <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5 text-sm [scrollbar-color:hsl(var(--muted-foreground)/0.4)_transparent] [scrollbar-width:thin]">
+          <FormSection title="Profile" hint="Who the employee is. Used on every channel.">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1"><Label htmlFor="employee-name">Name</Label><Input id="employee-name" value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="Sara" data-testid="input-employee-name" /></div>
+              <div className="space-y-1"><Label htmlFor="employee-role">Role</Label><Input id="employee-role" value={f.role ?? ""} onChange={(e) => set({ role: e.target.value || null })} placeholder="Leasing consultant" data-testid="input-employee-role" /></div>
+              <div className="space-y-1"><Label htmlFor="employee-department">Department</Label><Input id="employee-department" value={f.department ?? ""} onChange={(e) => set({ department: e.target.value || null })} placeholder="Sales" /></div>
+              <div className="space-y-1"><Label htmlFor="employee-tone">Tone</Label><Input id="employee-tone" value={f.tone ?? ""} onChange={(e) => set({ tone: e.target.value || null })} placeholder="Warm and concise" /></div>
+              <div className="space-y-1 sm:col-span-2"><Label htmlFor="employee-languages">Languages (codes, e.g. en, ar)</Label>
+                <Input id="employee-languages" value={languagesText} onChange={(e) => typeLanguages(e.target.value)} placeholder="en, ar" data-testid="input-employee-languages" />
+                <p className="text-xs text-muted-foreground">The languages it replies in. Calls use the first one, unless you pick another in the phone's Language & AI tab.</p></div>
+              <div className="space-y-1 sm:col-span-2"><Label htmlFor="employee-objectives">Objectives</Label><Textarea id="employee-objectives" rows={2} value={f.objectives ?? ""} onChange={(e) => set({ objectives: e.target.value || null })} placeholder="Qualify enquiries and book viewings" /></div>
+              <div className="space-y-1 sm:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="employee-instructions">Instructions (the prompt for phone and chat)</Label>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setShowTemplates((v) => !v)} data-testid="button-employee-templates">
+                    <FileText className="mr-1 h-4 w-4" />{showTemplates ? "Hide prompt templates" : "Use a prompt template"}
+                  </Button>
                 </div>
-              )}
-              <Textarea id="employee-instructions" rows={8} value={f.instructions} onChange={(e) => set({ instructions: e.target.value })} placeholder="How to greet, what to ask, what never to promise…" data-testid="input-employee-instructions" />
-              <p className="text-xs text-muted-foreground">Written to the phone agent and the chatbot, together with the role, objectives, tone, languages and playbook.</p>
+                {showTemplates && (
+                  <div className="rounded-md border p-3" data-testid="employee-templates">
+                    <PromptTemplatesLibrary mode="select" onSelectTemplate={applyTemplate} />
+                  </div>
+                )}
+                <Textarea id="employee-instructions" rows={8} value={f.instructions} onChange={(e) => set({ instructions: e.target.value })} placeholder="How to greet, what to ask, what never to promise…" data-testid="input-employee-instructions" />
+                <p className="text-xs text-muted-foreground">Written to the phone agent and the chatbot, together with the role, objectives, tone, languages and playbook.</p>
+              </div>
             </div>
-          </section>
+          </FormSection>
 
-          <section className="space-y-2">
-            <div className="font-medium">Knowledge</div>
+          <FormSection title="Knowledge" hint="The same documents answer on every channel, calls included.">
             {!kb.length ? <p className="text-xs text-muted-foreground">Add documents in the <Link href="/app/knowledge" className="underline">Knowledge library</Link> first.</p> : (
               <div className="grid max-h-40 gap-1 overflow-y-auto rounded-md border p-2 sm:grid-cols-2" data-testid="employee-knowledge">
                 {kb.map((k) => (
@@ -371,18 +390,20 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
                 ))}
               </div>
             )}
-            <p className="text-xs text-muted-foreground">The same documents answer on every channel, calls included. Manage them in <Link href="/app/knowledge" className="underline">Knowledge library</Link>.</p>
-          </section>
+            <p className="text-xs text-muted-foreground">Manage them in the <Link href="/app/knowledge" className="underline">Knowledge library</Link>.</p>
+          </FormSection>
 
-          <section className="space-y-2">
-            <label className="flex items-center gap-2 font-medium">
-              <Switch checked={showPlaybook} onCheckedChange={setShowPlaybook} data-testid="switch-playbook" />Playbook (questions, objections, escalation): build the agent without writing a prompt
+          <FormSection title="Playbook" hint="Questions, objections and escalation rules: build the agent without writing a prompt.">
+            <label className="flex items-center gap-2">
+              <Switch checked={showPlaybook} onCheckedChange={setShowPlaybook} data-testid="switch-playbook" />Use a playbook
             </label>
-            {showPlaybook && <PlaybookEditor value={f.playbook} onChange={(playbook) => set({ playbook })} />}
-          </section>
+            {!showPlaybook && !isEmptyPlaybook(f.playbook) && (
+              <p className="text-xs text-amber-600 dark:text-amber-400" data-testid="playbook-off-note">The playbook is off: it is removed from this employee when you save. Switch it back on to keep it.</p>
+            )}
+            {showPlaybook && <PlaybookEditor value={f.playbook} onChange={(p) => set({ playbook: p })} />}
+          </FormSection>
 
-          <section className="space-y-2">
-            <div className="font-medium">Tools</div>
+          <FormSection title="Tools" hint="What the employee may do, on every channel.">
             <div className="grid gap-1 sm:grid-cols-2" data-testid="employee-tools">
               {EMPLOYEE_TOOLS.map((t) => (
                 <label key={t} className="flex items-center gap-2">
@@ -391,21 +412,31 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
                 </label>
               ))}
             </div>
-          </section>
+          </FormSection>
 
-          <section className="space-y-3">
-            <div className="font-medium">Channels</div>
+          <FormSection title="Channels" hint="Where the employee answers.">
             <div className="space-y-3 rounded-md border p-3" data-testid="channel-phone">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex items-center gap-2"><Switch checked={f.channels.phone.enabled} onCheckedChange={(v) => setCh("phone", { enabled: v })} data-testid="switch-channel-phone" /><Phone className="h-4 w-4" />Phone</label>
+                <label className="flex items-center gap-2 font-medium"><Switch checked={f.channels.phone.enabled} onCheckedChange={(v) => setCh("phone", { enabled: v })} data-testid="switch-channel-phone" /><Phone className="h-4 w-4" />Phone</label>
                 {employee?.links.agentId && !isFlow && (
                   <Button size="sm" variant="ghost" asChild><Link href={`/app/agents/${employee.links.agentId}/sandbox`}>Test in sandbox</Link></Button>
                 )}
               </div>
               {f.channels.phone.enabled && !isFlow && (
                 <p className="text-xs text-muted-foreground" data-testid="phone-shared-note">
-                  Prompt: the Instructions above · Booking and transfer: the Tools above · Always an incoming agent (flow agents are made on the Agents page).
+                  Uses the Instructions, Tools and Playbook above. Always an incoming agent (flow agents are made on the Agents page).
                 </p>
+              )}
+              {transferShown && (
+                <div className={`space-y-1 rounded-md border p-3 ${transferMissing ? "border-destructive/60 bg-destructive/5" : ""}`} data-testid="transfer-number-box">
+                  <Label htmlFor="employee-transfer">Transfer calls to</Label>
+                  <Input id="employee-transfer" type="tel" inputMode="tel" value={f.channels.phone.transferNumber ?? ""}
+                    onChange={(e) => setCh("phone", { transferNumber: e.target.value || null })} placeholder="+12025550123"
+                    aria-invalid={Boolean(transferMissing)} data-testid="input-transfer-number" />
+                  <p className={`text-xs ${transferMissing ? "text-destructive" : "text-muted-foreground"}`}>
+                    {f.tools.includes("transfer_call") ? "Needed by the \"Transfer calls\" tool." : "Needed by a playbook escalation rule that transfers calls."} International format, with the country code.
+                  </p>
+                </div>
               )}
               {f.channels.phone.enabled && !isFlow && (
                 <Tabs defaultValue="voice" className="w-full" data-testid="phone-settings">
@@ -428,13 +459,7 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
                     <FirstMessageField value={callValue} onChange={setCall} id="employee-first-message" />
                   </TabsContent>
                   <TabsContent value="actions" className="space-y-4 pt-2">
-                    <p className="text-xs text-muted-foreground">Booking appointments and transferring calls are set with the Tools above, for every channel.</p>
-                    {f.tools.includes("transfer_call") && (
-                      <div className="space-y-1">
-                        <Label htmlFor="employee-transfer">Transfer calls to</Label>
-                        <Input id="employee-transfer" value={f.channels.phone.transferNumber ?? ""} onChange={(e) => setCh("phone", { transferNumber: e.target.value || null })} placeholder="+971…" data-testid="input-transfer-number" />
-                      </div>
-                    )}
+                    <p className="text-xs text-muted-foreground">Booking and call transfer are set with the Tools above (and transfer also by the playbook's escalation rules).</p>
                     <CallActionsSection value={callValue} onChange={setCall} opts={callOpts} include={{ transfer: false, booking: false }} />
                   </TabsContent>
                   <TabsContent value="number" className="pt-2">
@@ -446,7 +471,7 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
             </div>
             <div className="space-y-3 rounded-md border p-3" data-testid="channel-web_chat">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex items-center gap-2"><Switch checked={web.enabled} onCheckedChange={(v) => setCh("web_chat", { enabled: v })} data-testid="switch-channel-web_chat" /><Globe className="h-4 w-4" />Website chat</label>
+                <label className="flex items-center gap-2 font-medium"><Switch checked={web.enabled} onCheckedChange={(v) => setCh("web_chat", { enabled: v })} data-testid="switch-channel-web_chat" /><Globe className="h-4 w-4" />Website chat</label>
                 {employee?.links.chatbotId && (
                   <Button size="sm" variant="ghost" asChild><Link href="/app/chat/chatbots" data-testid="link-chat-embed">Embed code & sharing</Link></Button>
                 )}
@@ -472,35 +497,67 @@ function EmployeeDialog({ employee, onClose }: { employee: Employee | null; onCl
               )}
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
-              {(["whatsapp", "sms", "email", "messenger"] as const).map((c) => {
+              {MESSAGING.map((c) => {
                 const I = ICON[c];
                 const owner = answeredBy(c);
+                const on = f.channels[c].enabled;
+                const notConnected = !connected(c);
                 return (
-                  <label key={c} className="flex flex-col gap-1 rounded-md border p-3" data-testid={`channel-${c}`}>
-                    <span className="flex items-center gap-2">
-                      <Switch checked={f.channels[c].enabled} onCheckedChange={(v) => setCh(c, { enabled: v })} data-testid={`switch-channel-${c}`} /><I className="h-4 w-4" />{EMPLOYEE_CHANNEL_LABEL[c]}
-                    </span>
-                    {owner && (
-                      <span className="text-xs text-muted-foreground" data-testid={`channel-owner-${c}`}>
-                        {f.channels[c].enabled ? `Answers together with ${owner}` : `Answered by ${owner}`}
+                  <div key={c} className={`flex flex-col gap-1 rounded-md border p-3 ${on && notConnected ? "border-destructive/60" : ""}`} data-testid={`channel-${c}`}>
+                    <label className="flex items-center gap-2 font-medium">
+                      <Switch checked={on} onCheckedChange={(v) => setCh(c, { enabled: v })} data-testid={`switch-channel-${c}`} /><I className="h-4 w-4" />{EMPLOYEE_CHANNEL_LABEL[c]}
+                      {notConnected && <Badge variant="outline" className="ml-auto text-[10px] font-normal" data-testid={`channel-unconnected-${c}`}>Not connected</Badge>}
+                    </label>
+                    {notConnected && (
+                      <span className="text-xs text-muted-foreground">
+                        {c === "sms" ? <>Add a number in <Link href="/app/phone-numbers" className="underline">Phone numbers</Link> first.</>
+                          : <>Connect it in <Link href="/app/settings?tab=messaging" className="underline">Settings → Messaging</Link> first.</>}
                       </span>
                     )}
-                  </label>
+                    {owner && (
+                      <span className="text-xs text-muted-foreground" data-testid={`channel-owner-${c}`}>
+                        {on ? `Answers together with ${owner}` : `Answered by ${owner}`}
+                      </span>
+                    )}
+                  </div>
                 );
               })}
             </div>
-            <p className="text-xs text-muted-foreground">WhatsApp, SMS, email and Messenger answer with this employee's chat brain; the channel must be connected in Settings → Messaging. An employee answers a channel only when it is on here; when several have it on, each conversation goes to the one whose role and documents fit it.</p>
-          </section>
-          <label className="flex items-center gap-2"><Switch checked={f.status === "active"} onCheckedChange={(v) => set({ status: v ? "active" : "paused" })} />Active</label>
+            <p className="text-xs text-muted-foreground">WhatsApp, SMS, email and Messenger answer with this employee's chat brain. When several employees have a channel on, each conversation goes to the one whose role and documents fit it.</p>
+          </FormSection>
+
+          <label className="flex items-center gap-2 font-medium"><Switch checked={f.status === "active"} onCheckedChange={(v) => set({ status: v ? "active" : "paused" })} data-testid="switch-employee-active" />Active</label>
+          {f.status === "paused" && <p className="-mt-4 text-xs text-muted-foreground">Paused: no channel answers. The channel switches are kept for when you turn it back on.</p>}
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={() => save.mutate()} disabled={save.isPending || !f.name.trim()} data-testid="button-save-employee">
-            {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{employee ? "Save on every channel" : "Create employee"}
-          </Button>
-        </DialogFooter>
+        <div className="space-y-3 border-t bg-background px-6 py-4">
+          {blockers.length > 0 && (
+            <div className="flex gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs" role="alert" data-testid="employee-blockers">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <ul className="space-y-1">{blockers.map((b) => <li key={b}>{b}</li>)}</ul>
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={onClose}>Cancel</Button>
+            <Button onClick={() => save.mutate()} disabled={save.isPending || blockers.length > 0} data-testid="button-save-employee">
+              {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{employee ? "Save on every channel" : "Create employee"}
+            </Button>
+          </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A titled block of the employee form. */
+function FormSection({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <div>
+        <h3 className="text-sm font-semibold">{title}</h3>
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      </div>
+      {children}
+    </section>
   );
 }
 
