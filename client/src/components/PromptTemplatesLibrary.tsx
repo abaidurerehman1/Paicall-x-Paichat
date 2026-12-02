@@ -548,7 +548,8 @@ export default function PromptTemplatesLibrary({ onSelectTemplate, mode = "brows
 
       {/* Variable Input Dialog */}
       <Dialog open={variableDialogOpen} onOpenChange={setVariableDialogOpen}>
-        <DialogContent className="max-w-md">
+        {/* Never taller than the screen: the title and buttons stay put, the variables scroll. */}
+        <DialogContent className="max-w-md max-h-[90vh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Sparkles className="h-5 w-5 text-primary" />
@@ -559,7 +560,7 @@ export default function PromptTemplatesLibrary({ onSelectTemplate, mode = "brows
             </DialogDescription>
           </DialogHeader>
           {selectedTemplate && selectedTemplate.variables && (
-            <div className="space-y-4 py-4">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-1 py-4" data-testid="variables-list">
               {selectedTemplate.variables.map((variable) => (
                 <div key={variable} className="space-y-2">
                   <Label htmlFor={`var-${variable}`} className="font-mono text-sm font-medium">
