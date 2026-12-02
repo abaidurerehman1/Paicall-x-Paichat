@@ -228,7 +228,7 @@ export default function EmailSendingPage() {
   const o = data?.data;
   return (
     <div className="space-y-6">
-      <PageHeader title="Email sending" description="Send marketing email from your own domain, kept apart from system email." icon={Mail} />
+      <PageHeader title="Email setup" description="Send marketing email from your own domain, kept apart from system email." icon={Mail} />
       {isLoading ? <div className="py-10 flex justify-center"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div> : (
         <>
           {o && !o.providerConfigured && (

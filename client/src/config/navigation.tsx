@@ -210,7 +210,7 @@ export const NAV_GROUPS: NavGroup[] = [
       item("integrations", "nav.integrations", "Integrations", "/app/integrations", Plug),
       item("phone-numbers", "nav.phoneNumbers", "Phone Numbers", "/app/phone-numbers", Phone),
       item("calling-compliance", "nav.callingCompliance", "Calling Compliance", "/app/calling-compliance", PhoneOff),
-      item("email-sending", "nav.emailSending", "Email Sending", "/app/email-sending", Mail),
+      item("email-sending", "nav.emailSending", "Email Setup", "/app/email-sending", Mail),
       item("messaging-consent", "nav.messagingConsent", "Unsubscribes & Consent", "/app/messaging-consent", UserX),
       item("incoming-connections", "nav.incomingConnections", "Incoming Connections", "/app/incoming-connections", LinkIcon),
       item("chat-api-keys", "nav.chatApiKeys", "Chat API Keys", "/app/chat/api-keys", KeyRound),
