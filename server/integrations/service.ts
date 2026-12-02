@@ -594,12 +594,13 @@ function connRowOut(c: ConnRow) {
 
 export async function listForUser(userId: string) {
   // Two queries in all: the owner's connections and every provider's admin settings.
-  const [{ rows }, settings] = await Promise.all([
+  const [{ rows }, settings, warnings] = await Promise.all([
     utcQuery(pool,
       `SELECT * FROM integration_connections WHERE user_id = $1 AND status <> 'disconnected' ORDER BY connected_at`,
       [userId],
     ),
     providerSettingsRows(),
+    providerWarnings(userId),
   ]);
   return listProviders().map((p) => {
     const creds = credentialsFrom(p, settings.get(p.id) ?? null);
@@ -613,8 +614,20 @@ export async function listForUser(userId: string) {
       instructions: p.credentials?.instructions ?? p.browserSession?.instructions ?? null,
       available: creds.enabled && creds.configured,
       connections: rows.filter((r) => r.provider === p.id).map(connRowOut),
+      warning: warnings[p.id] ?? null,
     };
   });
+}
+
+/** Notes shown on provider cards (an Instagram account connected through both Meta connections). Never blocks the list. */
+async function providerWarnings(userId: string): Promise<Record<string, string>> {
+  try {
+    const { instagramConnectedTwice, connectedTwiceWarnings } = await import("../instagram/overlap");
+    return connectedTwiceWarnings(await instagramConnectedTwice(userId));
+  } catch (e: any) {
+    console.warn("[Integrations] provider warnings not read:", e?.message ?? e);
+    return {};
+  }
 }
 
 async function ownedConn(userId: string, id: string): Promise<ConnRow> {

@@ -55,8 +55,8 @@ export function InstagramDirect() {
     <div className="space-y-3 rounded-md border p-3 text-sm" data-testid="instagram-direct">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="font-medium">Instagram</p>
-          <p className="text-xs text-muted-foreground">Log in with Instagram (or Facebook): no Facebook Page or linking needed. Needs a professional (Business or Creator) account; Meta asks for a business portfolio and lets you create one.</p>
+          <p className="font-medium">Instagram only</p>
+          <p className="text-xs text-muted-foreground">For an Instagram account without a Facebook Page: log in with Instagram (or Facebook), no Page or linking needed. Needs a professional (Business or Creator) account; Meta asks for a business portfolio and lets you create one. If your Instagram is linked to your Facebook Page, connect it through Facebook &amp; Instagram instead, not both.</p>
         </div>
         {available ? (
           <Button size="sm" variant={accounts.length ? "outline" : "default"} onClick={() => connect.mutate()} disabled={connect.isPending} data-testid="button-instagram-connect">

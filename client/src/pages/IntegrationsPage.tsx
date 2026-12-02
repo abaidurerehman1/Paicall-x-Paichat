@@ -35,6 +35,8 @@ type CredentialField = { key: string; label: string; secret: boolean; placeholde
 type Provider = {
   id: string; name: string; description: string; category: string; available: boolean; connections: Conn[];
   auth?: "oauth" | "credentials" | "browser"; credentialFields?: CredentialField[]; instructions?: string | null;
+  /** A note about this provider for this account (e.g. an Instagram account connected through two providers). */
+  warning?: string | null;
 };
 type Log = { id: string; level: string; event: string; message: string; createdAt: string };
 
@@ -114,6 +116,11 @@ export default function IntegrationsPage() {
                     <Badge variant="outline" className={p.category === "pms" || p.category === "crm" ? "uppercase" : "capitalize"}>{p.category}</Badge>
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">{p.description}</p>
+                  {p.warning && (
+                    <p className="mt-2 flex items-start gap-1.5 text-sm text-amber-600 dark:text-amber-400" data-testid={`text-integration-warning-${p.id}`}>
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{p.warning}
+                    </p>
+                  )}
                 </div>
                 <Button
                   onClick={() => startConnect(p)}

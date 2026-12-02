@@ -22,7 +22,7 @@ const v = graphVersion();
 export const metaLeadAds: IntegrationProvider = {
   id: "meta_lead_ads",
   name: "Facebook & Instagram",
-  description: "Lead ads arrive in the CRM in real time; Messenger and Instagram DMs are answered by your AI in the Inbox.",
+  description: "Recommended if you have a Facebook Page. Lead ads arrive in the CRM in real time; Messenger and the Page's Instagram DMs are answered by your AI in the Inbox.",
   category: "ads",
   setupHint: "Meta app → Facebook Login redirect URI + Page webhook (leadgen) → META_APP_ID / META_APP_SECRET.",
   oauth: {

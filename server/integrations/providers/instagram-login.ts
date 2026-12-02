@@ -36,8 +36,8 @@ const ACCOUNTS_EVERY_MS = 30 * 60_000;
 
 export const instagramLogin: IntegrationProvider = {
   id: "instagram_login",
-  name: "Instagram",
-  description: "Instagram DMs answered by your AI in the Inbox. Connect with Instagram: no Facebook Page needed.",
+  name: "Instagram only",
+  description: "For an Instagram account without a Facebook Page: its DMs are answered by your AI in the Inbox. If your Instagram is linked to your Page, use Facebook & Instagram instead.",
   category: "other",
   setupHint: "Meta app → Manage messaging & content on Instagram → API setup with Unified login: configuration (system-user token) → META_INSTAGRAM_CONFIG_ID; webhook field `messages`.",
   returnPath: "/app/settings?tab=messaging",
