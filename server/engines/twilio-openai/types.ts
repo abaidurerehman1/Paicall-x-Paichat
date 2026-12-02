@@ -96,6 +96,10 @@ export interface VADSettings {
   prefixPaddingMs?: number;
   silenceDurationMs?: number;
   eagerness?: "low" | "medium" | "high" | "auto";
+  /** How long a caller's sound must last before it interrupts the agent (default 500 ms). */
+  bargeInConfirmMs?: number;
+  /** OpenAI's input noise reduction: "near_field" (phone held to the ear, default), "far_field" or "off". */
+  noiseReduction?: "near_field" | "far_field" | "off";
 }
 
 export interface AgentConfig {
@@ -219,6 +223,8 @@ export interface AudioBridgeSession {
   firstMessageSent: boolean;
   twilioStreamReady: boolean;
   lastUserSpeechTime: number;
+  /** Decides when the caller's sound really interrupts the agent (see barge-in.ts); created on first speech. */
+  bargeIn?: import("../../calling/barge-in").BargeInGate;
   /** True once the callee's media path is confirmed carrying audio. */
   inboundAudioDetected: boolean;
   /** Total inbound media frames seen, for dead-line diagnostics. */

@@ -12,6 +12,7 @@
  */
 
 import { pronunciationInstruction } from "@shared/voice";
+import { BargeInGate, DEFAULT_BARGE_IN_CONFIRM_MS } from "../../../calling/barge-in";
 import { firstWords } from "../../../calling/greeting";
 import WebSocket from "ws";
 import * as plivo from "plivo";
@@ -90,6 +91,8 @@ export interface AudioBridgeSession {
   onEndCallback: (() => void) | null;
   inputAudioBuffer: Buffer[];
   lastUserSpeechTime: number;
+  /** Decides when the caller's sound really interrupts the agent (calling/barge-in.ts); created on first speech. */
+  bargeIn?: BargeInGate;
   fromNumber?: string;
   toNumber?: string;
   plivoCredentialId?: string;
@@ -330,14 +333,19 @@ export class AudioBridgeService {
           type: "semantic_vad",
           eagerness: vadEagerness,
           create_response: true,
-          interrupt_response: true,
+          interrupt_response: false,
         }
       : {
           type: "server_vad",
           threshold: vadThreshold,
           prefix_padding_ms: vadPrefixPaddingMs,
           silence_duration_ms: vadSilenceDurationMs,
+          create_response: true,
+          interrupt_response: false,
         };
+    // The bridge stops the agent once a sound has lasted long enough to be speech (BargeInGate), not OpenAI on every
+    // sound; line noise is filtered before the detector hears it.
+    const noiseReduction = vadSettings.noiseReduction ?? "near_field";
 
     // Append mandatory function calling requirements to system prompt
     const functionCallingRequirements = `
@@ -362,6 +370,7 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
             format: { type: "audio/pcm", rate: 24000 },
             transcription: { model: "whisper-1" },
             turn_detection: turnDetection,
+            ...(noiseReduction !== "off" ? { noise_reduction: { type: noiseReduction } } : {}),
           },
           output: {
             format: { type: "audio/pcm", rate: 24000 },
@@ -601,14 +610,17 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
 
         case "input_audio_buffer.speech_started":
           session.lastUserSpeechTime = Date.now();
-          logger.info("User started speaking (barge-in detected)", undefined, "AudioBridge");
-          // CRITICAL: Immediately cancel current response and clear audio buffer
-          // This prevents the "rushing through" behavior when user interrupts
-          this.handleBargeIn(session);
+          // Interrupts the agent only if the sound goes on long enough to be speech (calling/barge-in.ts).
+          session.bargeIn ??= new BargeInGate(
+            session.agentConfig.vadSettings?.bargeInConfirmMs ?? DEFAULT_BARGE_IN_CONFIRM_MS,
+            () => this.handleBargeIn(session),
+          );
+          session.bargeIn.speechStarted();
+          logger.info("User started speaking", undefined, "AudioBridge");
           break;
 
         case "input_audio_buffer.speech_stopped":
-          logger.info("User stopped speaking", undefined, "AudioBridge");
+          logger.info(session.bargeIn?.speechStopped() ? "Short sound ignored (not an interruption)" : "User stopped speaking", undefined, "AudioBridge");
           break;
 
         case "response.function_call_arguments.done":
@@ -1236,6 +1248,7 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
     }
 
     logger.info(`Ending session for ${callUuid}`, undefined, "AudioBridge");
+    session.bargeIn?.cancel();
     liveHub.unregister(callUuid);
 
     session.status = "disconnected";

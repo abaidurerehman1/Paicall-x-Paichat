@@ -13,6 +13,7 @@
  */
 
 import { pronunciationInstruction } from "@shared/voice";
+import { BargeInGate, DEFAULT_BARGE_IN_CONFIRM_MS } from "../../../calling/barge-in";
 import { firstWords } from "../../../calling/greeting";
 import WebSocket from "ws";
 import axios from "axios";
@@ -322,19 +323,25 @@ export class TwilioOpenAIAudioBridge {
 
     console.log(`[TwilioOpenAI Bridge] VAD settings: type=${vadType}, threshold=${vadThreshold}, prefix=${vadPrefixPaddingMs}ms, silence=${vadSilenceDurationMs}ms`);
 
+    // OpenAI doesn't stop the agent by itself on every sound (interrupt_response: false): the bridge does, once the
+    // sound has lasted long enough to be speech (BargeInGate). A cough or line noise no longer cuts the agent off.
     const turnDetection = vadType === "semantic_vad"
       ? {
           type: "semantic_vad",
           eagerness: vadEagerness,
           create_response: true,
-          interrupt_response: true,
+          interrupt_response: false,
         }
       : {
           type: "server_vad",
           threshold: vadThreshold,
           prefix_padding_ms: vadPrefixPaddingMs,
           silence_duration_ms: vadSilenceDurationMs,
+          create_response: true,
+          interrupt_response: false,
         };
+    // Filters line noise before the detector hears it (a phone is held to the ear: near field).
+    const noiseReduction = vadSettings.noiseReduction ?? "near_field";
 
     // Append mandatory function calling requirements to system prompt
     const functionCallingRequirements = `
@@ -364,6 +371,7 @@ BACKGROUND NOISE HANDLING:
             format: { type: "audio/pcmu" },
             transcription: { model: "whisper-1" },
             turn_detection: turnDetection,
+            ...(noiseReduction !== "off" ? { noise_reduction: { type: noiseReduction } } : {}),
           },
           output: {
             format: { type: "audio/pcmu" },
@@ -539,14 +547,21 @@ BACKGROUND NOISE HANDLING:
 
         case "input_audio_buffer.speech_started":
           session.lastUserSpeechTime = Date.now();
-          console.log(`[TwilioOpenAI Bridge] User started speaking (barge-in detected)`);
-          // CRITICAL: Immediately cancel current response and clear audio buffer
-          // This prevents the "rushing through" behavior when user interrupts
-          this.handleBargeIn(session);
+          // Interrupts the agent only if the sound goes on long enough to be speech (see barge-in.ts).
+          session.bargeIn ??= new BargeInGate(
+            session.agentConfig.vadSettings?.bargeInConfirmMs ?? DEFAULT_BARGE_IN_CONFIRM_MS,
+            () => this.handleBargeIn(session),
+          );
+          session.bargeIn.speechStarted();
+          console.log(`[TwilioOpenAI Bridge] User started speaking`);
           break;
 
         case "input_audio_buffer.speech_stopped":
-          console.log(`[TwilioOpenAI Bridge] User stopped speaking`);
+          if (session.bargeIn?.speechStopped()) {
+            console.log(`[TwilioOpenAI Bridge] Short sound ignored (not an interruption) for ${callSid}`);
+          } else {
+            console.log(`[TwilioOpenAI Bridge] User stopped speaking`);
+          }
           break;
 
         case "response.function_call_arguments.done":
@@ -1199,6 +1214,7 @@ BACKGROUND NOISE HANDLING:
     }
 
     console.log(`[TwilioOpenAI Bridge] Ending session for ${callSid}`);
+    session.bargeIn?.cancel();
     liveHub.unregister(callSid);
     
     // Remove connection from the pool manager
