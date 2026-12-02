@@ -25,6 +25,9 @@ export interface StepRow {
 
 const CHANNEL: Record<string, string> = { email: "email", sms: "sms", whatsapp: "whatsapp", call: "call" };
 
+/** Why a step's sends were refused before any message existed (e.g. WhatsApp rejecting the template). */
+export interface StepFailure { key: string; label: string; count: number; reason: string }
+
 export async function campaignReport(userId: string, campaign: { automation_id: string | null; steps: CampaignStep[]; enrolled: number }) {
   const steps = campaign.steps;
   const empty = (s: CampaignStep, i: number): StepRow => ({
@@ -35,7 +38,7 @@ export async function campaignReport(userId: string, campaign: { automation_id: 
   const rows = steps.map(empty);
   const byKey = new Map(rows.map((r) => [r.key, r]));
   const A = campaign.automation_id;
-  if (!A) return { steps: rows, channels: totals(rows), people: { enrolled: campaign.enrolled, active: 0, finished: 0, exited: {} }, attributed: { appointments: 0, deals: 0, dealValue: 0 } };
+  if (!A) return { steps: rows, channels: totals(rows), people: { enrolled: campaign.enrolled, active: 0, finished: 0, exited: {} }, attributed: { appointments: 0, deals: 0, dealValue: 0 }, failures: [] as StepFailure[] };
 
   // Messages and their delivery state.
   const { rows: sent } = await utcQuery(pool, 
@@ -55,6 +58,21 @@ export async function campaignReport(userId: string, campaign: { automation_id: 
     const r = byKey.get(s.node);
     if (!r) continue;
     r.sent += s.sent; r.delivered += s.delivered; r.read += s.read; r.bounced += s.bounced; r.complained += s.complained; r.failed += s.failed;
+  }
+  // Sends refused outright (no message was created: e.g. WhatsApp rejecting the template, number not connected)
+  // only show in the step results. They count as failed, with the latest reason, so a run with nothing sent
+  // doesn't read as "0 failed".
+  const { rows: refused } = await utcQuery(pool,
+    `SELECT s.node_id AS node, count(DISTINCT s.run_id)::int AS n, (array_agg(s.message ORDER BY s.started_at DESC))[1] AS reason
+     FROM automation_run_steps s JOIN automation_runs ar ON ar.id = s.run_id
+     WHERE ar.automation_id = $1 AND s.status = 'failed'
+     GROUP BY 1`, [A]);
+  const failures: StepFailure[] = [];
+  for (const x of refused) {
+    const r = byKey.get(x.node);
+    if (!r) continue;
+    r.failed += x.n;
+    failures.push({ key: r.key, label: r.label, count: x.n, reason: String(x.reason ?? "Not sent") });
   }
   // Opens and clicks: once per person (run) and step; an open or click also proves delivery.
   const { rows: ev } = await utcQuery(pool, 
@@ -134,6 +152,7 @@ export async function campaignReport(userId: string, campaign: { automation_id: 
     channels: totals(rows),
     people: { enrolled: campaign.enrolled, active: count(["active", "waiting"]), finished: count(["completed"]), exited },
     attributed: { appointments: rows.reduce((s, r) => s + r.appointments, 0), deals: rows.reduce((s, r) => s + r.deals, 0), dealValue: Math.round(dealValue * 100) / 100 },
+    failures,
   };
 }
 

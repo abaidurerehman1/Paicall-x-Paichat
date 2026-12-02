@@ -16,6 +16,7 @@
  * of lists, at most daily_cap new people a day (server/prospecting/outreach.ts starts them; the rest is the same).
  */
 import { pool } from "../db";
+import { templateBodyText, templateVariableCount } from "@shared/whatsapp-template";
 import { utcQuery } from "../utils/utc-query";
 import { getOpenAIBaseUrl } from "../modules/chat/chat-text";
 import { getOrCreateWorkspace } from "../services/workspace";
@@ -185,8 +186,8 @@ async function whatsappTemplate(userId: string, name: string | undefined, langua
   }
 }
 
-const templateBody = (t: any): string => String((t?.components ?? []).find((c: any) => String(c.type).toUpperCase() === "BODY")?.text ?? "");
-const templateVars = (t: any) => new Set(templateBody(t).match(/\{\{\d+\}\}/g) ?? []).size;
+const templateBody = templateBodyText;
+const templateVars = templateVariableCount;
 
 /**
  * AI-written copy for the campaign's message steps (or one step), in the brand voice, with personalisation tokens.
