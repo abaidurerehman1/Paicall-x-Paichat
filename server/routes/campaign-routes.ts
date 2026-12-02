@@ -13,7 +13,7 @@ import { PlanLimitExceededError } from "../services/contact-upload-service";
 import { ScheduleInputError, scheduleUpdateFrom } from "@shared/campaign-schedule";
 import { launchErrorMessage } from "../services/campaign-launch-errors";
 import { autoStartFields } from "../services/campaign-auto-start";
-import { deleteEngineCallsForCampaign } from "../calling/engine-campaign-calls";
+import { deleteEngineCallsForCampaign, isNonElevenLabsBatchJob } from "../calling/engine-campaign-calls";
 import { addContactsToCampaign, CampaignContactError, removeContactFromCampaign, typedContact } from "../services/campaign-contacts";
 import { getPluginStatus } from "../plugins/loader";
 import { strictRateLimiter } from "../middleware/rateLimiter";
@@ -496,6 +496,11 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
       }
 
       await storage.updateCampaign(req.params.id, allowedUpdate);
+      // Contacts waiting for the old calling window are re-checked against the new one at the next dial (their
+      // wait time came from the old window: a campaign moved to 17:53 still waited for tomorrow's old start).
+      if (scheduleTouched) {
+        await pool.query(`UPDATE contacts SET next_call_at = NULL WHERE campaign_id = $1 AND status = 'pending' AND next_call_at IS NOT NULL`, [campaign.id]);
+      }
       const updated = await storage.getCampaign(req.params.id);
       res.json(updated);
     } catch (error: any) {
@@ -612,6 +617,13 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
 
       if (!campaign.batchJobId) {
         return res.status(404).json({ error: "No batch job associated with this campaign" });
+      }
+
+      // Twilio / Plivo + OpenAI runs have no ElevenLabs batch: their status comes from their own calls.
+      if (isNonElevenLabsBatchJob(campaign.batchJobId)) {
+        const batchJob = await campaignExecutor.getBatchJobStatus(campaign.id);
+        if (!batchJob) return res.status(404).json({ error: "No batch job associated with this campaign" });
+        return res.json({ batchJob, stats: BatchCallingService.getBatchStats(batchJob) });
       }
 
       if (!campaign.agentId) {
