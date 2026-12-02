@@ -511,7 +511,7 @@ type StepRow = { key: string; label: string; channel: string | null; sent: numbe
 const COLS: Array<[keyof StepRow, string]> = [["sent", "Sent"], ["delivered", "Delivered"], ["opened", "Opened"], ["clicked", "Clicked"], ["read", "Read"], ["replied", "Replied"], ["interested", "Interested"], ["unsubscribed", "Unsubscribed"], ["bounced", "Bounced"], ["complained", "Spam"], ["failed", "Failed"], ["appointments", "Appointments"], ["deals", "Deals"]];
 
 function ReportTab({ c }: { c: Campaign }) {
-  const { data } = useQuery<{ data: { steps: StepRow[]; channels: Record<string, Omit<StepRow, "key" | "label" | "channel">>; people: { enrolled: number; active: number; finished: number; exited: Record<string, number> }; attributed: { appointments: number; deals: number; dealValue: number } } }>({ queryKey: [`/api/messaging-campaigns/${c.id}/report`], refetchInterval: 30_000 });
+  const { data } = useQuery<{ data: { steps: StepRow[]; channels: Record<string, Omit<StepRow, "key" | "label" | "channel">>; people: { enrolled: number; active: number; finished: number; exited: Record<string, number> }; attributed: { appointments: number; deals: number; dealValue: number }; failures?: Array<{ key: string; label: string; count: number; reason: string }> } }>({ queryKey: [`/api/messaging-campaigns/${c.id}/report`], refetchInterval: 30_000 });
   const r = data?.data;
   const pct = (a: number, b: number) => (b ? ` (${Math.round((a / b) * 100)}%)` : "");
   const rows = useMemo(() => (r?.steps ?? []).filter((s) => s.channel), [r]);
@@ -523,6 +523,14 @@ function ReportTab({ c }: { c: Campaign }) {
           <DataCard key={String(l)}><p className="text-xs text-muted-foreground">{l}</p><p className="text-2xl font-semibold" data-testid={`report-${String(l).toLowerCase().replace(/\s+/g, "-")}`}>{Number(v).toLocaleString()}</p></DataCard>
         ))}
       </div>
+      {!!r.failures?.length && (
+        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 text-sm" data-testid="report-failures">
+          <p className="mb-2 flex items-center gap-2 font-medium text-destructive"><XCircle className="h-4 w-4" />Some messages were not sent</p>
+          <ul className="space-y-1">
+            {r.failures.map((f) => <li key={f.key}><span className="font-medium">{f.label}</span>: {f.count} not sent. {f.reason}</li>)}
+          </ul>
+        </div>
+      )}
       <DataCard title="Per step" noPadding>
         <div className="overflow-x-auto">
           <table className="w-full text-xs" data-testid="report-steps">

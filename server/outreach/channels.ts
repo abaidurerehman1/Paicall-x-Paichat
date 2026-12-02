@@ -10,6 +10,7 @@
  *   sent · skipped (nothing to do / not allowed) · failed (won't work as set up) · retry (temporary) · deferred (later)
  */
 import { pool } from "../db";
+import { fitTemplateParams } from "@shared/whatsapp-template";
 import { emailService } from "../services/email-service";
 import { recordMessage } from "../services/conversations";
 import { callInternalApi } from "../mcp/internal-api-client";
@@ -128,7 +129,14 @@ export async function sendWhatsAppTemplateTo(userId: string, m: {
   }
   const settings = await svc.getSettings(userId).catch(() => null);
   if (!settings?.isActive) return { status: "failed", detail: "WhatsApp is not connected (Settings → Messaging)" };
-  const components = m.bodyParams?.length ? [{ type: "body", parameters: m.bodyParams.map((t) => ({ type: "text", text: t.slice(0, 1000) })) }] : [];
+  // Exactly as many values as the template has placeholders: Meta refuses any other number (#132000).
+  const template = await svc.getTemplateByName?.(userId, m.templateName, m.language || "en_US").catch(() => null);
+  const fit = fitTemplateParams(template, m.bodyParams ?? []);
+  if (fit.missing && fit.needed !== null) {
+    const given = fit.needed - fit.missing;
+    return { status: "failed", detail: `WhatsApp template "${m.templateName}" needs ${fit.needed} value(s) for its {{…}} placeholders, but ${given} were given` };
+  }
+  const components = fit.params.length ? [{ type: "body", parameters: fit.params.map((t) => ({ type: "text", text: t.slice(0, 1000) })) }] : [];
   try {
     const sent = await svc.sendTemplate(userId, m.to, m.templateName, m.language || "en_US", components);
     const c = await conv.getOrCreateConversation(userId, m.to, m.contactName);
