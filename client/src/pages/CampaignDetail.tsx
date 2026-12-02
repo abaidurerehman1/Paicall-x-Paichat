@@ -3,6 +3,7 @@ import { CampaignDialing } from "@/components/campaigns/CampaignDialing";
 import { CampaignAnalytics } from "@/components/campaigns/CampaignAnalytics";
 import { CampaignVariants } from "@/components/campaigns/CampaignVariants";
 import { CampaignQuickActions } from "@/components/campaigns/CampaignQuickActions";
+import { RemoveContactButton, canRemoveContacts } from "@/components/campaigns/RemoveContactButton";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useParams, useLocation } from "wouter";
 import { Card } from "@/components/ui/card";
@@ -1012,14 +1013,14 @@ export default function CampaignDetail() {
                 <TableBody>
                   {contacts.map((contact) => {
                     const call = calls.find(c => c.contactId === contact.id);
+                    const wasCalled = calls.some(c => c.contactId === contact.id && c.status === "completed");
+                    const name = contact.firstName && contact.firstName.toLowerCase() !== "unknown"
+                      ? `${contact.firstName} ${contact.lastName || ""}`.trim()
+                      : "";
                     return (
                       <TableRow key={contact.id}>
                         <TableCell className="font-medium">{contact.phone}</TableCell>
-                        <TableCell>
-                          {contact.firstName && contact.firstName.toLowerCase() !== "unknown"
-                            ? `${contact.firstName} ${contact.lastName || ""}`.trim()
-                            : "—"}
-                        </TableCell>
+                        <TableCell>{name || "—"}</TableCell>
                         <TableCell className="text-muted-foreground">{contact.email || "—"}</TableCell>
                         <TableCell>
                           {contact.customFields?.language ? (
@@ -1047,17 +1048,28 @@ export default function CampaignDetail() {
                           </div>
                         </TableCell>
                         <TableCell>
-                          {call && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setLocation(`/app/calls/${call.id}`)}
-                              data-testid={`button-view-call-${contact.id}`}
-                            >
-                              <PhoneCall className="h-4 w-4 mr-2" />
-                              {t("common.view")}
-                            </Button>
-                          )}
+                          <div className="flex items-center gap-1">
+                            {call && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setLocation(`/app/calls/${call.id}`)}
+                                data-testid={`button-view-call-${contact.id}`}
+                              >
+                                <PhoneCall className="h-4 w-4 mr-2" />
+                                {t("common.view")}
+                              </Button>
+                            )}
+                            <RemoveContactButton
+                              campaignId={campaign.id}
+                              contactId={contact.id}
+                              label={name ? `${name} (${contact.phone})` : contact.phone}
+                              disabled={!canRemoveContacts(campaign.status) || wasCalled}
+                              disabledReason={wasCalled
+                                ? t("campaignDetail.removeContact.wasCalled", "Already called: kept with its call history")
+                                : t("campaignDetail.removeContact.whileRunning", "Pause or stop the campaign to remove contacts")}
+                            />
+                          </div>
                         </TableCell>
                       </TableRow>
                     );

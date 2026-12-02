@@ -12,16 +12,28 @@ import { BatchCallingService } from "../services/batch-calling";
 import { PlanLimitExceededError } from "../services/contact-upload-service";
 import { ScheduleInputError, scheduleUpdateFrom } from "@shared/campaign-schedule";
 import { launchErrorMessage } from "../services/campaign-launch-errors";
-import { EXCEL_PHONE_HELP, isExcelScientificPhone } from "@shared/contact-import";
+import { addContactsToCampaign, CampaignContactError, removeContactFromCampaign, typedContact } from "../services/campaign-contacts";
 import { getPluginStatus } from "../plugins/loader";
 import { strictRateLimiter } from "../middleware/rateLimiter";
-import { checkDial, phoneMatchKey } from "../calling/compliance";
-import { dncKeysAmong } from "../calling/dnc";
-import { getCallingRules } from "../calling/settings";
-import { applyImportedCompliance } from "../calling/consent";
+import { checkDial } from "../calling/compliance";
 import { campaignPreflight } from "../calling/preflight";
 import { callGreeting, ensureElevenLabsGreeting, firstWords } from "../calling/greeting";
 import { pool } from "../db";
+
+/** Answers a failed contact add / remove: the plan limit, a refused contact, or a generic error. */
+function sendContactError(res: Response, error: unknown, fallback: string) {
+  if (error instanceof PlanLimitExceededError) {
+    return res.status(403).json({
+      error: error.message,
+      upgradeRequired: error.upgradeRequired,
+      currentContacts: error.currentContacts,
+      maxContacts: error.maxContacts,
+    });
+  }
+  if (error instanceof CampaignContactError) return res.status(error.status).json({ error: error.message });
+  console.error(`${fallback}:`, error);
+  return res.status(500).json({ error: fallback });
+}
 
 export function createCampaignRoutes(ctx: RouteContext): Router {
   const router = Router();
@@ -517,74 +529,44 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
       if (!campaign || campaign.userId !== req.userId) {
         return res.status(404).json({ error: "Campaign not found" });
       }
-
       if (!req.file) {
         return res.status(400).json({ error: "No file uploaded" });
       }
-
-      const user = await storage.getUser(req.userId!);
-      if (!user) {
-        return res.status(404).json({ error: "User not found" });
-      }
-
-      const plan = await storage.getPlanByName(user.planType || "free");
-      if (!plan) {
-        return res.status(500).json({ error: "Plan configuration not found" });
-      }
-
       const fileContent = await contactUploadService.readFileContent(req.file);
       const parsedRows = contactUploadService.parseContactsFromCSV(fileContent, req.params.campaignId);
-      // Numbers Excel turned into "9.23E+11" have lost digits: never added (they could only reach a wrong number).
-      const parsedAll = parsedRows.filter((c) => !isExcelScientificPhone(c.phone));
-      const removedExcelPhones = parsedRows.length - parsedAll.length;
-      if (parsedRows.length && !parsedAll.length) return res.status(400).json({ error: EXCEL_PHONE_HELP });
-
-      // CAL-01: numbers on a do-not-call list are removed before they reach the campaign.
-      const callingRules = await getCallingRules(campaign.userId);
-      const dnc = await dncKeysAmong(campaign.userId, parsedAll.map((c) => c.phone), callingRules.platformDnc);
-      const parsedContacts = parsedAll.filter((c) => !dnc.has(phoneMatchKey(c.phone) ?? ""));
-      const removedDnc = parsedAll.length - parsedContacts.length;
-
-      contactUploadService.validateContactsAgainstPlanLimit(
-        parsedContacts.length,
-        campaign.totalContacts,
-        plan.maxContactsPerCampaign,
-        plan.displayName
-      );
-
-      const createdContacts = await contactUploadService.createContactsForCampaign(
-        req.params.campaignId,
-        parsedContacts,
-        campaign.totalContacts
-      );
-
-      // CAL-02: consent basis / source / date / proof and time zone columns go onto the person.
-      const complianceByPhone = new Map(parsedContacts.filter((c) => c.compliance).map((c) => [c.phone, c.compliance!]));
-      const consent = complianceByPhone.size
-        ? await applyImportedCompliance(pool, campaign.userId, createdContacts
-            .filter((c) => complianceByPhone.has(c.phone))
-            .map((c) => ({ globalContactId: c.globalContactId ?? null, data: complianceByPhone.get(c.phone)! })))
-        : { updated: 0, invalid: [] as string[] };
-
-      res.json({
-        count: createdContacts.length,
-        contacts: createdContacts,
-        removedDnc,
-        removedExcelPhones,
-        consentUpdated: consent.updated,
-        invalidComplianceValues: consent.invalid,
-      });
+      res.json(await addContactsToCampaign(campaign, parsedRows));
     } catch (error: any) {
-      if (error instanceof PlanLimitExceededError) {
-        return res.status(403).json({
-          error: error.message,
-          upgradeRequired: error.upgradeRequired,
-          currentContacts: error.currentContacts,
-          maxContacts: error.maxContacts
-        });
+      sendContactError(res, error, "Failed to upload contacts");
+    }
+  });
+
+  // One contact typed in on the campaign page (no CSV).
+  router.post("/api/campaigns/:campaignId/contacts", authenticateToken, async (req: AuthRequest, res: Response) => {
+    try {
+      const campaign = await storage.getCampaign(req.params.campaignId);
+      if (!campaign || campaign.userId !== req.userId) {
+        return res.status(404).json({ error: "Campaign not found" });
       }
-      console.error("Upload contacts error:", error);
-      res.status(500).json({ error: "Failed to upload contacts" });
+      const result = await addContactsToCampaign(campaign, [typedContact(campaign.id, req.body ?? {})]);
+      if (!result.count && result.removedDnc) {
+        return res.status(400).json({ error: "This number is on your do-not-call list, so it was not added" });
+      }
+      res.json(result);
+    } catch (error: any) {
+      sendContactError(res, error, "Failed to add the contact");
+    }
+  });
+
+  router.delete("/api/campaigns/:campaignId/contacts/:contactId", authenticateToken, async (req: AuthRequest, res: Response) => {
+    try {
+      const campaign = await storage.getCampaign(req.params.campaignId);
+      if (!campaign || campaign.userId !== req.userId) {
+        return res.status(404).json({ error: "Campaign not found" });
+      }
+      await removeContactFromCampaign(campaign, req.params.contactId);
+      res.json({ success: true });
+    } catch (error: any) {
+      sendContactError(res, error, "Failed to remove the contact");
     }
   });
 
@@ -816,7 +798,6 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
       res.status(500).json({ error: "Failed to restart campaign" });
     }
   });
-
 
   router.post("/api/campaigns/:id/execute", authenticateHybrid, strictRateLimiter, async (req: AuthRequest, res: Response) => {
     try {
