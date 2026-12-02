@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
+import { VOICE_TONE_OPTIONS, PERSONALITY_OPTIONS, optionsWithCurrent, type ToneOption } from "@shared/prompt-template-options";
 import { 
   Plus, 
   Search, 
@@ -52,15 +53,24 @@ interface PromptTemplate {
   createdAt: string;
 }
 
+interface TemplateSelection {
+  systemPrompt: string;
+  firstMessage?: string;
+  suggestedVoiceTone?: string;
+  suggestedPersonality?: string;
+}
+
 interface PromptTemplatesLibraryProps {
-  onSelectTemplate?: (template: { 
-    systemPrompt: string; 
-    firstMessage?: string;
-    suggestedVoiceTone?: string;
-    suggestedPersonality?: string;
-  }) => void;
+  onSelectTemplate?: (template: TemplateSelection) => void;
   mode?: "browse" | "select";
 }
+
+const toSelection = (t: Pick<PromptTemplate, "systemPrompt" | "firstMessage" | "suggestedVoiceTone" | "suggestedPersonality">): TemplateSelection => ({
+  systemPrompt: t.systemPrompt,
+  firstMessage: t.firstMessage || undefined,
+  suggestedVoiceTone: t.suggestedVoiceTone || undefined,
+  suggestedPersonality: t.suggestedPersonality || undefined,
+});
 
 const CATEGORIES = [
   { value: "all", label: "All Templates", icon: FileText, color: "text-muted-foreground" },
@@ -121,10 +131,17 @@ export default function PromptTemplatesLibrary({ onSelectTemplate, mode = "brows
       const res = await apiRequest("POST", "/api/prompt-templates", data);
       return res.json();
     },
-    onSuccess: () => {
+    onSuccess: (created: PromptTemplate) => {
       queryClient.invalidateQueries({ queryKey: ["/api/prompt-templates"] });
       setCreateDialogOpen(false);
-      toast({ title: "Template created successfully" });
+      // Picking a template (agent wizard): the one just written is the one wanted, so it fills the
+      // step straight away, as written. Its {{placeholders}} stay for the call to fill in.
+      if (mode === "select" && onSelectTemplate) {
+        onSelectTemplate(toSelection(created));
+        toast({ title: "Template created and applied" });
+      } else {
+        toast({ title: "Template created successfully" });
+      }
     },
     onError: (error: any) => {
       toast({ title: "Failed to create template", description: error.message, variant: "destructive" });
@@ -180,14 +197,7 @@ export default function PromptTemplatesLibrary({ onSelectTemplate, mode = "brows
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ["/api/prompt-templates"] });
-      if (onSelectTemplate) {
-        onSelectTemplate({
-          systemPrompt: data.systemPrompt,
-          firstMessage: data.firstMessage || undefined,
-          suggestedVoiceTone: data.suggestedVoiceTone || undefined,
-          suggestedPersonality: data.suggestedPersonality || undefined,
-        });
-      }
+      onSelectTemplate?.(toSelection(data));
       setVariableDialogOpen(false);
       setSelectedTemplate(null);
       setVariableValues({});
@@ -257,7 +267,7 @@ export default function PromptTemplatesLibrary({ onSelectTemplate, mode = "brows
             data-testid="input-template-search"
           />
         </div>
-        {mode === "browse" && (
+        {(mode === "browse" || onSelectTemplate) && (
           <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
             <DialogTrigger asChild>
               <Button className="h-11 shrink-0" data-testid="button-create-template">
@@ -333,7 +343,7 @@ export default function PromptTemplatesLibrary({ onSelectTemplate, mode = "brows
                 ? "Try adjusting your search query or browse different categories" 
                 : "Get started by creating your first prompt template"}
             </p>
-            {mode === "browse" && !searchQuery && (
+            {(mode === "browse" || onSelectTemplate) && !searchQuery && (
               <Button onClick={() => setCreateDialogOpen(true)} data-testid="button-create-first-template">
                 <Plus className="h-4 w-4 mr-2" />
                 Create Your First Template
@@ -409,7 +419,7 @@ export default function PromptTemplatesLibrary({ onSelectTemplate, mode = "brows
                     {template.suggestedVoiceTone && (
                       <div className="flex items-center gap-1 mt-2 text-[10px] text-muted-foreground">
                         <Sparkles className="h-2.5 w-2.5" />
-                        <span className="truncate">{template.suggestedVoiceTone}</span>
+                        <span className="truncate">{VOICE_TONE_OPTIONS.find((o) => o.value === template.suggestedVoiceTone)?.label ?? template.suggestedVoiceTone}</span>
                       </div>
                     )}
                   </CardContent>
@@ -787,24 +797,22 @@ function TemplateForm({ template, onSubmit, isLoading }: TemplateFormProps) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="suggestedVoiceTone" className="text-sm font-medium">Suggested Voice Tone</Label>
-              <Input
+              <ToneSelect
                 id="suggestedVoiceTone"
+                options={VOICE_TONE_OPTIONS}
                 value={formData.suggestedVoiceTone}
-                onChange={(e) => setFormData(prev => ({ ...prev, suggestedVoiceTone: e.target.value }))}
-                placeholder="e.g., Professional, Friendly"
-                className="h-11"
-                data-testid="input-template-voice-tone"
+                onChange={(v) => setFormData(prev => ({ ...prev, suggestedVoiceTone: v }))}
+                testId="select-template-voice-tone"
               />
             </div>
             <div className="space-y-2">
               <Label htmlFor="suggestedPersonality" className="text-sm font-medium">Suggested Personality</Label>
-              <Input
+              <ToneSelect
                 id="suggestedPersonality"
+                options={PERSONALITY_OPTIONS}
                 value={formData.suggestedPersonality}
-                onChange={(e) => setFormData(prev => ({ ...prev, suggestedPersonality: e.target.value }))}
-                placeholder="e.g., Enthusiastic, Helpful"
-                className="h-11"
-                data-testid="input-template-personality"
+                onChange={(v) => setFormData(prev => ({ ...prev, suggestedPersonality: v }))}
+                testId="select-template-personality"
               />
             </div>
           </div>
@@ -834,5 +842,30 @@ function TemplateForm({ template, onSubmit, isLoading }: TemplateFormProps) {
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+// Radix Select items cannot hold "", so "no suggestion" travels as this sentinel.
+const NO_SUGGESTION = "__none__";
+
+function ToneSelect({ id, options, value, onChange, testId }: {
+  id: string;
+  options: readonly ToneOption[];
+  value: string;
+  onChange: (value: string) => void;
+  testId: string;
+}) {
+  return (
+    <Select value={value || NO_SUGGESTION} onValueChange={(v) => onChange(v === NO_SUGGESTION ? "" : v)}>
+      <SelectTrigger id={id} className="h-11" data-testid={testId}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={NO_SUGGESTION}>No suggestion</SelectItem>
+        {optionsWithCurrent(options, value).map((o) => (
+          <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
