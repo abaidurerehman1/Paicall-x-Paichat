@@ -71,14 +71,13 @@ export default function OpenAIVoicePreviewButton({
 
   const defaultText = t("voicePreview.defaultText", "Hello! This is a preview of how I'll sound. I can adjust my tone and style based on your preferences.");
 
-  useEffect(() => {
-    return () => {
-      audioRef.current?.pause();
-      if (audioUrl) {
-        URL.revokeObjectURL(audioUrl);
-      }
-    };
+  // A new clip replaces the old one: the old one is freed, but nothing is paused (the new clip is already starting;
+  // pausing here is what interrupted it: "The play() request was interrupted by a call to pause()").
+  useEffect(() => () => {
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
   }, [audioUrl]);
+  // Leaving the page stops the sound.
+  useEffect(() => () => audioRef.current?.pause(), []);
 
   const playAudio = useCallback(async (url: string) => {
     if (audioRef.current) {
@@ -126,6 +125,7 @@ export default function OpenAIVoicePreviewButton({
       setAudioUrl(url);
       await playAudio(url);
     } catch (error: any) {
+      if (error?.name === "AbortError") return; // playback was stopped or replaced before it began
       console.error("OpenAI voice preview error:", error);
       toast({
         title: t("voicePreview.error"),
