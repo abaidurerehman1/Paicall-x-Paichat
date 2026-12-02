@@ -4,7 +4,7 @@ vi.mock("../db", () => ({ db: {}, pool: { query: vi.fn(async () => ({ rows: [] }
 
 import type { Agent } from "@shared/schema";
 import { answersIncomingCalls, runsWorkflow } from "@shared/agent-types";
-import { planTypeSwitch, switchAgentType, AgentTypeSwitchError, type TypeSwitchDeps } from "../services/agent-type-switch";
+import { planTypeSwitch, providerReason, switchAgentType, AgentTypeSwitchError, type TypeSwitchDeps } from "../services/agent-type-switch";
 import { ElevenLabsService, takesFirstMessageOverride } from "../services/elevenlabs";
 
 const agentOf = (fields: Partial<Agent>): Agent => ({
@@ -100,6 +100,12 @@ describe("switchAgentType", () => {
     expect(steps.at(-1)).toBe("detach");
   });
 
+  it("an ElevenLabs agent switched while moving to an OpenAI engine only changes in the database", async () => {
+    const { deps, steps } = fakeDeps();
+    await switchAgentType(agentOf({ elevenLabsAgentId: "el_1", telephonyProvider: "twilio" }), "flow", { flowId: "flow_1", telephonyProvider: "twilio_openai" }, deps);
+    expect(steps).toEqual([`save ${JSON.stringify({ flowId: "flow_1", telephonyProvider: "twilio_openai", type: "flow", maxDurationSeconds: 600 })}`, "link flow_1"]);
+  });
+
   it("an agent without an ElevenLabs agent (OpenAI engines) only changes in the database", async () => {
     const { deps, steps } = fakeDeps();
     await switchAgentType(agentOf({ elevenLabsAgentId: null }), "flow", { flowId: "flow_1" }, deps);
@@ -160,5 +166,20 @@ describe("ElevenLabsService.updateAgent clearWorkflow", () => {
 
     expect(sent[0].workflow).toBeUndefined();
     expect(sent[0].conversation_config.agent.prompt.ignore_default_personality).toBeUndefined();
+  });
+});
+
+describe("providerReason", () => {
+  it("keeps an ElevenLabs validation error short: the field and the start of the message", () => {
+    const long = "Input should be " + Array.from({ length: 80 }, (_, i) => `'model-${i}'`).join(", ");
+    const err = new Error(`ElevenLabs API error: 422 - ${JSON.stringify({ detail: [{ loc: ["body", "conversation_config", "agent", "prompt", "llm"], msg: long }] })}`);
+    const reason = providerReason(err);
+    expect(reason.startsWith("llm: Input should be 'model-0'")).toBe(true);
+    expect(reason.length).toBeLessThan(140);
+  });
+
+  it("cuts any other long message", () => {
+    expect(providerReason(new Error("x".repeat(500))).length).toBe(201);
+    expect(providerReason(new Error("timeout"))).toBe("timeout");
   });
 });
