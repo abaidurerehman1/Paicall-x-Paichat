@@ -9,6 +9,7 @@
  */
 
 import { db } from "../../../db";
+import { openSecret } from "../../../integrations/crypto";
 import { openaiCredentials, agents, users } from "@shared/schema";
 import { eq, and, desc, asc, sql } from "drizzle-orm";
 import type { InsertOpenaiCredential, OpenaiCredential } from "@shared/schema";
@@ -663,7 +664,7 @@ export class OpenAIPoolService {
     return {
       id: row.id,
       name: row.name,
-      apiKey: row.api_key,
+      apiKey: openSecret(row.api_key) ?? "", // raw SQL: stored encrypted
       modelTier: row.model_tier,
       maxConcurrency: row.max_concurrency,
       currentLoad: row.current_load,

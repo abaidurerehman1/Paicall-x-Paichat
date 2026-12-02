@@ -1,5 +1,6 @@
 "use strict";
 import { db } from "../db";
+import { openSecret } from "../integrations/crypto";
 import { elevenLabsCredentials, agents, incomingAgents, phoneNumbers, users } from "@shared/schema";
 import { eq, and, desc, asc, sql, isNull, notInArray, or } from "drizzle-orm";
 import type { InsertElevenLabsCredential, ElevenLabsCredential } from "@shared/schema";
@@ -132,7 +133,7 @@ export class ElevenLabsPoolService {
     return {
       id: row.id,
       name: row.name,
-      apiKey: row.api_key,
+      apiKey: openSecret(row.api_key) ?? "", // raw SQL: stored encrypted
       webhookSecret: row.webhook_secret || null,
       maxConcurrency: row.max_concurrency,
       currentLoad: row.current_load,
@@ -256,7 +257,7 @@ export class ElevenLabsPoolService {
         return {
           id: row.id,
           name: row.name,
-          apiKey: row.api_key,
+          apiKey: openSecret(row.api_key) ?? "", // raw SQL: stored encrypted
           maxConcurrency: row.max_concurrency,
           currentLoad: row.current_load,
           totalAssignedAgents: row.total_assigned_agents,
@@ -304,7 +305,7 @@ export class ElevenLabsPoolService {
         return {
           id: row.id,
           name: row.name,
-          apiKey: row.api_key,
+          apiKey: openSecret(row.api_key) ?? "", // raw SQL: stored encrypted
           maxConcurrency: row.max_concurrency,
           currentLoad: row.current_load,
           totalAssignedAgents: row.total_assigned_agents,
