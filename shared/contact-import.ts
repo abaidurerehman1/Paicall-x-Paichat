@@ -94,10 +94,19 @@ const NATIONAL_LENGTHS: Record<string, number[]> = {
   "44": [10], "1": [10], "91": [10], "92": [10], "61": [9], "33": [9], "49": [10, 11], "34": [9], "39": [9, 10], "27": [9], "234": [10], "63": [10], "62": [9, 10, 11, 12],
 };
 
+/**
+ * A phone number Excel turned into scientific notation ("9.23161E+11"): its last digits are gone, so it can't be
+ * dialled. The fix is to format the column as Text and type the full number again.
+ */
+export const isExcelScientificPhone = (raw: string) => /^\s*\+?\d(\.\d+)?e\+?\d+\s*$/i.test(String(raw ?? ""));
+
+export const EXCEL_PHONE_HELP =
+  "Excel saved the number as e.g. 9.23E+11, so its digits are lost: format the phone column as Text, type the full number with + and the country code, and upload again.";
+
 /** "+971501234567", or null when the number can't be a real one. */
 export function normalizePhone(raw: string, defaultCountry: string | null): string | null {
   const cleaned = String(raw ?? "").trim();
-  if (!cleaned || /[a-z]{3,}/i.test(cleaned.replace(/ext\.?\s*\d+$/i, ""))) return null;
+  if (!cleaned || isExcelScientificPhone(cleaned) || /[a-z]{3,}/i.test(cleaned.replace(/ext\.?\s*\d+$/i, ""))) return null;
   const digits = toInternationalDigits(cleaned.replace(/(ext\.?|x)\s*\d+$/i, ""), defaultCountry);
   if (!digits || digits.length < 8 || digits.length > 15) return null;
   if (!countryForDigits(digits)) return null;
@@ -130,13 +139,13 @@ export function fileCountry(phones: string[]): string | null {
 
 // ── Rows ─────────────────────────────────────────────────────────────────────────────
 
-export type RowIssue = "missing_phone" | "invalid_phone" | "no_country_code" | "duplicate_in_file" | "already_in_target" | "do_not_call" | "invalid_email";
+export type RowIssue = "missing_phone" | "invalid_phone" | "phone_excel_format" | "no_country_code" | "duplicate_in_file" | "already_in_target" | "do_not_call" | "invalid_email";
 export const ROW_ISSUE_LABEL: Record<RowIssue, string> = {
-  missing_phone: "No phone number", invalid_phone: "Invalid phone number", no_country_code: "No country code (choose the country)", duplicate_in_file: "Duplicate in this file",
+  missing_phone: "No phone number", invalid_phone: "Invalid phone number", phone_excel_format: "Phone saved by Excel as 9.23E+11 (digits lost)", no_country_code: "No country code (choose the country)", duplicate_in_file: "Duplicate in this file",
   already_in_target: "Already in the campaign / list", do_not_call: "On the Do-not-call list", invalid_email: "Invalid email (kept, without it)",
 };
 /** Issues that keep a row out (the others are warnings). */
-export const BLOCKING: RowIssue[] = ["missing_phone", "invalid_phone", "no_country_code", "duplicate_in_file", "already_in_target", "do_not_call"];
+export const BLOCKING: RowIssue[] = ["missing_phone", "invalid_phone", "phone_excel_format", "no_country_code", "duplicate_in_file", "already_in_target", "do_not_call"];
 
 export interface ImportRow {
   row: number; // 1-based row number in the sheet
@@ -180,6 +189,7 @@ export function mapRow(cells: string[], rowNumber: number, mapping: ImportMappin
     if (!r.lastName) r.lastName = parts.slice(1).join(" ").slice(0, 100);
   }
   if (!r.rawPhone) r.issues.push("missing_phone");
+  else if (isExcelScientificPhone(r.rawPhone)) r.issues.push("phone_excel_format");
   else {
     const local = !INTERNATIONAL.test(r.rawPhone);
     r.phone = normalizePhone(r.rawPhone, defaultCountry);

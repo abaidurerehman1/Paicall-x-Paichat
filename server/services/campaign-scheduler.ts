@@ -1,9 +1,8 @@
 "use strict";
-import { getCallingRules } from "../calling/settings";
 import { pool } from "../db";
 import { Campaign, campaigns, calls } from "@shared/schema";
 import { db } from "../db";
-import { eq, and, or, isNotNull, sql, lte } from "drizzle-orm";
+import { eq, and, or, isNotNull, sql, lte, inArray } from "drizzle-orm";
 import { emailService } from "./email-service";
 
 function isBullMQEnabled(): boolean {
@@ -98,9 +97,8 @@ export class CampaignScheduler {
         );
 
       for (const campaign of runningCampaigns) {
-        // CAL-02: with local calling hours each contact is checked in its own time zone when
-        // dialed, so the campaign is not paused by the campaign's time zone.
-        if ((await getCallingRules(campaign.userId)).localHours) continue;
+        // The campaign's own window always applies (it pauses at its end time). Local calling hours (CAL-02)
+        // only add a limit: each contact is also checked in its own time zone when dialed.
         const isWithinWindow = this.isWithinCallWindow(campaign);
 
         if (!isWithinWindow) {
@@ -132,7 +130,7 @@ export class CampaignScheduler {
           continue;
         }
 
-        const isWithinWindow = this.isWithinCallWindow(campaign) || (await getCallingRules(campaign.userId)).localHours;
+        const isWithinWindow = this.isWithinCallWindow(campaign);
 
         if (isWithinWindow) {
           console.log(`▶️ [Campaign Scheduler] Auto-resuming campaign "${campaign.name}" (inside time window)`);
@@ -173,7 +171,9 @@ export class CampaignScheduler {
        GROUP BY c.id
        LIMIT 20`,
     );
+    const windowOpen = await this.campaignsInsideWindow(rows.map((r) => r.id));
     for (const r of rows) {
+      if (!windowOpen.has(r.id)) continue; // postponed contacts wait for the campaign's next window too
       try {
         const { contactsToCall } = await campaignExecutor.resumeWithNewBatch(r.id, { onlyContactIds: r.due });
         console.log(`[Campaign Scheduler] Campaign ${r.id}: ${contactsToCall} postponed contact(s) submitted in a new batch`);
@@ -192,7 +192,9 @@ export class CampaignScheduler {
        WHERE c.status = 'running' AND a.telephony_provider IN ('plivo', 'twilio_openai')
        LIMIT 20`,
     );
+    const queuedWindowOpen = await this.campaignsInsideWindow(queued.rows.map((r) => r.id));
     for (const r of queued.rows) {
+      if (!queuedWindowOpen.has(r.id)) continue;
       const Service = r.provider === "plivo"
         ? (await import("../engines/plivo/services/plivo-batch-calling.service")).PlivoBatchCallingService
         : (await import("../engines/twilio-openai/services/twilio-openai-batch-calling.service")).TwilioOpenAIBatchCallingService;
@@ -261,6 +263,13 @@ export class CampaignScheduler {
     }
   }
 
+  /** Of the given campaigns, those whose schedule allows calling now (all of them when not scheduled). */
+  private static async campaignsInsideWindow(ids: string[]): Promise<Set<string>> {
+    if (!ids.length) return new Set();
+    const rows = await db.select().from(campaigns).where(inArray(campaigns.id, ids));
+    return new Set(rows.filter((c) => this.isWithinCallWindow(c)).map((c) => c.id));
+  }
+
   static isWithinCallWindow(campaign: Campaign): boolean {
     if (!campaign.scheduleEnabled) {
       return true;
@@ -306,6 +315,10 @@ export class CampaignScheduler {
 
   static getNextCallWindow(campaign: Campaign): Date | null {
     if (!campaign.scheduleEnabled) {
+      return new Date();
+    }
+    // Inside the window now: start now (not at the next day's start time).
+    if (this.isWithinCallWindow(campaign)) {
       return new Date();
     }
 

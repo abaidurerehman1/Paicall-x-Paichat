@@ -22,6 +22,7 @@ import { TimezoneEnforcementModal } from "@/components/TimezoneEnforcementModal"
 import { PhoneConflictDialog, PhoneConflictState, initialPhoneConflictState } from "./PhoneConflictDialog";
 import { usePluginStatus } from "@/hooks/use-plugin-status";
 import { cn } from "@/lib/utils";
+import { TimezoneSelect, defaultScheduleTimeZone, browserTimeZone } from "@/components/campaigns/TimezoneSelect";
 
 interface Agent {
   id: string;
@@ -100,7 +101,7 @@ export function CreateCampaignDialog({ open, onOpenChange }: CreateCampaignDialo
     scheduleTimeStart: "09:00",
     scheduleTimeEnd: "17:00",
     scheduleDays: [] as string[],
-    scheduleTimezone: "America/New_York",
+    scheduleTimezone: browserTimeZone(),
   });
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [step, setStep] = useState(1);
@@ -117,7 +118,7 @@ export function CreateCampaignDialog({ open, onOpenChange }: CreateCampaignDialo
       if (!userData.timezone) {
         setShowTimezoneModal(true);
       } else {
-        setFormData(prev => ({ ...prev, scheduleTimezone: userData.timezone! }));
+        setFormData(prev => ({ ...prev, scheduleTimezone: defaultScheduleTimeZone(userData.timezone) }));
       }
     }
   }, [open, userData]);
@@ -272,7 +273,7 @@ export function CreateCampaignDialog({ open, onOpenChange }: CreateCampaignDialo
       scheduleTimeStart: "09:00",
       scheduleTimeEnd: "17:00",
       scheduleDays: [],
-      scheduleTimezone: "America/New_York",
+      scheduleTimezone: browserTimeZone(),
     });
     setCsvFile(null);
     setStep(1);
@@ -825,63 +826,7 @@ export function CreateCampaignDialog({ open, onOpenChange }: CreateCampaignDialo
                         <Label htmlFor="schedule-timezone">{t("campaigns.schedule.timezone")}</Label>
                         <InfoTooltip content={t("campaigns.schedule.timezoneTooltip")} />
                       </div>
-                      <Select
-                        value={formData.scheduleTimezone}
-                        onValueChange={(value) => setFormData({ ...formData, scheduleTimezone: value })}
-                      >
-                        <SelectTrigger data-testid="select-schedule-timezone">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {/* Universal */}
-                          <SelectItem value="UTC">UTC (Coordinated Universal Time)</SelectItem>
-                          {/* Americas */}
-                          <SelectItem value="America/New_York">Eastern Time (US & Canada)</SelectItem>
-                          <SelectItem value="America/Chicago">Central Time (US & Canada)</SelectItem>
-                          <SelectItem value="America/Denver">Mountain Time (US & Canada)</SelectItem>
-                          <SelectItem value="America/Los_Angeles">Pacific Time (US & Canada)</SelectItem>
-                          <SelectItem value="America/Anchorage">Alaska</SelectItem>
-                          <SelectItem value="America/Toronto">Toronto</SelectItem>
-                          <SelectItem value="America/Vancouver">Vancouver</SelectItem>
-                          <SelectItem value="America/Mexico_City">Mexico City</SelectItem>
-                          <SelectItem value="America/Sao_Paulo">São Paulo</SelectItem>
-                          <SelectItem value="America/Buenos_Aires">Buenos Aires</SelectItem>
-                          <SelectItem value="America/Lima">Lima</SelectItem>
-                          <SelectItem value="America/Bogota">Bogota</SelectItem>
-                          {/* Europe */}
-                          <SelectItem value="Europe/London">London</SelectItem>
-                          <SelectItem value="Europe/Paris">Paris</SelectItem>
-                          <SelectItem value="Europe/Berlin">Berlin</SelectItem>
-                          <SelectItem value="Europe/Madrid">Madrid</SelectItem>
-                          <SelectItem value="Europe/Rome">Rome</SelectItem>
-                          <SelectItem value="Europe/Amsterdam">Amsterdam</SelectItem>
-                          <SelectItem value="Europe/Brussels">Brussels</SelectItem>
-                          <SelectItem value="Europe/Zurich">Zurich</SelectItem>
-                          <SelectItem value="Europe/Moscow">Moscow</SelectItem>
-                          <SelectItem value="Europe/Istanbul">Istanbul</SelectItem>
-                          {/* Asia */}
-                          <SelectItem value="Asia/Dubai">Dubai</SelectItem>
-                          <SelectItem value="Asia/Kolkata">Mumbai/New Delhi</SelectItem>
-                          <SelectItem value="Asia/Singapore">Singapore</SelectItem>
-                          <SelectItem value="Asia/Hong_Kong">Hong Kong</SelectItem>
-                          <SelectItem value="Asia/Shanghai">Shanghai</SelectItem>
-                          <SelectItem value="Asia/Tokyo">Tokyo</SelectItem>
-                          <SelectItem value="Asia/Seoul">Seoul</SelectItem>
-                          <SelectItem value="Asia/Jakarta">Jakarta</SelectItem>
-                          <SelectItem value="Asia/Manila">Manila</SelectItem>
-                          {/* Africa */}
-                          <SelectItem value="Africa/Cairo">Cairo</SelectItem>
-                          <SelectItem value="Africa/Lagos">Lagos</SelectItem>
-                          <SelectItem value="Africa/Johannesburg">Johannesburg</SelectItem>
-                          <SelectItem value="Africa/Nairobi">Nairobi</SelectItem>
-                          {/* Oceania */}
-                          <SelectItem value="Australia/Sydney">Sydney</SelectItem>
-                          <SelectItem value="Australia/Melbourne">Melbourne</SelectItem>
-                          <SelectItem value="Australia/Perth">Perth</SelectItem>
-                          <SelectItem value="Pacific/Auckland">Auckland</SelectItem>
-                          <SelectItem value="Pacific/Honolulu">Hawaii</SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <TimezoneSelect value={formData.scheduleTimezone} onChange={(value) => setFormData({ ...formData, scheduleTimezone: value })} testId="select-schedule-timezone" />
                     </div>
                   </div>
                 )}

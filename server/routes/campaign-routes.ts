@@ -10,6 +10,8 @@ import { ElevenLabsService, takesFirstMessageOverride } from "../services/eleven
 import { ElevenLabsPoolService } from "../services/elevenlabs-pool";
 import { BatchCallingService } from "../services/batch-calling";
 import { PlanLimitExceededError } from "../services/contact-upload-service";
+import { launchErrorMessage } from "../services/campaign-launch-errors";
+import { EXCEL_PHONE_HELP, isExcelScientificPhone } from "@shared/contact-import";
 import { getPluginStatus } from "../plugins/loader";
 import { strictRateLimiter } from "../middleware/rateLimiter";
 import { checkDial, phoneMatchKey } from "../calling/compliance";
@@ -523,7 +525,11 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
       }
 
       const fileContent = await contactUploadService.readFileContent(req.file);
-      const parsedAll = contactUploadService.parseContactsFromCSV(fileContent, req.params.campaignId);
+      const parsedRows = contactUploadService.parseContactsFromCSV(fileContent, req.params.campaignId);
+      // Numbers Excel turned into "9.23E+11" have lost digits: never added (they could only reach a wrong number).
+      const parsedAll = parsedRows.filter((c) => !isExcelScientificPhone(c.phone));
+      const removedExcelPhones = parsedRows.length - parsedAll.length;
+      if (parsedRows.length && !parsedAll.length) return res.status(400).json({ error: EXCEL_PHONE_HELP });
 
       // CAL-01: numbers on a do-not-call list are removed before they reach the campaign.
       const callingRules = await getCallingRules(campaign.userId);
@@ -556,6 +562,7 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
         count: createdContacts.length,
         contacts: createdContacts,
         removedDnc,
+        removedExcelPhones,
         consentUpdated: consent.updated,
         invalidComplianceValues: consent.invalid,
       });
@@ -922,9 +929,8 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
       });
     } catch (error: any) {
       console.error("Campaign execution error:", error);
-      // CAL-02: say why when the AI disclosure could not be put in place.
-      const disclosure = typeof error?.message === "string" && error.message.startsWith("Could not add the AI disclosure");
-      res.status(500).json({ error: disclosure ? error.message : "Failed to execute campaign" });
+      const { status, message } = launchErrorMessage(error, "Failed to execute campaign");
+      res.status(status).json({ error: message });
     }
   });
 
@@ -1139,7 +1145,8 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
       }
     } catch (error: any) {
       console.error("Campaign resume error:", error);
-      res.status(500).json({ error: "Failed to resume campaign" });
+      const { status, message } = launchErrorMessage(error, "Failed to resume campaign");
+      res.status(status).json({ error: message });
     }
   });
 
