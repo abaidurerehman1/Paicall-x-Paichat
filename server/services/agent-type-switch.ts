@@ -8,7 +8,7 @@
  * Agents on OpenAI engines have no ElevenLabs agent: their flow is compiled when the flow is saved.
  */
 import type { Agent, InsertAgent } from "@shared/schema";
-import { isAgentType, type AgentType } from "@shared/agent-types";
+import { isAgentType, runsOnOpenAI, type AgentType } from "@shared/agent-types";
 
 export class AgentTypeSwitchError extends Error {
   constructor(public status: number, message: string) {
@@ -50,14 +50,16 @@ export async function switchAgentType(agent: Agent, to: unknown, body: Body, dep
 
   const forward = () => (plan.to === "flow" ? deps.attachFlow(agent, plan.flowId, body) : deps.detachFlow(agent, body));
   const back = () => (plan.to === "flow" ? deps.detachFlow(agent, {}) : deps.attachFlow(agent, agent.flowId, {}));
-  const onElevenLabs = Boolean(agent.elevenLabsAgentId);
+  // An agent on (or moving to) an OpenAI engine has nothing to change at ElevenLabs: ElevenLabs would reject the
+  // OpenAI model. Its old ElevenLabs agent is left as it is, and only the database changes.
+  const onElevenLabs = Boolean(agent.elevenLabsAgentId) && !runsOnOpenAI(body.telephonyProvider ?? agent.telephonyProvider);
 
   if (onElevenLabs) {
     try {
       await forward();
     } catch (error: any) {
       await restore(agent, back);
-      throw new AgentTypeSwitchError(502, `The agent could not be switched on ElevenLabs, nothing was changed: ${error?.message ?? error}`);
+      throw new AgentTypeSwitchError(502, `The agent could not be switched on ElevenLabs, nothing was changed: ${providerReason(error)}`);
     }
   }
 
@@ -69,6 +71,28 @@ export async function switchAgentType(agent: Agent, to: unknown, body: Body, dep
   }
   await deps.linkFlow(agent, plan.flowId);
   console.log(`🔀 [Agent type] ${agent.id}: ${agent.type} -> ${plan.to}${plan.flowId ? ` (flow ${plan.flowId})` : ""}`);
+}
+
+/**
+ * A short reason from a provider error. ElevenLabs validation errors carry JSON like
+ * {"detail":[{"loc":[…,"llm"],"msg":"Input should be …<every model>…"}]}: only the field and the start of the message.
+ */
+export function providerReason(error: any): string {
+  const message = String(error?.message ?? error ?? "");
+  const json = message.indexOf("{");
+  if (json >= 0) {
+    try {
+      const first = JSON.parse(message.slice(json))?.detail?.[0];
+      if (first?.msg) {
+        const field = Array.isArray(first.loc) ? first.loc[first.loc.length - 1] : null;
+        const msg = String(first.msg);
+        return `${field ? `${field}: ` : ""}${msg.length > 120 ? `${msg.slice(0, 120)}…` : msg}`;
+      }
+    } catch {
+      /* not JSON: fall through */
+    }
+  }
+  return message.length > 200 ? `${message.slice(0, 200)}…` : message;
 }
 
 async function restore(agent: Agent, back: () => Promise<void>) {
