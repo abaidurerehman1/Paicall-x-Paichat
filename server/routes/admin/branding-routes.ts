@@ -41,7 +41,7 @@ export function registerBrandingRoutes(router: Router) {
         "app_name", "app_tagline", "admin_email", 
         "logo_url", "logo_url_light", "logo_url_dark", "favicon_url", 
         "social_twitter_url", "social_linkedin_url", "social_github_url",
-        "branding_updated_at"
+        "legal_notice", "branding_updated_at"
       ];
       const branding: Record<string, any> = {};
       
@@ -64,7 +64,8 @@ export function registerBrandingRoutes(router: Router) {
       const { 
         app_name, app_tagline, admin_email,
         logo_url, logo_url_light, logo_url_dark, favicon_url,
-        social_twitter_url, social_linkedin_url, social_github_url
+        social_twitter_url, social_linkedin_url, social_github_url,
+        legal_notice
       } = req.body;
       
       if (app_name !== undefined) await storage.updateGlobalSetting("app_name", app_name);
@@ -77,7 +78,8 @@ export function registerBrandingRoutes(router: Router) {
       if (social_twitter_url !== undefined) await storage.updateGlobalSetting("social_twitter_url", social_twitter_url);
       if (social_linkedin_url !== undefined) await storage.updateGlobalSetting("social_linkedin_url", social_linkedin_url);
       if (social_github_url !== undefined) await storage.updateGlobalSetting("social_github_url", social_github_url);
-      
+      if (legal_notice !== undefined) await storage.updateGlobalSetting("legal_notice", String(legal_notice).trim());
+
       await storage.updateGlobalSetting("branding_updated_at", new Date().toISOString());
       
       res.json({ success: true });

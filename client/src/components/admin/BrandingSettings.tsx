@@ -26,19 +26,31 @@ interface BrandingData {
   social_twitter_url: string | null;
   social_linkedin_url: string | null;
   social_github_url: string | null;
+  legal_notice: string | null;
 }
+
+type BrandingForm = {
+  app_name: string;
+  app_tagline: string;
+  admin_email: string;
+  social_twitter_url: string;
+  social_linkedin_url: string;
+  social_github_url: string;
+  legal_notice: string;
+};
 
 export default function BrandingSettings() {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [isEditOpen, setIsEditOpen] = useState(false);
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<BrandingForm>({
     app_name: "",
     app_tagline: "",
     admin_email: "",
     social_twitter_url: "",
     social_linkedin_url: "",
-    social_github_url: ""
+    social_github_url: "",
+    legal_notice: ""
   });
   const [logoLightPreview, setLogoLightPreview] = useState<string | null>(null);
   const [logoDarkPreview, setLogoDarkPreview] = useState<string | null>(null);
@@ -56,7 +68,7 @@ export default function BrandingSettings() {
   });
 
   const updateBrandingMutation = useMutation({
-    mutationFn: async (data: { app_name: string; app_tagline: string; admin_email: string; social_twitter_url: string; social_linkedin_url: string; social_github_url: string }) => {
+    mutationFn: async (data: BrandingForm) => {
       return apiRequest("PATCH", "/api/admin/branding", data);
     },
     onSuccess: () => {
@@ -118,7 +130,8 @@ export default function BrandingSettings() {
         admin_email: branding.admin_email || "",
         social_twitter_url: branding.social_twitter_url || "",
         social_linkedin_url: branding.social_linkedin_url || "",
-        social_github_url: branding.social_github_url || ""
+        social_github_url: branding.social_github_url || "",
+        legal_notice: branding.legal_notice || ""
       });
       setLogoLightPreview(branding.logo_url_light || branding.logo_url);
       setLogoDarkPreview(branding.logo_url_dark);
@@ -568,6 +581,22 @@ export default function BrandingSettings() {
                 onChange={(e) => setFormData({ ...formData, admin_email: e.target.value })}
                 placeholder="admin@example.com"
                 data-testid="input-admin-email"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Globe className="h-4 w-4 text-primary" />
+                <Label>Company / legal line</Label>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Shown in the website footer. Leave empty to hide it.
+              </p>
+              <Input
+                value={formData.legal_notice}
+                onChange={(e) => setFormData({ ...formData, legal_notice: e.target.value })}
+                placeholder="Operated by Company L.L.C. | City, Country | +000 00 000 0000"
+                data-testid="input-legal-notice"
               />
             </div>
 

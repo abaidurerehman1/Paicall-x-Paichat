@@ -142,6 +142,11 @@ export function Footer() {
             <p className="font-body text-xs" data-testid="text-copyright">
               © {new Date().getFullYear()} {branding.app_name}. {t("footer.rights")}
             </p>
+            {branding.legal_notice && (
+              <p className="font-body text-center text-xs sm:text-left" data-testid="text-legal-notice">
+                {branding.legal_notice}
+              </p>
+            )}
             <p className="font-body text-xs opacity-70" data-testid="text-powered-by">
               Powered by Paisol Technology
             </p>
