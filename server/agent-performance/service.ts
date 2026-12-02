@@ -1,7 +1,8 @@
 /**
- * AGT-05: the agent performance dashboard. One row per AI employee (AGT-01: its voice agent and its chatbot):
- *   calls   the CAL-11 call facts of its voice agent (campaign and inbound), so campaign analytics reconcile
- *   chats   conversations its chatbot answered in the period (web chat, WhatsApp, SMS, email, Messenger…):
+ * AGT-05: the agent performance dashboard. One row per AI employee (AGT-01: its voice agent, incoming agent and chatbot):
+ *   calls   the CAL-11 call facts of its voice or incoming agent (campaign and inbound), so campaign analytics reconcile
+ *   chats   conversations it answered in the period on a text channel (web chat, WhatsApp, SMS, email, Messenger…):
+ *           by its chatbot, or by its phone agent (WhatsApp / email it sent during or after a call); once per conversation.
  *           qualified = a lead from the conversation qualified (INB-06) or booked; booked = an appointment the
  *           chatbot made in it; escalated = handed to a person (CHT-04)
  * The period is whole days in the account's time zone. Every number opens the conversations behind it.
@@ -37,16 +38,21 @@ export async function periodOf(userId: string, q: { from?: unknown; to?: unknown
 
 export const channelOf = (v: unknown): ChannelFilter => ((CHANNELS as readonly string[]).includes(String(v)) ? String(v) as ChannelFilter : "all");
 
+/** The employee's agents and chatbot: whatever it answers with (calls and messages record one of these). */
+const workerIds = (e: any): string[] => [e.links?.agentId, e.links?.incomingAgentId, e.links?.chatbotId].filter(Boolean);
+
 /**
- * Conversations the chatbots answered in the period: one fact per conversation and chatbot that replied in it (a
- * WhatsApp thread can move from one employee to another). Each employee is credited with its own work only:
- *   booked     an appointment that chatbot made in the conversation (bookings record who made them; an older one
+ * Text conversations the employees' chatbots and agents answered in the period: one fact per conversation and
+ * chatbot / agent that replied in it (a WhatsApp thread can move from one employee to another). The replier is the
+ * message's chatbotId or agentId (set by the chatbot and by the phone agent's WhatsApp tool), else its sender (web
+ * chat, agent emails), else the conversation's chatbot. Each employee is credited with its own work only:
+ *   booked     an appointment that chatbot / agent made in the conversation (bookings record who made them; an older one
  *              without that counts for each)
- *   escalated  handed to a person in the period, after that chatbot's first reply
- *   startedAt  that chatbot's first reply in the period
+ *   escalated  handed to a person in the period, after its first reply
+ *   startedAt  its first reply in the period
  */
-async function chatFacts(userId: string, chatbotIds: string[], p: Period): Promise<Array<ChatFact & { chatbotId: string }>> {
-  if (!chatbotIds.length) return [];
+async function chatFacts(userId: string, ids: string[], p: Period): Promise<Array<ChatFact & { workerId: string }>> {
+  if (!ids.length) return [];
   const { rows } = await utcQuery(pool,
     `SELECT c.id, c.channel, x.bot, x.first_ai,
             nullif(btrim(coalesce(gc.display_name, concat_ws(' ', gc.first_name, gc.last_name))), '') AS contact_name,
@@ -56,35 +62,39 @@ async function chatFacts(userId: string, chatbotIds: string[], p: Period): Promi
             EXISTS (SELECT 1 FROM handover_events h WHERE h.conversation_id = c.id AND h.requested_at >= x.first_ai AND h.requested_at < $4) AS escalated
      FROM conversations c
      CROSS JOIN LATERAL (
-       SELECT coalesce(m.metadata->>'chatbotId', CASE WHEN c.agent_type = 'chatbot' THEN c.agent_id END) AS bot, min(m.occurred_at) AS first_ai
+       SELECT coalesce(m.metadata->>'chatbotId', m.metadata->>'agentId', m.sender_id, CASE WHEN c.agent_type = 'chatbot' THEN c.agent_id END) AS bot,
+              min(m.occurred_at) AS first_ai
        FROM conversation_messages m
        WHERE m.conversation_id = c.id AND m.sender_type = 'ai' AND m.kind <> 'call' AND m.occurred_at >= $3 AND m.occurred_at < $4
        GROUP BY 1
      ) x
      LEFT JOIN global_contacts gc ON gc.id = c.global_contact_id
      WHERE c.user_id = $1 AND c.channel <> 'call' AND x.bot = ANY ($2::varchar[])`,
-    [userId, chatbotIds, p.start, p.end]);
+    [userId, ids, p.start, p.end]);
   return rows.map((r) => ({
-    conversationId: r.id, chatbotId: r.bot, channel: r.channel, startedAt: new Date(r.first_ai).toISOString(), localDay: localParts(new Date(r.first_ai), p.zone).day,
+    conversationId: r.id, workerId: r.bot, channel: r.channel, startedAt: new Date(r.first_ai).toISOString(), localDay: localParts(new Date(r.first_ai), p.zone).day,
     contactName: r.contact_name ?? null, qualified: r.qualified === true, booked: r.booked === true, escalated: r.escalated === true,
   }));
 }
 
 async function factsFor(userId: string, p: Period) {
   const employees = await listEmployees(userId);
-  const agentIds = employees.map((e: any) => e.links?.agentId).filter(Boolean) as string[];
-  const chatbotIds = employees.map((e: any) => e.links?.chatbotId).filter(Boolean) as string[];
+  const agentIds = employees.flatMap((e: any) => [e.links?.agentId, e.links?.incomingAgentId]).filter(Boolean) as string[];
   const [calls, chats] = await Promise.all([
     agentIds.length ? callFacts(userId, null, { from: p.start, to: p.end }, p.zone, agentIds) : Promise.resolve([] as CallFact[]),
-    chatFacts(userId, chatbotIds, p),
+    chatFacts(userId, employees.flatMap(workerIds), p),
   ]);
   return { employees, calls, chats };
 }
 
-const mine = (e: any, calls: CallFact[], chats: Array<ChatFact & { chatbotId: string }>) => ({
-  calls: e.links?.agentId ? calls.filter((c) => c.agentId === e.links.agentId) : [],
-  chats: e.links?.chatbotId ? chats.filter((c) => c.chatbotId === e.links.chatbotId) : [],
-});
+/** One employee's calls and chats, on every channel it works on (a chat its chatbot and its agent both replied in counts once). */
+function mine<T extends ChatFact & { workerId: string }>(e: any, calls: CallFact[], chats: T[]) {
+  const ids = new Set(workerIds(e));
+  return {
+    calls: calls.filter((c) => c.agentId !== null && ids.has(c.agentId)),
+    chats: oncePerConversation(chats.filter((c) => ids.has(c.workerId))),
+  };
+}
 
 export async function performance(userId: string, q: Record<string, unknown>) {
   const p = await periodOf(userId, q);

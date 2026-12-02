@@ -14,10 +14,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { ApiError, apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
-import type { Briefing, BriefingSchedule, BriefingStay, BriefingTask, BriefingTicket } from "@shared/briefing";
+import type { Briefing, BriefingSchedule, BriefingSendResult, BriefingStay, BriefingTask, BriefingTicket } from "@shared/briefing";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -73,6 +73,13 @@ function Tickets({ rows, empty }: { rows: BriefingTicket[]; empty: string }) {
   );
 }
 
+/** One line per chosen channel: "Email: sent to …" / "WhatsApp: not sent — <reason>". */
+function ChannelResults({ result }: { result: BriefingSendResult }) {
+  const lines = Object.values(result.channels ?? {});
+  if (!lines.length) return <>{result.errors.join(" ")}</>;
+  return <ul className="space-y-1">{lines.map((r) => <li key={r.message} data-testid="briefing-send-channel">{r.message}</li>)}</ul>;
+}
+
 function ScheduleCard() {
   const { toast } = useToast();
   const { data } = useQuery<{ data: BriefingSchedule }>({ queryKey: ["/api/briefing/schedule"] });
@@ -91,14 +98,17 @@ function ScheduleCard() {
         setDraft(null);
         queryClient.invalidateQueries({ queryKey: ["/api/briefing/schedule"] });
       }
-      return (await apiRequest("POST", "/api/briefing/schedule/send")).json() as Promise<{ data: { reached: string[]; errors: string[] } }>;
+      return (await apiRequest("POST", "/api/briefing/schedule/send")).json() as Promise<{ data: BriefingSendResult }>;
     },
     onSuccess: (r) => {
-      const by = r.data.reached.map((c) => (c === "email" ? "email" : "WhatsApp")).join(" and ");
-      const failed = r.data.errors.length ? ` Not sent: ${r.data.errors.join("; ")}` : "";
-      toast({ title: "Briefing sent", description: `By ${by}.${failed}`, ...(failed ? { variant: "destructive" as const } : {}) });
+      const partly = r.data.errors.length > 0;
+      toast({ title: partly ? "Briefing partly sent" : "Briefing sent", description: <ChannelResults result={r.data} />, ...(partly ? { variant: "destructive" as const } : {}) });
     },
-    onError: (e) => toast({ title: "Not sent", description: errText(e), variant: "destructive" }),
+    // Nothing sent: the 400 still says per channel why; any other error shows the server's own message.
+    onError: (e) => {
+      const result: BriefingSendResult | undefined = e instanceof ApiError ? e.data?.data : undefined;
+      toast({ title: "Briefing not sent", description: result?.channels ? <ChannelResults result={result} /> : errText(e), variant: "destructive" });
+    },
   });
   if (!s) return null;
   const noChannel = !s.channels.email && !s.channels.whatsapp;

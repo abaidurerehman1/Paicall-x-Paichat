@@ -7,12 +7,13 @@ import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import { emailService } from "../services/email-service";
 import { getOrCreateWorkspace, getWorkspaceSettings } from "../services/workspace";
-import { importPlugin } from "../utils/plugin-import";
-import { runNotificationDeliveries, getNotificationSettings } from "../notifications/delivery";
+import { runNotificationDeliveries, getNotificationSettings, sendWhatsApp } from "../notifications/delivery";
 import { getEmailBrand } from "../services/email-layout";
 import { briefing } from "./briefing";
 import { briefingEmail } from "./briefing-email";
-import { isBriefingDue, normalizeBriefingSchedule, DEFAULT_BRIEFING_SCHEDULE, type BriefingSchedule } from "@shared/briefing";
+import {
+  isBriefingDue, normalizeBriefingSchedule, DEFAULT_BRIEFING_SCHEDULE, type BriefingSchedule, type BriefingChannel, type BriefingChannelResult, type BriefingSendResult,
+} from "@shared/briefing";
 
 export async function getBriefingSchedule(userId: string): Promise<BriefingSchedule> {
   const { rows } = await utcQuery(pool, `SELECT briefing_settings FROM workspaces WHERE user_id = $1`, [userId]);
@@ -30,38 +31,50 @@ export async function saveBriefingSchedule(userId: string, raw: unknown) {
   return next;
 }
 
-/** Sends the briefing on the schedule's channels. Returns the channels it reached. */
-export async function sendBriefing(userId: string, schedule?: BriefingSchedule) {
+const CHANNEL_LABEL: Record<BriefingChannel, string> = { email: "Email", whatsapp: "WhatsApp" };
+
+/** Runs one channel's send; whatever goes wrong becomes that channel's reason (never the other channel's). */
+async function sendOn(channel: BriefingChannel, to: string | null | undefined, missing: string, send: (to: string) => Promise<void>): Promise<BriefingChannelResult> {
+  const label = CHANNEL_LABEL[channel];
+  if (!to) return { sent: false, to: null, message: `${label}: not sent — ${missing}` };
+  try {
+    await send(to);
+    return { sent: true, to, message: `${label}: sent to ${to}` };
+  } catch (e: any) {
+    const reason = String(e?.message ?? e ?? "not sent").replace(new RegExp(`^${label}:\\s*`, "i"), "");
+    return { sent: false, to, message: `${label}: not sent — ${reason}` };
+  }
+}
+
+/**
+ * Sends the briefing on the schedule's channels. `channels` says per chosen channel what happened;
+ * `reached` (channels sent) and `errors` (the failed channels' messages) are kept for older callers.
+ */
+export async function sendBriefing(userId: string, schedule?: BriefingSchedule): Promise<BriefingSendResult> {
   const s = schedule ?? (await getBriefingSchedule(userId));
   const [b, brand, alerts, user] = await Promise.all([
     briefing(userId), getEmailBrand(), getNotificationSettings(userId),
     utcQuery(pool, `SELECT u.email, w.approval_whatsapp FROM users u LEFT JOIN workspaces w ON w.user_id = u.id WHERE u.id = $1`, [userId]).then((r) => r.rows[0]),
   ]);
   const { html, text } = briefingEmail(b, brand);
-  const reached: string[] = [];
-  const errors: string[] = [];
+  const channels: BriefingSendResult["channels"] = {};
   if (s.channels.email) {
-    const to = alerts.alertEmail || user?.email;
-    if (!to) errors.push("Email: no address (add one in Settings → Notifications)");
-    else {
+    channels.email = await sendOn("email", alerts.alertEmail || user?.email, "no email address on your profile (add one in Settings → Notifications)", async (to) => {
       const res = await emailService.sendEmail(to, `Your briefing for ${b.date}`, html, undefined, { text });
-      if (res.success) reached.push("email"); else errors.push(`Email: ${res.error ?? "not sent"}`);
-    }
+      if (!res.success) throw new Error(res.error ?? "the email service did not accept it");
+    });
   }
   if (s.channels.whatsapp) {
-    const to = alerts.alertPhone || user?.approval_whatsapp;
-    if (!to) errors.push("WhatsApp: no number (add one in Settings → Notifications)");
-    else {
-      try {
-        const { metaWhatsAppService } = await importPlugin("plugins/messaging/services/meta-whatsapp.service.ts");
-        await metaWhatsAppService.sendText(userId, to, text.slice(0, 4000));
-        reached.push("whatsapp");
-      } catch (e: any) {
-        errors.push(`WhatsApp: ${e?.message ?? e}`);
-      }
-    }
+    channels.whatsapp = await sendOn("whatsapp", alerts.alertPhone || user?.approval_whatsapp, "no WhatsApp number on your profile (add one in Settings → Notifications)",
+      (to) => sendWhatsApp(userId, to, { title: `Your briefing for ${b.date}`, message: text, link: "/app/briefing" }, 4000));
   }
-  return { reached, errors, date: b.date };
+  const results = Object.entries(channels) as Array<[BriefingChannel, BriefingChannelResult]>;
+  return {
+    reached: results.filter(([, r]) => r.sent).map(([c]) => c),
+    errors: results.filter(([, r]) => !r.sent).map(([, r]) => r.message),
+    channels,
+    date: b.date,
+  };
 }
 
 /** Accounts whose briefing is due now get it (once per local day, marked before sending so it never repeats). */
