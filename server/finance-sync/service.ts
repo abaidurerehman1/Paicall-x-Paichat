@@ -271,7 +271,8 @@ export function startFinanceSyncJob() {
   timer = setInterval(async () => {
     if (running) return;
     running = true;
-    try { await runFinanceSyncJob(); } finally { running = false; }
+    // Caught here: an unhandled error (e.g. a database timeout) would shut the whole app down.
+    try { await runFinanceSyncJob(); } catch (e: any) { console.error("[Finance sync]", e?.message ?? e); } finally { running = false; }
   }, every);
   timer.unref?.();
 }
