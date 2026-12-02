@@ -106,14 +106,13 @@ export default function VoicePreviewButton({
   const [previewText, setPreviewText] = useState(initialPreviewText || defaultText);
   const [localSettings, setLocalSettings] = useState<VoiceSettings>(voiceSettings);
 
-  useEffect(() => {
-    return () => {
-      audioRef.current?.pause();
-      if (audioUrl) {
-        URL.revokeObjectURL(audioUrl);
-      }
-    };
+  // A new clip replaces the old one: the old one is freed, but nothing is paused (the new clip is already starting;
+  // pausing here is what interrupted it: "The play() request was interrupted by a call to pause()").
+  useEffect(() => () => {
+    if (audioUrl) URL.revokeObjectURL(audioUrl);
   }, [audioUrl]);
+  // Leaving the page stops the sound.
+  useEffect(() => () => audioRef.current?.pause(), []);
 
   useEffect(() => {
     setPreviewText(initialPreviewText || defaultText);
@@ -157,6 +156,7 @@ export default function VoicePreviewButton({
       setAudioUrl(url);
       await playAudio(url);
     } catch (error: any) {
+      if (error?.name === "AbortError") return; // playback was stopped or replaced before it began
       console.error("Voice preview error:", error);
       toast({
         title: t("voicePreview.error"),
@@ -224,6 +224,7 @@ export default function VoicePreviewButton({
       setAudioUrl(url);
       await playAudio(url);
     } catch (error: any) {
+      if (error?.name === "AbortError") return; // playback was stopped or replaced before it began
       console.error("Voice preview error:", error);
       toast({
         title: t("voicePreview.error"),
