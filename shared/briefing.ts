@@ -115,6 +115,19 @@ export interface BriefingSchedule {
 export type BriefingChannel = keyof BriefingSchedule["channels"];
 /** What happened on one channel, said in full: "Email: sent to a@b.com", "WhatsApp: not sent — …". */
 export type BriefingChannelResult = { sent: boolean; to: string | null; message: string };
+/** GET /api/briefing/schedule/readiness: whether each channel can send right now, and why not. */
+export type BriefingChannelReadiness = { ready: boolean; reason: string | null };
+export type BriefingReadiness = Record<BriefingChannel, BriefingChannelReadiness>;
+
+/**
+ * The chosen channels that can't send, and the chosen ones that can (in channel order). The screen asks before
+ * sending when some can't: "continue with email only?", or says that none can.
+ */
+export function splitChosenChannels(channels: BriefingSchedule["channels"], readiness: BriefingReadiness) {
+  const chosen = (Object.keys(channels) as BriefingChannel[]).filter((c) => channels[c]);
+  return { ready: chosen.filter((c) => readiness[c]?.ready), notReady: chosen.filter((c) => !readiness[c]?.ready) };
+}
+
 /** POST /api/briefing/schedule/send. `reached` / `errors` are kept for older callers; `channels` has one entry per chosen channel. */
 export interface BriefingSendResult {
   reached: BriefingChannel[];

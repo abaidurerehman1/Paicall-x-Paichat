@@ -133,3 +133,37 @@ describe("briefing send: a result per channel", () => {
     expect(body.error).toBe("Turn on email or WhatsApp for the briefing, then save");
   });
 });
+
+describe("briefing send: WhatsApp not connected is asked about first", () => {
+  const connected = { isActive: true, phoneNumberId: "123456", hasAccessToken: true };
+  const readiness = async () => (await (await fetch(`${base}/api/briefing/schedule/readiness`)).json()).data;
+
+  it("both ready when there is an address, a number and a connected WhatsApp account", async () => {
+    s.wa = { ...s.wa!, getSettings: vi.fn(async () => connected) } as any;
+    expect(await readiness()).toEqual({ email: { ready: true, reason: null }, whatsapp: { ready: true, reason: null } });
+  });
+
+  it("WhatsApp not connected (no account, switched off, or no token): not ready, with the reason", async () => {
+    for (const settings of [null, { ...connected, isActive: false }, { ...connected, hasAccessToken: false }]) {
+      s.wa = { ...s.wa!, getSettings: vi.fn(async () => settings) } as any;
+      expect((await readiness()).whatsapp).toEqual({ ready: false, reason: "WhatsApp is not connected (Settings → Messaging)" });
+    }
+    s.wa = null; // no WhatsApp service at all
+    expect((await readiness()).whatsapp.ready).toBe(false);
+  });
+
+  it("no WhatsApp number: says so before checking the connection", async () => {
+    s.owner = { email: "owner@example.com", approval_whatsapp: null };
+    expect((await readiness()).whatsapp).toEqual({ ready: false, reason: "no WhatsApp number on your profile (add one in Settings → Notifications)" });
+  });
+
+  it("'send by email only' sends just the email and leaves WhatsApp alone", async () => {
+    const res = await fetch(`${base}/api/briefing/schedule/send`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ only: ["email"] }),
+    });
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(Object.keys(body.data.channels)).toEqual(["email"]);
+    expect(s.wa!.sendText).not.toHaveBeenCalled();
+  });
+});
