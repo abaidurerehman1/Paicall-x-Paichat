@@ -47,7 +47,7 @@ async function checkScheduledCampaigns(): Promise<void> {
   try {
     const { db } = await import("../../db");
     const { campaigns } = await import("../../../shared/schema");
-    const { eq, and, lte, isNotNull } = await import("drizzle-orm");
+    const { eq, and, lte, gt, isNotNull } = await import("drizzle-orm");
     
     const now = new Date();
     
@@ -57,7 +57,8 @@ async function checkScheduledCampaigns(): Promise<void> {
         and(
           eq(campaigns.status, "scheduled"),
           isNotNull(campaigns.scheduledFor),
-          lte(campaigns.scheduledFor, now)
+          lte(campaigns.scheduledFor, now),
+          gt(campaigns.totalContacts, 0) // not before it has contacts
         )
       )
       .limit(10);

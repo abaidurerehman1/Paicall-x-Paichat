@@ -12,6 +12,7 @@ import { BatchCallingService } from "../services/batch-calling";
 import { PlanLimitExceededError } from "../services/contact-upload-service";
 import { ScheduleInputError, scheduleUpdateFrom } from "@shared/campaign-schedule";
 import { launchErrorMessage } from "../services/campaign-launch-errors";
+import { autoStartFields } from "../services/campaign-auto-start";
 import { deleteEngineCallsForCampaign } from "../calling/engine-campaign-calls";
 import { addContactsToCampaign, CampaignContactError, removeContactFromCampaign, typedContact } from "../services/campaign-contacts";
 import { getPluginStatus } from "../plugins/loader";
@@ -268,6 +269,15 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
         }
       }
 
+      const scheduleFields = {
+        scheduleEnabled: scheduleEnabled ?? false,
+        scheduleTimeStart: scheduleTimeStart || null,
+        scheduleTimeEnd: scheduleTimeEnd || null,
+        scheduleDays: Array.isArray(scheduleDays) ? scheduleDays : null,
+        scheduleTimezone: scheduleTimezone || "America/New_York",
+      };
+      // With a schedule it starts on its own when the calling window opens (once it has contacts).
+      const start = autoStartFields({ status: "pending", scheduledFor: null, ...scheduleFields }, scheduledFor ? new Date(scheduledFor) : null);
       const campaign = await storage.createCampaign({
         userId: req.userId!,
         agentId,
@@ -280,18 +290,14 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
         type,
         goal: goal || null,
         script: script || null,
-        status: "pending",
+        status: start.status ?? "pending",
         totalContacts: 0,
-        scheduledFor: scheduledFor || null,
+        scheduledFor: start.scheduledFor ?? (scheduledFor || null),
         // The "Schedule" wizard step (time window + days + timezone) collected these and
         // showed them on the Review step, but this route never read or persisted any of
         // them — the campaign ran with no schedule restriction regardless of what was
         // configured.
-        scheduleEnabled: scheduleEnabled ?? false,
-        scheduleTimeStart: scheduleTimeStart || null,
-        scheduleTimeEnd: scheduleTimeEnd || null,
-        scheduleDays: Array.isArray(scheduleDays) ? scheduleDays : null,
-        scheduleTimezone: scheduleTimezone || "America/New_York",
+        ...scheduleFields,
         startedAt: null,
         completedAt: null,
       });
@@ -480,6 +486,13 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
       } catch (e) {
         if (e instanceof ScheduleInputError) return res.status(400).json({ error: e.message });
         throw e;
+      }
+      // A schedule turned on (or changed) on a campaign that hasn't started makes it start on its own; turned off,
+      // it waits for Start again.
+      const scheduleTouched = ["scheduleEnabled", "scheduleTimeStart", "scheduleTimeEnd", "scheduleDays", "scheduleTimezone", "scheduledFor"]
+        .some((k) => k in allowedUpdate);
+      if (scheduleTouched) {
+        Object.assign(allowedUpdate, autoStartFields({ ...campaign, ...allowedUpdate }, scheduledFor ? new Date(scheduledFor) : null));
       }
 
       await storage.updateCampaign(req.params.id, allowedUpdate);
