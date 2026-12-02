@@ -1335,13 +1335,15 @@ export default function Agents() {
               <PromptTemplatesLibrary
                 mode="select"
                 onSelectTemplate={(template) => {
-                  setFormData({
-                    ...formData,
+                  // Functional update: this runs when the template request finishes, so it must not
+                  // overwrite the form with a copy taken before the request started.
+                  setFormData((prev) => ({
+                    ...prev,
                     systemPrompt: template.systemPrompt,
-                    firstMessage: template.firstMessage || formData.firstMessage,
-                    voiceTone: template.suggestedVoiceTone || formData.voiceTone,
-                    personality: template.suggestedPersonality || formData.personality,
-                  });
+                    firstMessage: template.firstMessage || prev.firstMessage,
+                    voiceTone: template.suggestedVoiceTone || prev.voiceTone,
+                    personality: template.suggestedPersonality || prev.personality,
+                  }));
                 }}
               />
 

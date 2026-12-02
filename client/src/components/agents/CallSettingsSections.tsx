@@ -27,6 +27,7 @@ import { LanguageOptionLabel } from "@/components/LanguageProviderBadges";
 import { LanguageVoicesCard } from "@/components/agents/LanguageVoicesCard";
 import { SUPPORTED_LANGUAGES, isProviderSupported } from "@/lib/languages";
 import { usePluginStatus } from "@/hooks/use-plugin-status";
+import { VOICE_TONE_OPTIONS, PERSONALITY_OPTIONS, optionsWithCurrent } from "@shared/prompt-template-options";
 
 export type CallEngine = "twilio" | "plivo" | "twilio_openai" | "elevenlabs-sip" | "openai-sip";
 
@@ -375,10 +376,9 @@ export function VoiceSection({ value, onChange, opts, agentType = "incoming", la
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="professional">{t("agents.voiceTones.professional")}</SelectItem>
-                <SelectItem value="friendly">{t("agents.voiceTones.friendly")}</SelectItem>
-                <SelectItem value="casual">{t("agents.voiceTones.casual")}</SelectItem>
-                <SelectItem value="formal">{t("agents.voiceTones.formal")}</SelectItem>
+                {optionsWithCurrent(VOICE_TONE_OPTIONS, value.voiceTone).map((o) => (
+                  <SelectItem key={o.value} value={o.value}>{o.custom ? o.label : t(`agents.voiceTones.${o.value}`, o.label)}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -393,10 +393,9 @@ export function VoiceSection({ value, onChange, opts, agentType = "incoming", la
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="helpful">{t("agents.personalities.helpful")}</SelectItem>
-                <SelectItem value="enthusiastic">{t("agents.personalities.enthusiastic")}</SelectItem>
-                <SelectItem value="empathetic">{t("agents.personalities.empathetic")}</SelectItem>
-                <SelectItem value="direct">{t("agents.personalities.direct")}</SelectItem>
+                {optionsWithCurrent(PERSONALITY_OPTIONS, value.personality).map((o) => (
+                  <SelectItem key={o.value} value={o.value}>{o.custom ? o.label : t(`agents.personalities.${o.value}`, o.label)}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>

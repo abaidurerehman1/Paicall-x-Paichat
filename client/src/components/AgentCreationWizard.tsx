@@ -20,6 +20,7 @@ import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import { VOICE_TONE_OPTIONS, PERSONALITY_OPTIONS, optionsWithCurrent } from "@shared/prompt-template-options";
 import {
   Phone,
   Clock,
@@ -150,24 +151,6 @@ const useCases: UseCase[] = [
     suggestedVoiceStyle: "professional",
   },
 ];
-
-const voiceToneOptions = [
-  { value: "professional", label: "Professional", description: "Formal, polished, business-appropriate" },
-  { value: "friendly", label: "Friendly", description: "Warm, approachable, personable" },
-  { value: "empathetic", label: "Empathetic", description: "Understanding, compassionate, supportive" },
-  { value: "confident", label: "Confident", description: "Assured, decisive, trustworthy" },
-  { value: "casual", label: "Casual", description: "Relaxed, conversational, laid-back" },
-];
-
-const personalityOptions = [
-  { value: "helpful", label: "Helpful", description: "Eager to assist and solve problems" },
-  { value: "professional", label: "Professional", description: "Business-focused and efficient" },
-  { value: "patient", label: "Patient", description: "Takes time to explain and understand" },
-  { value: "inquisitive", label: "Inquisitive", description: "Asks questions to understand needs" },
-  { value: "curious", label: "Curious", description: "Interested in learning more" },
-  { value: "energetic", label: "Energetic", description: "Enthusiastic and positive" },
-];
-
 
 // OpenAI Realtime API voices
 const openaiVoices = [
@@ -767,7 +750,7 @@ export function AgentCreationWizard({ open, onOpenChange, onSuccess }: AgentCrea
               <div className="space-y-3">
                 <Label className="text-sm font-medium">Voice Tone</Label>
                 <div className="grid grid-cols-1 gap-2">
-                  {voiceToneOptions.map((option) => (
+                  {optionsWithCurrent(VOICE_TONE_OPTIONS, formData.voiceTone).map((option) => (
                     <div
                       key={option.value}
                       className={`p-3 rounded-lg border-2 cursor-pointer transition-all ${
@@ -799,7 +782,7 @@ export function AgentCreationWizard({ open, onOpenChange, onSuccess }: AgentCrea
               <div className="space-y-3">
                 <Label className="text-sm font-medium">Personality</Label>
                 <div className="grid grid-cols-2 gap-2">
-                  {personalityOptions.map((option) => (
+                  {optionsWithCurrent(PERSONALITY_OPTIONS, formData.personality).map((option) => (
                     <div
                       key={option.value}
                       className={`p-3 rounded-lg border-2 cursor-pointer transition-all ${
