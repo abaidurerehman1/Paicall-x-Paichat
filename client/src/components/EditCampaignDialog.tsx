@@ -16,6 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { usePluginStatus } from "@/hooks/use-plugin-status";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ScheduleWindowWarning } from "@/components/campaigns/ScheduleWindowWarning";
 import { useLocation } from "wouter";
 import { Upload, ChevronDown, ChevronUp, Clock, Calendar, Pencil, AlertTriangle, Phone } from "lucide-react";
 import { AuthStorage } from "@/lib/auth-storage";
@@ -480,6 +481,11 @@ export function EditCampaignDialog({ open, onOpenChange, campaign }: EditCampaig
                     />
                   </div>
                 </div>
+                <ScheduleWindowWarning
+                  start={formData.scheduleTimeStart ?? ""}
+                  end={formData.scheduleTimeEnd ?? ""}
+                  onSetEnd={(scheduleTimeEnd) => setFormData({ ...formData, scheduleTimeEnd })}
+                />
 
                 <div className="space-y-2">
                   <div className="flex items-center">
