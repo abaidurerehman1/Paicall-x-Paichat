@@ -1199,6 +1199,32 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
         return res.status(409).json({ error: verdict.detail, code: "DIAL_BLOCKED", reason: verdict.reason });
       }
 
+      // The test call uses the agent's own engine. It always went through ElevenLabs, so a Twilio + OpenAI agent was
+      // tested with its old ElevenLabs copy (old script / voice), not what the campaign will actually run.
+      const testAgent = campaign.agentId ? await storage.getAgent(campaign.agentId) : null;
+      if (testAgent && testAgent.userId === req.userId && testAgent.telephonyProvider === "twilio_openai") {
+        if (!campaign.phoneNumberId) {
+          return res.status(400).json({ error: "Campaign must have a phone number configured" });
+        }
+        const { TwilioOpenAICallService } = await import("../engines/twilio-openai/services/twilio-openai-call.service");
+        // No campaignId on the call: a test is not one of the campaign's calls (stats, completion).
+        const result = await TwilioOpenAICallService.initiateCall({
+          userId: campaign.userId,
+          agentId: testAgent.id,
+          toNumber: phoneNumber,
+          fromNumberId: campaign.phoneNumberId,
+          metadata: { isTestCall: true, testForCampaignId: campaign.id, testForCampaignName: campaign.name },
+        });
+        if (!result.success || !result.callId) {
+          return res.status(502).json({ error: result.error || "The test call could not be placed" });
+        }
+        console.log(`📞 [Test Call] ${testAgent.name} via Twilio + OpenAI → ${phoneNumber} (call ${result.callId})`);
+        return res.json({ success: true, message: "Test call initiated via Twilio + OpenAI", callId: result.callId, twilioSid: result.twilioCallSid ?? null });
+      }
+      if (testAgent?.telephonyProvider === "plivo") {
+        return res.status(400).json({ error: "Test calls from the campaign page aren't available for Plivo agents yet. Start the campaign with your own number as a contact to try it." });
+      }
+
       if (!campaign.phoneNumberId) {
         return res.status(400).json({ error: "Campaign must have a phone number configured" });
       }
