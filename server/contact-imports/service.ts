@@ -277,16 +277,25 @@ async function insertListMembers(userId: string, listId: string, rows: ImportRow
     let n = 0;
     for (let i = 0; i < rows.length; i += 2000) {
       const part = rows.slice(i, i + 2000);
-      const res = await client.query(
-        `WITH people AS (
-           SELECT gc_resolve($1, p, nullif(e, ''), NULL, NULL, nullif(btrim(concat_ws(' ', f, l)), ''), NULL, 'import', false) AS id, c
-           FROM unnest($3::text[], $4::text[], $5::text[], $6::text[], $7::text[]) AS t(f, l, p, e, c)),
-         custom AS (
-           UPDATE global_contacts g SET custom_fields = coalesce(g.custom_fields, '{}'::jsonb) || people.c::jsonb
-           FROM people WHERE g.id = people.id AND people.c <> '{}' RETURNING g.id)
-         INSERT INTO contact_list_members (list_id, global_contact_id) SELECT $2, id FROM people WHERE id IS NOT NULL ON CONFLICT DO NOTHING`,
-        [userId, listId, part.map((r) => r.firstName), part.map((r) => r.lastName), part.map((r) => r.phone), part.map((r) => r.email ?? ""),
+      // Three statements, not one: gc_resolve updates a person who already exists, and Postgres refuses to update the
+      // same row twice in one statement ("tuple to be updated was already modified…"), so re-importing known
+      // contacts failed. Find / create the people first, then add custom fields, then the list memberships.
+      const { rows: people } = await client.query<{ id: string | null; c: string }>(
+        `SELECT gc_resolve($1, p, nullif(e, ''), NULL, NULL, nullif(btrim(concat_ws(' ', f, l)), ''), NULL, 'import', false) AS id, c
+         FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[]) AS t(f, l, p, e, c)`,
+        [userId, part.map((r) => r.firstName), part.map((r) => r.lastName), part.map((r) => r.phone), part.map((r) => r.email ?? ""),
           part.map((r) => JSON.stringify({ ...r.custom, ...(r.company ? { company: r.company } : {}) }))]);
+      const found = people.filter((p): p is { id: string; c: string } => Boolean(p.id));
+      const withCustom = found.filter((p) => p.c !== "{}");
+      if (withCustom.length) {
+        await client.query(
+          `UPDATE global_contacts g SET custom_fields = coalesce(g.custom_fields, '{}'::jsonb) || t.c::jsonb
+           FROM unnest($1::text[], $2::text[]) AS t(id, c) WHERE g.id = t.id`,
+          [withCustom.map((p) => p.id), withCustom.map((p) => p.c)]);
+      }
+      const res = await client.query(
+        `INSERT INTO contact_list_members (list_id, global_contact_id) SELECT $1, id FROM unnest($2::text[]) AS t(id) ON CONFLICT DO NOTHING`,
+        [listId, found.map((p) => p.id)]);
       n += res.rowCount ?? 0;
     }
     await client.query(`UPDATE contact_lists SET updated_at = now() WHERE id = $1`, [listId]);
