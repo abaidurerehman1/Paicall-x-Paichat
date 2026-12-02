@@ -3,7 +3,8 @@
  * flows, website chat / WhatsApp / SMS / Messenger, the widget, prospecting replies, or by hand).
  *
  * Appointments are written in many places, so instead of each of them doing it, this job picks up appointments
- * not yet put on a lead (appointments.lead_synced_at is null) — every path, including future ones, is covered.
+ * not yet put on a lead (appointments.lead_synced_at is null), from the last 30 days — every path, including future ones,
+ * is covered, and older history is left as it is.
  * Each booking is handled in one transaction: the lead (found by the person, or created), its stage, a timeline
  * entry and the "done" mark are saved together, so a booking is never applied twice or half.
  *
@@ -19,6 +20,8 @@ export const APPOINTMENT_STAGE = "appointment";
 const BATCH = 25;
 const SYNC_EVERY_MS = 15_000;
 const CANCELLED = new Set(["cancelled", "canceled"]);
+/** Bookings older than this are history: never put on a lead. */
+const LOOKBACK = "30 days";
 
 type Db = { query: (text: string, params?: unknown[]) => Promise<{ rows: any[]; rowCount: number | null }> };
 
@@ -91,23 +94,34 @@ export async function applyBookingToLead(db: Db, a: BookedAppointment, wonStages
   return result;
 }
 
+/**
+ * Bookings that could not even be marked done (the transaction failed): skipped until the app restarts, so one
+ * bad row never holds up the bookings behind it.
+ */
+const failedBookings = new Set<string>();
+
 /** Handles the bookings waiting to be put on a lead. Returns how many were handled. */
 export async function runBookedLeadSync(): Promise<number> {
   let handled = 0;
   const wonByUser = new Map<string, string[]>();
   for (let i = 0; i < BATCH; i++) {
     const client = await pool.connect();
+    let bookingId: string | null = null;
     try {
       await client.query("BEGIN");
       // One booking per transaction; SKIP LOCKED lets several app instances share the work.
       const { rows: [a] } = await client.query(
         `SELECT id, user_id, global_contact_id, contact_name, contact_phone, contact_email, status,
                 appointment_date::text AS appointment_date, appointment_time::text AS appointment_time, service_name
-         FROM appointments WHERE lead_synced_at IS NULL ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED`);
+         FROM appointments
+         WHERE lead_synced_at IS NULL AND created_at > now() - $1::interval AND NOT (id = ANY ($2::varchar[]))
+           AND EXISTS (SELECT 1 FROM users u WHERE u.id = appointments.user_id)
+         ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED`, [LOOKBACK, [...failedBookings]]);
       if (!a) {
         await client.query("ROLLBACK");
         break;
       }
+      bookingId = a.id;
       if (!wonByUser.has(a.user_id)) wonByUser.set(a.user_id, (await getFunnelSettings(a.user_id)).wonStages);
       try {
         await client.query("SAVEPOINT booking");
@@ -123,8 +137,9 @@ export async function runBookedLeadSync(): Promise<number> {
       handled++;
     } catch (e: any) {
       await client.query("ROLLBACK").catch(() => {});
-      console.error("[Booking → lead]", e?.message ?? e);
-      break;
+      console.error(`[Booking → lead]${bookingId ? ` appointment ${bookingId} skipped:` : ""}`, e?.message ?? e);
+      if (!bookingId) break; // the database itself failed: try again next time
+      failedBookings.add(bookingId);
     } finally {
       client.release();
     }
