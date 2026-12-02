@@ -590,6 +590,10 @@ export function LanguageModelSection({ value, onChange, opts }: { value: CallFie
         </Select>
       </div>
 
+      {/* Next to the language it is about, for every agent and engine (it was under Actions, hidden for some). */}
+      <ToolCheck checked={value.detectLanguageEnabled} onChange={(v) => onChange({ detectLanguageEnabled: v })} testId="enable-language-detection"
+        title={t("agents.create.enableLanguageDetection")} tip={t("agents.systemTools.languageDetectionTooltip")} description={t("agents.systemTools.languageDetectionDescription")} />
+
       <div className="space-y-2">
         <div className="flex items-center">
           <Label htmlFor="model">
@@ -775,9 +779,6 @@ export function CallActionsSection({ value, onChange, opts, include = { transfer
           )}
         </div>
       )}
-
-      <ToolCheck checked={value.detectLanguageEnabled} onChange={(v) => onChange({ detectLanguageEnabled: v })} testId="enable-language-detection"
-        title={t("agents.create.enableLanguageDetection")} tip={t("agents.systemTools.languageDetectionTooltip")} description={t("agents.systemTools.languageDetectionDescription")} />
 
       <ToolCheck checked={value.endConversationEnabled} onChange={(v) => onChange({ endConversationEnabled: v })} testId="enable-end-conversation"
         title={t("agents.systemTools.enableEndConversation")} tip={t("agents.systemTools.endConversationTooltip")} description={t("agents.systemTools.endConversationDescription")} />

@@ -412,6 +412,8 @@ async function initializeSession(
         complianceGreeting: await callGreeting(callRecord.userId),
         pronunciations: extras.pronunciations,
         voice: extras.voice as typeof agentConfig.voice,
+        language: (metadata?.language as string) || "en",
+        detectLanguage: metadata?.detectLanguageEnabled === true,
       },
       twilioWs,
       streamSid: streamSid || undefined,

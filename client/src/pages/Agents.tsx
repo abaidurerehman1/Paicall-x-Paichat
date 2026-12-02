@@ -593,12 +593,10 @@ export default function Agents() {
 
   const isWizardOpen = createDialogOpen || !!editingAgent;
   const isOpenAIEngine = formData.telephonyProvider === "plivo" || formData.telephonyProvider === "twilio_openai" || formData.telephonyProvider === "openai-sip";
-  const showFineTuning = formData.telephonyProvider !== "plivo" && formData.telephonyProvider !== "twilio_openai" && formData.telephonyProvider !== "openai-sip";
-
-  // The wizard's steps for this agent. A flow agent on an OpenAI engine has nothing on the Actions step (its actions
-  // are Flow Builder steps; the step's only flow option, language detection, is ElevenLabs-only), so it is left out.
+  // The wizard's steps for this agent. A flow agent has nothing on the Actions step (its actions are Flow Builder
+  // steps; language detection is on the Language & AI step), so it is left out.
   // wizardStepIndex stays an index into WIZARD_STEPS (the step contents are keyed by it); moving skips hidden steps.
-  const hasActionsStep = formData.type === "incoming" || showFineTuning;
+  const hasActionsStep = formData.type === "incoming";
   const visibleStepIndexes = WIZARD_STEPS.map((_, i) => i).filter((i) => WIZARD_STEPS[i].id !== "actions" || hasActionsStep);
   const visiblePosition = Math.max(visibleStepIndexes.indexOf(wizardStepIndex), 0);
 
@@ -1438,23 +1436,6 @@ export default function Agents() {
                 <p className="text-sm text-muted-foreground">Configure what this agent can do during a call.</p>
               </div>
 
-              {formData.type === "flow" && showFineTuning && (
-                <label className="flex items-center gap-3 cursor-pointer" data-testid="label-flow-enable-language-detection">
-                  <Checkbox
-                    checked={formData.detectLanguageEnabled}
-                    onCheckedChange={(checked) => setFormData({ ...formData, detectLanguageEnabled: checked as boolean })}
-                    data-testid="checkbox-flow-enable-language-detection"
-                  />
-                  <div className="flex-1">
-                    <div className="flex items-center gap-1">
-                      <span className="text-sm font-medium">{t("agents.create.enableLanguageDetection")}</span>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {t("agents.create.languageDetectionDescription")}
-                    </p>
-                  </div>
-                </label>
-              )}
 
               {formData.type === "incoming" && <CallActionsSection value={formData} onChange={patchForm} opts={callOptions} />}
 
