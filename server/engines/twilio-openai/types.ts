@@ -116,6 +116,9 @@ export interface AgentConfig {
   vadSettings?: VADSettings;
   /** CAL-02: AI disclosure / recording notice, spoken before the first message. */
   complianceGreeting?: string;
+  /** The agent's language ("en", "es", …) and whether it may switch to the caller's: the call's language rule. */
+  language?: string;
+  detectLanguage?: boolean;
 }
 
 export interface CompiledFlowConfig {

@@ -304,7 +304,12 @@ export class TwilioOpenAICallService {
       await TwilioOpenAIAudioBridge.createSession({
         callSid: callId,
         openaiApiKey: openaiCredential.apiKey,
-        agentConfig: { ...(agentConfig as any), complianceGreeting: await callGreeting(userId) },
+        agentConfig: {
+          ...(agentConfig as any),
+          complianceGreeting: await callGreeting(userId),
+          language: agent.language || "en",
+          detectLanguage: agent.detectLanguageEnabled === true,
+        },
         fromNumber: normalizedFromNumber,
         toNumber: normalizedToNumber,
         callDirection: "outbound",

@@ -13,6 +13,7 @@
  */
 
 import { pronunciationInstruction } from "@shared/voice";
+import { languageRule } from "../../../calling/language-rule";
 import { BargeInGate, DEFAULT_BARGE_IN_CONFIRM_MS } from "../../../calling/barge-in";
 import { firstWords } from "../../../calling/greeting";
 import WebSocket from "ws";
@@ -359,7 +360,11 @@ BACKGROUND NOISE HANDLING:
 - Do NOT change topics, repeat yourself, or restart based on background conversations or sounds.`;
 
     // AGT-07: the workspace's pronunciations (this engine speaks the model's own text).
-    const enhancedInstructions = agentConfig.systemPrompt + functionCallingRequirements + pronunciationInstruction(agentConfig.pronunciations ?? []);
+    // The language rule goes last, where it carries most weight (calling/language-rule.ts).
+    const enhancedInstructions = agentConfig.systemPrompt + functionCallingRequirements + pronunciationInstruction(agentConfig.pronunciations ?? [])
+      + `
+
+${languageRule(agentConfig.language, agentConfig.detectLanguage === true)}`;
 
     const sessionConfig = {
       type: "session.update",

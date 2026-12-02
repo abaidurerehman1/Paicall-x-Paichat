@@ -86,8 +86,8 @@ async function getBrandingSettings(): Promise<BrandingSettings> {
       faviconUrl: (faviconSetting?.value as string) || null,
       baseUrl,
       dashboardUrl: baseUrl ? `${baseUrl}/app` : "/app",
-      loginUrl: baseUrl ? `${baseUrl}/auth` : "/auth",
-      billingUrl: baseUrl ? `${baseUrl}/billing` : "/billing",
+      loginUrl: baseUrl ? `${baseUrl}/login` : "/login",
+      billingUrl: baseUrl ? `${baseUrl}/app/billing` : "/app/billing",
       supportUrl: baseUrl ? `${baseUrl}/contact` : "/contact",
       privacyUrl: baseUrl ? `${baseUrl}/privacy` : "/privacy",
       termsUrl: baseUrl ? `${baseUrl}/terms` : "/terms",
@@ -105,8 +105,8 @@ async function getBrandingSettings(): Promise<BrandingSettings> {
       faviconUrl: null,
       baseUrl,
       dashboardUrl: baseUrl ? `${baseUrl}/app` : "/app",
-      loginUrl: baseUrl ? `${baseUrl}/auth` : "/auth",
-      billingUrl: baseUrl ? `${baseUrl}/billing` : "/billing",
+      loginUrl: baseUrl ? `${baseUrl}/login` : "/login",
+      billingUrl: baseUrl ? `${baseUrl}/app/billing` : "/app/billing",
       supportUrl: baseUrl ? `${baseUrl}/contact` : "/contact",
       privacyUrl: baseUrl ? `${baseUrl}/privacy` : "/privacy",
       termsUrl: baseUrl ? `${baseUrl}/terms` : "/terms",
@@ -293,7 +293,7 @@ export function lowCreditsEmail(data: LowCreditsData, branding: BrandingSettings
 
 export function campaignCompletedEmail(data: CampaignCompletedData & { campaignId?: string }, branding: BrandingSettings): string {
   const successRate = data.callsCompleted > 0 ? Math.round((data.callsSuccessful / data.callsCompleted) * 100) : 0;
-  const campaignUrl = data.campaignId ? `${branding.baseUrl}/campaigns/${encodeURIComponent(data.campaignId)}` : branding.dashboardUrl;
+  const campaignUrl = data.campaignId ? `${branding.baseUrl}/app/campaigns/${encodeURIComponent(data.campaignId)}` : branding.dashboardUrl;
   return renderEmail(branding, {
     preheader: `"${data.campaignName}" finished: ${data.callsCompleted.toLocaleString()} calls, ${successRate}% successful.`,
     reason: aboutAccount(branding),
@@ -1114,7 +1114,7 @@ export class EmailService {
         callsCompleted,
         callsSuccessful,
         successRate: `${successRate}%`,
-        campaignUrl: `${branding.baseUrl}/campaigns/${campaignId}`,
+        campaignUrl: `${branding.baseUrl}/app/campaigns/${campaignId}`,
         companyName: branding.appName,
       });
 

@@ -943,17 +943,11 @@ export class OpenAIAgentFactory {
    * OpenAI models can naturally detect and respond in multiple languages
    */
   static enableLanguageDetection(config: AgentConfigWithContext): AgentConfigWithContext {
-    console.log(`[Agent Factory] Enabling language detection`);
-
-    const languageInstruction = `
-
-LANGUAGE DETECTION: You have automatic language detection enabled. Listen carefully to the language the caller is speaking and ALWAYS respond in the SAME language they use. If they switch languages, you should switch too. Support all major world languages naturally.`;
-
-    return {
-      ...config,
-      systemPrompt: config.systemPrompt + languageInstruction,
-    };
+    // The bridge adds the language rule at the end of the instructions (calling/language-rule.ts); the old
+    // "always answer in the caller's language" text switched on a single misheard word.
+    return { ...config, detectLanguage: true };
   }
+
 
   /**
    * Recursively substitute {{variable}} placeholders in an object with values from params
