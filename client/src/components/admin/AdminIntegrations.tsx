@@ -15,6 +15,7 @@ import { DataCard } from "@/components/layout/DataCard";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { AdminBrowserProxies } from "./AdminBrowserProxies";
+import { isIntegrationShown } from "@/lib/hidden-integrations";
 
 type P = {
   id: string; name: string; description: string; category: string; auth?: "oauth" | "credentials" | "browser"; setupHint: string | null; redirectUri: string;
@@ -94,7 +95,7 @@ function ProviderForm({ p }: { p: P }) {
 export function AdminIntegrations() {
   const { data, isLoading } = useQuery<{ data: P[] }>({ queryKey: [KEY] });
   if (isLoading) return <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />;
-  const providers = data?.data ?? [];
+  const providers = (data?.data ?? []).filter((p) => isIntegrationShown(p.id));
   const browserProviders = providers.filter((p) => p.auth === "browser").map((p) => ({ id: p.id, name: p.name }));
   return (
     <div className="space-y-6">

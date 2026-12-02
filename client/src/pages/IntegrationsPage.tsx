@@ -19,6 +19,7 @@ import { useToast } from "@/hooks/use-toast";
 import { CrmSyncDialog } from "@/components/integrations/CrmSyncDialog";
 import { FinanceSyncDialog } from "@/components/integrations/FinanceSyncDialog";
 import { LiveLoginDialog } from "@/components/integrations/LiveLoginDialog";
+import { isIntegrationShown } from "@/lib/hidden-integrations";
 
 type Conn = {
   id: string;
@@ -95,7 +96,7 @@ export default function IntegrationsPage() {
     onError: (e) => toast({ title: "Could not disconnect", description: errorMessage(e), variant: "destructive" }),
   });
 
-  const providers = data?.data.providers ?? [];
+  const providers = (data?.data.providers ?? []).filter((p) => isIntegrationShown(p.id));
 
   return (
     <div className="space-y-6" data-testid="integrations-page">
