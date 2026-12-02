@@ -13,11 +13,24 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
+  AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ApiError, apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
-import type { Briefing, BriefingSchedule, BriefingSendResult, BriefingStay, BriefingTask, BriefingTicket } from "@shared/briefing";
+import { splitChosenChannels } from "@shared/briefing";
+import type {
+  Briefing, BriefingChannel, BriefingReadiness, BriefingSchedule, BriefingSendResult, BriefingStay, BriefingTask, BriefingTicket,
+} from "@shared/briefing";
+
+const CHANNEL_NAME: Record<BriefingChannel, string> = { email: "Email", whatsapp: "WhatsApp" };
+const names = (list: BriefingChannel[]) => list.map((c) => CHANNEL_NAME[c]).join(" and ");
+
+/** A channel that can't send: asked about before sending (see ScheduleCard). */
+type SendQuestion = { ready: BriefingChannel[]; notReady: BriefingChannel[]; readiness: BriefingReadiness };
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -84,6 +97,8 @@ function ScheduleCard() {
   const { toast } = useToast();
   const { data } = useQuery<{ data: BriefingSchedule }>({ queryKey: ["/api/briefing/schedule"] });
   const [draft, setDraft] = useState<BriefingSchedule | null>(null);
+  const [question, setQuestion] = useState<SendQuestion | null>(null);
+  const [checking, setChecking] = useState(false);
   const s = draft ?? data?.data ?? null;
   const save = useMutation({
     mutationFn: async () => (await apiRequest("PUT", "/api/briefing/schedule", s)).json(),
@@ -91,14 +106,15 @@ function ScheduleCard() {
     onError: (e) => toast({ title: "Not saved", description: errText(e), variant: "destructive" }),
   });
   // Sends exactly what's on screen: unsaved changes are saved first (the server sends with the saved settings).
+  // `only`: send on these of the chosen channels this time ("continue with email only").
   const sendNow = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (only?: BriefingChannel[]) => {
       if (draft) {
         await apiRequest("PUT", "/api/briefing/schedule", draft);
         setDraft(null);
         queryClient.invalidateQueries({ queryKey: ["/api/briefing/schedule"] });
       }
-      return (await apiRequest("POST", "/api/briefing/schedule/send")).json() as Promise<{ data: BriefingSendResult }>;
+      return (await apiRequest("POST", "/api/briefing/schedule/send", only ? { only } : undefined)).json() as Promise<{ data: BriefingSendResult }>;
     },
     onSuccess: (r) => {
       const partly = r.data.errors.length > 0;
@@ -110,8 +126,27 @@ function ScheduleCard() {
       toast({ title: "Briefing not sent", description: result?.channels ? <ChannelResults result={result} /> : errText(e), variant: "destructive" });
     },
   });
+  // Checks the chosen channels first: one that can't send (WhatsApp not connected, no address) is asked about
+  // ("continue with email only?") instead of failing after the click. If the check itself fails, the send goes
+  // ahead and its result says per channel what happened.
+  const startSend = async () => {
+    if (!s) return;
+    setChecking(true);
+    try {
+      const readiness = ((await (await apiRequest("GET", "/api/briefing/schedule/readiness")).json()) as { data: BriefingReadiness }).data;
+      const split = splitChosenChannels(s.channels, readiness);
+      if (split.notReady.length) return setQuestion({ ...split, readiness });
+    } catch {
+      /* the send reports per channel */
+    } finally {
+      setChecking(false);
+    }
+    sendNow.mutate(undefined);
+  };
+
   if (!s) return null;
   const noChannel = !s.channels.email && !s.channels.whatsapp;
+  const settingsTab = question?.notReady.includes("whatsapp") && question.readiness.whatsapp.reason?.includes("Messaging") ? "messaging" : "notifications";
   return (
     <Card className="space-y-3 p-4" data-testid="briefing-schedule">
       <div className="flex items-center gap-2"><CalendarClock className="h-4 w-4" /><h2 className="font-semibold">Morning briefing</h2></div>
@@ -134,12 +169,46 @@ function ScheduleCard() {
       </div>
       <p className="text-xs text-muted-foreground">Sent to the alert email / phone in Settings → Notifications (or your account email and approvals WhatsApp number).</p>
       <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={() => sendNow.mutate()} disabled={sendNow.isPending || save.isPending || noChannel}
+        <Button variant="outline" onClick={startSend} disabled={checking || sendNow.isPending || save.isPending || noChannel}
           title={noChannel ? "Turn on email or WhatsApp" : undefined} data-testid="button-briefing-send">
-          {sendNow.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Send className="h-4 w-4 mr-2" />}{draft ? "Save & send now" : "Send now"}
+          {checking || sendNow.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Send className="h-4 w-4 mr-2" />}{draft ? "Save & send now" : "Send now"}
         </Button>
         <Button onClick={() => save.mutate()} disabled={!draft || save.isPending} data-testid="button-briefing-save">Save</Button>
       </div>
+
+      <AlertDialog open={!!question} onOpenChange={(open) => !open && setQuestion(null)}>
+        <AlertDialogContent data-testid="dialog-briefing-channel-question">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {question && `${names(question.notReady)} ${question.notReady.length > 1 ? "aren't" : "isn't"} ready`}
+            </AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2">
+                <ul className="list-disc pl-5">
+                  {question?.notReady.map((c) => <li key={c}>{CHANNEL_NAME[c]}: {question.readiness[c].reason}</li>)}
+                </ul>
+                <p>
+                  {question?.ready.length
+                    ? `Would you like to send the briefing by ${names(question.ready).toLowerCase()} only?`
+                    : "The briefing can't be sent yet. Set it up first, then send again."}
+                </p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-briefing-question-cancel">{question?.ready.length ? "Cancel" : "Close"}</AlertDialogCancel>
+            {question?.ready.length ? (
+              <AlertDialogAction onClick={() => { const only = question.ready; setQuestion(null); sendNow.mutate(only); }} data-testid="button-briefing-send-ready-only">
+                Send by {names(question.ready).toLowerCase()} only
+              </AlertDialogAction>
+            ) : (
+              <AlertDialogAction asChild>
+                <Link href={`/app/settings?tab=${settingsTab}`} data-testid="link-briefing-setup">Open settings</Link>
+              </AlertDialogAction>
+            )}
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }

@@ -19,7 +19,7 @@ import { attentionList } from "./attention";
 import { getLayout, resetLayout, saveLayout, widgetData } from "./widgets";
 import { LayoutInputError } from "@shared/dashboard-widgets";
 import { briefing, campaignPerformance, DATE } from "./briefing";
-import { getBriefingSchedule, saveBriefingSchedule, sendBriefing } from "./jobs";
+import { briefingReadiness, getBriefingSchedule, saveBriefingSchedule, sendBriefing } from "./jobs";
 import { briefingText, localDay } from "@shared/briefing";
 import { NOTIFICATION_TYPES, EXTERNAL_CHANNELS, defaultPreference } from "@shared/notifications";
 import { getWorkspaceSettings } from "../services/workspace";
@@ -106,9 +106,14 @@ export function createBriefingRoutes(): Router {
 
   router.get("/schedule", wrap(async (req, res) => res.json({ success: true, data: await getBriefingSchedule(userIdOf(req)) })));
   router.put("/schedule", wrap(async (req, res) => res.json({ success: true, data: await saveBriefingSchedule(userIdOf(req), req.body) })));
+  router.get("/schedule/readiness", wrap(async (req, res) => res.json({ success: true, data: await briefingReadiness(userIdOf(req)) })));
+  // Body { only: ["email"] }: this send uses only those of the chosen channels ("continue with email only"); the
+  // saved schedule is not changed.
   router.post("/schedule/send", wrap(async (req, res) => {
     const userId = userIdOf(req);
-    const s = await getBriefingSchedule(userId);
+    const saved = await getBriefingSchedule(userId);
+    const only = Array.isArray(req.body?.only) ? (req.body.only as unknown[]).map(String) : null;
+    const s = only ? { ...saved, channels: { email: saved.channels.email && only.includes("email"), whatsapp: saved.channels.whatsapp && only.includes("whatsapp") } } : saved;
     if (!s.channels.email && !s.channels.whatsapp) throw new HttpError(400, "Turn on email or WhatsApp for the briefing, then save");
     const out = await sendBriefing(userId, s);
     // Nothing reached: still a 400 with the per-channel reasons, so the screen can say what happened on each.
