@@ -14,6 +14,7 @@
 
 import { db } from "../../../db";
 import { isUsableNumberStatus } from "../../../calling/number-status";
+import { finishEngineFlowRun, startEngineFlowRun } from "../../../calling/engine-campaign-calls";
 import { dialableContacts, gateQueuedContact, nextDeferredAt, queueContext, type QueueContext } from "../../../calling/campaign-queue";
 import { campaigns, contacts, twilioOpenaiCalls, agents, phoneNumbers } from "@shared/schema";
 import { eq, inArray, ne, and, sql } from "drizzle-orm";
@@ -524,6 +525,12 @@ export class TwilioOpenAIBatchCallingService {
         startTime: new Date(),
       });
 
+      // A flow agent's run belongs to this call (the end-of-call code looks it up by the engine's call ID).
+      if (agent.flowId) {
+        await startEngineFlowRun({ callId: result.callId, flowId: agent.flowId, campaignId: this.config.campaignId, contactPhone: contact.phone, provider: "twilio_openai" })
+          .catch((e) => logger.warn(`Flow run not recorded for call ${result.callId}: ${e?.message ?? e}`, undefined, "TwilioOpenAIBatch"));
+      }
+
       // If cancellation happened while this call was mid-flight (i.e. before it was
       // registered above), the cleanup pass in cancel()/releaseAllActiveSlots() may
       // have already completed without seeing this call. Self-terminate immediately
@@ -633,6 +640,7 @@ export class TwilioOpenAIBatchCallingService {
       return;
     }
     this.activeCalls.delete(callId);
+    await finishEngineFlowRun(callId, success).catch(() => {});
 
     const [contact] = await db
       .select()

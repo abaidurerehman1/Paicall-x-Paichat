@@ -1,5 +1,6 @@
 "use strict";
 import { db } from "./db";
+import { engineCallsForCampaign } from "./calling/engine-campaign-calls";
 import { nanoid } from "nanoid";
 import { 
   users, agents, knowledgeBase, campaigns, contacts, calls, globalContacts,
@@ -1234,7 +1235,12 @@ export class DbStorage implements IStorage {
   }
 
   async getCampaignCalls(campaignId: string): Promise<Call[]> {
-    return db.select().from(calls).where(eq(calls.campaignId, campaignId));
+    // Twilio + OpenAI and Plivo + OpenAI campaigns record their calls in their own tables.
+    const [own, engine] = await Promise.all([
+      db.select().from(calls).where(eq(calls.campaignId, campaignId)),
+      engineCallsForCampaign(campaignId),
+    ]);
+    return [...own, ...engine];
   }
 
   async getUserCalls(userId: string): Promise<Call[]> {

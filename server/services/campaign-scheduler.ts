@@ -1,5 +1,6 @@
 "use strict";
 import { pool } from "../db";
+import { engineCallsForCampaign, isNonElevenLabsBatchJob } from "../calling/engine-campaign-calls";
 import { Campaign, campaigns, calls } from "@shared/schema";
 import { db } from "../db";
 import { eq, and, or, isNotNull, sql, lte, inArray } from "drizzle-orm";
@@ -469,7 +470,8 @@ export class CampaignScheduler {
             console.log(`   Batch status: ${batchJob.status}, dispatched: ${batchJob.total_calls_dispatched}/${batchJob.total_calls_scheduled}`);
             
             // Update pending call records based on recipient status
-            if (batchJob.recipients && batchJob.recipients.length > 0) {
+            // (ElevenLabs batches only: an OpenAI-engine run's "recipients" are its own call rows already.)
+            if (batchJob.recipients && batchJob.recipients.length > 0 && !isNonElevenLabsBatchJob(campaign.batchJobId!)) {
               await this.syncCallRecordsFromBatch(campaign.id, batchJob.recipients);
             }
             
@@ -608,11 +610,11 @@ export class CampaignScheduler {
    * If so, mark the campaign as completed and send the completion email
    */
   private static async checkCampaignCompletion(campaignId: string): Promise<void> {
-    // Get all calls for this campaign
-    const campaignCalls = await db
-      .select()
-      .from(calls)
-      .where(eq(calls.campaignId, campaignId));
+    // Get all calls for this campaign (OpenAI-engine campaigns keep theirs in the engine's own table)
+    const campaignCalls = [
+      ...(await db.select().from(calls).where(eq(calls.campaignId, campaignId))),
+      ...(await engineCallsForCampaign(campaignId)),
+    ];
 
     if (campaignCalls.length === 0) {
       return;
