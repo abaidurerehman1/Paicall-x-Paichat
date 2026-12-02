@@ -14,6 +14,7 @@
 
 import { db } from "../../../db";
 import { isUsableNumberStatus } from "../../../calling/number-status";
+import { finishEngineFlowRun, startEngineFlowRun } from "../../../calling/engine-campaign-calls";
 import { dialableContacts, gateQueuedContact, nextDeferredAt, queueContext, type QueueContext } from "../../../calling/campaign-queue";
 import { campaigns, contacts, plivoCalls, agents, plivoPhoneNumbers, users, flows } from "@shared/schema";
 import { eq, and, inArray, sql, ne } from "drizzle-orm";
@@ -668,6 +669,12 @@ export class PlivoBatchCallingService {
         openaiCredentialId: plivoCall.openaiCredentialId || undefined,
       });
 
+      // A flow agent's run belongs to this call (the end-of-call code looks it up by the engine's call ID).
+      if (agent.flowId) {
+        await startEngineFlowRun({ callId: plivoCall.id, flowId: agent.flowId, campaignId: this.config.campaignId, contactPhone: contact.phone, provider: "plivo" })
+          .catch((e) => logger.warn(`Flow run not recorded for call ${plivoCall.id}: ${e?.message ?? e}`, undefined, "PlivoBatch"));
+      }
+
       // If cancellation happened while this call was mid-flight (i.e. before it was
       // registered above), the cleanup pass in cancel()/releaseAllActiveSlots() may
       // have already completed without seeing this call. Self-terminate immediately
@@ -785,6 +792,7 @@ export class PlivoBatchCallingService {
       return;
     }
     this.activeCalls.delete(callId);
+    await finishEngineFlowRun(callId, success).catch(() => {});
 
     // Release OpenAI slot if one was reserved
     if (activeCall.openaiCredentialId) {

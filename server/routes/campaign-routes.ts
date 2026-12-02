@@ -12,6 +12,7 @@ import { BatchCallingService } from "../services/batch-calling";
 import { PlanLimitExceededError } from "../services/contact-upload-service";
 import { ScheduleInputError, scheduleUpdateFrom } from "@shared/campaign-schedule";
 import { launchErrorMessage } from "../services/campaign-launch-errors";
+import { deleteEngineCallsForCampaign } from "../calling/engine-campaign-calls";
 import { addContactsToCampaign, CampaignContactError, removeContactFromCampaign, typedContact } from "../services/campaign-contacts";
 import { getPluginStatus } from "../plugins/loader";
 import { strictRateLimiter } from "../middleware/rateLimiter";
@@ -789,7 +790,8 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
         errorMessage: null,
       } as any).where(eq(campaigns.id, id));
 
-      console.log(`🔁 [Campaign] Restarted ${id}: cleared ${previousCalls.length} call row(s), contacts reset to pending`);
+      const engineCalls = await deleteEngineCallsForCampaign(id);
+      console.log(`🔁 [Campaign] Restarted ${id}: cleared ${previousCalls.length + engineCalls} call row(s), contacts reset to pending`);
 
       res.json({
         success: true,

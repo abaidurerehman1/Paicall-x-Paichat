@@ -22,17 +22,11 @@ import {
 import { PlivoBatchCallingService } from "../engines/plivo/services/plivo-batch-calling.service";
 import { TwilioOpenAIBatchCallingService } from "../engines/twilio-openai/services/twilio-openai-batch-calling.service";
 import { batchInsertCalls, batchInsertFlowExecutions, FlowExecutionInsert } from "../utils/batch-utils";
+import { engineCallsForCampaign, isNonElevenLabsBatchJob } from "../calling/engine-campaign-calls";
 import { substituteContactVariables, enrichDynamicDataWithContactInfo } from "../utils/contact-variable-substitution";
 
-/**
- * Check if a batchJobId belongs to a non-ElevenLabs engine (Plivo or Twilio-OpenAI).
- * These engines store a prefixed batch job ID ("plivo-<campaign id>", "twilio-openai-<campaign id>")
- * and should NOT be sent to ElevenLabs batch calling API. ("twilio_openai-" is accepted too: older rows.)
- */
-const LOCAL_BATCH_PREFIXES = ["plivo-", "twilio-openai-", "twilio_openai-"];
-export function isNonElevenLabsBatchJob(batchJobId: string): boolean {
-  return LOCAL_BATCH_PREFIXES.some((p) => batchJobId.startsWith(p));
-}
+// Kept importable from here (tests, callers); defined beside the engine-call helpers.
+export { isNonElevenLabsBatchJob };
 
 interface CallConfig {
   campaignId: string;
@@ -397,42 +391,9 @@ export class CampaignExecutor {
           })
           .where(eq(campaigns.id, campaignId));
 
-        // PRE-CREATE CALL RECORDS using batch insert for scalability (10,000+ contacts)
-        const callInserts = campaignContacts.map(contact => ({
-          userId: campaign.userId,
-          campaignId: campaign.id,
-          contactId: contact.id,
-          phoneNumber: contact.phone,
-          fromNumber: campaignPhoneNumber.phoneNumber,
-          toNumber: contact.phone,
-          status: "pending" as const,
-          callDirection: "outgoing" as const,
-          metadata: {
-            batchCall: true,
-            batchJobId: plivoBatchJobId,
-            agentId: agent.id,
-            telephonyProvider: "plivo",
-            contactName: `${contact.firstName} ${contact.lastName || ""}`.trim(),
-          },
-        }));
-
-        const callResult = await batchInsertCalls(callInserts, "📞 [Plivo Campaign]");
-        const preCreatedCalls = callResult.results;
-        
-        // Create flow execution records for flow-based agents using batch insert
-        if (agent.flowId && preCreatedCalls.length > 0) {
-          const flowExecInserts: FlowExecutionInsert[] = preCreatedCalls.map(callRecord => ({
-            callId: callRecord.id,
-            flowId: agent.flowId!,
-            campaignId: campaign.id,
-            campaignName: campaign.name,
-            contactPhone: callRecord.phoneNumber || "",
-            telephonyProvider: "plivo",
-          }));
-          
-          await batchInsertFlowExecutions(flowExecInserts, "🔀 [Plivo Campaign]");
-        }
-        
+        // No call rows up front: the Plivo engine records each call in its own table when it dials (the campaign
+        // page reads it from there), and a flow agent's run is started against that call. Rows made here were never
+        // updated, so they stayed "pending" for ever.
         const plivoBatchService = PlivoBatchCallingService.getInstance(campaignId);
         const result = await plivoBatchService.executeCampaign(campaignId);
         
@@ -535,42 +496,9 @@ export class CampaignExecutor {
           })
           .where(eq(campaigns.id, campaignId));
 
-        // PRE-CREATE CALL RECORDS using batch insert for scalability (10,000+ contacts)
-        const callInsertsTwilioOpenAI = campaignContacts.map(contact => ({
-          userId: campaign.userId,
-          campaignId: campaign.id,
-          contactId: contact.id,
-          phoneNumber: contact.phone,
-          fromNumber: campaignPhoneNumberTwilioOpenAI.phoneNumber,
-          toNumber: contact.phone,
-          status: "pending" as const,
-          callDirection: "outgoing" as const,
-          metadata: {
-            batchCall: true,
-            batchJobId: twilioOpenAIBatchJobId,
-            agentId: agent.id,
-            telephonyProvider: "twilio_openai",
-            contactName: `${contact.firstName} ${contact.lastName || ""}`.trim(),
-          },
-        }));
-
-        const callResultTwilioOpenAI = await batchInsertCalls(callInsertsTwilioOpenAI, "📞 [Twilio-OpenAI Campaign]");
-        const preCreatedCalls = callResultTwilioOpenAI.results;
-        
-        // Create flow execution records for flow-based agents using batch insert
-        if (agent.flowId && preCreatedCalls.length > 0) {
-          const flowExecInsertsTwilioOpenAI: FlowExecutionInsert[] = preCreatedCalls.map(callRecord => ({
-            callId: callRecord.id,
-            flowId: agent.flowId!,
-            campaignId: campaign.id,
-            campaignName: campaign.name,
-            contactPhone: callRecord.phoneNumber || "",
-            telephonyProvider: "twilio_openai",
-          }));
-          
-          await batchInsertFlowExecutions(flowExecInsertsTwilioOpenAI, "🔀 [Twilio-OpenAI Campaign]");
-        }
-        
+        // No call rows up front: the Twilio-OpenAI engine records each call in its own table when it dials (the campaign
+        // page reads it from there), and a flow agent's run is started against that call. Rows made here were never
+        // updated, so they stayed "pending" for ever.
         const twilioOpenAIBatchService = TwilioOpenAIBatchCallingService.getInstance(campaignId);
         const result = await twilioOpenAIBatchService.executeCampaign(campaignId);
         
@@ -1204,7 +1132,11 @@ export class CampaignExecutor {
     // Non-ElevenLabs campaigns (Plivo, Twilio-OpenAI) use local batch job IDs
     // and should NOT be queried against ElevenLabs batch calling API
     if (isNonElevenLabsBatchJob(campaign.batchJobId)) {
-      const campaignCalls = await db.select().from(calls).where(eq(calls.campaignId, campaignId));
+      // These engines record calls in their own tables; `calls` may still hold rows from older runs.
+      const campaignCalls = [
+        ...(await db.select().from(calls).where(eq(calls.campaignId, campaignId))),
+        ...(await engineCallsForCampaign(campaignId)),
+      ];
 
       const completedCallsCount = campaignCalls.filter(c =>
         ["completed", "failed", "busy", "no-answer"].includes(c.status)
