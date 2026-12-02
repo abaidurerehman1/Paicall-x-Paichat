@@ -149,12 +149,14 @@ export async function updateList(userId: string, id: string, raw: any) {
 export async function deleteList(userId: string, id: string) {
   await own(userId, id);
   await utcQuery(pool, `DELETE FROM contact_lists WHERE id = $1 AND user_id = $2`, [id, userId]);
-  // Campaigns that used it simply lose that list from their audience.
-  await utcQuery(pool,
-    `UPDATE campaigns SET audience = jsonb_build_object(
-       'include', coalesce((SELECT jsonb_agg(x) FROM jsonb_array_elements_text(audience -> 'include') x WHERE x <> $2), '[]'::jsonb),
-       'exclude', coalesce((SELECT jsonb_agg(x) FROM jsonb_array_elements_text(audience -> 'exclude') x WHERE x <> $2), '[]'::jsonb))
-     WHERE user_id = $1 AND audience IS NOT NULL AND (audience -> 'include' ? $2 OR audience -> 'exclude' ? $2)`, [userId, id]);
+  // Campaigns (calling and messaging) that used it simply lose that list from their audience.
+  for (const table of ["campaigns", "messaging_campaigns"]) {
+    await utcQuery(pool,
+      `UPDATE ${table} SET audience = jsonb_build_object(
+         'include', coalesce((SELECT jsonb_agg(x) FROM jsonb_array_elements_text(audience -> 'include') x WHERE x <> $2), '[]'::jsonb),
+         'exclude', coalesce((SELECT jsonb_agg(x) FROM jsonb_array_elements_text(audience -> 'exclude') x WHERE x <> $2), '[]'::jsonb))
+       WHERE user_id = $1 AND audience IS NOT NULL AND (audience -> 'include' ? $2 OR audience -> 'exclude' ? $2)`, [userId, id]);
+  }
   return { id };
 }
 

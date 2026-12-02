@@ -166,7 +166,9 @@ function ListAudience({ c, editable }: { c: Campaign; editable: boolean }) {
   const { data: lists } = useLists();
   const { data: summary } = useQuery<{ data: { total: number; reachable: Record<string, number | null>; sample: Array<{ id: string; name: string }> } }>({ queryKey: [`/api/messaging-campaigns/${c.id}/audience`] });
   const save = useSave(c);
+  const confirm = useConfirm();
   const [importTo, setImportTo] = useState<{ id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const toggle = (side: "include" | "exclude", id: string, on: boolean) => {
     const a = { include: c.audience.include.filter((x) => x !== id), exclude: c.audience.exclude.filter((x) => x !== id) };
     if (on) a[side].push(id);
@@ -174,7 +176,9 @@ function ListAudience({ c, editable }: { c: Campaign; editable: boolean }) {
   };
   const upload = async () => {
     try {
-      const r = await (await apiRequest("POST", "/api/contact-lists", { name: `${c.name}: upload ${new Date().toLocaleDateString()}`, kind: "static" })).json();
+      // The time keeps several uploads on one day apart.
+      const when = new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+      const r = await (await apiRequest("POST", "/api/contact-lists", { name: `${c.name}: upload ${when}`, kind: "static" })).json();
       const list = r.data ?? r;
       await (await apiRequest("PUT", `/api/messaging-campaigns/${c.id}`, { audience: { include: [...c.audience.include, list.id], exclude: c.audience.exclude } })).json();
       refreshLists();
@@ -183,6 +187,38 @@ function ListAudience({ c, editable }: { c: Campaign; editable: boolean }) {
       toast({ title: "Not started", description: errText(e), variant: "destructive" });
     }
   };
+  const removeList = async (id: string) => {
+    setDeleting(id);
+    try {
+      await apiRequest("DELETE", `/api/contact-lists/${id}`);
+      refreshLists();
+      refresh(c.id);
+    } catch (e) {
+      toast({ title: "Not deleted", description: errText(e), variant: "destructive" });
+    } finally {
+      setDeleting(null);
+    }
+  };
+  const askRemove = async (l: { id: string; name: string; count: number }) => {
+    const ok = await confirm({
+      title: `Delete the list "${l.name}"?`,
+      description: l.count ? `The ${l.count} people in it stay in your contacts; only the list goes, from every campaign using it.` : "It has nobody in it.",
+      confirmLabel: "Delete list",
+      destructive: true,
+    });
+    if (ok) await removeList(l.id);
+  };
+  // An upload closed (or failed) without importing anyone leaves no empty list behind.
+  const closeImport = async () => {
+    const created = importTo;
+    setImportTo(null);
+    if (created) {
+      const fresh = await queryClient.fetchQuery<{ data: Array<{ id: string; count: number }> }>({ queryKey: ["/api/contact-lists"], staleTime: 0 }).catch(() => null);
+      if (fresh?.data.find((l) => l.id === created.id)?.count === 0) await removeList(created.id);
+    }
+    refreshLists();
+    refresh(c.id);
+  };
   const ls = lists?.data ?? [];
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
@@ -190,7 +226,7 @@ function ListAudience({ c, editable }: { c: Campaign; editable: boolean }) {
         actions={editable && <Button size="sm" variant="outline" onClick={upload} data-testid="button-upload-audience"><Upload className="mr-1 h-4 w-4" />Upload a file</Button>}>
         {!ls.length ? <p className="text-sm text-muted-foreground">No lists yet: upload a file, or create lists under Contacts.</p> : (
           <table className="w-full text-sm" data-testid="audience-lists">
-            <thead className="text-left text-xs text-muted-foreground"><tr><th className="p-2">List</th><th className="p-2 text-right">People</th><th className="p-2 text-center">Include</th><th className="p-2 text-center">Leave out</th></tr></thead>
+            <thead className="text-left text-xs text-muted-foreground"><tr><th className="p-2">List</th><th className="p-2 text-right">People</th><th className="p-2 text-center">Include</th><th className="p-2 text-center">Leave out</th>{editable && <th className="p-2"><span className="sr-only">Delete</span></th>}</tr></thead>
             <tbody className="divide-y">
               {ls.map((l: any) => (
                 <tr key={l.id}>
@@ -198,6 +234,14 @@ function ListAudience({ c, editable }: { c: Campaign; editable: boolean }) {
                   <td className="p-2 text-right">{l.count}</td>
                   <td className="p-2 text-center"><Checkbox disabled={!editable} checked={c.audience.include.includes(l.id)} onCheckedChange={(v) => toggle("include", l.id, !!v)} data-testid={`include-${l.id}`} /></td>
                   <td className="p-2 text-center"><Checkbox disabled={!editable} checked={c.audience.exclude.includes(l.id)} onCheckedChange={(v) => toggle("exclude", l.id, !!v)} data-testid={`exclude-${l.id}`} /></td>
+                  {editable && (
+                    <td className="p-2 text-right">
+                      <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => askRemove(l)}
+                        disabled={deleting === l.id} title="Delete list" aria-label={`Delete list ${l.name}`} data-testid={`delete-list-${l.id}`}>
+                        {deleting === l.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                      </Button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -212,7 +256,7 @@ function ListAudience({ c, editable }: { c: Campaign; editable: boolean }) {
           </div>
         )}
       </DataCard>
-      {importTo && <ImportWizard target={{ type: "list", id: importTo.id, name: importTo.name }} onClose={() => { setImportTo(null); refreshLists(); refresh(c.id); }} />}
+      {importTo && <ImportWizard target={{ type: "list", id: importTo.id, name: importTo.name }} onClose={closeImport} />}
     </div>
   );
 }
