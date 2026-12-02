@@ -13,6 +13,7 @@
  */
 
 import { db } from "../../../db";
+import { isUsableNumberStatus } from "../../../calling/number-status";
 import { dialableContacts, gateQueuedContact, nextDeferredAt, queueContext, type QueueContext } from "../../../calling/campaign-queue";
 import { campaigns, contacts, twilioOpenaiCalls, agents, phoneNumbers } from "@shared/schema";
 import { eq, inArray, ne, and, sql } from "drizzle-orm";
@@ -157,7 +158,7 @@ export class TwilioOpenAIBatchCallingService {
         throw new Error("Phone number not found");
       }
 
-      if (phoneNumber.status !== "active") {
+      if (!isUsableNumberStatus(phoneNumber.status)) {
         throw new Error("Phone number is not active");
       }
 

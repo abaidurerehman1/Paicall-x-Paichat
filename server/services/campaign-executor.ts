@@ -2107,6 +2107,44 @@ export class CampaignExecutor {
       };
     }
 
+    // Twilio + OpenAI dials the campaign's own queue: failed contacts go back into it, then the engine runs.
+    // (Without this branch a resume fell through to ElevenLabs batch calling, which this agent doesn't use.)
+    if (agent.telephonyProvider === "twilio_openai") {
+      const retry = and(
+        eq(contacts.campaignId, campaignId),
+        eq(contacts.status, "failed"),
+        options.onlyContactIds?.length ? inArray(contacts.id, options.onlyContactIds) : undefined,
+      );
+      await db.update(contacts).set({ status: "pending", nextCallAt: null }).where(retry);
+      await db
+        .update(campaigns)
+        .set({
+          status: "running",
+          batchJobId: `twilio-openai-${campaignId}`,
+          batchJobStatus: "running",
+          completedAt: null,
+        })
+        .where(eq(campaigns.id, campaignId));
+
+      const result = await TwilioOpenAIBatchCallingService.getInstance(campaignId).executeCampaign(campaignId);
+      console.log(`▶️ [Campaign Executor] Resumed Twilio-OpenAI campaign: ${campaignId}`);
+      return {
+        batchJob: {
+          id: `twilio-openai-${campaignId}`,
+          name: campaign.name,
+          agent_id: agent.id,
+          agent_name: agent.name,
+          created_at_unix: Math.floor(Date.now() / 1000),
+          scheduled_time_unix: 0,
+          last_updated_at_unix: Math.floor(Date.now() / 1000),
+          total_calls_scheduled: result.totalCalls,
+          total_calls_dispatched: result.completedCalls + result.failedCalls,
+          status: "in_progress" as const,
+        },
+        contactsToCall: result.totalCalls,
+      };
+    }
+
     // Block OpenAI SIP engine from campaigns (incoming-only)
     if (agent.telephonyProvider === "openai-sip") {
       throw new Error("OpenAI SIP engine is for incoming calls only and cannot be used for outbound campaigns. Please use an ElevenLabs SIP agent instead.");
