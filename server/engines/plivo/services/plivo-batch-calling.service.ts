@@ -13,6 +13,7 @@
  */
 
 import { db } from "../../../db";
+import { isUsableNumberStatus } from "../../../calling/number-status";
 import { dialableContacts, gateQueuedContact, nextDeferredAt, queueContext, type QueueContext } from "../../../calling/campaign-queue";
 import { campaigns, contacts, plivoCalls, agents, plivoPhoneNumbers, users, flows } from "@shared/schema";
 import { eq, and, inArray, sql, ne } from "drizzle-orm";
@@ -169,7 +170,7 @@ export class PlivoBatchCallingService {
         throw new Error("Plivo phone number not found");
       }
 
-      if (phoneNumber.status !== "active") {
+      if (!isUsableNumberStatus(phoneNumber.status)) {
         throw new Error("Plivo phone number is not active");
       }
 
