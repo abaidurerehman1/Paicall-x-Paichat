@@ -116,7 +116,7 @@
   "nav": {
     "home": "Home",
     "dashboard": "Dashboard",
-    "campaigns": "Campaigns",
+    "campaigns": "AI Calling Campaigns",
     "agents": "Agents",
     "promptTemplates": "Prompt Templates",
     "knowledgeBase": "Knowledge Base",
@@ -1459,7 +1459,7 @@
     }
   },
   "campaigns": {
-    "title": "Campaigns",
+    "title": "AI Calling Campaigns",
     "description": "Manage and monitor all your calling campaigns",
     "createNew": "New Campaign",
     "activeCampaigns": "Active Campaigns",
@@ -1689,6 +1689,7 @@
       "createFailed": "Failed to create campaign",
       "updateFailed": "Failed to update campaign",
       "csvUploadFailed": "CSV contacts upload failed",
+      "contactsAdded": "{{count}} contacts added",
       "csvUploadFailedDesc": "Campaign created but CSV contacts couldn't be uploaded",
       "csvUploadSuccess": "CSV contacts uploaded successfully!",
       "csvCheckFormat": "Please check the file format and try again",

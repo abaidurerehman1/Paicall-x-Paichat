@@ -18,6 +18,8 @@ import { useToast } from "@/hooks/use-toast";
 import { Upload, Loader2, Clock, CheckCircle2, Target, Check, AlertTriangle, Phone } from "lucide-react";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { AuthStorage } from "@/lib/auth-storage";
+import { CsvPreview } from "@/components/campaigns/CsvPreview";
+import { previewCsvContacts, type CsvContactsPreview } from "@shared/csv-contacts-preview";
 import { TimezoneEnforcementModal } from "@/components/TimezoneEnforcementModal";
 import { PhoneConflictDialog, PhoneConflictState, initialPhoneConflictState } from "./PhoneConflictDialog";
 import { usePluginStatus } from "@/hooks/use-plugin-status";
@@ -104,6 +106,11 @@ export function CreateCampaignDialog({ open, onOpenChange }: CreateCampaignDialo
     scheduleTimezone: browserTimeZone(),
   });
   const [csvFile, setCsvFile] = useState<File | null>(null);
+  const [csvPreview, setCsvPreview] = useState<CsvContactsPreview | null>(null);
+  const chooseCsv = async (file: File | null) => {
+    setCsvFile(file);
+    setCsvPreview(file ? previewCsvContacts(await file.text()) : null);
+  };
   const [step, setStep] = useState(1);
   const [conflictDialog, setConflictDialog] = useState<PhoneConflictState>(initialPhoneConflictState);
   const [showTimezoneModal, setShowTimezoneModal] = useState(false);
@@ -206,16 +213,18 @@ export function CreateCampaignDialog({ open, onOpenChange }: CreateCampaignDialo
             body: formDataUpload,
           });
 
-          if (!res.ok) {
-            throw new Error("Failed to upload CSV contacts");
-          }
-          // CAL-01/02: numbers on the do-not-call list are not added; say so.
-          const note = describeUpload(await res.json().catch(() => null));
-          if (note) toast({ title: "Contact list checked", description: note });
+          const result = await res.json().catch(() => null);
+          if (!res.ok) throw new Error(result?.error || t("campaigns.toast.csvUploadFailedDesc"));
+          // How many were added, and why some were not (do-not-call list, numbers Excel broke).
+          const added = Number(result?.count ?? 0);
+          toast({
+            title: t("campaigns.toast.contactsAdded", "{{count}} contacts added", { count: added }),
+            description: describeUpload(result) ?? undefined,
+          });
         } catch (error) {
           toast({
             title: t("campaigns.toast.csvUploadFailed"),
-            description: t("campaigns.toast.csvUploadFailedDesc"),
+            description: error instanceof Error ? error.message : t("campaigns.toast.csvUploadFailedDesc"),
             variant: "destructive",
           });
         }
@@ -276,6 +285,7 @@ export function CreateCampaignDialog({ open, onOpenChange }: CreateCampaignDialo
       scheduleTimezone: browserTimeZone(),
     });
     setCsvFile(null);
+    setCsvPreview(null);
     setStep(1);
     setAnimationState("idle");
   };
@@ -600,7 +610,7 @@ export function CreateCampaignDialog({ open, onOpenChange }: CreateCampaignDialo
                       id="contacts-csv"
                       type="file"
                       accept=".csv"
-                      onChange={(e) => setCsvFile(e.target.files?.[0] || null)}
+                      onChange={(e) => void chooseCsv(e.target.files?.[0] || null)}
                       className="hidden"
                       data-testid="input-csv-file"
                     />
@@ -618,6 +628,7 @@ export function CreateCampaignDialog({ open, onOpenChange }: CreateCampaignDialo
                       )}
                     </label>
                   </div>
+                  {csvPreview && <CsvPreview preview={csvPreview} />}
                 </div>
 
                 <div className="bg-muted p-4 rounded-md">

@@ -44,7 +44,7 @@ function usePageTitle() {
       return t("nav.adminDashboard", "Admin Dashboard");
     }
     if (location.startsWith("/admin/campaigns/")) {
-      return t("nav.campaigns", "Campaigns");
+      return t("nav.campaigns", "AI Calling Campaigns");
     }
     if (location === "/admin/chat") {
       return t("nav.chatAdmin", "Chat Admin");
