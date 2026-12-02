@@ -3,7 +3,6 @@ import { ElevenLabsService, takesFirstMessageOverride } from "./elevenlabs";
 import { ElevenLabsPoolService } from "./elevenlabs-pool";
 import { BatchCallingService, BatchJob, BatchJobStatus, BatchJobWithRecipients } from "./batch-calling";
 import { screenContacts, scheduleOf, type ScreenResult } from "../calling/compliance";
-import { getCallingRules } from "../calling/settings";
 import { ensureElevenLabsGreeting } from "../calling/greeting";
 import { db } from "../db";
 import { campaigns, contacts, calls, agents, phoneNumbers, plivoPhoneNumbers, sipPhoneNumbers, flowExecutions, flows } from "../../shared/schema";
@@ -244,9 +243,9 @@ export class CampaignExecutor {
     }
   }
 
-  /** When contacts are screened in each one's own time, the batch starts now instead of at the campaign window. */
+  /** A scheduled campaign's batch starts at its window (now when inside it); local calling hours only add a limit. */
   private async batchStartTime(campaign: Campaign): Promise<number | undefined> {
-    if (!campaign.scheduleEnabled || (await getCallingRules(campaign.userId)).localHours) return undefined;
+    if (!campaign.scheduleEnabled) return undefined;
     const nextWindow = CampaignScheduler.getNextCallWindow(campaign);
     if (!nextWindow) return undefined;
     console.log(`   Scheduled for: ${nextWindow.toISOString()}`);

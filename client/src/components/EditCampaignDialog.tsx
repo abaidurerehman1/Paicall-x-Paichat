@@ -19,6 +19,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useLocation } from "wouter";
 import { Upload, ChevronDown, ChevronUp, Clock, Calendar, Pencil, AlertTriangle, Phone } from "lucide-react";
 import { AuthStorage } from "@/lib/auth-storage";
+import { TimezoneSelect, browserTimeZone } from "@/components/campaigns/TimezoneSelect";
 
 interface Agent {
   id: string;
@@ -100,7 +101,7 @@ export function EditCampaignDialog({ open, onOpenChange, campaign }: EditCampaig
     scheduleTimeStart: "09:00",
     scheduleTimeEnd: "17:00",
     scheduleDays: [] as string[],
-    scheduleTimezone: "America/New_York",
+    scheduleTimezone: browserTimeZone(),
   });
   const [csvFile, setCsvFile] = useState<File | null>(null);
 
@@ -119,7 +120,7 @@ export function EditCampaignDialog({ open, onOpenChange, campaign }: EditCampaig
         scheduleTimeStart: campaign.scheduleTimeStart || "09:00",
         scheduleTimeEnd: campaign.scheduleTimeEnd || "17:00",
         scheduleDays: campaign.scheduleDays || [],
-        scheduleTimezone: campaign.scheduleTimezone || "America/New_York",
+        scheduleTimezone: campaign.scheduleTimezone || browserTimeZone(),
       });
       // Without this, a CSV picked while editing Campaign A and never saved/cleared stays in
       // state; if the same mounted dialog instance is reopened for Campaign B, saving B would
@@ -513,28 +514,7 @@ export function EditCampaignDialog({ open, onOpenChange, campaign }: EditCampaig
                     <Label htmlFor="edit-schedule-timezone">{t("campaigns.schedule.timezone")}</Label>
                     <InfoTooltip content={t("campaigns.schedule.timezoneTooltip")} />
                   </div>
-                  <Select 
-                    value={formData.scheduleTimezone} 
-                    onValueChange={(value) => setFormData({ ...formData, scheduleTimezone: value })}
-                  >
-                    <SelectTrigger data-testid="select-edit-schedule-timezone">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="America/New_York">{t("campaigns.schedule.timezones.eastern")}</SelectItem>
-                      <SelectItem value="America/Chicago">{t("campaigns.schedule.timezones.central")}</SelectItem>
-                      <SelectItem value="America/Denver">{t("campaigns.schedule.timezones.mountain")}</SelectItem>
-                      <SelectItem value="America/Los_Angeles">{t("campaigns.schedule.timezones.pacific")}</SelectItem>
-                      <SelectItem value="America/Phoenix">{t("campaigns.schedule.timezones.arizona")}</SelectItem>
-                      <SelectItem value="America/Anchorage">{t("campaigns.schedule.timezones.alaska")}</SelectItem>
-                      <SelectItem value="Pacific/Honolulu">{t("campaigns.schedule.timezones.hawaii")}</SelectItem>
-                      <SelectItem value="Europe/London">{t("campaigns.schedule.timezones.london")}</SelectItem>
-                      <SelectItem value="Europe/Paris">{t("campaigns.schedule.timezones.paris")}</SelectItem>
-                      <SelectItem value="Asia/Tokyo">{t("campaigns.schedule.timezones.tokyo")}</SelectItem>
-                      <SelectItem value="Asia/Dubai">{t("campaigns.schedule.timezones.dubai")}</SelectItem>
-                      <SelectItem value="Australia/Sydney">{t("campaigns.schedule.timezones.sydney")}</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <TimezoneSelect value={formData.scheduleTimezone} onChange={(value) => setFormData({ ...formData, scheduleTimezone: value })} testId="select-edit-schedule-timezone" />
                 </div>
               </div>
             )}

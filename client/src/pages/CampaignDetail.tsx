@@ -33,6 +33,7 @@ import { usePluginStatus } from "@/hooks/use-plugin-status";
 import { useTranslation } from "react-i18next";
 import { AuthStorage } from "@/lib/auth-storage";
 import { EntityTasks } from "@/components/tasks/TaskParts";
+import { timeIn } from "@/components/campaigns/TimezoneSelect";
 
 interface Contact {
   id: string;
@@ -201,10 +202,10 @@ export default function CampaignDetail() {
         description: t("campaignDetail.toast.campaignResumedDesc"),
       });
     },
-    onError: () => {
+    onError: (error: Error) => {
       toast({
         title: t("campaignDetail.toast.resumeFailed"),
-        description: t("common.tryAgain"),
+        description: error.message || t("common.tryAgain"),
         variant: "destructive",
       });
     },
@@ -689,6 +690,11 @@ export default function CampaignDetail() {
                       <span className="text-muted-foreground">{t("campaignDetail.schedule.timeWindow", "Time window")}</span>
                       <span className="font-medium">
                         {campaign.scheduleTimeStart} – {campaign.scheduleTimeEnd} ({campaign.scheduleTimezone})
+                        {campaign.scheduleTimezone && (
+                          <span className="block text-xs font-normal text-muted-foreground" data-testid="text-schedule-now">
+                            Now {timeIn(campaign.scheduleTimezone)} there
+                          </span>
+                        )}
                       </span>
                     </div>
                     {campaign.scheduleDays && campaign.scheduleDays.length > 0 && (
