@@ -595,6 +595,13 @@ export default function Agents() {
   const isOpenAIEngine = formData.telephonyProvider === "plivo" || formData.telephonyProvider === "twilio_openai" || formData.telephonyProvider === "openai-sip";
   const showFineTuning = formData.telephonyProvider !== "plivo" && formData.telephonyProvider !== "twilio_openai" && formData.telephonyProvider !== "openai-sip";
 
+  // The wizard's steps for this agent. A flow agent on an OpenAI engine has nothing on the Actions step (its actions
+  // are Flow Builder steps; the step's only flow option, language detection, is ElevenLabs-only), so it is left out.
+  // wizardStepIndex stays an index into WIZARD_STEPS (the step contents are keyed by it); moving skips hidden steps.
+  const hasActionsStep = formData.type === "incoming" || showFineTuning;
+  const visibleStepIndexes = WIZARD_STEPS.map((_, i) => i).filter((i) => WIZARD_STEPS[i].id !== "actions" || hasActionsStep);
+  const visiblePosition = Math.max(visibleStepIndexes.indexOf(wizardStepIndex), 0);
+
   const closeWizard = () => {
     setCreateDialogOpen(false);
     setEditingAgent(null);
@@ -665,11 +672,11 @@ export default function Agents() {
       });
       return;
     }
-    setWizardStepIndex((i) => Math.min(i + 1, WIZARD_STEPS.length - 1));
+    setWizardStepIndex((i) => visibleStepIndexes.find((v) => v > i) ?? i);
   };
 
   const goWizardBack = () => {
-    setWizardStepIndex((i) => Math.max(i - 1, 0));
+    setWizardStepIndex((i) => [...visibleStepIndexes].reverse().find((v) => v < i) ?? 0);
   };
 
   return (
@@ -1080,7 +1087,8 @@ export default function Agents() {
           </div>
 
           <div className="mt-6 flex items-center gap-1 overflow-x-auto pb-1">
-            {WIZARD_STEPS.map((step, index) => {
+            {visibleStepIndexes.map((index, position) => {
+              const step = WIZARD_STEPS[index];
               const StepIcon = step.icon;
               const isActive = index === wizardStepIndex;
               const isDone = index < wizardStepIndex;
@@ -1106,14 +1114,14 @@ export default function Agents() {
                     </div>
                     <span className="hidden lg:inline truncate">{step.title}</span>
                   </button>
-                  {index < WIZARD_STEPS.length - 1 && (
+                  {position < visibleStepIndexes.length - 1 && (
                     <div className={`h-px flex-1 mx-1 ${isDone ? "bg-emerald-500/50" : "bg-border"}`} />
                   )}
                 </div>
               );
             })}
           </div>
-          <Progress value={((wizardStepIndex + 1) / WIZARD_STEPS.length) * 100} className="h-1 mt-3" />
+          <Progress value={((visiblePosition + 1) / visibleStepIndexes.length) * 100} className="h-1 mt-3" />
         </Card>
 
         {/* Step Content */}
@@ -1450,9 +1458,6 @@ export default function Agents() {
 
               {formData.type === "incoming" && <CallActionsSection value={formData} onChange={patchForm} opts={callOptions} />}
 
-              {formData.type === "flow" && !showFineTuning && (
-                <p className="text-sm text-muted-foreground">No additional actions are available for this voice engine.</p>
-              )}
             </div>
           )}
 
