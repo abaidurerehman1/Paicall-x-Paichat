@@ -23,6 +23,13 @@ export function answersIncomingCalls(agent: { type?: string | null }): boolean {
   return CALL_ANSWERING_AGENT_TYPES.includes(agent.type as AgentType);
 }
 
+/** Telephony engines where OpenAI Realtime is the voice: such an agent has no ElevenLabs side. */
+export const OPENAI_ENGINES = ["plivo", "twilio_openai", "openai-sip"] as const;
+
+export function runsOnOpenAI(telephonyProvider: string | null | undefined): boolean {
+  return (OPENAI_ENGINES as readonly string[]).includes(telephonyProvider ?? "");
+}
+
 /** The agent runs a flow's workflow, which opens the call itself. */
 export function runsWorkflow(agent: { type?: string | null }): boolean {
   return agent.type === "flow";
