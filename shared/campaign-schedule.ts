@@ -55,3 +55,21 @@ export function scheduleUpdateFrom(body: Record<string, unknown>): ScheduleUpdat
   }
   return out;
 }
+
+const minutesOf = (hhmm: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim());
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+
+/**
+ * What the screen warns about in a calling window: an end at or before the start. "18:14 – 17:00" calls overnight
+ * until 17:00 the next day (often the default end left in place); "18:00 – 18:00" never calls. `suggestedEnd` is two
+ * hours after the start (capped at 23:59), for a one-click fix.
+ */
+export function scheduleWindowWarning(start: string, end: string): { kind: "overnight" | "empty"; suggestedEnd: string } | null {
+  const s = minutesOf(start ?? ""), e = minutesOf(end ?? "");
+  if (s === null || e === null || e > s) return null;
+  const sug = Math.min(s + 120, 23 * 60 + 59);
+  const suggestedEnd = `${String(Math.floor(sug / 60)).padStart(2, "0")}:${String(sug % 60).padStart(2, "0")}`;
+  return { kind: e === s ? "empty" : "overnight", suggestedEnd };
+}

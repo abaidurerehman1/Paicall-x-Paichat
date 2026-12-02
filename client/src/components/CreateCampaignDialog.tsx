@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ScheduleWindowWarning } from "@/components/campaigns/ScheduleWindowWarning";
 import { useToast } from "@/hooks/use-toast";
 import { Upload, Loader2, Clock, CheckCircle2, Target, Check, AlertTriangle, Phone } from "lucide-react";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
@@ -811,6 +812,11 @@ export function CreateCampaignDialog({ open, onOpenChange }: CreateCampaignDialo
                         />
                       </div>
                     </div>
+                    <ScheduleWindowWarning
+                      start={formData.scheduleTimeStart}
+                      end={formData.scheduleTimeEnd}
+                      onSetEnd={(scheduleTimeEnd) => setFormData({ ...formData, scheduleTimeEnd })}
+                    />
 
                     <div className="space-y-2">
                       <div className="flex items-center">
