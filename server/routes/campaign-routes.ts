@@ -10,6 +10,7 @@ import { ElevenLabsService, takesFirstMessageOverride } from "../services/eleven
 import { ElevenLabsPoolService } from "../services/elevenlabs-pool";
 import { BatchCallingService } from "../services/batch-calling";
 import { PlanLimitExceededError } from "../services/contact-upload-service";
+import { ScheduleInputError, scheduleUpdateFrom } from "@shared/campaign-schedule";
 import { launchErrorMessage } from "../services/campaign-launch-errors";
 import { EXCEL_PHONE_HELP, isExcelScientificPhone } from "@shared/contact-import";
 import { getPluginStatus } from "../plugins/loader";
@@ -460,6 +461,13 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
       if (sipPhoneNumberId !== undefined) allowedUpdate.sipPhoneNumberId = sipPhoneNumberId;
       if (plivoPhoneNumberId !== undefined) allowedUpdate.plivoPhoneNumberId = plivoPhoneNumberId;
       if (scheduledFor !== undefined) allowedUpdate.scheduledFor = scheduledFor;
+      // The calling window (start / end time, days, time zone, on/off) was missing here, so edits were dropped.
+      try {
+        Object.assign(allowedUpdate, scheduleUpdateFrom(req.body ?? {}));
+      } catch (e) {
+        if (e instanceof ScheduleInputError) return res.status(400).json({ error: e.message });
+        throw e;
+      }
 
       await storage.updateCampaign(req.params.id, allowedUpdate);
       const updated = await storage.getCampaign(req.params.id);
