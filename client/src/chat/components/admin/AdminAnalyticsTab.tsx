@@ -21,6 +21,7 @@ const CHART_COLORS = [
 const TOOLTIP_STYLE = {
   contentStyle: { background: "hsl(240,6%,6%)", border: "1px solid hsl(240,4%,16%)", borderRadius: 8 },
   labelStyle: { color: "hsl(0,0%,95%)" },
+  itemStyle: { color: "hsl(0,0%,95%)" }, // pie slices have no series colour: Recharts would write them in black
 };
 
 interface UserWithRoles {

@@ -21,6 +21,7 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from "recharts";
 import { format } from "date-fns";
+import { chartTooltip, pieChartTooltip } from "@/lib/chart-tooltip";
 import { useTranslation } from "react-i18next";
 
 interface Contact {
@@ -82,15 +83,6 @@ interface BatchJobStats {
 const CHART_BLUE = "hsl(var(--chart-1))";
 const CHART_COLORS = ["hsl(var(--chart-1))", "hsl(var(--chart-2))", "hsl(var(--chart-3))", "hsl(var(--chart-4))", "hsl(var(--chart-5))"];
 
-const chartTooltipStyle = {
-  contentStyle: {
-    backgroundColor: "hsl(var(--popover))",
-    border: "1px solid hsl(var(--border))",
-    borderRadius: "8px",
-    boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1)",
-  },
-  labelStyle: { color: "hsl(var(--foreground))" },
-};
 
 export default function AdminCampaignDetail() {
   const { t } = useTranslation();
@@ -479,7 +471,7 @@ export default function AdminCampaignDetail() {
                 <CartesianGrid strokeDasharray="3 3" className="stroke-border/50" vertical={false} />
                 <XAxis dataKey="name" className="text-xs" tick={{ fill: "hsl(var(--muted-foreground))" }} axisLine={{ stroke: "hsl(var(--border))" }} />
                 <YAxis allowDecimals={false} className="text-xs" tick={{ fill: "hsl(var(--muted-foreground))" }} axisLine={{ stroke: "hsl(var(--border))" }} />
-                <Tooltip {...chartTooltipStyle} />
+                <Tooltip {...chartTooltip} />
                 <Area type="monotone" dataKey="value" name={t("campaignDetail.summary.calls", "Calls")} stroke={CHART_BLUE} strokeWidth={2} fill="url(#adminCampaignAreaGradient)" />
               </AreaChart>
             </ResponsiveContainer>
@@ -498,7 +490,7 @@ export default function AdminCampaignDetail() {
                     ))}
                   </Pie>
                   <Legend />
-                  <Tooltip {...chartTooltipStyle} />
+                  <Tooltip {...pieChartTooltip} />
                 </PieChart>
               </ResponsiveContainer>
             </ChartCard>
@@ -512,7 +504,7 @@ export default function AdminCampaignDetail() {
                   <CartesianGrid strokeDasharray="3 3" className="stroke-border/50" vertical={false} />
                   <XAxis dataKey="name" className="text-xs" tick={{ fill: "hsl(var(--muted-foreground))" }} axisLine={{ stroke: "hsl(var(--border))" }} />
                   <YAxis allowDecimals={false} className="text-xs" tick={{ fill: "hsl(var(--muted-foreground))" }} axisLine={{ stroke: "hsl(var(--border))" }} />
-                  <Tooltip {...chartTooltipStyle} />
+                  <Tooltip {...chartTooltip} />
                   <Bar dataKey="value" name={t("campaignDetail.tabs.leadQuality")} fill={CHART_BLUE} radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -527,7 +519,7 @@ export default function AdminCampaignDetail() {
                   <CartesianGrid strokeDasharray="3 3" className="stroke-border/50" vertical={false} />
                   <XAxis dataKey="name" className="text-xs" tick={{ fill: "hsl(var(--muted-foreground))" }} axisLine={{ stroke: "hsl(var(--border))" }} />
                   <YAxis allowDecimals={false} className="text-xs" tick={{ fill: "hsl(var(--muted-foreground))" }} axisLine={{ stroke: "hsl(var(--border))" }} />
-                  <Tooltip {...chartTooltipStyle} />
+                  <Tooltip {...chartTooltip} />
                   <Bar dataKey="value" name={t("campaignDetail.analytics.sentimentAnalysis")} fill={CHART_BLUE} radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
@@ -542,7 +534,7 @@ export default function AdminCampaignDetail() {
                   <CartesianGrid strokeDasharray="3 3" className="stroke-border/50" vertical={false} />
                   <XAxis dataKey="name" className="text-xs" tick={{ fill: "hsl(var(--muted-foreground))" }} axisLine={{ stroke: "hsl(var(--border))" }} />
                   <YAxis allowDecimals={false} className="text-xs" tick={{ fill: "hsl(var(--muted-foreground))" }} axisLine={{ stroke: "hsl(var(--border))" }} />
-                  <Tooltip {...chartTooltipStyle} />
+                  <Tooltip {...chartTooltip} />
                   <Bar dataKey="value" name={t("campaignDetail.analytics.callDuration", "Call Duration")} fill={CHART_BLUE} radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
