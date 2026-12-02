@@ -1,6 +1,7 @@
 "use strict";
 
 import { permissionsOf, restorePermissions, type PermissionEntry } from "../agent-permissions/service";
+import { previewPace } from "../services/voice-preview";
 import { playbookOfAgent, restoreFromAgentVersion } from "../ai-employees/service";
 import { Router, Request, Response } from "express";
 import { RouteContext, AuthRequest } from "./common";
@@ -2078,19 +2079,21 @@ export function createAgentRoutes(ctx: RouteContext): Router {
           Authorization: `Bearer ${openaiKey}`,
           "Content-Type": "application/json",
         },
+        // gpt-4o-mini-tts speaks every voice the phone agent can use; tts-1 knew only nine of them, so previewing
+        // ballad, verse, marin or cedar failed. It has no speed setting: a pace other than normal is asked for.
         body: JSON.stringify({
-          model: "tts-1",
+          model: "gpt-4o-mini-tts",
           input: previewText,
           voice: voiceId,
           response_format: "mp3",
-          speed: speed || 1.0,
+          ...(previewPace(speed) ? { instructions: previewPace(speed) } : {}),
         }),
       });
       
       if (!response.ok) {
         const errorText = await response.text();
         console.error("OpenAI TTS error:", errorText);
-        return res.status(500).json({ error: "Failed to generate voice preview" });
+        return res.status(502).json({ error: "OpenAI could not create this voice sample. Please try again in a moment." });
       }
       
       const audioBuffer = Buffer.from(await response.arrayBuffer());
