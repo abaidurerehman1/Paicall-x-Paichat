@@ -13,7 +13,7 @@ import { openAiKey } from "../services/platform-keys";
 import { IncomingAgentService } from "../services/incoming-agent";
 import { FlowAgentService } from "../services/flow-agent";
 import { switchAgentType, AgentTypeSwitchError } from "../services/agent-type-switch";
-import { isAgentType } from "@shared/agent-types";
+import { isAgentType, runsOnOpenAI } from "@shared/agent-types";
 import { setupRAGToolForAgent, isRAGEnabled } from "../services/rag-elevenlabs-tool";
 import { strictRateLimiter } from "../middleware/rateLimiter";
 import { applyAgentVoiceExtras, applyAgentVoiceExtrasLater } from "../voices/extras";
@@ -277,7 +277,7 @@ export function createAgentRoutes(ctx: RouteContext): Router {
       // Voice validation depends on telephony provider
       // OpenAI-based providers (plivo, twilio_openai, openai-sip) use OpenAI voices, not ElevenLabs
       // SIP providers (elevenlabs-sip, openai-sip) need special handling
-      const isOpenAIProvider = telephonyProvider === "plivo" || telephonyProvider === "twilio_openai" || telephonyProvider === "openai-sip";
+      const isOpenAIProvider = runsOnOpenAI(telephonyProvider);
       const isSipProvider = telephonyProvider === "elevenlabs-sip" || telephonyProvider === "openai-sip";
       
       if (type === "incoming") {
@@ -1375,8 +1375,12 @@ export function createAgentRoutes(ctx: RouteContext): Router {
         return res.json(await storage.getAgent(req.params.id));
       }
 
+      // An agent on an OpenAI engine, or being moved to one, has nothing to sync at ElevenLabs (it would reject the
+      // OpenAI model). Its old ElevenLabs agent is left as it is.
+      const syncElevenLabs = !runsOnOpenAI(req.body.telephonyProvider ?? agent.telephonyProvider);
+
       if (agent.type === "flow") {
-        if (agent.elevenLabsAgentId) {
+        if (agent.elevenLabsAgentId && syncElevenLabs) {
           try {
             await FlowAgentService.updateInElevenLabs(
               agent.id,
@@ -1450,7 +1454,7 @@ export function createAgentRoutes(ctx: RouteContext): Router {
           return res.status(500).json({ error: "Failed to retrieve updated agent" });
         }
         
-        if (updatedAgent.elevenLabsAgentId) {
+        if (updatedAgent.elevenLabsAgentId && syncElevenLabs) {
           try {
             let whatsappTemplateNames: string[] = [];
             const effectiveWhatsappEnabled = messagingWhatsappEnabled !== undefined
