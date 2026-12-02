@@ -17,7 +17,7 @@
 import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import { decrypt, encrypt } from "../integrations/crypto";
-import { markConnectionBroken } from "../integrations/service";
+import { markConnectionBroken, platformCredentials } from "../integrations/service";
 import { GRAPH_BASE, graphVersion } from "../whatsapp/config";
 import { createMetaFormSource, InboundError } from "../inbound/sources";
 import { LEAD_FIELDS } from "@shared/inbound";
@@ -57,9 +57,46 @@ async function graphList(path: string, token: string, params: Record<string, str
 
 // ── Pages and forms ──────────────────────────────────────────────────────────────────
 
+const PAGE_FIELDS = "id,name,access_token,instagram_business_account{id,username}";
+
+/** The page IDs a token was granted (Facebook keeps them per permission) that a page list left out. */
+export function missingGrantedPageIds(granularScopes: Array<{ scope?: string; target_ids?: string[] }> | undefined, listed: Iterable<string>): string[] {
+  const have = new Set(Array.from(listed, String));
+  const granted = (granularScopes ?? []).filter((s) => s.scope === "pages_show_list").flatMap((s) => s.target_ids ?? []).map(String);
+  return Array.from(new Set(granted)).filter((id) => !have.has(id));
+}
+
+/**
+ * Pages the person granted that me/accounts doesn't list. A page managed through a Business portfolio (rather than
+ * personally) is granted (it is in the token's granular scopes) yet missing from me/accounts, so the connection
+ * showed no pages. Those are read one by one. Needs the app's credentials (debug_token); none → none added.
+ */
+async function grantedPagesNotListed(userToken: string, listedIds: string[]): Promise<any[]> {
+  const { getProvider } = await import("../integrations/registry");
+  const creds = await platformCredentials(getProvider("meta_lead_ads")!);
+  if (!creds.clientId || !creds.clientSecret) return [];
+  const appToken = `${creds.clientId}|${creds.clientSecret}`;
+  const dbg = await graph("debug_token", appToken, { params: { input_token: userToken, access_token: appToken } });
+  const pages: any[] = [];
+  for (const id of missingGrantedPageIds(dbg?.data?.granular_scopes, listedIds)) {
+    const page = await graph(id, userToken, { params: { fields: PAGE_FIELDS } }).catch((e) => {
+      if (e instanceof MetaTokenError) throw e;
+      return null; // a page that can't be read is left out, like one Facebook didn't list
+    });
+    if (page?.id) pages.push(page);
+  }
+  return pages;
+}
+
 /** Reads the connection's pages and their lead forms (called after connecting and on every sync). */
 export async function refreshPages(conn: { connectionId: string; userId: string }, userToken: string) {
-  const pages = await graphList("me/accounts", userToken, { fields: "id,name,access_token,instagram_business_account{id,username}" });
+  const listed = await graphList("me/accounts", userToken, { fields: PAGE_FIELDS });
+  const extra = await grantedPagesNotListed(userToken, listed.map((p) => String(p.id))).catch((e) => {
+    if (e instanceof MetaTokenError) throw e;
+    console.warn(`[Meta leads] Granted pages could not be checked: ${e?.message ?? e}`);
+    return [];
+  });
+  const pages = [...listed, ...extra];
   const seen: string[] = [];
   let forms = 0;
   for (const p of pages) {
