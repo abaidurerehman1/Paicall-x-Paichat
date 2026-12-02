@@ -233,7 +233,15 @@ export function CreateCampaignDialog({ open, onOpenChange }: CreateCampaignDialo
       queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
       invalidateAgentsAndNumbers();
       setAnimationState("success");
-      toast({ title: t("campaigns.toast.createdSuccess") });
+      // A campaign with a schedule starts on its own when its calling window opens.
+      toast({
+        title: t("campaigns.toast.createdSuccess"),
+        description: campaign?.status === "scheduled" && campaign.scheduledFor
+          ? t("campaigns.toast.startsAutomatically", "It starts automatically on {{when}} — no need to press Start.", {
+              when: new Date(campaign.scheduledFor).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }),
+            })
+          : undefined,
+      });
       setTimeout(() => {
         setAnimationState("idle");
         handleClose();

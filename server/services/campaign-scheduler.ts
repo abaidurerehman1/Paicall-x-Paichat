@@ -3,7 +3,7 @@ import { pool } from "../db";
 import { engineCallsForCampaign, isNonElevenLabsBatchJob } from "../calling/engine-campaign-calls";
 import { Campaign, campaigns, calls } from "@shared/schema";
 import { db } from "../db";
-import { eq, and, or, isNotNull, sql, lte, inArray } from "drizzle-orm";
+import { eq, and, or, isNotNull, sql, lte, gt, inArray } from "drizzle-orm";
 import { emailService } from "./email-service";
 
 function isBullMQEnabled(): boolean {
@@ -219,7 +219,9 @@ export class CampaignScheduler {
         and(
           eq(campaigns.status, "scheduled"),
           isNotNull(campaigns.scheduledFor),
-          lte(campaigns.scheduledFor, now)
+          lte(campaigns.scheduledFor, now),
+          // Not before it has contacts (they are uploaded just after the campaign is created).
+          gt(campaigns.totalContacts, 0)
         )
       )
       .limit(10);

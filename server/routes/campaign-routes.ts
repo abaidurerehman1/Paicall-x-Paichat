@@ -12,7 +12,8 @@ import { BatchCallingService } from "../services/batch-calling";
 import { PlanLimitExceededError } from "../services/contact-upload-service";
 import { ScheduleInputError, scheduleUpdateFrom } from "@shared/campaign-schedule";
 import { launchErrorMessage } from "../services/campaign-launch-errors";
-import { deleteEngineCallsForCampaign } from "../calling/engine-campaign-calls";
+import { autoStartFields } from "../services/campaign-auto-start";
+import { deleteEngineCallsForCampaign, isNonElevenLabsBatchJob } from "../calling/engine-campaign-calls";
 import { addContactsToCampaign, CampaignContactError, removeContactFromCampaign, typedContact } from "../services/campaign-contacts";
 import { getPluginStatus } from "../plugins/loader";
 import { strictRateLimiter } from "../middleware/rateLimiter";
@@ -268,6 +269,15 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
         }
       }
 
+      const scheduleFields = {
+        scheduleEnabled: scheduleEnabled ?? false,
+        scheduleTimeStart: scheduleTimeStart || null,
+        scheduleTimeEnd: scheduleTimeEnd || null,
+        scheduleDays: Array.isArray(scheduleDays) ? scheduleDays : null,
+        scheduleTimezone: scheduleTimezone || "America/New_York",
+      };
+      // With a schedule it starts on its own when the calling window opens (once it has contacts).
+      const start = autoStartFields({ status: "pending", scheduledFor: null, ...scheduleFields }, scheduledFor ? new Date(scheduledFor) : null);
       const campaign = await storage.createCampaign({
         userId: req.userId!,
         agentId,
@@ -280,18 +290,14 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
         type,
         goal: goal || null,
         script: script || null,
-        status: "pending",
+        status: start.status ?? "pending",
         totalContacts: 0,
-        scheduledFor: scheduledFor || null,
+        scheduledFor: start.scheduledFor ?? (scheduledFor || null),
         // The "Schedule" wizard step (time window + days + timezone) collected these and
         // showed them on the Review step, but this route never read or persisted any of
         // them — the campaign ran with no schedule restriction regardless of what was
         // configured.
-        scheduleEnabled: scheduleEnabled ?? false,
-        scheduleTimeStart: scheduleTimeStart || null,
-        scheduleTimeEnd: scheduleTimeEnd || null,
-        scheduleDays: Array.isArray(scheduleDays) ? scheduleDays : null,
-        scheduleTimezone: scheduleTimezone || "America/New_York",
+        ...scheduleFields,
         startedAt: null,
         completedAt: null,
       });
@@ -481,8 +487,20 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
         if (e instanceof ScheduleInputError) return res.status(400).json({ error: e.message });
         throw e;
       }
+      // A schedule turned on (or changed) on a campaign that hasn't started makes it start on its own; turned off,
+      // it waits for Start again.
+      const scheduleTouched = ["scheduleEnabled", "scheduleTimeStart", "scheduleTimeEnd", "scheduleDays", "scheduleTimezone", "scheduledFor"]
+        .some((k) => k in allowedUpdate);
+      if (scheduleTouched) {
+        Object.assign(allowedUpdate, autoStartFields({ ...campaign, ...allowedUpdate }, scheduledFor ? new Date(scheduledFor) : null));
+      }
 
       await storage.updateCampaign(req.params.id, allowedUpdate);
+      // Contacts waiting for the old calling window are re-checked against the new one at the next dial (their
+      // wait time came from the old window: a campaign moved to 17:53 still waited for tomorrow's old start).
+      if (scheduleTouched) {
+        await pool.query(`UPDATE contacts SET next_call_at = NULL WHERE campaign_id = $1 AND status = 'pending' AND next_call_at IS NOT NULL`, [campaign.id]);
+      }
       const updated = await storage.getCampaign(req.params.id);
       res.json(updated);
     } catch (error: any) {
@@ -599,6 +617,13 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
 
       if (!campaign.batchJobId) {
         return res.status(404).json({ error: "No batch job associated with this campaign" });
+      }
+
+      // Twilio / Plivo + OpenAI runs have no ElevenLabs batch: their status comes from their own calls.
+      if (isNonElevenLabsBatchJob(campaign.batchJobId)) {
+        const batchJob = await campaignExecutor.getBatchJobStatus(campaign.id);
+        if (!batchJob) return res.status(404).json({ error: "No batch job associated with this campaign" });
+        return res.json({ batchJob, stats: BatchCallingService.getBatchStats(batchJob) });
       }
 
       if (!campaign.agentId) {
