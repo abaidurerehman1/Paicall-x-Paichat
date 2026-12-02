@@ -26,11 +26,12 @@ import { substituteContactVariables, enrichDynamicDataWithContactInfo } from "..
 
 /**
  * Check if a batchJobId belongs to a non-ElevenLabs engine (Plivo or Twilio-OpenAI).
- * These engines store a prefixed batch job ID (e.g., "plivo-xxx" or "twilio_openai-xxx")
- * and should NOT be sent to ElevenLabs batch calling API.
+ * These engines store a prefixed batch job ID ("plivo-<campaign id>", "twilio-openai-<campaign id>")
+ * and should NOT be sent to ElevenLabs batch calling API. ("twilio_openai-" is accepted too: older rows.)
  */
-function isNonElevenLabsBatchJob(batchJobId: string): boolean {
-  return batchJobId.startsWith("plivo-") || batchJobId.startsWith("twilio_openai-");
+const LOCAL_BATCH_PREFIXES = ["plivo-", "twilio-openai-", "twilio_openai-"];
+export function isNonElevenLabsBatchJob(batchJobId: string): boolean {
+  return LOCAL_BATCH_PREFIXES.some((p) => batchJobId.startsWith(p));
 }
 
 interface CallConfig {

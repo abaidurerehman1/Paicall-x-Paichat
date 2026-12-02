@@ -772,8 +772,12 @@ export function createCampaignRoutes(ctx: RouteContext): Router {
       }
 
       // The queue only loads contacts that are neither completed nor failed, so this is the line
-      // that actually makes a re-run dial anybody.
-      await db.update(contacts).set({ status: "pending" }).where(eq(contacts.campaignId, id));
+      // that actually makes a re-run dial anybody. A re-run is a fresh start: the attempt count and the
+      // retry wait go too, or the attempts rule ("1 attempt per contact") would finish everyone undialled.
+      await db
+        .update(contacts)
+        .set({ status: "pending", attempts: 0, lastAttemptAt: null, nextCallAt: null })
+        .where(eq(contacts.campaignId, id));
 
       await db.update(campaigns).set({
         status: "pending",
