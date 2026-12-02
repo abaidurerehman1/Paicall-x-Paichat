@@ -1,10 +1,13 @@
 /**
  * The time zone a campaign's calling window is set in: every time zone (not a short list that left out e.g.
- * Asia/Karachi), the person's own zone first, each with its UTC offset, and the current time there so it is clear
- * which clock the start and end times are read on.
+ * Asia/Karachi), searchable by city, region or offset ("Karachi", "+05"), the person's own zone first, each with
+ * its UTC offset, and the current time there so it is clear which clock the start and end times are read on.
  */
 import { useEffect, useMemo, useState } from "react";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Check, ChevronsUpDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 /** The time zone of this browser (e.g. "Asia/Karachi"), UTC when unknown. */
 export function browserTimeZone(): string {
@@ -68,20 +71,34 @@ export function TimezoneSelect({ value, onChange, testId }: { value: string; onC
     return () => clearInterval(t);
   }, []);
 
+  const [open, setOpen] = useState(false);
+
   return (
     <div className="space-y-1">
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger data-testid={testId}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent className="max-h-80">
-          {zones.map((z) => (
-            <SelectItem key={z} value={z}>
-              {label(z)}{z === mine ? " · your time zone" : ""}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button type="button" variant="outline" role="combobox" aria-expanded={open} className="w-full justify-between font-normal" data-testid={testId}>
+            <span className="truncate">{label(value)}</span>
+            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[--radix-popover-trigger-width] min-w-[280px] p-0" align="start">
+          <Command>
+            <CommandInput placeholder="Search a city, region or offset (e.g. Karachi, +05)" data-testid={testId ? `${testId}-search` : undefined} />
+            <CommandList className="max-h-72">
+              <CommandEmpty>No time zone found.</CommandEmpty>
+              <CommandGroup>
+                {zones.map((z) => (
+                  <CommandItem key={z} value={`${label(z)} ${z}`} onSelect={() => { onChange(z); setOpen(false); }}>
+                    <Check className={`mr-2 h-4 w-4 ${z === value ? "opacity-100" : "opacity-0"}`} />
+                    {label(z)}{z === mine ? " · your time zone" : ""}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
       <p className="text-xs text-muted-foreground" data-testid={testId ? `${testId}-now` : undefined}>
         Start and end times are in this time zone. It is {timeIn(value, now)} there now.
       </p>

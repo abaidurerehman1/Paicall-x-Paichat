@@ -149,7 +149,7 @@ export const NAV_GROUPS: NavGroup[] = [
     labelKey: "sidebar.campaigns",
     fallbackLabel: "Campaigns",
     items: [
-      item("campaigns", "nav.campaigns", "Campaigns", "/app/campaigns", Target),
+      item("campaigns", "nav.campaigns", "AI Calling Campaigns", "/app/campaigns", Target),
       item("messaging-campaigns", "nav.messagingCampaigns", "Messaging campaigns", "/app/messaging-campaigns", Megaphone),
       item("email-designs", "nav.emailDesigns", "Email designs", "/app/email-designs", Palette),
       item("forms", "nav.forms", "Forms", "/app/flows/forms", ClipboardList),
