@@ -12,6 +12,8 @@ interface BrandingData {
   social_twitter_url: string | null;
   social_linkedin_url: string | null;
   social_github_url: string | null;
+  /** Company line shown in the site footer, e.g. "Operated by … | Dubai, UAE | +971 …". */
+  legal_notice: string | null;
 }
 
 interface CachedBranding {
@@ -44,7 +46,8 @@ const defaultBranding: BrandingData = {
   favicon_url: null,
   social_twitter_url: null,
   social_linkedin_url: null,
-  social_github_url: null
+  social_github_url: null,
+  legal_notice: null
 };
 
 function readCache(): BrandingData | null {
@@ -84,7 +87,8 @@ function getBrandingSignature(data: BrandingData): string {
     data.logo_url,
     data.logo_url_light,
     data.logo_url_dark,
-    data.favicon_url
+    data.favicon_url,
+    data.legal_notice
   ].join("|");
 }
 
@@ -117,7 +121,8 @@ export function BrandingProvider({ children }: BrandingProviderProps) {
         favicon_url: data.favicon_url,
         social_twitter_url: data.social_twitter_url,
         social_linkedin_url: data.social_linkedin_url,
-        social_github_url: data.social_github_url
+        social_github_url: data.social_github_url,
+        legal_notice: data.legal_notice ?? null
       };
       
       const oldSig = getBrandingSignature(branding);

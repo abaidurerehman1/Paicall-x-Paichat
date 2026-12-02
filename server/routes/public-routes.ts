@@ -594,7 +594,7 @@ export function createPublicRoutes(ctx: RouteContext): Router {
     res.setHeader("Access-Control-Allow-Headers", "Content-Type");
     
     try {
-      const brandingKeys = ["app_name", "app_tagline", "logo_url", "logo_url_light", "logo_url_dark", "favicon_url", "branding_updated_at", "admin_email", "social_twitter_url", "social_linkedin_url", "social_github_url"];
+      const brandingKeys = ["app_name", "app_tagline", "logo_url", "logo_url_light", "logo_url_dark", "favicon_url", "branding_updated_at", "admin_email", "social_twitter_url", "social_linkedin_url", "social_github_url", "legal_notice"];
       const branding: Record<string, any> = {
         app_name: "",
         app_tagline: "",
@@ -606,7 +606,8 @@ export function createPublicRoutes(ctx: RouteContext): Router {
         admin_email: null,
         social_twitter_url: null,
         social_linkedin_url: null,
-        social_github_url: null
+        social_github_url: null,
+        legal_notice: null
       };
       
       // One query for all keys (this runs on every page load).
