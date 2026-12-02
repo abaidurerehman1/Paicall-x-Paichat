@@ -3512,6 +3512,8 @@ export const appointments = pgTable("appointments", {
   metadata: jsonb("metadata").$type<Record<string, any>>(),
   // PLT-05: the person this row belongs to (set by the database, see migrations/0002_global_contacts_linking.sql).
   globalContactId: varchar("global_contact_id").references(() => globalContacts.id, { onDelete: "set null" }),
+  // When the booking was put on the person's lead (pipeline stage, timeline); null = not yet (server/appointments/lead-sync.ts).
+  leadSyncedAt: timestamp("lead_synced_at"),
   // INB-10: the staff calendar it is in (two-way), the guest's private reschedule / cancel link, no-show
   calendarConnectionId: varchar("calendar_connection_id"),
   calendarEventId: text("calendar_event_id"),

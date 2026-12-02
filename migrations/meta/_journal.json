@@ -526,6 +526,13 @@
       "when": 1796132562478,
       "tag": "0074_end_call_on_by_default",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796189136887,
+      "tag": "0075_appointment_lead_sync",
+      "breakpoints": true
     }
   ]
 }
