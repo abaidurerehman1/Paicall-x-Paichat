@@ -27,6 +27,7 @@ import { OwnerPortalDialog, OwnerStatementDialog } from "@/components/holiday-ho
 import { ConciergeTab } from "@/components/holiday-homes/ConciergeTab";
 import { useAssignees } from "@/components/tasks/TaskParts";
 import { assigneeKey, parseAssigneeKey, personLabel } from "@/components/tasks/api";
+import { isIntegrationShown } from "@/lib/hidden-integrations";
 
 function PropertiesTab() {
   const [archived, setArchived] = useState(false);
@@ -44,7 +45,7 @@ function PropertiesTab() {
       {isLoading ? (
         <div className="py-10 flex justify-center"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
       ) : rows.length === 0 ? (
-        <EmptyState icon={Home} title="No properties yet" description="Add a property, or connect Hostaway in Integrations to import your listings."
+        <EmptyState icon={Home} title="No properties yet" description={isIntegrationShown("hostaway") ? "Add a property, or connect Hostaway in Integrations to import your listings." : "Add your first property."}
           action={<Button asChild><Link href="/app/properties/new"><Plus className="h-4 w-4 mr-2" />Add property</Link></Button>} />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -213,7 +214,7 @@ function GuestAiTab() {
       <div>
         <h2 className="font-semibold">AI replies to booking guests</h2>
         <p className="text-sm text-muted-foreground">
-          Messages from Airbnb, Booking.com and Vrbo guests arrive in the Inbox through your PMS (Hostaway). The AI answers from the chatbot's
+          Messages from Airbnb, Booking.com and Vrbo guests arrive in the Inbox through your PMS{isIntegrationShown("hostaway") ? " (Hostaway)" : ""}. The AI answers from the chatbot's
           knowledge plus the booking and the property's details. Handover rules apply, and staff can take over at any time.
         </p>
       </div>

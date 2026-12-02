@@ -24,6 +24,7 @@ import { errText } from "@/components/calling/api";
 import { ReservationTable } from "@/components/holiday-homes/ReservationTable";
 import { CHANNEL, HH, RES_STATUS, SOURCE, addDays, day, money, todayLocal, type Property, type Reservation } from "@/components/holiday-homes/shared";
 import { EntityTasks } from "@/components/tasks/TaskParts";
+import { isIntegrationShown } from "@/lib/hidden-integrations";
 
 const DAYS = 21;
 const CELL = 44;
@@ -255,7 +256,7 @@ export default function ReservationsPage() {
       <PageHeader
         icon={CalendarDays}
         title="Reservations"
-        description="Bookings from every channel in one calendar: added here, synced from Hostaway, or read from iCal links."
+        description={`Bookings from every channel in one calendar: added here, ${isIntegrationShown("hostaway") ? "synced from Hostaway, " : ""}or read from iCal links.`}
         actions={<Button onClick={() => setOpen("new")} disabled={!props?.data.length} data-testid="button-new-reservation"><Plus className="h-4 w-4 mr-2" />Add reservation</Button>}
       />
       {conflicts > 0 && (
@@ -275,7 +276,7 @@ export default function ReservationsPage() {
       {loadingProps ? (
         <div className="py-10 flex justify-center"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
       ) : !props?.data.length ? (
-        <EmptyState icon={CalendarDays} title="Add a property first" description="Reservations belong to a property. Add one, or connect Hostaway to import them." />
+        <EmptyState icon={CalendarDays} title="Add a property first" description={isIntegrationShown("hostaway") ? "Reservations belong to a property. Add one, or connect Hostaway to import them." : "Reservations belong to a property. Add one first."} />
       ) : (
         <Tabs defaultValue="calendar">
           <TabsList>
