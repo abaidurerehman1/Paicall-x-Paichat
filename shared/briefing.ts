@@ -112,6 +112,17 @@ export interface BriefingSchedule {
   channels: { email: boolean; whatsapp: boolean };
 }
 
+export type BriefingChannel = keyof BriefingSchedule["channels"];
+/** What happened on one channel, said in full: "Email: sent to a@b.com", "WhatsApp: not sent — …". */
+export type BriefingChannelResult = { sent: boolean; to: string | null; message: string };
+/** POST /api/briefing/schedule/send. `reached` / `errors` are kept for older callers; `channels` has one entry per chosen channel. */
+export interface BriefingSendResult {
+  reached: BriefingChannel[];
+  errors: string[];
+  channels: Partial<Record<BriefingChannel, BriefingChannelResult>>;
+  date: string;
+}
+
 export const DEFAULT_BRIEFING_SCHEDULE: BriefingSchedule = { enabled: false, time: "08:00", days: [0, 1, 2, 3, 4, 5, 6], channels: { email: true, whatsapp: false } };
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;

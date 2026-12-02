@@ -17,6 +17,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { DataCard } from "@/components/layout/DataCard";
 import { ChartCard } from "@/components/layout/ChartCard";
 import { EmptyState } from "@/components/layout/EmptyState";
+import { errText } from "@/components/calling/api";
 import type { AgentKpis, ChannelFilter, KpiKey, TrendPoint } from "@shared/agent-performance";
 
 type Row = { id: string; name: string; role: string | null; status: string; agentId: string | null; chatbotId: string | null; kpis: AgentKpis };
@@ -96,7 +97,7 @@ export default function AgentPerformancePage() {
 
       {current && <Trend employee={current} qs={qs} />}
       <p className="text-xs text-muted-foreground">
-        Calls use the same records and rules as campaign analytics (connected = answered by a person; qualified = outcome Interested or Appointment booked). Chats count when the AI answered in the period;
+        Calls use the same records and rules as campaign analytics (connected = answered by a person; qualified = outcome Interested or Appointment booked). Chats count when the AI answered in the period (its chatbot on any channel, or WhatsApp / email its phone agent sent), once per conversation;
         qualified = a lead from the chat qualified. Escalations: transfers, escalations by the AI and chats handed to a person. Positive: share of calls with a positive sentiment (chats have none).
       </p>
       {drill && <Drill drill={drill} qs={qs} onClose={() => setDrill(null)} />}
@@ -105,10 +106,13 @@ export default function AgentPerformancePage() {
 }
 
 function Trend({ employee, qs }: { employee: Row; qs: string }) {
-  const { data, isLoading } = useQuery<{ data: { points: TrendPoint[] } }>({ queryKey: [`/api/agent-performance/${employee.id}/trend?${qs}`] });
+  const { data, isLoading, error } = useQuery<{ data: { points: TrendPoint[] } }>({ queryKey: [`/api/agent-performance/${employee.id}/trend?${qs}`] });
   const points = (data?.data.points ?? []).map((p) => ({ ...p, day: p.day.slice(5) }));
+  // An empty or all-zero period says so (and why it can't load) instead of drawing flat lines at 0.
+  const emptyLabel = error ? `Couldn't load the daily numbers: ${errText(error)}` : `No activity yet in this period: ${employee.name} had no calls or chats on these days`;
   return (
-    <ChartCard title={`${employee.name}: per day`} description="Conversations, connected calls and appointments." isLoading={isLoading} isEmpty={!points.some((p) => p.conversations)} height={260}>
+    <ChartCard title={`${employee.name}: per day`} description="Conversations (calls and chats on every channel), connected calls and appointments."
+      isLoading={isLoading} isEmpty={!points.some((p) => p.conversations)} emptyLabel={emptyLabel} height={260}>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={points}>
           <CartesianGrid strokeDasharray="3 3" className="stroke-border/50" vertical={false} />

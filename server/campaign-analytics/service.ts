@@ -48,18 +48,19 @@ async function campaignsOf(userId: string, ids: string[]) {
  */
 export async function callFacts(userId: string, campaignIds: string[] | null, range: Range = { from: null, to: null }, zone = "UTC", agentIds: string[] | null = null): Promise<Array<CallFact & { campaignId: string | null }>> {
   if ((campaignIds && !campaignIds.length) || (agentIds && !agentIds.length)) return [];
-  const part = (table: string, engine: string, key: string, ownCredits: string) => `
+  // The call's agent: its voice agent, else (calls answered by an incoming agent) that agent, else the one in its metadata.
+  const part = (table: string, engine: string, key: string, ownCredits: string, agent = "k.agent_id") => `
     SELECT '${table}' AS call_table, k.id, k.campaign_id, k.contact_id, k.status, k.duration, k.metadata, k.from_number, k.to_number, k.call_direction,
            k.sentiment, coalesce(k.was_transferred, false) AS was_transferred,
-           coalesce(k.started_at, k.created_at) AS started_at, coalesce(k.agent_id, k.metadata->>'agentId') AS agent_id,
+           coalesce(k.started_at, k.created_at) AS started_at, coalesce(${agent}, k.metadata->>'agentId') AS agent_id,
            '${engine}' AS engine, k.${key} AS call_key, ${ownCredits} AS own_credits
     FROM ${table} k
     WHERE ($1::varchar[] IS NULL OR k.campaign_id = ANY ($1::varchar[])) AND k.user_id = $2 AND NOT (k.status = ANY ($3::text[]))
-      AND ($6::varchar[] IS NULL OR coalesce(k.agent_id, k.metadata->>'agentId') = ANY ($6::varchar[]))
+      AND ($6::varchar[] IS NULL OR coalesce(${agent}, k.metadata->>'agentId') = ANY ($6::varchar[]))
       AND ($4::timestamp IS NULL OR coalesce(k.started_at, k.created_at) >= $4) AND ($5::timestamp IS NULL OR coalesce(k.started_at, k.created_at) < $5)`;
   const { rows } = await utcQuery(pool,
     `WITH k AS (
-       ${part("calls", "elevenlabs-twilio", "twilio_sid", "k.credits_used")}
+       ${part("calls", "elevenlabs-twilio", "twilio_sid", "k.credits_used", "coalesce(k.agent_id, k.incoming_agent_id)")}
        UNION ALL ${part("plivo_calls", "plivo-openai", "plivo_call_uuid", "NULL::int")}
        UNION ALL ${part("twilio_openai_calls", "twilio-openai", "twilio_call_sid", "NULL::int")}
      )

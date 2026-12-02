@@ -8,6 +8,7 @@
  *   /api/briefing                   GET   ?date=YYYY-MM-DD → the briefing (text included)
  *   /api/briefing/performance       GET   ?from&to&campaignId → calling results per campaign
  *   /api/briefing/schedule          GET PUT { enabled, time, days[], channels: { email, whatsapp } };  POST /send — send it now
+ *                                   → { reached[], errors[], channels: { email?, whatsapp?: { sent, to, message } } } (400 when none sent)
  *   /api/notification-settings      GET PUT channels per type, quiet hours, digest time, alert email / phone
  *                    /deliveries    GET   recent email / WhatsApp / SMS / push sends and why some were not sent
  *                    /test          POST  { channel } — a test alert on that channel, now
@@ -110,7 +111,8 @@ export function createBriefingRoutes(): Router {
     const s = await getBriefingSchedule(userId);
     if (!s.channels.email && !s.channels.whatsapp) throw new HttpError(400, "Turn on email or WhatsApp for the briefing, then save");
     const out = await sendBriefing(userId, s);
-    if (!out.reached.length) throw new HttpError(400, out.errors.join("; "));
+    // Nothing reached: still a 400 with the per-channel reasons, so the screen can say what happened on each.
+    if (!out.reached.length) return res.status(400).json({ success: false, error: out.errors.join("\n"), data: out });
     res.json({ success: true, data: out });
   }));
   return router;

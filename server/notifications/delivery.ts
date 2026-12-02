@@ -125,13 +125,17 @@ async function sendEmail(to: string | null, subject: string, items: Row[]) {
 /** Template parameters can't hold new lines, tabs or long runs of spaces (WhatsApp rule). */
 const oneLine = (s: string, max: number) => s.replace(/[\r\n\t]+/g, " · ").replace(/ {4,}/g, "   ").trim().slice(0, max) || "-";
 
-async function sendWhatsApp(userId: string, to: string | null, r: Row) {
+/**
+ * Free text within WhatsApp's 24-hour window, else the alert template (Settings → Notifications).
+ * Also used by the briefing (server/dashboard/jobs.ts); its errors say why it wasn't sent.
+ */
+export async function sendWhatsApp(userId: string, to: string | null, r: Pick<Row, "title" | "message" | "link">, maxText = 1500) {
   if (!to) throw new SkipError("No WhatsApp number for alerts");
   const { metaWhatsAppService, WINDOW_CLOSED_CODE } = await importPlugin("plugins/messaging/services/meta-whatsapp.service.ts");
   if (typeof metaWhatsAppService?.sendText !== "function") throw new SkipError("WhatsApp is not connected");
   const link = absolute(r.link);
   try {
-    await metaWhatsAppService.sendText(userId, to, `${r.title}\n\n${r.message}${link ? `\n\n${link}` : ""}`.slice(0, 1500));
+    await metaWhatsAppService.sendText(userId, to, `${r.title}\n\n${r.message}${link ? `\n\n${link}` : ""}`.slice(0, maxText));
   } catch (e: any) {
     if (e?.code !== WINDOW_CLOSED_CODE) throw e;
     // The person hasn't written in 24 hours: only an approved template may be sent.
