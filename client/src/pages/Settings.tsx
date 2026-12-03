@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { TimezoneSelect } from "@/components/campaigns/TimezoneSelect";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
@@ -71,64 +72,6 @@ const KYC_DOCUMENT_TYPES = [
   { type: "gst_certificate", label: "GST Certificate", description: "GST or tax registration certificate" },
   { type: "authorization_letter", label: "Authorization Letter", description: "Letter authorizing phone number usage on company letterhead" },
 ];
-
-// Common timezones grouped by region
-const TIMEZONE_OPTIONS = [
-  { value: "UTC", label: "UTC (Coordinated Universal Time)", region: "Universal" },
-  // Americas
-  { value: "America/New_York", label: "Eastern Time (US & Canada)", region: "Americas" },
-  { value: "America/Chicago", label: "Central Time (US & Canada)", region: "Americas" },
-  { value: "America/Denver", label: "Mountain Time (US & Canada)", region: "Americas" },
-  { value: "America/Los_Angeles", label: "Pacific Time (US & Canada)", region: "Americas" },
-  { value: "America/Anchorage", label: "Alaska", region: "Americas" },
-  { value: "America/Toronto", label: "Toronto", region: "Americas" },
-  { value: "America/Vancouver", label: "Vancouver", region: "Americas" },
-  { value: "America/Mexico_City", label: "Mexico City", region: "Americas" },
-  { value: "America/Sao_Paulo", label: "São Paulo", region: "Americas" },
-  { value: "America/Buenos_Aires", label: "Buenos Aires", region: "Americas" },
-  { value: "America/Lima", label: "Lima", region: "Americas" },
-  { value: "America/Bogota", label: "Bogota", region: "Americas" },
-  // Europe
-  { value: "Europe/London", label: "London", region: "Europe" },
-  { value: "Europe/Paris", label: "Paris", region: "Europe" },
-  { value: "Europe/Berlin", label: "Berlin", region: "Europe" },
-  { value: "Europe/Madrid", label: "Madrid", region: "Europe" },
-  { value: "Europe/Rome", label: "Rome", region: "Europe" },
-  { value: "Europe/Amsterdam", label: "Amsterdam", region: "Europe" },
-  { value: "Europe/Stockholm", label: "Stockholm", region: "Europe" },
-  { value: "Europe/Warsaw", label: "Warsaw", region: "Europe" },
-  { value: "Europe/Moscow", label: "Moscow", region: "Europe" },
-  { value: "Europe/Istanbul", label: "Istanbul", region: "Europe" },
-  // Asia
-  { value: "Asia/Dubai", label: "Dubai", region: "Asia" },
-  { value: "Asia/Kolkata", label: "India (Mumbai, Delhi, Kolkata)", region: "Asia" },
-  { value: "Asia/Bangkok", label: "Bangkok", region: "Asia" },
-  { value: "Asia/Singapore", label: "Singapore", region: "Asia" },
-  { value: "Asia/Hong_Kong", label: "Hong Kong", region: "Asia" },
-  { value: "Asia/Shanghai", label: "Shanghai", region: "Asia" },
-  { value: "Asia/Tokyo", label: "Tokyo", region: "Asia" },
-  { value: "Asia/Seoul", label: "Seoul", region: "Asia" },
-  { value: "Asia/Jakarta", label: "Jakarta", region: "Asia" },
-  { value: "Asia/Manila", label: "Manila", region: "Asia" },
-  // Africa
-  { value: "Africa/Cairo", label: "Cairo", region: "Africa" },
-  { value: "Africa/Lagos", label: "Lagos", region: "Africa" },
-  { value: "Africa/Johannesburg", label: "Johannesburg", region: "Africa" },
-  { value: "Africa/Nairobi", label: "Nairobi", region: "Africa" },
-  // Oceania
-  { value: "Australia/Sydney", label: "Sydney", region: "Oceania" },
-  { value: "Australia/Melbourne", label: "Melbourne", region: "Oceania" },
-  { value: "Australia/Perth", label: "Perth", region: "Oceania" },
-  { value: "Pacific/Auckland", label: "Auckland", region: "Oceania" },
-  { value: "Pacific/Honolulu", label: "Hawaii", region: "Oceania" },
-];
-
-// Group timezones by region
-const groupedTimezones = TIMEZONE_OPTIONS.reduce((acc, tz) => {
-  if (!acc[tz.region]) acc[tz.region] = [];
-  acc[tz.region].push(tz);
-  return acc;
-}, {} as Record<string, typeof TIMEZONE_OPTIONS>);
 
 // Get current time in a timezone
 function getCurrentTimeInTimezone(timezone: string): string {
@@ -566,25 +509,8 @@ export default function Settings() {
                   <div className="space-y-4">
                     <div className="space-y-2">
                       <Label htmlFor="timezone">Your Timezone</Label>
-                      <Select value={selectedTimezone} onValueChange={setSelectedTimezone}>
-                        <SelectTrigger id="timezone" className="w-full" data-testid="select-timezone">
-                          <SelectValue placeholder="Select your timezone..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {Object.entries(groupedTimezones).map(([region, timezones]) => (
-                            <div key={region}>
-                              <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground bg-muted/50">
-                                {region}
-                              </div>
-                              {timezones.map((tz) => (
-                                <SelectItem key={tz.value} value={tz.value} data-testid={`timezone-${tz.value}`}>
-                                  {tz.label}
-                                </SelectItem>
-                              ))}
-                            </div>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      {/* Every time zone, searchable (the old short list had no Karachi). */}
+                      <TimezoneSelect value={selectedTimezone} onChange={setSelectedTimezone} testId="select-timezone" hint={false} placeholder="Select your timezone..." />
                     </div>
                     {selectedTimezone && currentTime && (
                       <div className="flex items-center gap-2 rounded-md bg-muted/30 p-3 text-sm text-muted-foreground">

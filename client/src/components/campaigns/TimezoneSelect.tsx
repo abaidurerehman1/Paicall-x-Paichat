@@ -1,5 +1,5 @@
 /**
- * The time zone a campaign's calling window is set in: every time zone (not a short list that left out e.g.
+ * A time zone picker (campaign calling windows, the account's time zone, the business profile): every time zone (not a short list that left out e.g.
  * Asia/Karachi), searchable by city, region or offset ("Karachi", "+05"), the person's own zone first, each with
  * its UTC offset, and the current time there so it is clear which clock the start and end times are read on.
  */
@@ -56,7 +56,13 @@ export function timeIn(zone: string, at = new Date()): string {
 
 const label = (zone: string) => `${zone.replace(/_/g, " ")} (${utcOffset(zone)})`;
 
-export function TimezoneSelect({ value, onChange, testId }: { value: string; onChange: (zone: string) => void; testId?: string }) {
+/**
+ * `hint`: the line under the picker. "campaign" (default) says the calling window is read in this zone; "time" just
+ * shows the time there; false shows nothing. With no value yet, `placeholder` is shown.
+ */
+export function TimezoneSelect({ value, onChange, testId, hint = "campaign", placeholder = "Select a time zone" }: {
+  value: string; onChange: (zone: string) => void; testId?: string; hint?: "campaign" | "time" | false; placeholder?: string;
+}) {
   const mine = browserTimeZone();
   const zones = useMemo(() => {
     const list = allTimeZones();
@@ -78,7 +84,7 @@ export function TimezoneSelect({ value, onChange, testId }: { value: string; onC
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button type="button" variant="outline" role="combobox" aria-expanded={open} className="w-full justify-between font-normal" data-testid={testId}>
-            <span className="truncate">{label(value)}</span>
+            <span className={`truncate ${value ? "" : "text-muted-foreground"}`}>{value ? label(value) : placeholder}</span>
             <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
@@ -99,9 +105,11 @@ export function TimezoneSelect({ value, onChange, testId }: { value: string; onC
           </Command>
         </PopoverContent>
       </Popover>
-      <p className="text-xs text-muted-foreground" data-testid={testId ? `${testId}-now` : undefined}>
-        Start and end times are in this time zone. It is {timeIn(value, now)} there now.
-      </p>
+      {value && hint && (
+        <p className="text-xs text-muted-foreground" data-testid={testId ? `${testId}-now` : undefined}>
+          {hint === "campaign" ? `Start and end times are in this time zone. It is ${timeIn(value, now)} there now.` : `It is ${timeIn(value, now)} there now.`}
+        </p>
+      )}
     </div>
   );
 }
