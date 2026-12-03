@@ -280,10 +280,13 @@ export class CampaignScheduler {
 
     const now = new Date();
     const timezone = campaign.scheduleTimezone || "America/New_York";
-    
-    const currentTimeInZone = new Date(now.toLocaleString("en-US", { timeZone: timezone }));
-    const dayOfWeek = currentTimeInZone.toLocaleDateString("en-US", { weekday: "long", timeZone: timezone }).toLowerCase();
-    
+    // Day, hour and minute read straight from the current instant in the campaign's zone. (Converting a
+    // "time in the zone" Date to the zone a second time shifted the day: 19:34 Thursday in Karachi read as
+    // Friday, so a Thursday-only campaign was paused and its batch cancelled the moment it started.)
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+    const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+    const dayOfWeek = part("weekday").toLowerCase();
+
     if (campaign.scheduleDays && campaign.scheduleDays.length > 0) {
       if (!campaign.scheduleDays.includes(dayOfWeek)) {
         return false;
@@ -291,8 +294,8 @@ export class CampaignScheduler {
     }
     
     if (campaign.scheduleTimeStart && campaign.scheduleTimeEnd) {
-      const currentHours = currentTimeInZone.getHours();
-      const currentMinutes = currentTimeInZone.getMinutes();
+      const currentHours = Number(part("hour")) % 24;
+      const currentMinutes = Number(part("minute"));
       const currentTimeMinutes = currentHours * 60 + currentMinutes;
       
       const [startHours, startMinutes] = campaign.scheduleTimeStart.split(":").map(Number);

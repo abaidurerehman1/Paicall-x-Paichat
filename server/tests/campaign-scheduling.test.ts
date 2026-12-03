@@ -23,6 +23,16 @@ describe("campaign schedule window", () => {
     expect(CampaignScheduler.isWithinCallWindow(karachi())).toBe(false);
   });
 
+  it("reads the day in the campaign's zone once: Thursday 19:34 in Karachi is still Thursday (it is 14:34 UTC)", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-03T14:34:30Z")); // Thu 19:34 Karachi
+    const thursdayEvening = karachi({ scheduleTimeStart: "19:34", scheduleTimeEnd: "21:00", scheduleDays: ["thursday"] });
+    expect(CampaignScheduler.isWithinCallWindow(thursdayEvening)).toBe(true);
+    vi.setSystemTime(new Date("2026-12-03T19:30:00Z")); // Fri 00:30 Karachi
+    expect(CampaignScheduler.isWithinCallWindow(karachi({ scheduleTimeStart: "00:00", scheduleTimeEnd: "01:00", scheduleDays: ["friday"] }))).toBe(true);
+    expect(CampaignScheduler.isWithinCallWindow(karachi({ scheduleTimeStart: "00:00", scheduleTimeEnd: "01:00", scheduleDays: ["thursday"] }))).toBe(false);
+  });
+
   it("starts now when inside the window, not at the next day's start time", () => {
     vi.useFakeTimers();
     const now = new Date("2026-12-02T09:30:00Z"); // 14:30 Karachi, inside 13:55–17:00
