@@ -1,19 +1,20 @@
 /**
- * The Calls section: one menu item, three tabs — History (/app/calls), Live (/app/live-calls) and Callbacks & outcomes
- * (/app/callbacks). Each tab keeps its own address, so bookmarks, notifications and old links still open the right one.
+ * The Calls section: one menu item, four tabs — History (/app/calls), Live (/app/live-calls), Callbacks & outcomes
+ * (/app/callbacks) and Compliance (/app/calling-compliance). Each tab keeps its own address, so bookmarks, notifications and old links still open the right one.
  * The Live tab shows how many calls are on the line now (the same query the Live page uses, so they share the cache).
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { CalendarClock, Phone, Radio } from "lucide-react";
+import { CalendarClock, Phone, Radio, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export type CallsTab = "history" | "live" | "callbacks";
+export type CallsTab = "history" | "live" | "callbacks" | "compliance";
 
 export const CALLS_TABS: Array<{ key: CallsTab; label: string; href: string; icon: typeof Phone }> = [
   { key: "history", label: "History", href: "/app/calls", icon: Phone },
   { key: "live", label: "Live", href: "/app/live-calls", icon: Radio },
   { key: "callbacks", label: "Callbacks & outcomes", href: "/app/callbacks", icon: CalendarClock },
+  { key: "compliance", label: "Compliance", href: "/app/calling-compliance", icon: ShieldCheck },
 ];
 
 export function CallsTabs({ active }: { active: CallsTab }) {
