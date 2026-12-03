@@ -2,7 +2,8 @@
  * Settings → Business (PLT-04): business profile and module switches (+ PLT-06 conversation history).
  * Timezone here is the account timezone (the same value as on the Profile tab).
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { TimezoneSelect } from "@/components/campaigns/TimezoneSelect";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Building2, Loader2, Lock, Puzzle } from "lucide-react";
@@ -36,13 +37,6 @@ function errorMessage(e: unknown) {
   return e instanceof Error ? e.message : "Something went wrong";
 }
 
-function timezones(): string[] {
-  try {
-    return (Intl as any).supportedValuesOf("timeZone") as string[];
-  } catch {
-    return ["UTC", "Asia/Karachi", "Asia/Dubai", "Asia/Kolkata", "Europe/London", "Europe/Berlin", "America/New_York", "America/Chicago", "America/Los_Angeles", "Australia/Sydney"];
-  }
-}
 
 export function BusinessSettings() {
   const { toast } = useToast();
@@ -50,7 +44,6 @@ export function BusinessSettings() {
   const ws = data?.data;
   const [form, setForm] = useState<Workspace["profile"] | null>(null);
   // The browser list leaves out "UTC" itself; always offer it and the saved value.
-  const tzList = useMemo(() => [...new Set(["UTC", ...(form?.timezone ? [form.timezone] : []), ...timezones()])], [form?.timezone]);
 
   useEffect(() => {
     if (ws && !form) setForm(ws.profile);
@@ -131,10 +124,7 @@ export function BusinessSettings() {
           </div>
           <div className="space-y-1.5">
             <Label>Timezone</Label>
-            <Select value={form.timezone} onValueChange={(v) => set("timezone", v)}>
-              <SelectTrigger data-testid="select-ws-timezone"><SelectValue /></SelectTrigger>
-              <SelectContent className="max-h-72">{tzList.map((z) => <SelectItem key={z} value={z}>{z}</SelectItem>)}</SelectContent>
-            </Select>
+            <TimezoneSelect value={form.timezone} onChange={(v) => set("timezone", v)} testId="select-ws-timezone" hint="time" />
           </div>
         </div>
         <div className="mt-4 flex justify-end">
