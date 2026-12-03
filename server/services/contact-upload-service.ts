@@ -4,6 +4,9 @@ import { storage } from "../storage";
 import type { Contact, InsertContact } from "@shared/schema";
 import { COMPLIANCE_COLUMNS, complianceFromRow, type ImportedCompliance } from "../calling/consent";
 import { batchInsertContacts } from "../utils/batch-utils";
+import { fileCountry, normalizePhone } from "@shared/contact-import";
+
+const rawPhoneOf = (row: Record<string, any>) => String(row.phone || row.Phone || row.phone_number || "").trim();
 
 /**
  * Represents a contact parsed from a CSV file before database insertion.
@@ -87,8 +90,12 @@ export class ContactUploadService {
       skipEmptyLines: true 
     });
 
+    // Numbers go out in international form (+923001234567). A spreadsheet's "Phone Number" format saves
+    // 923160698655 as "(92316) 069-8655", which was stored and dialled as written, so the call never started. A number
+    // without a country code takes the file's country, when most of its numbers that have one agree.
+    const country = fileCountry(parsed.data.map((row: any) => rawPhoneOf(row ?? {})));
     return parsed.data.map((row: any) => {
-      return this.parseContactRow(row, campaignId);
+      return this.parseContactRow(row, campaignId, country);
     });
   }
 
@@ -100,13 +107,15 @@ export class ContactUploadService {
    * @param campaignId - The campaign ID to associate the contact with
    * @returns A parsed contact object
    */
-  private parseContactRow(row: Record<string, any>, campaignId: string): ParsedContact {
+  private parseContactRow(row: Record<string, any>, campaignId: string, country: string | null = null): ParsedContact {
     // Handle both "firstName/lastName" format, legacy "name" format, and ElevenLabs format
     let firstName = row.firstName || row.FirstName || row.first_name || "";
     let lastName = row.lastName || row.LastName || row.last_name || "";
     
     // ElevenLabs format uses "name" as full name and "phone_number" for phone
-    const phone = row.phone || row.Phone || row.phone_number || "";
+    // Kept as written only when it can't be read as a number (the dialling checks then refuse it).
+    const raw = rawPhoneOf(row);
+    const phone = normalizePhone(raw, country) ?? raw;
     const email = row.email || row.Email || null;
     
     // If firstName is empty but name or contact_name exists, split the name
