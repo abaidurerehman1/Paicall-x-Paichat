@@ -1,5 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/chat/components/ui/card";
 import { getApiBase } from "@/chat/lib/api";
+import { IntegrationsTabs } from "@/components/IntegrationsTabs";
 
 const endpoints = [
   { method: "POST", path: "/api/v1/chat", desc: "External API chat. Auth: X-Api-Key or Bearer cbai_…" },
@@ -15,8 +16,9 @@ const endpoints = [
 
 const ApiDocsPage = () => (
   <div className="space-y-6">
+    <IntegrationsTabs active="api-docs" />
     <div>
-      <h1 className="text-2xl font-display font-bold">API Docs</h1>
+      <h1 className="text-2xl font-display font-bold">Chatbot API docs</h1>
       <p className="text-muted-foreground mt-1">Base URL: {getApiBase()}</p>
     </div>
     <Card>

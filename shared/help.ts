@@ -217,6 +217,14 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     summary: "API keys with scopes for the REST API and MCP (AI clients), e.g. finance:read and finance:write; changes made by AI clients follow your approval rules.",
     steps: ["Settings → Developer → create a key and tick its scopes.", "Use it with the REST API (e.g. POST /api/v1/leads) or an MCP client."],
   },
+  {
+    key: "chatbot-api",
+    title: "Chatbot API (your own app talks to your chatbot)",
+    keywords: ["chatbot api", "chat api", "chat api key", "v1/chat", "chatbot in my app", "my own chat window", "mobile app chatbot"],
+    where: { label: "Settings → Integrations → Chatbot API keys", link: "/app/chat/api-keys" },
+    summary: "Keys (cbai_…) that let your own app or website send a visitor's message to one of your chatbots and get its reply, instead of using the website widget. Needs a paid plan. They only reach chatbots; REST API and MCP keys are in Settings → Developer.",
+    steps: ["Integrations → Chatbot API keys → create a key and copy it (it is shown once).", "POST /api/v1/chat with the X-Api-Key header, your chatbot_id and the message; Chatbot API docs has an example."],
+  },
 
   // ── AI employees ─────────────────────────────────────────────────────────────────────
   {
