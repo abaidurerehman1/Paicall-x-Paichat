@@ -7,6 +7,7 @@ import { useSearch, useLocation } from "wouter";
 import { ShieldCheck } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { CallsTabs } from "@/components/calling/CallsTabs";
 import { DncListPanel } from "@/components/calling/DncListPanel";
 import { CallingRulesPanel } from "@/components/calling/CallingRulesPanel";
 import { ComplianceLogPanel } from "@/components/calling/ComplianceLogPanel";
@@ -21,6 +22,7 @@ export default function CallingCompliancePage() {
 
   return (
     <div className="space-y-6">
+      <CallsTabs active="compliance" />
       <PageHeader
         title="Calling compliance"
         description="Who may be called, when, and what every call says first."

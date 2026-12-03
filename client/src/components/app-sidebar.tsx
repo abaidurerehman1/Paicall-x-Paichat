@@ -57,7 +57,7 @@ export function AppSidebar() {
 
   const renderNavItem = (item: NavItem) => {
     if (item.headerOnly) return null;
-    if (item.when && !item.when({ messagingEnabled: isMessagingEnabled })) return null;
+    if (item.when && !item.when({ messagingEnabled: isMessagingEnabled, isNavVisible })) return null;
     if (!isNavVisible(item.key)) return null;
     const isActive = location === item.url || (!item.exact && item.url !== "/app" && location.startsWith(`${item.url}/`)) || isTabOf(item, location);
     const title = t(item.titleKey, item.fallbackTitle);
@@ -150,7 +150,7 @@ export function AppSidebar() {
       <SidebarContent className="group-data-[collapsible=icon]:px-0 px-2 py-1">
         {NAV_GROUPS.map((group) => {
           const visibleItems = group.items.filter(
-            (item) => (!item.when || item.when({ messagingEnabled: isMessagingEnabled })) && isNavVisible(item.key)
+            (item) => (!item.when || item.when({ messagingEnabled: isMessagingEnabled, isNavVisible })) && isNavVisible(item.key)
           );
           if (visibleItems.length === 0) return null;
           return (

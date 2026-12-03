@@ -72,7 +72,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   };
 
   const staticGroups = React.useMemo(() => {
-    const navItems = getAllNavItems().filter((item) => !item.when || item.when({ messagingEnabled }));
+    // Every menu item counts as shown here, so an item standing in for a hidden one (and listed as its tab) isn't repeated.
+    const navItems = getAllNavItems().filter((item) => !item.when || item.when({ messagingEnabled, isNavVisible: () => true }));
     return [
       {
         heading: t("commandPalette.create", "Create"),

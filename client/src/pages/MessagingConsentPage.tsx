@@ -17,6 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { EmailSetupTabs } from "@/components/EmailSetupTabs";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -184,6 +185,7 @@ export default function MessagingConsentPage() {
   const tab = TABS.includes(requested as any) ? requested! : "suppressions";
   return (
     <div className="space-y-6">
+      <EmailSetupTabs active="consent" />
       <PageHeader title="Unsubscribes & consent" description="Who may get marketing, on which channel, and the proof." icon={ShieldCheck} />
       <Tabs value={tab} onValueChange={(v) => setLocation(`/app/messaging-consent?tab=${v}`)}>
         <TabsList>

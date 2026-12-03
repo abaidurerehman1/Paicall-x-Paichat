@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { EmailSetupTabs } from "@/components/EmailSetupTabs";
 import { EmptyState } from "@/components/layout/EmptyState";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -228,6 +229,7 @@ export default function EmailSendingPage() {
   const o = data?.data;
   return (
     <div className="space-y-6">
+      <EmailSetupTabs active="sending" />
       <PageHeader title="Email setup" description="Send marketing email from your own domain, kept apart from system email." icon={Mail} />
       {isLoading ? <div className="py-10 flex justify-center"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div> : (
         <>

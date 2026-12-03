@@ -42,7 +42,6 @@ import {
   ShieldCheck,
   TrendingUp,
   AlertTriangle,
-  PhoneOff,
   Binoculars,
   Mail,
   UserX,
@@ -62,7 +61,7 @@ export interface NavItem {
   /** Highlight only on this exact URL (for section home pages whose URL prefixes the others). */
   exact?: boolean;
   /** Only rendered when this returns true (or is omitted). Used for plugin-gated items. */
-  when?: (ctx: { messagingEnabled: boolean }) => boolean;
+  when?: (ctx: NavWhenContext) => boolean;
   /**
    * Opened from the header instead of the sidebar (e.g. Needs attention, whose header icon shows the count). Not in the
    * sidebar; it still names its page in the header and is found with Ctrl+K.
@@ -73,6 +72,12 @@ export interface NavItem {
    * their own: the item is highlighted and named on them, and the command palette still lists them by name.
    */
   tabs?: NavTab[];
+}
+
+export interface NavWhenContext {
+  messagingEnabled: boolean;
+  /** Whether another menu item is shown (its module is on). */
+  isNavVisible: (key: string) => boolean;
 }
 
 export interface NavTab {
@@ -135,11 +140,12 @@ export const NAV_GROUPS: NavGroup[] = [
     fallbackLabel: "Conversations",
     items: [
       item("inbox", "nav.inbox", "Inbox", "/app/inbox", Inbox),
-      // History, Live and Callbacks & outcomes are tabs of one Calls page (components/calling/CallsTabs.tsx).
+      // History, Live, Callbacks & outcomes and Compliance are tabs of one Calls page (components/calling/CallsTabs.tsx).
       item("calls", "nav.calls", "Calls", "/app/calls", Phone, {
         tabs: [
           { key: "live-calls", titleKey: "nav.liveCalls", fallbackTitle: "Live calls", url: "/app/live-calls" },
           { key: "callbacks", titleKey: "nav.callbacks", fallbackTitle: "Callbacks & outcomes", url: "/app/callbacks" },
+          { key: "calling-compliance", titleKey: "nav.callingCompliance", fallbackTitle: "Calling Compliance", url: "/app/calling-compliance" },
         ],
       }),
     ],
@@ -211,9 +217,14 @@ export const NAV_GROUPS: NavGroup[] = [
       item("settings", "nav.settings", "Settings", "/app/settings", Settings),
       item("integrations", "nav.integrations", "Integrations", "/app/integrations", Plug),
       item("phone-numbers", "nav.phoneNumbers", "Phone Numbers", "/app/phone-numbers", Phone),
-      item("calling-compliance", "nav.callingCompliance", "Calling Compliance", "/app/calling-compliance", PhoneOff),
-      item("email-sending", "nav.emailSending", "Email Setup", "/app/email-sending", Mail),
-      item("messaging-consent", "nav.messagingConsent", "Unsubscribes & Consent", "/app/messaging-consent", UserX),
+      // Email Setup and Unsubscribes & Consent are tabs of one page (components/EmailSetupTabs.tsx).
+      item("email-sending", "nav.emailSending", "Email Setup", "/app/email-sending", Mail, {
+        tabs: [{ key: "messaging-consent", titleKey: "nav.messagingConsent", fallbackTitle: "Unsubscribes & Consent", url: "/app/messaging-consent" }],
+      }),
+      // Consent covers SMS and WhatsApp too: with the email module off it keeps its own menu entry.
+      item("messaging-consent", "nav.messagingConsent", "Unsubscribes & Consent", "/app/messaging-consent", UserX, {
+        when: ({ isNavVisible }) => !isNavVisible("email-sending"),
+      }),
       item("incoming-connections", "nav.incomingConnections", "Incoming Connections", "/app/incoming-connections", LinkIcon),
       item("chat-api-keys", "nav.chatApiKeys", "Chat API Keys", "/app/chat/api-keys", KeyRound),
       item("chat-api-docs", "nav.chatApiDocs", "Chat API Docs", "/app/chat/api-docs", BookText),
