@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { IntegrationsTabs } from "@/components/IntegrationsTabs";
 import { useAuth } from "@/chat/contexts/AuthContext";
 import { api } from "@/chat/lib/api";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -61,10 +62,14 @@ const ApiKeysPage = () => {
 
   return (
     <div className="space-y-6">
+      <IntegrationsTabs active="api-keys" />
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-display font-bold">API Keys</h1>
-          <p className="text-muted-foreground mt-1">Authenticate external calls to POST /api/v1/chat</p>
+          <h1 className="text-2xl font-display font-bold">Chatbot API keys</h1>
+          <p className="text-muted-foreground mt-1">
+            Let your own app or website talk to your chatbots (POST /api/v1/chat). For the REST API and MCP, use the keys in{" "}
+            <Link to="/app/settings?tab=developer" className="underline underline-offset-2">Settings → Developer</Link>.
+          </p>
         </div>
         <Dialog open={createOpen} onOpenChange={(o) => { setCreateOpen(o); if (!o) setNewKey(null); }}>
           <DialogTrigger asChild>

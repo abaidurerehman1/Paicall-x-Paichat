@@ -34,8 +34,6 @@ import {
   CreditCard,
   MessagesSquare,
   FolderOpen,
-  KeyRound,
-  BookText,
   Plug,
   Inbox,
   Zap,
@@ -215,7 +213,13 @@ export const NAV_GROUPS: NavGroup[] = [
     fallbackLabel: "Settings",
     items: [
       item("settings", "nav.settings", "Settings", "/app/settings", Settings),
-      item("integrations", "nav.integrations", "Integrations", "/app/integrations", Plug),
+      // Connections, Chatbot API keys and Chatbot API docs are tabs of one page (components/IntegrationsTabs.tsx).
+      item("integrations", "nav.integrations", "Integrations", "/app/integrations", Plug, {
+        tabs: [
+          { key: "chat-api-keys", titleKey: "nav.chatApiKeys", fallbackTitle: "Chatbot API keys", url: "/app/chat/api-keys" },
+          { key: "chat-api-docs", titleKey: "nav.chatApiDocs", fallbackTitle: "Chatbot API docs", url: "/app/chat/api-docs" },
+        ],
+      }),
       item("phone-numbers", "nav.phoneNumbers", "Phone Numbers", "/app/phone-numbers", Phone),
       // Email Setup and Unsubscribes & Consent are tabs of one page (components/EmailSetupTabs.tsx).
       item("email-sending", "nav.emailSending", "Email Setup", "/app/email-sending", Mail, {
@@ -226,8 +230,6 @@ export const NAV_GROUPS: NavGroup[] = [
         when: ({ isNavVisible }) => !isNavVisible("email-sending"),
       }),
       item("incoming-connections", "nav.incomingConnections", "Incoming Connections", "/app/incoming-connections", LinkIcon),
-      item("chat-api-keys", "nav.chatApiKeys", "Chat API Keys", "/app/chat/api-keys", KeyRound),
-      item("chat-api-docs", "nav.chatApiDocs", "Chat API Docs", "/app/chat/api-docs", BookText),
     ],
   },
 ];

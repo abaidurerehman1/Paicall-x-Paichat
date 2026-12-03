@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { IntegrationsTabs } from "@/components/IntegrationsTabs";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { CrmSyncDialog } from "@/components/integrations/CrmSyncDialog";
@@ -102,6 +103,7 @@ export default function IntegrationsPage() {
 
   return (
     <div className="space-y-6" data-testid="integrations-page">
+      <IntegrationsTabs active="connections" />
       <PageHeader title="Integrations" description="Connect the tools your business already uses. Access is stored encrypted and can be revoked any time." icon={Plug} />
       {isLoading ? (
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
