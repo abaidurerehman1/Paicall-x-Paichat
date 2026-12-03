@@ -311,8 +311,9 @@ export function AssistantPanel({ open, onOpenChange }: { open: boolean; onOpenCh
 }
 
 /** Ctrl+J / ⌘J opens or closes the assistant. */
-export function useAssistantShortcut(setOpen: (fn: (open: boolean) => boolean) => void) {
+export function useAssistantShortcut(setOpen: (fn: (open: boolean) => boolean) => void, enabled = true) {
   useEffect(() => {
+    if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
         e.preventDefault();
@@ -321,5 +322,5 @@ export function useAssistantShortcut(setOpen: (fn: (open: boolean) => boolean) =
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [setOpen]);
+  }, [setOpen, enabled]);
 }
