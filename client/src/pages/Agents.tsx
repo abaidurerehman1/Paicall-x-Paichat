@@ -43,7 +43,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import VoiceSearchPicker from "@/components/VoiceSearchPicker";
-import VoicePreviewButton from "@/components/VoicePreviewButton";
 import OpenAIVoicePreviewButton from "@/components/OpenAIVoicePreviewButton";
 import AgentCreationWizard from "@/components/AgentCreationWizard";
 import { Wand2 } from "lucide-react";

@@ -46,7 +46,6 @@ import {
   Info,
 } from "lucide-react";
 import VoiceSearchPicker from "@/components/VoiceSearchPicker";
-import VoicePreviewButton from "@/components/VoicePreviewButton";
 import OpenAIVoicePreviewButton from "@/components/OpenAIVoicePreviewButton";
 import PromptTemplatesLibrary from "@/components/PromptTemplatesLibrary";
 import { apiRequest } from "@/lib/queryClient";
@@ -677,25 +676,6 @@ export function AgentCreationWizard({ open, onOpenChange, onSuccess }: AgentCrea
                           placeholder="Select a voice"
                         />
                       </div>
-                      <VoicePreviewButton
-                        voiceId={formData.elevenLabsVoiceId}
-                        voiceSettings={{
-                          stability: formData.voiceStability,
-                          similarity_boost: formData.voiceSimilarityBoost,
-                          speed: formData.voiceSpeed,
-                        }}
-                        onSettingsChange={(settings) => {
-                          setFormData(prev => ({
-                            ...prev,
-                            voiceStability: settings.stability,
-                            voiceSimilarityBoost: settings.similarity_boost,
-                            voiceSpeed: settings.speed ?? prev.voiceSpeed,
-                          }));
-                        }}
-                        previewText={formData.firstMessage || undefined}
-                        language={formData.language || undefined}
-                        compact
-                      />
                     </div>
                   )}
                 </div>
@@ -1057,18 +1037,6 @@ export function AgentCreationWizard({ open, onOpenChange, onSuccess }: AgentCrea
                   />
                 </div>
 
-                <div className="flex justify-center pt-4">
-                  <VoicePreviewButton
-                    voiceId={formData.elevenLabsVoiceId}
-                    voiceSettings={{
-                      stability: formData.voiceStability,
-                      similarity_boost: formData.voiceSimilarityBoost,
-                      speed: formData.voiceSpeed,
-                    }}
-                    previewText={formData.firstMessage || undefined}
-                    language={formData.language || undefined}
-                  />
-                </div>
               </div>
             )}
           </div>
