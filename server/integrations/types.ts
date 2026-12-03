@@ -63,8 +63,9 @@ export interface BrowserSessionAuth {
   /** The window only goes to these sites (and their subdomains); other pages are refused. */
   allowedHosts: string[];
   /**
-   * Optional proxy for every window and session of this provider (browser/proxy.ts: a Webshare id 1..10 or "tunnel");
-   * absent = direct. May be a getter, read on each use. The local real-Chrome sign-in (desktop-login.ts) doesn't use it.
+   * Optional proxy for every window and session of this provider (browser/proxy.ts platformProxy: "tunnel" or a
+   * provider's address); absent = direct. May be a getter, read on each use. The local real-Chrome sign-in
+   * (desktop-login.ts) doesn't use it.
    */
   readonly proxyId?: string;
   /** Shown above the live window. */

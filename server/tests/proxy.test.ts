@@ -1,20 +1,18 @@
 import net from "net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  createRotator, getProxy, listProxies, parseProxyAddress, playwrightProxy, proxyLabel, proxyProblem, proxyReachable, redact, rotationEnabled,
+  parseProxyAddress, platformProxy, playwrightProxy, proxyLabel, proxyProblem, proxyReachable, redact,
 } from "../integrations/browser/proxy";
 import { airbnbProxyId } from "../integrations/providers/airbnb-site";
 
-const KEYS = Array.from({ length: 10 }, (_, i) => `WEB_SHARE_PROXY_${i + 1}`);
-const OTHER_KEYS = ["PROXY_ROTATION_ENABLED", "PROXY_TUNNEL_PORT", "AIRBNB_PROXY"];
+const KEYS = ["PROXY_TUNNEL_PORT", "AIRBNB_PROXY"];
 const PASS = "not-a-real-password-xyz";
+const ADDRESS = `198.51.100.1:6001:user1:${PASS}`;
 const original = new Map<string, string | undefined>();
 
-const spec = (i: number) => `198.51.100.${i}:60${String(i).padStart(2, "0")}:user${i}:${PASS}`;
-
 beforeEach(() => {
-  for (const key of [...KEYS, ...OTHER_KEYS]) original.set(key, process.env[key]);
-  for (const key of [...KEYS, ...OTHER_KEYS]) delete process.env[key];
+  for (const key of KEYS) original.set(key, process.env[key]);
+  for (const key of KEYS) delete process.env[key];
 });
 
 afterEach(() => {
@@ -25,54 +23,42 @@ afterEach(() => {
   original.clear();
 });
 
-describe("Webshare proxy configuration", () => {
-  it("reads all ten endpoints in order", () => {
-    for (let i = 1; i <= 10; i++) process.env[KEYS[i - 1]] = spec(i);
-    expect(listProxies().map((p) => p.id)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
-    expect(listProxies()[0]).toMatchObject({
-      host: "198.51.100.1", port: 6001, server: "http://198.51.100.1:6001", username: "user1", password: PASS,
+describe("the platform proxy (a provider's address in AIRBNB_PROXY)", () => {
+  it("reads host:port:username:password into a proxy Playwright can use", () => {
+    process.env.AIRBNB_PROXY = ` ${ADDRESS} `;
+    const proxy = platformProxy(airbnbProxyId()!);
+    expect(proxy).toEqual({
+      id: "platform", name: "platform", host: "198.51.100.1", port: 6001, server: "http://198.51.100.1:6001", username: "user1", password: PASS,
     });
-  });
-
-  it("skips unconfigured slots and reports a missing one without leaking credentials", () => {
-    process.env.WEB_SHARE_PROXY_1 = spec(1);
-    expect(listProxies().map((p) => p.id)).toEqual(["1"]);
-    expect(() => getProxy(3)).toThrow(/not configured/);
-  });
-
-  it("makes a label and a Playwright object but never puts credentials in the label", () => {
-    process.env.WEB_SHARE_PROXY_1 = spec(1);
-    const proxy = getProxy("webshare-1");
-    expect(proxyLabel(proxy)).toBe("webshare-1 (198.51.100.1:6001)");
-    expect(proxyLabel(proxy)).not.toContain(PASS);
-    expect(proxyLabel(proxy)).not.toContain("user1");
     expect(playwrightProxy(proxy)).toEqual({ server: "http://198.51.100.1:6001", bypass: "<-loopback>", username: "user1", password: PASS });
   });
 
-  it("redacts configured passwords and generic user:pass@host forms", () => {
-    process.env.WEB_SHARE_PROXY_1 = spec(1);
+  it("never puts credentials in the label", () => {
+    const label = proxyLabel(platformProxy(ADDRESS));
+    expect(label).toBe("platform (198.51.100.1:6001)");
+    expect(label).not.toContain(PASS);
+    expect(label).not.toContain("user1");
+  });
+
+  it("takes an address without a password, and socks5 only without one", () => {
+    expect(platformProxy("203.0.113.9:8080")).toEqual({ id: "platform", name: "platform", host: "203.0.113.9", port: 8080, server: "http://203.0.113.9:8080" });
+    expect(platformProxy("socks5://203.0.113.9:1080").server).toBe("socks5://203.0.113.9:1080");
+  });
+
+  it("redacts the platform proxy's password and generic user:pass@host forms", () => {
+    process.env.AIRBNB_PROXY = ADDRESS;
     expect(redact(`failed at http://user1:${PASS}@198.51.100.1:6001 with ${PASS}`)).not.toContain(PASS);
     expect(redact(new Error(`boom ${PASS}`))).not.toContain(PASS);
     expect(redact("http://alice:another-secret@example.com")).toBe("http://alice:***@example.com");
   });
 
-  it("rejects a malformed endpoint without echoing its password", () => {
-    process.env.WEB_SHARE_PROXY_1 = `bad-spec:${PASS}`;
-    try {
-      expect(() => getProxy(1)).toThrow(/host:port:username:password/);
-    } catch (e) {
-      expect(redact(e)).not.toContain(PASS);
+  it("fails loudly on a setting it can't read instead of going direct, without echoing a password", () => {
+    for (const bad of ["7", `bad-host!:6001:user1:${PASS}`, `198.51.100.1:port:user1:${PASS}`]) {
+      let message = "";
+      try { platformProxy(bad); } catch (e) { message = String(e); }
+      expect(message).toMatch(/platform proxy setting can't be used/);
+      expect(message).not.toContain(PASS);
     }
-  });
-
-  it("rotates only when a caller explicitly uses the rotator", () => {
-    expect(rotationEnabled()).toBe(false);
-    process.env.PROXY_ROTATION_ENABLED = "true";
-    expect(rotationEnabled()).toBe(true);
-    process.env.WEB_SHARE_PROXY_1 = spec(1);
-    process.env.WEB_SHARE_PROXY_2 = spec(2);
-    const next = createRotator(["1", "2"]);
-    expect([next().id, next().id, next().id]).toEqual(["1", "2", "1"]);
   });
 });
 
@@ -96,9 +82,9 @@ async function listening(kind: "socks" | "silent" = "socks"): Promise<{ port: nu
 
 describe("the tunnel proxy (a computer's own internet through ssh -R)", () => {
   it("is SOCKS on this server's own 127.0.0.1, port 1080 unless PROXY_TUNNEL_PORT says otherwise, with no password", () => {
-    expect(getProxy("tunnel")).toEqual({ id: "tunnel", name: "tunnel", host: "127.0.0.1", port: 1080, server: "socks5://127.0.0.1:1080" });
+    expect(platformProxy("tunnel")).toEqual({ id: "tunnel", name: "tunnel", host: "127.0.0.1", port: 1080, server: "socks5://127.0.0.1:1080" });
     process.env.PROXY_TUNNEL_PORT = "1090";
-    const proxy = getProxy(" Tunnel ");
+    const proxy = platformProxy(" Tunnel ");
     expect(playwrightProxy(proxy)).toEqual({ server: "socks5://127.0.0.1:1090", bypass: "<-loopback>" });
     expect(proxyLabel(proxy)).toBe("tunnel (127.0.0.1:1090)");
   });
@@ -106,25 +92,24 @@ describe("the tunnel proxy (a computer's own internet through ssh -R)", () => {
   it("rejects a port that isn't one", () => {
     for (const bad of ["0", "70000", "abc", "10.5"]) {
       process.env.PROXY_TUNNEL_PORT = bad;
-      expect(() => getProxy("tunnel")).toThrow(/PROXY_TUNNEL_PORT/);
+      expect(() => platformProxy("tunnel")).toThrow(/PROXY_TUNNEL_PORT/);
     }
   });
 
   it("is not reachable when the port is still held but nothing answers behind it (the computer went away)", async () => {
     const stale = await listening("silent");
     process.env.PROXY_TUNNEL_PORT = String(stale.port);
-    expect(await proxyReachable(getProxy("tunnel"), 500)).toBe(false);
+    expect(await proxyReachable(platformProxy("tunnel"), 500)).toBe(false);
     await stale.close();
   });
 
-  it("is reachable only while the tunnel is open; a Webshare proxy is not probed", async () => {
+  it("is reachable only while the tunnel is open; a provider's proxy is not probed", async () => {
     const open = await listening();
     process.env.PROXY_TUNNEL_PORT = String(open.port);
-    expect(await proxyReachable(getProxy("tunnel"))).toBe(true);
+    expect(await proxyReachable(platformProxy("tunnel"))).toBe(true);
     await open.close();
-    expect(await proxyReachable(getProxy("tunnel"))).toBe(false);
-    process.env.WEB_SHARE_PROXY_1 = spec(1);
-    expect(await proxyReachable(getProxy(1))).toBe(true);
+    expect(await proxyReachable(platformProxy("tunnel"))).toBe(false);
+    expect(await proxyReachable(platformProxy(ADDRESS))).toBe(true);
   });
 });
 
@@ -138,13 +123,9 @@ describe("whether a session's proxy can be used now", () => {
   it("says what to do while the tunnel is closed, and nothing once it is open", async () => {
     const open = await listening();
     process.env.PROXY_TUNNEL_PORT = String(open.port);
-    expect(await proxyProblem(getProxy("tunnel"))).toBeNull();
+    expect(await proxyProblem(platformProxy("tunnel"))).toBeNull();
     await open.close();
-    expect(await proxyProblem(getProxy("tunnel"))).toMatch(/tunnel \(127\.0\.0\.1:\d+\), which isn't open/);
-  });
-
-  it("fails loudly on a Webshare id that isn't configured instead of going direct", () => {
-    expect(() => getProxy("7")).toThrow(/not configured/);
+    expect(await proxyProblem(platformProxy("tunnel"))).toMatch(/tunnel \(127\.0\.0\.1:\d+\), which isn't open/);
   });
 });
 
