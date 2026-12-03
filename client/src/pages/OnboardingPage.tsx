@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
-import { CURRENCIES, LANGUAGES, MODULES } from "@shared/modules";
+import { CURRENCIES, MODULES } from "@shared/modules";
 import { GOAL_LABEL, GOALS, modulesFor, pick, WIZARD_INDUSTRIES, WIZARD_INDUSTRY_LABEL, type Goal, type Lang, type WizardIndustry } from "@shared/industry-packs";
 import { TimezoneSelect } from "@/components/campaigns/TimezoneSelect";
 
@@ -100,9 +100,6 @@ function ProfileStep({ s, busy, onNext }: { s: State; busy: boolean; onNext: (d:
         <div className="space-y-1"><Label>Currency</Label>
           <Select value={f.currency} onValueChange={(v) => setF({ ...f, currency: v })}><SelectTrigger data-testid="ob-currency"><SelectValue /></SelectTrigger>
             <SelectContent>{CURRENCIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
-        <div className="space-y-1"><Label>Language of your AI team</Label>
-          <Select value={f.defaultLanguage} onValueChange={(v) => setF({ ...f, defaultLanguage: v })}><SelectTrigger data-testid="ob-language"><SelectValue /></SelectTrigger>
-            <SelectContent>{LANGUAGES.map((l) => <SelectItem key={l.id} value={l.id}>{l.label}</SelectItem>)}</SelectContent></Select></div>
         <div className="space-y-1 sm:col-span-2"><Label>Time zone</Label><TimezoneSelect value={f.timezone} onChange={(zone) => setF({ ...f, timezone: zone })} testId="ob-timezone" hint="time" /></div>
       </div>
       <Button onClick={() => onNext({ ...f, country: f.country || null })} disabled={!f.legalName.trim() || busy} data-testid="ob-next">Continue</Button>

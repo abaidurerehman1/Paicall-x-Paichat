@@ -16,7 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { DataCard } from "@/components/layout/DataCard";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { CURRENCIES, INDUSTRIES, LANGUAGES, type ModuleState } from "@shared/modules";
+import { CURRENCIES, INDUSTRIES, type ModuleState } from "@shared/modules";
 import { RetentionSetting } from "@/components/conversations/RetentionSetting";
 import { DataRetentionCard } from "@/components/workspace/DataRetentionCard";
 
@@ -114,13 +114,6 @@ export function BusinessSettings() {
               <Input id="ws-tax-rate" type="number" min={0} max={100} step="0.001" value={String(form.taxRate)} onChange={(e) => set("taxRate", e.target.value)} data-testid="input-ws-tax-rate" />
             </div>
             <p className="col-span-2 -mt-1 text-xs text-muted-foreground">Added to new invoices and revenue in Finance; you can change it on each record.</p>
-          </div>
-          <div className="space-y-1.5">
-            <Label>Default language</Label>
-            <Select value={form.defaultLanguage} onValueChange={(v) => set("defaultLanguage", v)}>
-              <SelectTrigger data-testid="select-ws-language"><SelectValue /></SelectTrigger>
-              <SelectContent>{LANGUAGES.map((l) => <SelectItem key={l.id} value={l.id}>{l.label}</SelectItem>)}</SelectContent>
-            </Select>
           </div>
           <div className="space-y-1.5">
             <Label>Timezone</Label>
