@@ -1,4 +1,6 @@
 "use strict";
+// First: Atlas's own address lookups (utils/dns-resolver.ts), before anything connects out.
+import "./utils/dns-resolver-install";
 import express, { type Request, Response, NextFunction } from "express";
 import path from "path";
 import type { IncomingMessage } from "http";
