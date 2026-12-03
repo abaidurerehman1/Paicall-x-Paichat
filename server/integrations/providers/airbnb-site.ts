@@ -67,8 +67,8 @@ export function sessionUsableHere(storageState: string): boolean {
 /**
  * Each client's Airbnb goes through their own proxy from the platform's pool (browser/proxy-pool.ts). AIRBNB_PROXY is
  * the platform's own for a client without one (an empty pool): "tunnel" (a computer's own internet through an SSH
- * tunnel, browser/proxy.ts) or a Webshare id 1..10; unset = direct. Always the same address per account: Airbnb
- * distrusts a session whose address keeps changing.
+ * tunnel) or a proxy provider's address "host:port:username:password" (browser/proxy.ts); unset = direct. Always the
+ * same address per account: Airbnb distrusts a session whose address keeps changing.
  */
 export function airbnbProxyId(): string | undefined {
   return process.env.AIRBNB_PROXY?.trim() || undefined;

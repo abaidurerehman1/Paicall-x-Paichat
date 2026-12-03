@@ -15,7 +15,7 @@
 import { pool } from "../../db";
 import { utcQuery } from "../../utils/utc-query";
 import { decrypt, encrypt } from "../crypto";
-import { getProxy, parseProxyAddress, proxyLabel, type ProxyConfig } from "./proxy";
+import { parseProxyAddress, platformProxy, proxyLabel, type ProxyConfig } from "./proxy";
 
 export class ProxyPoolError extends Error {
   constructor(readonly status: number, message: string) {
@@ -55,13 +55,13 @@ async function assignedRow(userId: string, provider: string): Promise<Row | null
 export async function proxyForAccount(userId: string, provider: string, fallbackId?: string): Promise<ProxyConfig | null> {
   const mine = await assignedRow(userId, provider);
   if (mine) return toConfig(mine);
-  return fallbackId ? getProxy(fallbackId) : null;
+  return fallbackId ? platformProxy(fallbackId) : null;
 }
 
 /** proxyForAccount for a stored connection. */
 export async function proxyForConnection(connectionId: string, fallbackId?: string): Promise<ProxyConfig | null> {
   const { rows } = await pool.query(`SELECT user_id, provider FROM integration_connections WHERE id = $1`, [connectionId]);
-  if (!rows[0]) return fallbackId ? getProxy(fallbackId) : null;
+  if (!rows[0]) return fallbackId ? platformProxy(fallbackId) : null;
   return proxyForAccount(rows[0].user_id, rows[0].provider, fallbackId);
 }
 
@@ -83,7 +83,7 @@ export async function proxyForSignIn(userId: string, provider: string, fallbackI
   const mine = await assignedRow(userId, provider);
   if (mine) return toConfig(mine);
   const { rows: total } = await pool.query(`SELECT count(*)::int AS n FROM browser_proxies`);
-  if (!total[0].n) return fallbackId ? getProxy(fallbackId) : null;
+  if (!total[0].n) return fallbackId ? platformProxy(fallbackId) : null;
   const country = await clientCountry(userId);
   try {
     const { rows } = await utcQuery(pool,
