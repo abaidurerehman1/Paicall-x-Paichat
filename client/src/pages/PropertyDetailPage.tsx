@@ -27,6 +27,7 @@ import { ACCESS_METHOD, HH, STATUS, todayLocal, type Appliance, type EmergencyCo
 import { EntityTasks } from "@/components/tasks/TaskParts";
 import { SmartLockCard } from "@/components/holiday-homes/SmartLockCard";
 import { SuppliesCard } from "@/components/holiday-homes/SuppliesCard";
+import { TimezoneSelect } from "@/components/campaigns/TimezoneSelect";
 
 type Form = Record<string, string>;
 const TEXT_FIELDS = [
@@ -189,7 +190,7 @@ export default function PropertyDetailPage() {
             <Field label="City"><Input value={form.city} onChange={set("city")} data-testid="input-property-city" /></Field>
             <Field label="Country" hint="2-letter code, e.g. AE"><Input value={form.country} onChange={set("country")} maxLength={2} /></Field>
             <Field label="Postal code"><Input value={form.postalCode} onChange={set("postalCode")} /></Field>
-            <Field label="Time zone" hint="Used for check-in times and status, e.g. Asia/Dubai"><Input value={form.timezone} onChange={set("timezone")} placeholder="Asia/Dubai" /></Field>
+            <Field label="Time zone" hint="Used for check-in times and status"><TimezoneSelect value={form.timezone} onChange={(zone) => setForm((f) => ({ ...f, timezone: zone }) as Form)} testId="select-property-timezone" hint="time" /></Field>
             <div className="grid grid-cols-2 gap-2">
               <Field label="Latitude"><Input type="number" step="any" value={form.latitude} onChange={set("latitude")} /></Field>
               <Field label="Longitude"><Input type="number" step="any" value={form.longitude} onChange={set("longitude")} /></Field>
