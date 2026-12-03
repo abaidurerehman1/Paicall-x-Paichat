@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useAuth } from "@/chat/contexts/AuthContext";
+import { AnalyticsTabs } from "@/components/AnalyticsTabs";
 import { api } from "@/chat/lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/chat/components/ui/card";
@@ -76,6 +77,7 @@ const AnalyticsPage = () => {
 
   return (
     <div className="space-y-6">
+      <AnalyticsTabs active="chats" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-display font-bold">Analytics</h1>
