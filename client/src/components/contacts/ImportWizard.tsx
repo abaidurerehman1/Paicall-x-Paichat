@@ -26,16 +26,31 @@ type Upload = {
   id: string; sheets: Array<{ name: string; headerRow: number; headers: string[]; rowCount: number }>;
   mapping: ImportMapping; mappingSource: "saved" | "suggested"; defaultCountry: string | null;
 };
-type PreviewRow = { row: number; firstName: string; lastName: string; phone: string | null; rawPhone: string; email: string | null; issues: RowIssue[]; importable: boolean; greeting: string };
+/** What happens to a row's email: none, already the person's, replaces their old main one, or moves from a duplicate. */
+type EmailNote = { kind: "none" | "ok" } | { kind: "replaces" | "moves"; from: string };
+type PreviewRow = { row: number; firstName: string; lastName: string; phone: string | null; rawPhone: string; email: string | null; issues: RowIssue[]; importable: boolean; greeting: string; emailNote?: EmailNote };
 type Preview = {
   summary: { total: number; importable: number; issues: Record<string, number> };
   fileCountry: string | null;
   preview: PreviewRow[];
+  noEmail?: number;
   problems: Array<{ row: number; rawPhone: string; name: string; issues: RowIssue[]; kept: boolean }>;
 };
 type Report = { imported: number; skipped: number; total: number; seconds: number; issues: Record<string, number> };
 
 const BASE = "/api/contact-imports";
+
+/** A row's email, and what importing does with it. */
+function EmailCell({ email, note }: { email: string | null; note?: EmailNote }) {
+  if (!email) return <span className="text-amber-700 dark:text-amber-400">No email (email steps skip)</span>;
+  return (
+    <div className="space-y-0.5">
+      <div className="break-all">{email}</div>
+      {note?.kind === "replaces" && <div className="text-muted-foreground">Becomes the main email (was {note.from})</div>}
+      {note?.kind === "moves" && <div className="text-amber-700 dark:text-amber-400">Moves here from the contact "{note.from}" (saved twice)</div>}
+    </div>
+  );
+}
 
 /** Hands the browser a file to save. */
 function saveFile(blob: Blob, name: string) {
@@ -216,13 +231,14 @@ export function ImportWizard({ target, targets, onClose }: { target?: ImportTarg
             )}
             <div className="overflow-x-auto rounded-md border">
               <table className="w-full text-xs">
-                <thead className="bg-muted/50 text-left"><tr><th className="p-2">Row</th><th className="p-2">Name</th><th className="p-2">Phone</th><th className="p-2">Greeting</th><th className="p-2"></th></tr></thead>
+                <thead className="bg-muted/50 text-left"><tr><th className="p-2">Row</th><th className="p-2">Name</th><th className="p-2">Phone</th><th className="p-2">Email</th><th className="p-2">Greeting</th><th className="p-2"></th></tr></thead>
                 <tbody>
                   {preview.preview.map((r) => (
                     <tr key={r.row} className={r.importable ? "" : "opacity-60"}>
                       <td className="p-2">{r.row}</td>
                       <td className="p-2">{[r.firstName, r.lastName].filter(Boolean).join(" ")}</td>
                       <td className="whitespace-nowrap p-2">{r.phone ?? <span className="text-destructive">{r.rawPhone || "—"}</span>}</td>
+                      <td className="p-2" data-testid={`import-email-${r.row}`}><EmailCell email={r.email} note={r.emailNote} /></td>
                       <td className="p-2 text-muted-foreground">{r.greeting}</td>
                       <td className="p-2">{r.issues.map((i) => <Badge key={i} variant="outline" className="mr-1">{ROW_ISSUE_LABEL[i]}</Badge>)}</td>
                     </tr>
@@ -230,6 +246,11 @@ export function ImportWizard({ target, targets, onClose }: { target?: ImportTarg
                 </tbody>
               </table>
             </div>
+            {!!preview.noEmail && (
+              <p className="text-xs text-amber-700 dark:text-amber-400" data-testid="import-no-email">
+                {preview.noEmail} {preview.noEmail === 1 ? "contact has" : "contacts have"} no email: email steps of a campaign will skip them.
+              </p>
+            )}
             {preview.problems.length > 0 && (
               <details className="rounded-md border p-2" data-testid="import-problems">
                 <summary className="cursor-pointer"><AlertTriangle className="mr-1 inline h-4 w-4" />{preview.problems.length} {preview.problems.length === 1 ? "row" : "rows"} with a problem</summary>
