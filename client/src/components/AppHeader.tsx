@@ -15,6 +15,7 @@ import { AssistantPanel, useAssistantShortcut } from "@/components/dashboard/Ass
 import { getAllNavItems, isTabOf } from "@/config/navigation";
 import { AuthStorage } from "@/lib/auth-storage";
 import { TeamAuth } from "@/lib/team-auth";
+import { useModules } from "@/hooks/use-modules";
 
 interface AppHeaderProps {
   /** Show the in-app notification controls (user/admin shells only). */
@@ -139,12 +140,15 @@ export function AppHeader({ showNotifications = true, variant = "user" }: AppHea
   const [assistantOpen, setAssistantOpen] = useState(false);
   // DSH-02 / DSH-05: the assistant and "needs attention" are for the business's own people, not the admin team.
   const workspaceShell = variant !== "admin-team-member";
+  // The AI assistant module (Settings → Business → Modules) can be switched off.
+  const { states: moduleStates } = useModules();
+  const assistantOn = workspaceShell && moduleStates.get("assistant")?.enabled !== false;
   const { t } = useTranslation();
   const pageTitle = usePageTitle();
   const accountMenu = useAccountMenu(variant);
 
   useCommandMenuShortcut(setCommandOpen);
-  useAssistantShortcut(setAssistantOpen);
+  useAssistantShortcut(setAssistantOpen, assistantOn);
 
   // Carry the refined authenticated theme to portaled overlays (dialogs,
   // dropdowns, toasts) which render to <body>, outside the shell. The class
@@ -207,10 +211,12 @@ export function AppHeader({ showNotifications = true, variant = "user" }: AppHea
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {workspaceShell && (
             <>
-              <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => setAssistantOpen(true)} title="Assistant (Ctrl+J)" data-testid="button-open-assistant">
-                <Sparkles className="h-4 w-4 text-primary" />
-                <span className="hidden lg:inline">Assistant</span>
-              </Button>
+              {assistantOn && (
+                <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => setAssistantOpen(true)} title="Assistant (Ctrl+J)" data-testid="button-open-assistant">
+                  <Sparkles className="h-4 w-4 text-primary" />
+                  <span className="hidden lg:inline">Assistant</span>
+                </Button>
+              )}
               <AttentionButton />
             </>
           )}
@@ -244,7 +250,7 @@ export function AppHeader({ showNotifications = true, variant = "user" }: AppHea
         </div>
       </header>
       <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
-      {workspaceShell && <AssistantPanel open={assistantOpen} onOpenChange={setAssistantOpen} />}
+      {assistantOn && <AssistantPanel open={assistantOpen} onOpenChange={setAssistantOpen} />}
     </>
   );
 }

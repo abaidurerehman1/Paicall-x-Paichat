@@ -121,7 +121,8 @@ export const MODULES: ModuleDefinition[] = [
     routes: ["/app/finance"],
     apiPrefixes: ["/api/finance"],
   },
-  { id: "assistant", label: "AI assistant", description: "Ask questions and give instructions in the dashboard.", status: "coming_soon", navKeys: [], routes: [], apiPrefixes: [] },
+  // The dashboard assistant (header button, Ctrl+J). Off: the button and shortcut go and its API answers 403.
+  { id: "assistant", label: "AI assistant", description: "Ask questions and give instructions in the dashboard.", status: "live", navKeys: [], routes: [], apiPrefixes: ["/api/assistant"] },
 ];
 
 export const MODULE_BY_ID: Record<ModuleId, ModuleDefinition> = Object.fromEntries(MODULES.map((m) => [m.id, m])) as Record<ModuleId, ModuleDefinition>;
