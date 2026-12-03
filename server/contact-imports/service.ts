@@ -193,7 +193,13 @@ export async function previewImport(userId: string, id: string, raw: any) {
     settings, target: { ...settings.target, name: target.name },
     summary: summary(rows),
     fileCountry: countryOfSheet(sheet.rows, settings.headerRow, settings.mapping),
-    preview: rows.slice(0, 20).map((r) => ({ ...r, importable: isImportable(r), greeting: greetingFor(target.greeting, r) })),
+    // A list import shows what happens to each email (campaign imports keep the file's email on the campaign contact).
+    preview: await (async () => {
+      const shown = rows.slice(0, 20);
+      const notes = settings.target.type === "list" ? await emailNotes(userId, shown).catch(() => null) : null;
+      return shown.map((r, i) => ({ ...r, importable: isImportable(r), greeting: greetingFor(target.greeting, r), emailNote: notes?.[i] ?? (r.email ? { kind: "ok" } : { kind: "none" }) }));
+    })(),
+    noEmail: rows.filter((r) => isImportable(r) && !r.email?.trim()).length,
     problems: rows.filter((r) => r.issues.length).slice(0, 500).map((r) => ({ row: r.row, rawPhone: r.rawPhone, name: [r.firstName, r.lastName].filter(Boolean).join(" "), issues: r.issues, kept: isImportable(r) })),
   };
 }
@@ -269,6 +275,63 @@ async function insertCampaignContacts(campaignId: string, rows: ImportRow[]) {
 }
 
 /** People are found or created (phone / email / name), then added to the list. */
+/**
+ * The file's email becomes the person's main email. gc_resolve matches a row by phone first; when the row's email was
+ * already on another contact (the same person saved twice) or the person had another main email, the file's email was
+ * dropped and campaigns wrote to the old address, or skipped the person. The email moves to the contact the row
+ * matched and becomes its main one; the contacts it moved from keep their other details. The preview says so first.
+ */
+export async function adoptFileEmails(client: { query: typeof pool.query }, userId: string, rows: Array<{ id: string | null; email: string | null }>) {
+  const pairs = rows.filter((r): r is { id: string; email: string } => Boolean(r.id && r.email?.trim()));
+  if (!pairs.length) return;
+  const { rows: moved } = await client.query<{ old_contact: string; new_contact: string }>(
+    `WITH f AS (
+       SELECT DISTINCT ON (k) id, k FROM (
+         SELECT t.id, gc_email_key(t.e) AS k, t.n FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS t(id, e, n)) x
+       WHERE k IS NOT NULL ORDER BY k, n DESC),
+     owners AS (
+       SELECT i.id AS identity_id, i.contact_id AS old_contact, f.id AS new_contact
+       FROM global_contact_identities i JOIN f ON i.user_id = $1 AND i.type = 'email' AND i.match_key = f.k)
+     UPDATE global_contact_identities i SET contact_id = o.new_contact
+     FROM owners o WHERE i.id = o.identity_id AND o.old_contact <> o.new_contact
+     RETURNING o.old_contact, o.new_contact`,
+    [userId, pairs.map((p) => p.id), pairs.map((p) => p.email)]);
+  // The row's email is the main one of its contact (the last row wins when a contact appears twice).
+  await client.query(
+    `WITH f AS (
+       SELECT DISTINCT ON (id) id, gc_email_key(e) AS k FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS t(id, e, n)
+       WHERE gc_email_key(e) IS NOT NULL ORDER BY id, n DESC)
+     UPDATE global_contact_identities i SET is_primary = (i.match_key = f.k)
+     FROM f WHERE i.contact_id = f.id AND i.type = 'email'`,
+    [pairs.map((p) => p.id), pairs.map((p) => p.email)]);
+  const touched = Array.from(new Set([...pairs.map((p) => p.id), ...moved.map((m) => m.old_contact)]));
+  await client.query(
+    `UPDATE global_contacts c SET primary_email = (SELECT value FROM global_contact_identities WHERE contact_id = c.id AND type = 'email'
+       ORDER BY is_primary DESC, created_at LIMIT 1), updated_at = now()
+     WHERE c.id = ANY ($1::text[])`, [touched]);
+}
+
+/** For the preview: per row, what happens to its email (none, already its own, replaces another, moves from a contact). */
+async function emailNotes(userId: string, rows: Array<{ phone: string | null; email: string | null }>) {
+  const { rows: notes } = await pool.query<{ n: number; phone_contact: string | null; current_email: string | null; email_contact: string | null; email_contact_name: string | null }>(
+    `SELECT t.n,
+            pc.contact_id AS phone_contact,
+            (SELECT primary_email FROM global_contacts WHERE id = pc.contact_id) AS current_email,
+            ec.contact_id AS email_contact,
+            (SELECT coalesce(display_name, nullif(btrim(concat_ws(' ', first_name, last_name)), ''), primary_phone) FROM global_contacts WHERE id = ec.contact_id) AS email_contact_name
+     FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS t(p, e, n)
+     LEFT JOIN global_contact_identities pc ON pc.user_id = $1 AND pc.type = 'phone' AND pc.match_key = gc_phone_key(t.p)
+     LEFT JOIN global_contact_identities ec ON ec.user_id = $1 AND ec.type = 'email' AND ec.match_key = gc_email_key(nullif(t.e, ''))`,
+    [userId, rows.map((r) => r.phone ?? ""), rows.map((r) => r.email ?? "")]);
+  return rows.map((r, i) => {
+    const x = notes.find((y) => Number(y.n) === i + 1);
+    if (!r.email?.trim()) return { kind: "none" as const };
+    if (x?.email_contact && x.phone_contact && x.email_contact !== x.phone_contact) return { kind: "moves" as const, from: x.email_contact_name ?? "another contact" };
+    if (x?.phone_contact && x.current_email && x.current_email.toLowerCase() !== r.email.trim().toLowerCase()) return { kind: "replaces" as const, from: x.current_email };
+    return { kind: "ok" as const };
+  });
+}
+
 async function insertListMembers(userId: string, listId: string, rows: ImportRow[]) {
   if (!rows.length) return 0;
   const client = await pool.connect();
@@ -282,9 +345,10 @@ async function insertListMembers(userId: string, listId: string, rows: ImportRow
       // contacts failed. Find / create the people first, then add custom fields, then the list memberships.
       const { rows: people } = await client.query<{ id: string | null; c: string }>(
         `SELECT gc_resolve($1, p, nullif(e, ''), NULL, NULL, nullif(btrim(concat_ws(' ', f, l)), ''), NULL, 'import', false) AS id, c
-         FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[]) AS t(f, l, p, e, c)`,
+         FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[]) WITH ORDINALITY AS t(f, l, p, e, c, n) ORDER BY n`,
         [userId, part.map((r) => r.firstName), part.map((r) => r.lastName), part.map((r) => r.phone), part.map((r) => r.email ?? ""),
           part.map((r) => JSON.stringify({ ...r.custom, ...(r.company ? { company: r.company } : {}) }))]);
+      await adoptFileEmails(client, userId, people.map((p, k) => ({ id: p.id, email: part[k].email ?? null })));
       const found = people.filter((p): p is { id: string; c: string } => Boolean(p.id));
       const withCustom = found.filter((p) => p.c !== "{}");
       if (withCustom.length) {
