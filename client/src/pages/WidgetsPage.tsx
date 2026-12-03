@@ -67,19 +67,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { WebsiteWidget, Agent } from "@shared/schema";
-
-const TIMEZONE_OPTIONS = [
-  { value: "America/New_York", label: "Eastern Time (ET)" },
-  { value: "America/Chicago", label: "Central Time (CT)" },
-  { value: "America/Denver", label: "Mountain Time (MT)" },
-  { value: "America/Los_Angeles", label: "Pacific Time (PT)" },
-  { value: "Europe/London", label: "London (GMT)" },
-  { value: "Europe/Paris", label: "Paris (CET)" },
-  { value: "Asia/Tokyo", label: "Tokyo (JST)" },
-  { value: "Asia/Shanghai", label: "Shanghai (CST)" },
-  { value: "Asia/Kolkata", label: "India (IST)" },
-  { value: "Australia/Sydney", label: "Sydney (AEDT)" },
-];
+import { TimezoneSelect } from "@/components/campaigns/TimezoneSelect";
 
 const DAY_OPTIONS = [
   { value: "monday", label: "Mon" },
@@ -1424,21 +1412,7 @@ export default function WidgetsPage() {
                       <div className="space-y-4 pl-4 border-l-2 border-muted">
                         <div className="space-y-2">
                           <Label>{t("widgets.dialog.settings.timezoneLabel")}</Label>
-                          <Select
-                            value={formData.businessTimezone}
-                            onValueChange={(value) => setFormData({ ...formData, businessTimezone: value })}
-                          >
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {TIMEZONE_OPTIONS.map((tz) => (
-                                <SelectItem key={tz.value} value={tz.value}>
-                                  {t(`widgets.timezones.${tz.value}`, tz.label)}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                          <TimezoneSelect value={formData.businessTimezone} onChange={(zone) => setFormData({ ...formData, businessTimezone: zone })} testId="select-widget-timezone" hint="time" />
                         </div>
 
                         <div className="grid grid-cols-2 gap-4">

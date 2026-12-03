@@ -21,6 +21,7 @@ import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { CURRENCIES, LANGUAGES, MODULES } from "@shared/modules";
 import { GOAL_LABEL, GOALS, modulesFor, pick, WIZARD_INDUSTRIES, WIZARD_INDUSTRY_LABEL, type Goal, type Lang, type WizardIndustry } from "@shared/industry-packs";
+import { TimezoneSelect } from "@/components/campaigns/TimezoneSelect";
 
 const STEPS = ["profile", "industry", "goals", "channels", "pack", "test"] as const;
 const STEP_LABEL: Record<(typeof STEPS)[number], string> = { profile: "Business", industry: "Industry", goals: "Goals", channels: "Channels", pack: "AI team", test: "Try it" };
@@ -102,7 +103,7 @@ function ProfileStep({ s, busy, onNext }: { s: State; busy: boolean; onNext: (d:
         <div className="space-y-1"><Label>Language of your AI team</Label>
           <Select value={f.defaultLanguage} onValueChange={(v) => setF({ ...f, defaultLanguage: v })}><SelectTrigger data-testid="ob-language"><SelectValue /></SelectTrigger>
             <SelectContent>{LANGUAGES.map((l) => <SelectItem key={l.id} value={l.id}>{l.label}</SelectItem>)}</SelectContent></Select></div>
-        <div className="space-y-1 sm:col-span-2"><Label>Time zone</Label><Input value={f.timezone} onChange={(e) => setF({ ...f, timezone: e.target.value })} data-testid="ob-timezone" /></div>
+        <div className="space-y-1 sm:col-span-2"><Label>Time zone</Label><TimezoneSelect value={f.timezone} onChange={(zone) => setF({ ...f, timezone: zone })} testId="ob-timezone" hint="time" /></div>
       </div>
       <Button onClick={() => onNext({ ...f, country: f.country || null })} disabled={!f.legalName.trim() || busy} data-testid="ob-next">Continue</Button>
     </div>
