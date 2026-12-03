@@ -21,7 +21,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import VoiceSearchPicker from "@/components/VoiceSearchPicker";
-import VoicePreviewButton from "@/components/VoicePreviewButton";
 import OpenAIVoicePreviewButton from "@/components/OpenAIVoicePreviewButton";
 import { LanguageOptionLabel } from "@/components/LanguageProviderBadges";
 import { LanguageVoicesCard } from "@/components/agents/LanguageVoicesCard";
@@ -340,20 +339,6 @@ export function VoiceSection({ value, onChange, opts, agentType = "incoming", la
                 placeholder={t("agents.create.selectVoicePlaceholder")}
               />
             </div>
-            <VoicePreviewButton
-              voiceId={value.elevenLabsVoiceId}
-              voiceSettings={{
-                stability: value.voiceStability ?? 0.5,
-                similarity_boost: value.voiceSimilarityBoost ?? 0.75,
-                speed: value.voiceSpeed ?? 1.0,
-              }}
-              onSettingsChange={(settings) => {
-                onChange({ voiceStability: settings.stability, voiceSimilarityBoost: settings.similarity_boost, voiceSpeed: settings.speed });
-              }}
-              previewText={value.firstMessage || undefined}
-              language={value.language || undefined}
-              compact
-            />
           </div>
         )}
       </div>
