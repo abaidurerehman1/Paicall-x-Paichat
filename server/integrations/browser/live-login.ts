@@ -24,8 +24,11 @@ import { ProxyPoolError, proxyForSignIn } from "./proxy-pool";
 
 const SESSION_TTL_MS = 10 * 60_000;
 const MAX_WINDOWS = 3;
-/** The live picture: smaller than the page and compressed (clicks are fractions, so the size doesn't matter). */
-const SCREENCAST = { format: "jpeg", quality: 55, maxWidth: 1024, maxHeight: 640, everyNthFrame: 1 } as const;
+/**
+ * The live picture: 70% of the page and well compressed (clicks are fractions, so the size doesn't matter). Small
+ * frames keep clicks feeling quick on a small server, where encoding competes with the page for the CPU.
+ */
+const SCREENCAST = { format: "jpeg", quality: 40, maxWidth: 896, maxHeight: 560, everyNthFrame: 1 } as const;
 const MIN_FRAME_MS = 100;
 const KEYS = new Set(["Enter", "Tab", "Backspace", "Delete", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"]);
 
