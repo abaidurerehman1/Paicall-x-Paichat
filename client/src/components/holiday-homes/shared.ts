@@ -58,6 +58,14 @@ export const CHANNEL: Record<string, string> = {
   airbnb: "Airbnb", booking_com: "Booking.com", vrbo: "Vrbo", direct: "Direct", other: "Other",
 };
 
+/**
+ * The channels offered for new bookings: Airbnb and direct. Booking.com, Vrbo and Other are hidden from the pickers;
+ * a booking that already has one (e.g. from the PMS) still shows and keeps it.
+ */
+export const SHOWN_CHANNELS = ["airbnb", "direct"] as const;
+export const channelOptions = (current?: string) =>
+  [...new Set([...SHOWN_CHANNELS, ...(current && CHANNEL[current] ? [current] : [])])].map((k) => [k, CHANNEL[k]] as const);
+
 export const SOURCE: Record<string, string> = { manual: "Added here", hostaway: "Hostaway", ical: "iCal link" };
 
 export const RES_STATUS: Record<string, string> = { inquiry: "Inquiry", pending: "Pending", confirmed: "Confirmed", cancelled: "Cancelled" };

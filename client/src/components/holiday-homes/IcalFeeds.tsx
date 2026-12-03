@@ -1,5 +1,5 @@
 /**
- * HHO-04: a property's iCal links (Airbnb, Booking.com, Vrbo …). Each link is read when added and
+ * HHO-04: a property's Airbnb iCal links. Each link is read when added and
  * every 15 minutes after; bookings that disappear from it are cancelled here.
  */
 import { useState } from "react";
@@ -9,7 +9,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
@@ -21,7 +20,8 @@ export function IcalFeeds({ propertyId }: { propertyId: string }) {
   const { toast } = useToast();
   const key = `${HH}/properties/${propertyId}/ical`;
   const { data, isLoading } = useQuery<{ data: IcalFeed[] }>({ queryKey: [key], refetchInterval: 60_000 });
-  const [channel, setChannel] = useState("airbnb");
+  // Airbnb only (Booking.com / Vrbo links are no longer offered; existing ones keep working).
+  const channel = "airbnb";
   const [url, setUrl] = useState("");
   const refresh = () => queryClient.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith(HH) });
 
@@ -52,7 +52,7 @@ export function IcalFeeds({ propertyId }: { propertyId: string }) {
       <div>
         <h2 className="font-semibold">Calendar links (iCal)</h2>
         <p className="text-sm text-muted-foreground">
-          For channels not connected through a PMS. Paste the calendar export link (Airbnb: Listing → Availability → Connect calendars → Export).
+          For Airbnb listings not connected through a PMS. Paste the calendar export link (Airbnb: Listing → Availability → Connect calendars → Export).
           Read every 15 minutes; iCal has dates only, no guest names.
         </p>
       </div>
@@ -82,10 +82,6 @@ export function IcalFeeds({ propertyId }: { propertyId: string }) {
         </div>
       )}
       <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (url.trim()) add.mutate(); }}>
-        <Select value={channel} onValueChange={setChannel}>
-          <SelectTrigger className="w-[150px]" data-testid="select-ical-channel"><SelectValue /></SelectTrigger>
-          <SelectContent>{["airbnb", "booking_com", "vrbo", "other"].map((c) => <SelectItem key={c} value={c}>{CHANNEL[c]}</SelectItem>)}</SelectContent>
-        </Select>
         <Input className="flex-1 min-w-[240px]" placeholder="https://www.airbnb.com/calendar/ical/….ics" value={url} onChange={(e) => setUrl(e.target.value)} data-testid="input-ical-url" />
         <Button type="submit" disabled={!url.trim() || add.isPending} data-testid="button-ical-add">
           {add.isPending ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Plus className="h-4 w-4 mr-2" />}Add link

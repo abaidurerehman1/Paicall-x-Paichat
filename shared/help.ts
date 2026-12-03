@@ -583,7 +583,7 @@ export const HELP_TOPICS: readonly HelpTopic[] = [
     summary: "Your properties with their details (what the AI knows), reservations from Hostaway or calendar links, supplies, owners and monthly owner statements.",
     steps: [
       "Properties → Add property with its details → Save; \"What the AI knows\" shows what guests can be told.",
-      "Reservations → Add reservation, or connect Hostaway in Integrations, or paste an Airbnb / Booking.com iCal link under Calendar links.",
+      "Reservations → Add reservation, or connect Hostaway in Integrations, or paste an Airbnb iCal link under Calendar links.",
       "Property → Supplies: add items with par level and restock point; low stock creates a restock task.",
       "Owners tab: owners, their portal link and monthly statements.",
     ],
