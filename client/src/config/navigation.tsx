@@ -180,8 +180,10 @@ export const NAV_GROUPS: NavGroup[] = [
       item("properties", "nav.properties", "Properties", "/app/properties", Home),
       item("reservations", "nav.reservations", "Reservations", "/app/reservations", CalendarDays),
       item("maintenance", "nav.maintenance", "Maintenance", "/app/maintenance", Wrench),
-      item("analytics", "nav.analytics", "Analytics", "/app/analytics", BarChart3),
-      item("chat-analytics", "nav.chatAnalytics", "Chat Analytics", "/app/chat/analytics", BarChart3),
+      // Calls and Chats are tabs of one Analytics section (components/AnalyticsTabs.tsx).
+      item("analytics", "nav.analytics", "Analytics", "/app/analytics", BarChart3, {
+        tabs: [{ key: "chat-analytics", titleKey: "nav.chatAnalytics", fallbackTitle: "Chat analytics", url: "/app/chat/analytics" }],
+      }),
       item("automations", "nav.automations", "Automations", "/app/automations", Zap),
       item("flows", "nav.flowBuilder", "Flows", "/app/flows", Workflow),
       item("approvals", "nav.approvals", "Approvals", "/app/approvals", ShieldCheck),

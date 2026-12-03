@@ -1,5 +1,6 @@
 import { PageHeader } from "@/components/layout/PageHeader";
 import { StatCard } from "@/components/layout/StatCard";
+import { AnalyticsTabs } from "@/components/AnalyticsTabs";
 import { ChartCard } from "@/components/layout/ChartCard";
 import { DataCard } from "@/components/layout/DataCard";
 import { LoadingState } from "@/components/layout/LoadingState";
@@ -163,6 +164,7 @@ export default function Analytics() {
 
   return (
     <div className="space-y-6" ref={reportRef}>
+      <AnalyticsTabs active="calls" />
       <PageHeader
         icon={BarChart3}
         title={<span data-testid="text-analytics-title">{t("analytics.title")}</span>}

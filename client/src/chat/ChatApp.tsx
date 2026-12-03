@@ -2,7 +2,6 @@
  * Chat platform (merged from PaiChat) — entry points mounted by client/src/App.tsx.
  *
  *   ChatDashboard   /app/chat/*        inside PaiCall's user layout
- *   ChatAdmin       /admin/chat        inside PaiCall's admin layout
  *   ChatPublicBot   /chatbot/:id       shareable public chatbot page
  *
  * Each gets PaiChat's own providers: a separate react-query client (PaiCall's
@@ -32,7 +31,6 @@ const ChatPage = lazy(() => import("./pages/dashboard/ChatPage"));
 const AnalyticsPage = lazy(() => import("./pages/dashboard/AnalyticsPage"));
 const ApiKeysPage = lazy(() => import("./pages/dashboard/ApiKeysPage"));
 const ApiDocsPage = lazy(() => import("./pages/dashboard/ApiDocsPage"));
-const AdminPage = lazy(() => import("./pages/dashboard/AdminPage"));
 const ChatbotBuilderPage = lazy(() => import("./pages/dashboard/ChatbotBuilderPage"));
 const OnboardingWizard = lazy(() => import("./pages/OnboardingWizard"));
 
@@ -93,16 +91,6 @@ export function ChatDashboard() {
             <Navigate to="/dashboard" replace />
           </Route>
         </Switch>
-      </div>
-    </ChatProviders>
-  );
-}
-
-export function ChatAdmin() {
-  return (
-    <ChatProviders>
-      <div className="paichat-ui">
-        <AdminPage />
       </div>
     </ChatProviders>
   );

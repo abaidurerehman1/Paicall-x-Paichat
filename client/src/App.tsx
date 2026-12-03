@@ -151,7 +151,6 @@ const TeamMemberLogin = lazy(() => import("@/pages/TeamMemberLogin"));
 const AdminTeamLogin = lazy(() => import("@/pages/AdminTeamLogin"));
 // Chat platform (merged from PaiChat)
 const ChatDashboard = lazy(() => import("@/chat/ChatApp").then((m) => ({ default: m.ChatDashboard })));
-const ChatAdmin = lazy(() => import("@/chat/ChatApp").then((m) => ({ default: m.ChatAdmin })));
 const ChatPublicBot = lazy(() => import("@/chat/ChatApp").then((m) => ({ default: m.ChatPublicBot })));
 import { ScrollToTop } from "@/components/ScrollToTop";
 import { DemoModeBanner } from "@/components/DemoModeBanner";
@@ -375,7 +374,8 @@ function AdminRouter() {
                   <Route path="/admin" component={AdminDashboard} />
                   <Route path="/admin/dashboard" component={AdminDashboard} />
                   <Route path="/admin/campaigns/:id" component={AdminCampaignDetail} />
-                  <Route path="/admin/chat" component={ChatAdmin} />
+                  {/* Chat Admin (users, activity, payments) duplicated the Admin Dashboard: old links open it. */}
+                  <Route path="/admin/chat">{() => <Redirect to="/admin" replace />}</Route>
                   <Route component={NotFound} />
                 </Switch>
               </Suspense>
