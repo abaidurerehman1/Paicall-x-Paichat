@@ -1,5 +1,6 @@
 "use strict";
 
+import { noteProviderError } from "./provider-health";
 import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
 import { Resend } from "resend";
@@ -845,6 +846,7 @@ export class EmailService {
               console.log(
                 `❌ [Email] Resend error: ${error.name} — ${error.message} (to: ${to})`
               );
+              noteProviderError("resend", { code: error.name, message: error.message });
               return {
                 success: false,
                 error: formatResendErrorForUser(error),

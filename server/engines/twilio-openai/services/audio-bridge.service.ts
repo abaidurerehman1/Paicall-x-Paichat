@@ -12,6 +12,7 @@
  * ============================================================
  */
 
+import { noteProviderError } from "../../../services/provider-health";
 import { pronunciationInstruction } from "@shared/voice";
 import { languageRule } from "../../../calling/language-rule";
 import { BargeInGate, DEFAULT_BARGE_IN_CONFIRM_MS } from "../../../calling/barge-in";
@@ -282,6 +283,7 @@ export class TwilioOpenAIAudioBridge {
       ws.on("error", (error) => {
         clearTimeout(connectionTimeoutId);
         console.error(`[TwilioOpenAI Bridge] OpenAI error for ${callSid}:`, error);
+        noteProviderError("openai", { message: error?.message });
         session.status = "error";
         openaiPoolManager.removeConnection(session.callSid);
         this.activeSessions.delete(callSid);
@@ -592,6 +594,7 @@ ${languageRule(agentConfig.language, agentConfig.detectLanguage === true)}`;
             // Harmless timing error during barge-in — response already finished before cancel arrived
           } else {
             console.error(`[TwilioOpenAI Bridge] OpenAI error for ${callSid}:`, message.error);
+            noteProviderError("openai", { code: message.error?.code, message: message.error?.message, body: message.error });
           }
           break;
 

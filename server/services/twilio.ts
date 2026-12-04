@@ -1,4 +1,5 @@
 "use strict";
+import { noteProviderError } from "./provider-health";
 import { getTwilioClient, getTwilioAccountSid, getTwilioClientFromCredentials } from "./twilio-connector";
 import { getDomain } from "../utils/domain";
 import { ELEVENLABS_NATIVE_TWILIO_VOICE_URL } from "../constants/elevenlabs-telephony";
@@ -1104,6 +1105,9 @@ export class TwilioService {
       from: params.from,
       to: params.to,
       url: params.url,
+    }).catch((e: any) => {
+      noteProviderError("twilio", { status: e?.status, code: e?.code, message: e?.message });
+      throw e;
     });
 
     return { callSid: call.sid };

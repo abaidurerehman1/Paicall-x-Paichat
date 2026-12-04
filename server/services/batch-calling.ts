@@ -7,6 +7,7 @@
  * API Documentation: https://elevenlabs.io/docs/api-reference/batch-calling
  */
 
+import { noteProviderError } from "./provider-health";
 import { ExternalServiceError } from "../utils/errors";
 import { enrichDynamicDataWithContactInfo } from "../utils/contact-variable-substitution";
 import FormData from "form-data";
@@ -115,6 +116,7 @@ export class BatchCallingService {
 
     if (!response.ok) {
       const errorText = await response.text();
+      noteProviderError("elevenlabs", { status: response.status, body: errorText });
       let errorDetail = errorText;
       
       // Try to parse JSON error for more details
@@ -257,6 +259,7 @@ export class BatchCallingService {
 
     if (!response.ok) {
       const errorText = await response.text();
+      noteProviderError("elevenlabs", { status: response.status, body: errorText });
       let errorDetail = errorText;
       
       try {
