@@ -11,6 +11,7 @@
  */
 import { AuthStorage } from "@/lib/auth-storage";
 import { ensureValidToken, refreshAccessToken } from "@/lib/queryClient";
+import { handleUnauthorized, isSignedIn } from "@/lib/session-expired";
 
 export type ApiUser = {
   id: string;
@@ -91,11 +92,13 @@ export async function authFetch(url: string, init: RequestInit = {}, withAuth = 
     }
     return fetch(url, { ...init, headers, credentials: "include" });
   };
+  const wasSignedIn = withAuth && isSignedIn();
   try {
     let res = await send();
     if (withAuth && res.status === 401 && AuthStorage.isAuthenticated() && (await refreshAccessToken())) {
       res = await send();
     }
+    if (withAuth && res.status === 401) await handleUnauthorized(url, wasSignedIn);
     return res;
   } catch {
     // fetch only rejects when the request never reached the server.
