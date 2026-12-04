@@ -38,5 +38,5 @@ export async function withBrowserSession<T>(ctx: ProviderContext, auth: BrowserS
     }
     await persist();
     return result;
-  });
+  }, ctx.signal);
 }

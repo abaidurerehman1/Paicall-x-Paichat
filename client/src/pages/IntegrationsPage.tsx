@@ -177,9 +177,14 @@ export default function IntegrationsPage() {
                     </div>
                   </div>
                   {c.status === "error" && c.lastError && <p className="mt-2 text-destructive">{c.lastError}</p>}
+                  {c.status === "connected" && c.lastSyncStatus === "failed" && c.lastError && (
+                    <p className="mt-2 text-sm text-amber-600 dark:text-amber-400" data-testid={`text-sync-warning-${c.id}`}>{c.lastError}</p>
+                  )}
                   <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                     <span>Connected {when(c.connectedAt)}</span>
-                    {p.category !== "crm" && p.category !== "accounting" && <span>Last sync {when(c.lastSyncAt)}{c.lastSyncStatus === "failed" ? " (failed)" : ""}</span>}
+                    {p.category !== "crm" && p.category !== "accounting" && (
+                      <span>{c.lastSyncAt ? `Last sync ${when(c.lastSyncAt)}${c.lastSyncStatus === "failed" ? " (failed)" : ""}` : c.status === "connected" ? "First sync in progress" : "Not synced yet"}</span>
+                    )}
                     {c.status === "connected" && p.category !== "crm" && p.category !== "accounting" && <span>Next sync {when(c.nextSyncAt)}</span>}
                     {p.category === "crm" && <span>Two-way sync every few seconds</span>}
                     {p.category === "accounting" && <span>Sends changes every minute</span>}

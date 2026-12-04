@@ -185,12 +185,24 @@ function isMainFrame(req: import("playwright-core").Request): boolean {
   }
 }
 
-/** Runs fn with a fenced context and always closes it. */
-export async function withSessionContext<T>(opts: Parameters<typeof openSessionContext>[0], fn: (context: BrowserContext) => Promise<T>): Promise<T> {
+/**
+ * Runs fn with a fenced context and always closes it. With a signal (a sync's time limit), the context is also closed
+ * as soon as the signal aborts: every page call still waiting then fails, so fn stops instead of hanging on.
+ */
+export async function withSessionContext<T>(
+  opts: Parameters<typeof openSessionContext>[0],
+  fn: (context: BrowserContext) => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  signal?.throwIfAborted();
   const context = await openSessionContext(opts);
+  const close = () => void context.close().catch(() => {});
+  signal?.addEventListener("abort", close, { once: true });
   try {
+    signal?.throwIfAborted(); // aborted while the context was opening
     return await fn(context);
   } finally {
+    signal?.removeEventListener("abort", close);
     await context.close().catch(() => {});
   }
 }

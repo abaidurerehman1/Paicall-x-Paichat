@@ -4,7 +4,7 @@
  * OAuth2 authorization code + PKCE (S256) with a single-use, 10-minute state; tokens stored
  * encrypted; access tokens refreshed 5 minutes before expiry (one refresh at a time per
  * connection); health status with an owner notification when a connection breaks; sync runs
- * with exponential backoff; disconnect revokes at the provider and stops syncing.
+ * with a time limit and exponential backoff; disconnect revokes at the provider and stops syncing.
  *
  * Providers without OAuth connect with credentials (account id / API key, CredentialsAuth): the
  * fields are kept encrypted in refresh_token_enc and exchanged again when the token expires.
@@ -18,6 +18,7 @@ import { decrypt, encrypt, pkceChallenge, randomToken } from "./crypto";
 import { getProvider, listProviders } from "./registry";
 import { ConnectionBrokenError, CredentialsRejectedError, type IntegrationProvider, type ProviderContext } from "./types";
 import { browserAvailable } from "./browser/chrome";
+import { DEFAULT_SYNC_TIMEOUT_MINUTES, SyncTimeoutError, withTimeLimit } from "./time-limit";
 
 export class IntegrationError extends Error {
   constructor(public status: number, message: string, public code?: string) {
@@ -522,8 +523,10 @@ async function runSyncNow(connectionId: string, requested?: "full" | "incrementa
   if (!p?.sync) return { ok: true, message: "Nothing to sync" };
   const mode = requested ?? (c.sync_cursor ? "incremental" : "full");
   const interval = p.syncIntervalSeconds ? p.syncIntervalSeconds * 1000 : (p.syncIntervalMinutes ?? 15) * 60_000;
+  const limitMs = (p.syncTimeoutMinutes ?? DEFAULT_SYNC_TIMEOUT_MINUTES) * 60_000;
   try {
-    const result = await p.sync(buildContext(c), mode, mode === "full" ? null : c.sync_cursor);
+    const result = await withTimeLimit(p.name, limitMs, (signal) =>
+      p.sync!({ ...buildContext(c), signal }, mode, mode === "full" ? null : c.sync_cursor));
     await utcQuery(pool, 
       `UPDATE integration_connections SET last_sync_at = now(), last_sync_status = 'ok', consecutive_failures = 0,
               sync_cursor = $2, status = CASE WHEN status = 'error' THEN 'connected' ELSE status END, last_error = NULL,
@@ -537,7 +540,9 @@ async function runSyncNow(connectionId: string, requested?: "full" | "incrementa
     return { ok: true, message: "Synced" };
   } catch (e: any) {
     const failures = c.consecutive_failures + 1;
-    const broken = e instanceof ConnectionBrokenError || failures >= MAX_FAILURES_BEFORE_BROKEN;
+    // A run stopped for taking too long says the site or this server is slow, not that the connection is broken: it
+    // keeps retrying (with the same backoff) instead of asking the owner to reconnect.
+    const broken = e instanceof ConnectionBrokenError || (!(e instanceof SyncTimeoutError) && failures >= MAX_FAILURES_BEFORE_BROKEN);
     const backoffMin = Math.min(2 ** failures, 60);
     // A connection already marked broken (e.g. by the token refresh) keeps its first, clearer reason.
     await utcQuery(pool, 
