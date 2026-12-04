@@ -8,6 +8,7 @@
  * ============================================================
  */
 
+import { noteProviderError } from "../../../services/provider-health";
 import twilio from "twilio";
 import { db } from "../../../db";
 import { 
@@ -332,6 +333,9 @@ export class TwilioOpenAICallService {
         statusCallbackMethod: "POST",
         // CAL-09: answering-machine detection when the campaign handles voicemail
         ...(await twilioAmdOptions(campaignId)),
+      }).catch((e: any) => {
+        noteProviderError("twilio", { status: e?.status, code: e?.code, message: e?.message });
+        throw e;
       });
 
       // Remap session from internal callId to Twilio CallSid so answer webhook can find it
