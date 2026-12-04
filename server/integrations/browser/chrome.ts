@@ -12,6 +12,9 @@
  *
  * Every page of a session is fenced: it only navigates to the provider's own sites, and requests to this server's
  * network (localhost, private and link-local addresses) are refused, so the window can't be used to reach them.
+ *
+ * A session that only reads data (a sync, not the owner's live window) can skip what only people look at: images,
+ * fonts and video are never downloaded (dataOnly). Less to fetch through a slow proxy, fewer requests that can hang.
  */
 import fs from "fs";
 import net from "net";
@@ -22,6 +25,8 @@ import { playwrightProxy, proxyLabel, redact, type ProxyConfig } from "./proxy";
 
 const IDLE_CLOSE_MS = 5 * 60_000;
 export const VIEWPORT = { width: 1280, height: 800 } as const;
+/** What a dataOnly session doesn't download: only people look at these, a page's data never depends on them. */
+const NOT_NEEDED_FOR_DATA = new Set(["image", "media", "font"]);
 
 function candidates(): string[] {
   // Playwright's download folders (Windows, Linux): a development convenience; servers set BROWSER_EXECUTABLE_PATH.
@@ -134,6 +139,8 @@ export async function openSessionContext(opts: {
   proxy?: ProxyConfig | null;
   /** A page outside the allowed sites was refused (the tab stays where it was). */
   onBlockedPage?: (host: string) => void;
+  /** Only reading data, nobody looks at the page: images, fonts and video are not downloaded. */
+  dataOnly?: boolean;
 }): Promise<BrowserContext> {
   const b = await getBrowser();
   const proxy = opts.proxy ? playwrightProxy(opts.proxy) : undefined;
@@ -167,13 +174,27 @@ export async function openSessionContext(opts: {
     // Internal addresses: never, except a test provider's own local site outside production.
     // Pages (not their images, scripts …) stay on the provider's own sites.
     const refused = (isInternalHost(url.hostname) && !(allowed && process.env.NODE_ENV !== "production")) || (page && !allowed);
-    if (!refused) return route.continue();
-    if (!page) return route.abort("blockedbyclient");
-    // A refused page answers "204 No Content": the tab stays on the page it was on (an abort would show an error page).
-    opts.onBlockedPage?.(url.hostname);
-    return route.fulfill({ status: 204, body: "" });
+    if (refused) {
+      if (!page) return route.abort("blockedbyclient");
+      // A refused page answers "204 No Content": the tab stays on the page it was on (an abort would show an error page).
+      opts.onBlockedPage?.(url.hostname);
+      return route.fulfill({ status: 204, body: "" });
+    }
+    if (opts.dataOnly && NOT_NEEDED_FOR_DATA.has(req.resourceType())) return route.abort("blockedbyclient");
+    return route.continue();
   });
   return context;
+}
+
+/**
+ * A browser failure that says the site or the network couldn't be reached, not that anything is wrong with the
+ * session: Chrome's network errors (net::ERR_TIMED_OUT, net::ERR_NETWORK_CHANGED …), Playwright's timeouts, and a
+ * page or browser that closed underneath (Chrome crashed or was stopped).
+ */
+export function isNetworkFailure(e: unknown): boolean {
+  if (!(e instanceof Error)) return false;
+  if (e.name === "TimeoutError") return true;
+  return /net::ERR_[A-Z_]+|Timeout \d+ms exceeded|Target page, context or browser has been closed|Target closed|Browser has been closed/.test(e.message);
 }
 
 function isMainFrame(req: import("playwright-core").Request): boolean {

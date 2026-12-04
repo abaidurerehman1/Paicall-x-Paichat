@@ -20,7 +20,7 @@
 import type { BrowserContext, Page, Response } from "playwright-core";
 import { pool } from "../../db";
 import { browserAvailable, hostAllowed, openSessionContext } from "../browser/chrome";
-import { AIRBNB, airbnbProxyId, sessionUsableHere } from "./airbnb-site";
+import { AIRBNB, airbnbProxyId, openAndSettle, sessionUsableHere } from "./airbnb-site";
 import { proxyProblem, type ProxyConfig } from "../browser/proxy";
 import { proxyForConnection } from "../browser/proxy-pool";
 import { parseAirbnbData } from "./airbnb-data";
@@ -55,7 +55,8 @@ class InboxWatcher {
   }
 
   async start(storageState: string, proxy: ProxyConfig | null) {
-    this.context = await openSessionContext({ allowedHosts: AIRBNB.hosts, storageState, proxy });
+    // Only its data is read (nobody looks at this page): no images, fonts or video.
+    this.context = await openSessionContext({ allowedHosts: AIRBNB.hosts, storageState, proxy, dataOnly: true });
     this.page = await this.context.newPage();
     this.page.on("response", (r) => void this.onResponse(r));
     // Airbnb may push updates over a socket: anything in them that reads as messages counts too.
@@ -78,8 +79,7 @@ class InboxWatcher {
 
   /** Opens (or reopens) the inbox. false when Airbnb sent the page elsewhere: the watcher has stopped. */
   private async load(): Promise<boolean> {
-    await this.page!.goto(`${AIRBNB.base}${this.path}`, { waitUntil: "domcontentloaded", timeout: 45_000 });
-    await this.page!.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+    await openAndSettle(this.page!, this.path);
     if (new URL(this.page!.url()).pathname.startsWith(this.path)) return true;
     // Signed out, a check to complete, or a quota page: the sync's session check tells the owner what it is.
     await this.stop();

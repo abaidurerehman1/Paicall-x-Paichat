@@ -167,10 +167,11 @@ describe("Airbnb session check failures", () => {
       if (o.gotoError) throw new Error("net::ERR_TIMED_OUT");
       return { status: () => o.status ?? 200 };
     }),
-    waitForLoadState: vi.fn(async () => {}),
+    isClosed: () => false,
+    waitForTimeout: vi.fn(async () => {}),
     locator: vi.fn(() => ({
       innerText: vi.fn(async () => o.text ?? ""),
-      first: () => ({ isVisible: vi.fn(async () => o.marker ?? false) }),
+      first: () => ({ isVisible: vi.fn(async () => o.marker ?? false), waitFor: vi.fn(async () => {}) }),
     })),
   }) as unknown as Page;
 

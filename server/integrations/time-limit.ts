@@ -2,11 +2,12 @@
  * A time limit for one sync run. A run that hangs (a site that never finishes loading, a network that drops without an
  * error) would otherwise never end: later runs of the same connection wait behind it, and nothing tells the owner. Past
  * the limit the run's signal is aborted, so work that listens to it (a browser session closes its pages) stops, and the
- * run fails with SyncTimeoutError, which the framework logs and retries like any other failure.
+ * run fails with SyncTimeoutError, which the framework logs and retries (never marking the connection broken).
  */
+import { TemporarySyncError } from "./types";
 
 /** The run took longer than its limit and was stopped. A slow site or server, not a broken connection. */
-export class SyncTimeoutError extends Error {}
+export class SyncTimeoutError extends TemporarySyncError {}
 
 /** Default limit for one run, in minutes; a provider can set its own (IntegrationProvider.syncTimeoutMinutes). */
 export const DEFAULT_SYNC_TIMEOUT_MINUTES = 15;
