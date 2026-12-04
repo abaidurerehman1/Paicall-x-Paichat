@@ -11,6 +11,7 @@
  * ============================================================
  */
 
+import { noteProviderError } from "../../../services/provider-health";
 import { pronunciationInstruction } from "@shared/voice";
 import { BargeInGate, DEFAULT_BARGE_IN_CONFIRM_MS } from "../../../calling/barge-in";
 import { firstWords } from "../../../calling/greeting";
@@ -270,6 +271,7 @@ export class AudioBridgeService {
 
       ws.on("error", (error) => {
         logger.error(`OpenAI WebSocket error for ${callUuid}`, error, "AudioBridge");
+        noteProviderError("openai", { message: error?.message });
         session.status = "error";
         openaiPoolManager.removeConnection(session.callUuid);
         reject(error);
@@ -661,6 +663,7 @@ IMPORTANT FUNCTION CALLING REQUIREMENTS:
             logger.info(`Ignored benign error during barge-in for ${callUuid}: ${message.error.message}`, undefined, "AudioBridge");
           } else {
             logger.error(`OpenAI error for ${callUuid}`, message.error, "AudioBridge");
+            noteProviderError("openai", { code: message.error?.code, message: message.error?.message, body: message.error });
           }
           break;
 

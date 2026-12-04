@@ -8,6 +8,7 @@
  * @see https://elevenlabs.io/docs/api-reference/twilio/outbound-call
  */
 
+import { noteProviderError } from "./provider-health";
 import { assertDialable } from "../calling/compliance";
 
 export interface OutboundCallParams {
@@ -106,6 +107,7 @@ export class OutboundCallService {
       console.log(`📥 [OutboundCallService] Response body: ${responseText}`);
 
       if (!response.ok) {
+        noteProviderError("elevenlabs", { status: response.status, body: responseText });
         const errorMsg = `ElevenLabs outbound call failed: ${response.status} - ${responseText}`;
         console.error(`❌ [OutboundCallService] ${errorMsg}`);
         throw new Error(errorMsg);
@@ -116,6 +118,7 @@ export class OutboundCallService {
       // ElevenLabs returns HTTP 200 with success:false when Twilio rejects (e.g. voice disabled on account)
       if (result.success === false) {
         const msg = result.message || "ElevenLabs outbound call was rejected";
+        noteProviderError("twilio", { message: msg, body: result });
         console.error(`❌ [OutboundCallService] ${msg}`);
         throw new Error(msg);
       }

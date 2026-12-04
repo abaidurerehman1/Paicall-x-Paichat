@@ -7,6 +7,7 @@
  *   3. the provider's REST API (TWILIO_API_BASE / PLIVO_API_BASE: development and tests only)
  *   4. the message in the conversation (Inbox) and its segments and cost metered (sms_usage)
  */
+import { noteProviderError } from "../services/provider-health";
 import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import { recordMessage } from "../services/conversations";
@@ -92,7 +93,10 @@ async function deliver(n: SmsNumber, to: string, body: string, statusUrl: string
       body: new URLSearchParams({ From: n.phone, To: to, Body: body, ...(statusUrl ? { StatusCallback: statusUrl } : {}) }).toString(),
     });
     const data: any = await res.json().catch(() => ({}));
-    if (!res.ok || !data.sid) throw new ProviderError(data?.message || `Twilio error ${res.status}`, res.status);
+    if (!res.ok || !data.sid) {
+      noteProviderError("twilio", { status: res.status, code: data?.code, message: data?.message });
+      throw new ProviderError(data?.message || `Twilio error ${res.status}`, res.status);
+    }
     return String(data.sid);
   }
   const creds = await plivoCredentials(n.credentialId);

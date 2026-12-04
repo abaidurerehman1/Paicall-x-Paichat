@@ -1,4 +1,5 @@
 "use strict";
+import { noteProviderError } from "./provider-health";
 import { Request } from "express";
 import { ExternalServiceError } from "../utils/errors";
 import { withServiceErrorHandling, wrapServiceError } from "../utils/service-error-wrapper";
@@ -491,6 +492,7 @@ export class ElevenLabsService {
 
       if (!response.ok) {
         const errorText = await response.text();
+        noteProviderError("elevenlabs", { status: response.status, body: errorText });
         throw new ExternalServiceError(
           "ElevenLabs",
           `ElevenLabs API error: ${response.status} - ${errorText}`,

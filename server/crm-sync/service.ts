@@ -11,13 +11,17 @@
  * crm_links remembers which lead is which contact and a fingerprint of what was last exchanged, so changes are not
  * sent back and forth. When both sides changed since the last sync, the conflict rule decides (shared/crm-sync.ts).
  * Leads updated in the 30 days before connecting are pushed; HubSpot's existing contacts come in only when changed.
+ *
+ * When HubSpot's record limit is reached (402: no more calls / notes), call and note logging pauses for an hour at a
+ * time and the owner is told once; contacts keep syncing. Unlogged calls are picked up again when there is room.
  */
 import { pool } from "../db";
 import { utcQuery } from "../utils/utc-query";
 import { getDomain } from "../utils/domain";
 import { contextForConnection, markConnectionBroken, writeLog } from "../integrations/service";
 import { ConnectionBrokenError, type ProviderContext } from "../integrations/types";
-import { hubspotApi, type RemoteContact } from "../integrations/providers/hubspot";
+import { HubSpotError, hubspotApi, type RemoteContact } from "../integrations/providers/hubspot";
+import { noteProviderError } from "../services/provider-health";
 import {
   callActivity, CrmSyncInputError, fromRemote, messagesNote, normalizeCrmSyncSettings, resolveConflict, toRemote, valuesHash,
   type CrmSyncSettings, type LocalLead,
@@ -36,6 +40,11 @@ const PULL_OVERLAP_MS = 30_000; // HubSpot's search index lags a few seconds beh
 const LIVE_CALL = ["pending", "queued", "initiated", "connecting", "ringing", "in-progress", "in_progress", "answered", "active"];
 const CALL_TABLES = ["calls", "plivo_calls", "twilio_openai_calls", "sip_calls"];
 const SUPPORTED = ["hubspot"];
+
+/** While HubSpot's record limit is reached, calls and notes are tried again only this often. */
+const ACTIVITY_PAUSE_MS = Number(process.env.CRM_ACTIVITY_PAUSE_MS) || 60 * 60_000;
+/** connection id → until when call / note logging is paused, and why (shown as the sync's last error). */
+const activityPaused = new Map<string, { until: number; message: string }>();
 
 export class CrmSyncError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -396,6 +405,30 @@ async function logMessages(ctx: ProviderContext, state: any) {
   return { notes };
 }
 
+/**
+ * Logs calls and conversation notes, unless HubSpot's record limit paused that. Returns the pause message while
+ * paused (kept as the sync's last error), else null. Any other error is thrown as before.
+ */
+async function logActivity(ctx: ProviderContext, state: any, s: CrmSyncSettings, stats: Record<string, number>): Promise<string | null> {
+  if (!s.logCalls && !s.logMessages) return null;
+  const pause = activityPaused.get(ctx.connectionId);
+  if (pause && Date.now() < pause.until) return pause.message;
+  try {
+    if (s.logCalls) stats.calls = (await logCalls(ctx, state)).logged;
+    if (s.logMessages) stats.notes = (await logMessages(ctx, state)).notes;
+    activityPaused.delete(ctx.connectionId);
+    return null;
+  } catch (e) {
+    const problem = e instanceof HubSpotError
+      ? noteProviderError("hubspot", { status: e.status, message: e.message, body: e.body }, { userId: ctx.userId, link: "/app/integrations" })
+      : null;
+    if (problem?.kind !== "limit_reached") throw e;
+    const message = `${problem.detail} ${problem.action}`;
+    activityPaused.set(ctx.connectionId, { until: Date.now() + ACTIVITY_PAUSE_MS, message });
+    return message;
+  }
+}
+
 // ── The job ──────────────────────────────────────────────────────────────────────────
 
 /** One connection's sync; null when another instance holds it or it isn't connected. */
@@ -418,10 +451,10 @@ async function syncConnection(connectionId: string): Promise<Record<string, numb
         const p = await pull(ctx, state, s);
         Object.assign(stats, { pulledNew: p.created, pulledUpdated: p.updated });
         if (s.pushLeads) stats.pushed = (await push(ctx, state, s)).sent;
-        if (s.logCalls) stats.calls = (await logCalls(ctx, state)).logged;
-        if (s.logMessages) stats.notes = (await logMessages(ctx, state)).notes;
-        await utcQuery(pool, `UPDATE crm_sync_states SET activity_cursor = $2, last_error = NULL, updated_at = now() WHERE connection_id = $1`, [connectionId, started]);
-        if (state.last_error) await writeLog({ id: connectionId, user_id: ctx.userId, provider: "hubspot" }, "info", "crm.recovered", "CRM sync works again");
+        const paused = await logActivity(ctx, state, s, stats);
+        await utcQuery(pool, `UPDATE crm_sync_states SET activity_cursor = $2, last_error = $3, updated_at = now() WHERE connection_id = $1`, [connectionId, started, paused]);
+        if (paused && state.last_error !== paused) await writeLog({ id: connectionId, user_id: ctx.userId, provider: "hubspot" }, "warn", "crm.failed", paused);
+        if (!paused && state.last_error) await writeLog({ id: connectionId, user_id: ctx.userId, provider: "hubspot" }, "info", "crm.recovered", "CRM sync works again");
         const moved = Object.entries(stats).filter(([, v]) => v > 0);
         if (moved.length) await writeLog({ id: connectionId, user_id: ctx.userId, provider: "hubspot" }, "info", "crm.sync", `Synced: ${moved.map(([k, v]) => `${v} ${k}`).join(", ")}`, stats);
         return stats;

@@ -86,6 +86,8 @@ export interface ProviderContext {
   /** fetch() with "Authorization: Bearer <token>"; retries once after a refresh on 401. */
   authorizedFetch(url: string, init?: RequestInit): Promise<Response>;
   log(level: "info" | "warn" | "error", event: string, message: string, details?: Record<string, unknown>): Promise<void>;
+  /** During a sync: aborted when the run passes its time limit, so long work (a browser session) can stop. */
+  signal?: AbortSignal;
 }
 
 export interface SyncResult {
@@ -152,6 +154,8 @@ export interface IntegrationProvider {
   syncIntervalMinutes?: number;
   /** Seconds between scheduled syncs, for providers that must feel live (mailboxes); wins over the minutes. */
   syncIntervalSeconds?: number;
+  /** Longest one sync may run before it is stopped and retried (time-limit.ts; default 15 minutes). */
+  syncTimeoutMinutes?: number;
 
   /** Optional: after (re)connecting, e.g. register webhooks at the provider. Failures are logged, not fatal. */
   onConnected?(ctx: ProviderContext): Promise<void>;
