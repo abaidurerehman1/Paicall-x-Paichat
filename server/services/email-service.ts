@@ -804,6 +804,9 @@ export class EmailService {
       );
 
       const retryableCodes = new Set(["ETIMEDOUT", "ECONNRESET", "ECONNREFUSED", "ESOCKET", "EAI_AGAIN"]);
+      // Resend returns (does not throw) these for a failed request: application_error is a network failure (e.g. a
+      // DNS lookup that failed: "Unable to fetch data") or a Resend server error; both are worth another try.
+      const retryableResend = new Set(["application_error", "rate_limit_exceeded"]);
       const maxRetries = 2;
       let lastError: any = null;
 
@@ -837,6 +840,11 @@ export class EmailService {
                 : {}),
             });
             if (error) {
+              if (retryableResend.has(error.name) && attempt < maxRetries) {
+                lastError = error;
+                console.log(`⚠️ [Email] Transient Resend error sending to ${to}: ${error.name} — ${error.message}`);
+                continue;
+              }
               logger.error(
                 "Resend emails.send returned error",
                 { to, subject, resendName: error.name, resendMessage: error.message },
