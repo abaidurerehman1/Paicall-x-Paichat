@@ -1124,15 +1124,21 @@
       }
     },
     "comparison": {
-      "feat1": "Natural, open-ended dialogue",
-      "feat2": "Intent understanding without rigid trees",
-      "feat3": "Real-time tools & transfers",
-      "feat4": "Continuous improvement from call data",
-      "label": "Compare",
-      "otherSolution": "Other solutions",
-      "ourSolution": "Our platform",
-      "subtitle": "Third-generation voice AI combines LLMs, tools, and telephony in one stack.",
-      "title": "Not all voice automation is the same"
+      "feat1": "74 भाषाओं में स्वाभाविक बातचीत",
+      "feat2": "कॉल, चैट, WhatsApp, SMS और ईमेल एक साथ",
+      "feat3": "असली काम: बुकिंग, टास्क और मैसेज",
+      "feat4": "ज़रूरी बातों पर आपकी मंज़ूरी",
+      "label": "हम ही क्यों",
+      "otherSolution": "आम तरीका",
+      "ourSolution": "हमारा प्लैटफ़ॉर्म",
+      "subtitle": "ज़्यादातर टूल एक चैनल पर सवालों के जवाब देते हैं। AI कर्मचारी सभी चैनलों पर काम करते हैं।",
+      "title": "एक और चैटबॉट नहीं",
+      "col1Title": "अलग-अलग टूल",
+      "col1Subtitle": "फ़ोन सिस्टम, चैट ऐप, CRM और स्प्रेडशीट",
+      "col2Title": "एक काम वाले बॉट",
+      "col2Subtitle": "एक चैनल पर रटे-रटाए जवाब",
+      "col3Title": "AI कर्मचारी",
+      "col3Subtitle": "हर चैनल पर एक टीम"
     },
     "contactSalesPage": {
       "companyLabel": "Company",
@@ -1166,37 +1172,37 @@
       }
     },
     "ctaBlock": {
-      "primary": "Create account",
-      "secondary": "Explore use cases",
-      "subtitle": "Start free or talk to us about enterprise rollout, security reviews, and SLAs.",
-      "title": "Ready to automate voice at scale?"
+      "primary": "मुफ़्त शुरू करें",
+      "secondary": "मॉड्यूल देखें",
+      "subtitle": "मिनटों में मुफ़्त शुरू करें, या अपनी टीम, चैनलों और लोकेशन पर लागू करने के लिए हमसे बात करें।",
+      "title": "आज ही अपने पहले AI कर्मचारी को काम पर लगाएँ।"
     },
     "highlightsSection": {
       "agentic": {
-        "description": "Design reliable conversational call flows with a drag-and-drop agentic framework, built-in guardrails, and full control over agent behavior.",
-        "label": "Agentic Framework",
-        "title": "Highly Configurable Agentic Framework"
+        "description": "विज़ुअल एडिटर में तय करें कि हर बातचीत कैसे चले: क्या पूछना है, कब बुक करना है, कब किसी व्यक्ति को सौंपना है, हर कदम पर सुरक्षा नियमों के साथ।",
+        "label": "वर्कफ़्लो",
+        "title": "आपकी प्रक्रिया, कदम दर कदम"
       },
       "eyebrow": "Highlights",
       "functionCalling": {
-        "description": "Add built-in or custom functions directly into call flows, enabling agents to book appointments, process payments, update records, and transfer calls in real time.",
-        "label": "Function Calling",
-        "title": "Real-Time Function Calling with Preset Functions"
+        "description": "बातचीत के बीच ही आपका AI कर्मचारी अपॉइंटमेंट बुक करता है, टास्क बनाता है, WhatsApp मैसेज और ईमेल भेजता है, और किसी व्यक्ति को ट्रांसफ़र करता है, जहाँ चाहें वहाँ आपकी मंज़ूरी के साथ।",
+        "label": "असली काम",
+        "title": "सिर्फ़ जवाब नहीं, काम पूरा"
       },
       "knowledgeRag": {
-        "description": "Ensure accurate, real-time answers in every call, backed by a knowledge base that automatically syncs with your latest website content.",
-        "label": "Knowledge RAG",
-        "title": "Streaming RAG for Knowledge and Auto Sync"
+        "description": "अपनी वेबसाइट, दस्तावेज़, FAQ, खुलने का समय और नीतियाँ जोड़ें। हर जवाब आपके नॉलेज बेस से आता है, इसलिए ग्राहकों को अंदाज़े नहीं, आपके तथ्य मिलते हैं।",
+        "label": "आपकी जानकारी",
+        "title": "आपकी अपनी जानकारी से जवाब"
       },
       "mockup": {
         "functions": {
           "activeBadge": "4 active",
           "bookAppointment": "bookAppointment()",
-          "presetLabel": "Preset Functions",
-          "processPayment": "processPayment()",
-          "realtimeLabel": "Real-time execution enabled",
+          "presetLabel": "बिल्ट-इन एक्शन",
+          "realtimeLabel": "बातचीत के बीच लाइव चलता है",
           "transferCall": "transferCall()",
-          "updateCrm": "updateCRM()"
+          "createTask": "createTask()",
+          "sendWhatsApp": "sendWhatsApp()"
         },
         "rag": {
           "autoSync": "Auto-syncing",
@@ -1214,16 +1220,16 @@
           "websiteMd": "website-content.md"
         },
         "workflow": {
-          "answerFaq": "Answer FAQ",
-          "bookAppointment": "Book Appointment",
-          "classifyIntent": "Classify Intent",
-          "editorTitle": "Call Flow Editor",
-          "incomingCall": "Incoming Call",
-          "transfer": "Transfer"
+          "answerFaq": "जानकारी से जवाब दें",
+          "bookAppointment": "अपॉइंटमेंट बुक करें",
+          "classifyIntent": "अनुरोध समझें",
+          "editorTitle": "वर्कफ़्लो एडिटर",
+          "incomingCall": "नई बातचीत",
+          "transfer": "व्यक्ति को सौंपें"
         }
       },
-      "subtitle": "Handle everything from routine requests to complex edge cases without trade-offs. Launch in weeks, not months.",
-      "title": "Effortless to Use, Highly Configurable"
+      "subtitle": "उन्हें अपनी प्रक्रिया, अपने टूल और अपनी जानकारी दें। वे बातचीत संभालते हैं, काम करते हैं और नियंत्रण आपके हाथ में रखते हैं।",
+      "title": "AI कर्मचारी जो आपके सबसे अच्छे टीम सदस्य की तरह काम करते हैं।"
     },
     "marketingPages": {
       "company": {
@@ -1265,10 +1271,23 @@
     "omniChannel": {
       "api": "API",
       "apiDesc": "Programmatic access to orchestrate calls, messages, and workflows from your stack.",
-      "label": "Omnichannel",
-      "title": "Meet customers on every channel",
-      "voice": "Voice",
-      "voiceDesc": "Natural phone conversations with low-latency streaming and warm transfers."
+      "label": "हर चैनल",
+      "title": "एक AI कर्मचारी। हर बातचीत।",
+      "subtitle": "एक बार सेट करें और वह फ़ोन पर, आपकी वेबसाइट पर और आपके ग्राहकों के मैसेजिंग ऐप्स पर जवाब देता है, हर जगह एक जैसी जानकारी और इतिहास के साथ।",
+      "employee": "AI कर्मचारी",
+      "employeeDesc": "निर्देश, जानकारी और एक्शन का एक ही सेट, हर चैनल पर साझा।",
+      "phone": "फ़ोन",
+      "phoneDesc": "आपके लाए या खरीदे नंबरों पर इनबाउंड और आउटबाउंड कॉल, टीम को लाइव ट्रांसफ़र के साथ।",
+      "webchat": "वेब चैट",
+      "webchatDesc": "आपकी वेबसाइट पर चैट विजेट जो विज़िटर को तुरंत जवाब देता है।",
+      "whatsapp": "WhatsApp",
+      "whatsappDesc": "दोतरफ़ा WhatsApp बातचीत, टेम्पलेट और नोटिफ़िकेशन।",
+      "sms": "SMS",
+      "smsDesc": "उसी AI कर्मचारी की ओर से टेक्स्ट मैसेज और जवाब।",
+      "email": "ईमेल",
+      "emailDesc": "ग्राहकों के ईमेल का जवाब अपने आप, या आपकी जाँच के लिए ड्राफ़्ट के रूप में।",
+      "messenger": "Messenger",
+      "messengerDesc": "Facebook Messenger की चैट उसी साझा इनबॉक्स में।"
     },
     "pricingSection": {
       "freeCta": "Start Free",
@@ -1323,16 +1342,21 @@
       "uptime": "Reliability",
       "uptimeDesc": "High-availability infrastructure with monitoring and operational transparency."
     },
-    "stats": {},
+    "stats": {
+      "modules": "एक प्लैटफ़ॉर्म में बिज़नेस मॉड्यूल",
+      "channels": "प्रति AI कर्मचारी चैनल",
+      "industries": "तैयार इंडस्ट्री पैक",
+      "languages": "समर्थित भाषाएँ"
+    },
     "steps": {
       "label": "How it works",
-      "step1Desc": "Link your telephony, CRM, and knowledge sources in minutes.",
-      "step1Title": "Connect",
-      "step2Desc": "Design agents, flows, and guardrails with templates or full control.",
-      "step2Title": "Configure",
-      "step3Desc": "Deploy campaigns, monitor quality, and iterate from one dashboard.",
-      "step3Title": "Launch",
-      "title": "From idea to production in three steps"
+      "step1Desc": "अपने फ़ोन नंबर, WhatsApp, ईमेल और वेबसाइट चैट जोड़ें, और अपने बिज़नेस की जानकारी डालें।",
+      "step1Title": "कनेक्ट करें",
+      "step2Desc": "इंडस्ट्री पैक या खाली पन्ने से शुरू करें, और चुनें कि AI कर्मचारी क्या खुद करे और किसके लिए आपकी मंज़ूरी चाहिए।",
+      "step2Title": "सेट अप करें",
+      "step3Desc": "बातचीत एक इनबॉक्स में आती है, ज़रूरत पड़ने पर आपकी टीम जुड़ती है, और रोज़ाना ब्रीफ़िंग बताती है कि क्या-क्या हुआ।",
+      "step3Title": "लाइव हों",
+      "title": "आपका पहला AI कर्मचारी, तीन कदमों में लाइव"
     },
     "talksLikePeople": {
       "cardHighlight": "People",
@@ -1347,6 +1371,29 @@
       "feat3Title": "Intelligent turn-taking",
       "subtitle": "Proprietary voice orchestration for human-quality, low-latency phone conversations at scale.",
       "title": "Human-standard AI voice, out of the box"
+    },
+    "modulesSection": {
+      "label": "मॉड्यूल",
+      "title": "आपके बिज़नेस की हर ज़रूरत, एक ही जगह",
+      "subtitle": "जो मॉड्यूल चाहिए, उन्हें चालू करें। आपके AI कर्मचारी इन सभी में काम करते हैं।",
+      "calling": "AI कॉलिंग",
+      "callingDesc": "इनबाउंड और आउटबाउंड कॉल, वॉइस कैंपेन, फ़ोन नंबर और कॉल इतिहास।",
+      "chat": "वेबसाइट चैट",
+      "chatDesc": "आपकी साइट पर चैट विजेट जो विज़िटर को जवाब देता है और लीड जुटाता है।",
+      "messaging": "WhatsApp और इनबॉक्स",
+      "messagingDesc": "WhatsApp, SMS, Messenger और Instagram की बातचीत एक साझा इनबॉक्स में।",
+      "emailCampaigns": "ईमेल कैंपेन",
+      "emailCampaignsDesc": "बल्क ईमेल और मल्टी-स्टेप सीक्वेंस जो आपके लिए फ़ॉलो-अप करते हैं।",
+      "prospecting": "प्रॉस्पेक्टिंग",
+      "prospectingDesc": "मंज़ूर डेटा स्रोतों से नए लीड ढूँढें और उन तक पहुँचें।",
+      "holidayHomes": "हॉलिडे होम",
+      "holidayHomesDesc": "प्रॉपर्टी, रिज़र्वेशन, मेहमान, सफ़ाई और मेंटेनेंस।",
+      "tasks": "टास्क",
+      "tasksDesc": "स्टाफ़ और फ़ील्ड टीमों के लिए टर्नओवर, विज़िट और फ़ॉलो-अप, इतिहास के साथ।",
+      "finance": "फ़ाइनेंस",
+      "financeDesc": "कोटेशन, मंज़ूर खर्च, इनवॉइस और भुगतान, जिस काम के लिए हैं उससे जुड़े हुए।",
+      "assistant": "AI असिस्टेंट",
+      "assistantDesc": "डैशबोर्ड में सवाल पूछें, निर्देश दें और रोज़ाना ब्रीफ़िंग पाएँ।"
     }
   },
   "campaigns": {
@@ -4762,24 +4809,24 @@
     "step1": "Choose a demo scenario",
     "support": "Support",
     "survey": "Survey",
-    "title": "Try a live AI voice demonstration"
+    "title": "लाइव कॉल पर AI कर्मचारी को सुनें"
   },
   "faq": {
-    "a1": "Most teams connect telephony and ship a first agent in days. Complex integrations may take longer depending on your stack.",
-    "a2": "Yes. Bring your carrier or use ours—SIP and PSTN options are available depending on your plan.",
-    "a3": "Enterprise plans include dedicated options and configurable retention. Ask us about your compliance requirements.",
-    "a4": "Warm and cold transfers are supported with context handoff so your team picks up seamlessly.",
-    "a5": "Dozens of languages and accents—exact coverage depends on voice and model configuration.",
-    "a6": "Typically by usage (e.g. minutes) with plan tiers. See Pricing for current rates in your region.",
-    "a7": "Yes on enterprise agreements. Contact sales for targets and support tiers.",
+    "a1": "ज़्यादातर बिज़नेस अपना पहला चैनल जोड़कर कुछ ही दिनों में AI कर्मचारी से जवाब दिलवाना शुरू कर देते हैं। इंडस्ट्री पैक आपको तैयार AI कर्मचारी देते हैं, इसलिए आपको कभी खाली पन्ने से शुरू नहीं करना पड़ता।",
+    "a2": "फ़ोन, वेबसाइट चैट, WhatsApp, SMS, ईमेल और Facebook Messenger। Instagram मैसेज भी उसी साझा इनबॉक्स में आते हैं।",
+    "a3": "जी हाँ। आप तय करते हैं कि वह कौन-से काम खुद कर सकता है और किनके लिए आपकी मंज़ूरी चाहिए। मंज़ूरी वाले काम आपके स्वीकार या अस्वीकार करने तक रुके रहते हैं।",
+    "a4": "जी हाँ। कॉल लाइव ट्रांसफ़र की जा सकती हैं, और कोई भी चैट, मैसेज या ईमेल बातचीत पूरे इतिहास के साथ इनबॉक्स में आपकी टीम को सौंपी जा सकती है।",
+    "a5": "AI कर्मचारी 74 भाषाएँ बोलते हैं और डैशबोर्ड 11 भाषाओं में उपलब्ध है। हर भाषा में आवाज़ की गुणवत्ता आपके चुने गए वॉइस पर निर्भर करती है।",
+    "a6": "प्लान के अनुसार, और कॉल मिनट, मैसेज व AI जवाब जैसा उपयोग आपके क्रेडिट से कटता है। मौजूदा प्लान के लिए कीमतें देखें।",
+    "a7": "हर उस बिज़नेस के लिए जो ग्राहकों से बात करता है। तैयार पैक रियल एस्टेट, हॉलिडे होम, क्लिनिक और कंस्ट्रक्शन को कवर करते हैं, और बाकी सबके लिए एक सामान्य पैक है।",
     "label": "FAQ",
-    "q1": "How fast can we go live?",
-    "q2": "Do you support BYO telephony?",
-    "q3": "Is my data isolated?",
-    "q4": "Can agents transfer to humans?",
-    "q5": "What languages are supported?",
-    "q6": "How is usage billed?",
-    "q7": "Do you offer SLAs?",
+    "q1": "हम कितनी जल्दी लाइव हो सकते हैं?",
+    "q2": "AI कर्मचारी किन चैनलों पर काम कर सकता है?",
+    "q3": "क्या मैं तय कर सकता हूँ कि AI अपने आप क्या करे?",
+    "q4": "क्या कोई व्यक्ति बातचीत अपने हाथ में ले सकता है?",
+    "q5": "कौन-सी भाषाएँ समर्थित हैं?",
+    "q6": "उपयोग का बिल कैसे बनता है?",
+    "q7": "यह किन बिज़नेस के लिए है?",
     "title": "Questions we hear most"
   },
   "footer": {
@@ -4817,10 +4864,12 @@
     "voiceAgent": "Voice Agent"
   },
   "hero": {
-    "cta": "Try For Free",
-    "ctaSecondary": "Contact Sales",
-    "headline": "Meet your AI call center\nfrom the future.",
-    "scroll": "Scroll",
-    "subheadline": "Build, deploy, and manage next-generation AI voice agents that sound human, execute tasks, and scale effortlessly across channels."
+    "cta": "मुफ़्त शुरू करें",
+    "ctaSecondary": "सेल्स से संपर्क करें",
+    "headline": "ऐसे AI कर्मचारी रखें\nजो कभी छुट्टी नहीं लेते।",
+    "scroll": "स्क्रॉल करें",
+    "subheadline": "वे कॉल, चैट और मैसेज संभालते हैं, आपके कैंपेन चलाते हैं, और बुकिंग, टास्क व फाइनेंस को आगे बढ़ाते रहते हैं, 74 भाषाओं में, और ज़रूरी बातों पर आपकी मंज़ूरी के साथ।",
+    "badge": "आपके बिज़नेस के लिए AI कर्मचारी",
+    "loop": "हर बिज़नेस के लिए AI कर्मचारी"
   }
 }

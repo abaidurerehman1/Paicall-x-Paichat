@@ -1,6 +1,6 @@
 import { useReducedMotion } from "framer-motion";
 import { useScrollReveal, getRevealStyle } from "@/hooks/useScrollReveal";
-import { Mic, Phone, Globe, Database, Webhook } from "lucide-react";
+import { Bot, Phone, Globe, MessageCircle, MessageSquare, Mail, MessagesSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ComponentType } from "react";
 
@@ -13,20 +13,20 @@ interface OrbitNode {
   badgeBg: string;
 }
 
-// These four must stay in step with what actually ships. This section previously
-// advertised chat, SMS, email and WhatsApp as live channels: chat and SMS have no
-// implementation at all, and email/WhatsApp exist only as flow nodes that require the
-// optional `plugins/messaging` package, which is not part of this build. Everything
-// listed below is backed by shipping code:
-//   phone    -> server/routes.ts:1639-1641 (inbound + outbound Twilio/Plivo webhooks)
-//   widget   -> client/public/widget/embed.js (browser mic, embeddable)
-//   crm      -> client/src/pages/CRMPage.tsx + server/engines/crm/lead-processor.service.ts
-//   webhooks -> webhookSubscriptions (server/storage.ts:2033+)
+// The channels an AI employee can work on: EMPLOYEE_CHANNELS in shared/ai-employees.ts. Keep this list in step
+// with it, and advertise nothing that is not there. Placed on a hexagon around the centre, far enough
+// inside the edges that the top badge and the bottom label are not cut off.
+// Centred with an inline transform, not Tailwind's -translate-x-1/2: in right-to-left languages the RTL plugin
+// flips that class to +50%, which pushed the centre tile and the right-hand nodes off the diagram.
+const CENTERED = { transform: "translate(-50%, -50%)" } as const;
+
 const ORBIT_NODES: OrbitNode[] = [
-  { key: "phone", icon: Phone, x: 18, y: 22, iconColor: "text-brand-blue", badgeBg: "bg-white/80" },
-  { key: "widget", icon: Globe, x: 82, y: 22, iconColor: "text-brand-teal", badgeBg: "bg-white/80" },
-  { key: "crm", icon: Database, x: 18, y: 78, iconColor: "text-brand-blue", badgeBg: "bg-white/80" },
-  { key: "webhooks", icon: Webhook, x: 82, y: 78, iconColor: "text-brand-teal", badgeBg: "bg-white/80" },
+  { key: "phone", icon: Phone, x: 50, y: 12, iconColor: "text-brand-blue", badgeBg: "bg-white/80" },
+  { key: "webchat", icon: Globe, x: 83, y: 31, iconColor: "text-brand-teal", badgeBg: "bg-white/80" },
+  { key: "whatsapp", icon: MessageCircle, x: 83, y: 69, iconColor: "text-brand-blue", badgeBg: "bg-white/80" },
+  { key: "sms", icon: MessageSquare, x: 50, y: 88, iconColor: "text-brand-teal", badgeBg: "bg-white/80" },
+  { key: "email", icon: Mail, x: 17, y: 69, iconColor: "text-brand-blue", badgeBg: "bg-white/80" },
+  { key: "messenger", icon: MessagesSquare, x: 17, y: 31, iconColor: "text-brand-teal", badgeBg: "bg-white/80" },
 ];
 
 export function OmniChannelSection() {
@@ -74,17 +74,18 @@ export function OmniChannelSection() {
           <div className="absolute inset-[6%] rounded-full border border-white/10" />
           <div className="absolute inset-[22%] rounded-full border border-white/10" />
 
-          {/* Center: Voice */}
+          {/* Center: the AI employee */}
           <div
-            className="absolute left-1/2 top-1/2 flex h-[22%] w-[22%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-1.5 rounded-[22%] bg-gradient-to-br from-blue-500 via-teal-500 to-blue-600 shadow-lg shadow-blue-500/25"
-            data-testid="omnichannel-node-voice"
+            className="absolute left-1/2 top-1/2 flex h-[22%] w-[22%] flex-col items-center justify-center gap-1.5 rounded-[22%] bg-gradient-to-br from-blue-500 via-teal-500 to-blue-600 shadow-lg shadow-blue-500/25"
+            style={CENTERED}
+            data-testid="omnichannel-node-employee"
           >
             {!reducedMotion && (
               <div className="absolute inset-0 -z-10 animate-ping rounded-[22%] bg-blue-400/20 [animation-duration:2.5s]" />
             )}
-            <Mic className="h-[26%] w-[26%] text-white" />
-            <span className="font-body text-[11px] font-bold uppercase tracking-wider text-white sm:text-xs">
-              {t("landing.omniChannel.voice")}
+            <Bot className="h-[26%] w-[26%] text-white" />
+            <span className="font-body px-1 text-center text-[9px] font-bold uppercase leading-tight tracking-normal text-white sm:text-xs sm:tracking-wider">
+              {t("landing.omniChannel.employee")}
             </span>
           </div>
 
@@ -95,13 +96,13 @@ export function OmniChannelSection() {
               // Positioning wrapper only: left/top + the -50%/-50% centering transform.
               // The reveal animation below sets its own inline `transform` (via
               // getRevealStyle) — putting that on this same element would overwrite the
-              // centering transform (inline styles win over the Tailwind translate classes),
+              // centering transform (only one inline `transform` can apply to an element),
               // pushing every node down-and-right from where it should sit and letting
               // wide labels like "WhatsApp" spill outside the diagram's edge.
               <div
                 key={node.key}
-                className="absolute w-[19%] -translate-x-1/2 -translate-y-1/2"
-                style={{ left: `${node.x}%`, top: `${node.y}%` }}
+                className="absolute w-[16%]"
+                style={{ ...CENTERED, left: `${node.x}%`, top: `${node.y}%` }}
                 data-testid={`omnichannel-node-${node.key}`}
               >
                 <div
@@ -113,7 +114,7 @@ export function OmniChannelSection() {
                   >
                     <Icon className={`h-[38%] w-[38%] ${node.iconColor}`} />
                   </div>
-                  <span className="font-body text-hero-foreground w-full break-words text-center text-[10px] font-semibold uppercase tracking-wider sm:text-xs">
+                  <span className="font-body text-hero-foreground whitespace-nowrap text-center text-[9px] font-semibold uppercase tracking-normal sm:text-xs sm:tracking-wider">
                     {t(`landing.omniChannel.${node.key}`)}
                   </span>
                 </div>
@@ -123,11 +124,11 @@ export function OmniChannelSection() {
         </div>
 
         {/* Channel descriptions */}
-        <div className="mx-auto mt-16 flex max-w-4xl flex-wrap justify-center gap-x-8 gap-y-8 md:mt-20 lg:flex-nowrap lg:gap-6">
-          {[{ key: "voice" }, ...ORBIT_NODES].map((node, i) => (
+        <div className="mx-auto mt-16 grid max-w-5xl grid-cols-2 gap-x-8 gap-y-8 sm:grid-cols-3 md:mt-20 lg:grid-cols-4">
+          {[{ key: "employee" }, ...ORBIT_NODES].map((node, i) => (
             <div
               key={node.key}
-              className="w-[calc(50%-1rem)] text-center sm:w-[calc(33.333%-1.5rem)] lg:w-0 lg:flex-1 lg:text-left"
+              className="text-center lg:text-left"
               style={getRevealStyle(diagramVisible, "fade-up", 400 + i * 80)}
             >
               <p className="font-heading text-hero-foreground mb-1 text-sm font-semibold">

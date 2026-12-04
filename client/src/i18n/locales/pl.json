@@ -1077,6 +1077,121 @@
         "moreQuestions": "Nadal masz pytania? Jesteśmy tutaj, aby pomóc.",
         "contactSupport": "Skontaktuj się ze wsparciem"
       }
+    },
+    "stats": {
+      "modules": "Modułów biznesowych w jednej platformie",
+      "channels": "Kanałów na pracownika AI",
+      "industries": "Gotowych pakietów branżowych",
+      "languages": "Obsługiwanych języków"
+    },
+    "highlightsSection": {
+      "title": "Pracownicy AI, którzy pracują jak Twój najlepszy człowiek w zespole.",
+      "subtitle": "Przekaż im swój proces, narzędzia i wiedzę. Prowadzą rozmowę, wykonują działania, a Ty zachowujesz kontrolę.",
+      "agentic": {
+        "label": "Przepływy pracy",
+        "title": "Twój proces, krok po kroku",
+        "description": "Zaprojektuj przebieg każdej rozmowy w edytorze wizualnym: o co pytać, kiedy rezerwować, kiedy przekazać rozmowę człowiekowi, z zabezpieczeniami na każdym kroku."
+      },
+      "functionCalling": {
+        "label": "Prawdziwe działania",
+        "title": "Zadanie wykonane, nie tylko odpowiedź",
+        "description": "W trakcie rozmowy pracownik AI rezerwuje terminy, tworzy zadania, wysyła wiadomości WhatsApp i e-maile oraz przełącza do człowieka, a tam, gdzie chcesz, czeka na Twoją zgodę."
+      },
+      "knowledgeRag": {
+        "label": "Twoja wiedza",
+        "title": "Odpowiedzi z Twoich własnych informacji",
+        "description": "Dodaj swoją stronę, dokumenty, FAQ, godziny otwarcia i zasady. Każda odpowiedź pochodzi z Twojej bazy wiedzy, więc klienci dostają Twoje fakty, a nie domysły."
+      },
+      "mockup": {
+        "workflow": {
+          "editorTitle": "Edytor przepływów",
+          "incomingCall": "Nowa rozmowa",
+          "classifyIntent": "Zrozum prośbę",
+          "bookAppointment": "Zarezerwuj termin",
+          "answerFaq": "Odpowiedz z wiedzy",
+          "transfer": "Przekaż człowiekowi"
+        },
+        "functions": {
+          "presetLabel": "Wbudowane działania",
+          "createTask": "createTask()",
+          "sendWhatsApp": "sendWhatsApp()",
+          "realtimeLabel": "Działa na żywo, w trakcie rozmowy"
+        }
+      }
+    },
+    "modulesSection": {
+      "label": "Moduły",
+      "title": "Wszystko, na czym działa Twoja firma, w jednym miejscu",
+      "subtitle": "Włącz moduły, których potrzebujesz. Twoi pracownicy AI działają we wszystkich.",
+      "calling": "Połączenia AI",
+      "callingDesc": "Połączenia przychodzące i wychodzące, kampanie głosowe, numery telefonów i historia rozmów.",
+      "chat": "Czat na stronie",
+      "chatDesc": "Widżet czatu na Twojej stronie, który odpowiada odwiedzającym i zbiera leady.",
+      "messaging": "WhatsApp i skrzynka",
+      "messagingDesc": "Rozmowy z WhatsApp, SMS, Messenger i Instagram we wspólnej skrzynce.",
+      "emailCampaigns": "Kampanie e-mail",
+      "emailCampaignsDesc": "Masowe e-maile i wieloetapowe sekwencje, które same wykonują follow-upy.",
+      "prospecting": "Pozyskiwanie leadów",
+      "prospectingDesc": "Znajduj nowe leady i docieraj do nich z zatwierdzonych źródeł danych.",
+      "holidayHomes": "Domy wakacyjne",
+      "holidayHomesDesc": "Obiekty, rezerwacje, goście, sprzątanie i konserwacja.",
+      "tasks": "Zadania",
+      "tasksDesc": "Zmiany gości, wizyty i follow-upy dla personelu i zespołów terenowych, z historią.",
+      "finance": "Finanse",
+      "financeDesc": "Wyceny, zatwierdzone wydatki, faktury i płatności, powiązane z tym, czego dotyczą.",
+      "assistant": "Asystent AI",
+      "assistantDesc": "Zadawaj pytania i wydawaj polecenia w panelu oraz otrzymuj codzienne podsumowanie."
+    },
+    "steps": {
+      "title": "Twój pierwszy pracownik AI, gotowy w trzech krokach",
+      "step1Title": "Połącz",
+      "step1Desc": "Podłącz numery telefonów, WhatsApp, e-mail i czat na stronie oraz dodaj wiedzę o swojej firmie.",
+      "step2Title": "Skonfiguruj",
+      "step2Desc": "Zacznij od pakietu branżowego lub pustej kartki i wybierz, co pracownik AI może robić sam, a co wymaga Twojej zgody.",
+      "step3Title": "Uruchom",
+      "step3Desc": "Rozmowy trafiają do jednej skrzynki, zespół włącza się, gdy trzeba, a codzienne podsumowanie pokazuje, co zostało zrobione."
+    },
+    "omniChannel": {
+      "label": "Każdy kanał",
+      "title": "Jeden pracownik AI. Każda rozmowa.",
+      "subtitle": "Skonfiguruj go raz, a będzie odpowiadał przez telefon, na Twojej stronie i w komunikatorach, z których korzystają klienci, z tą samą wiedzą i historią wszędzie.",
+      "employee": "Pracownik AI",
+      "employeeDesc": "Jeden zestaw instrukcji, wiedzy i działań, wspólny dla każdego kanału.",
+      "phone": "Telefon",
+      "phoneDesc": "Połączenia przychodzące i wychodzące na Twoich lub kupionych numerach, z przełączaniem na żywo do zespołu.",
+      "webchat": "Czat na stronie",
+      "webchatDesc": "Widżet czatu na Twojej stronie, który natychmiast odpowiada odwiedzającym.",
+      "whatsapp": "WhatsApp",
+      "whatsappDesc": "Dwukierunkowe rozmowy na WhatsApp, szablony i powiadomienia.",
+      "sms": "SMS",
+      "smsDesc": "Wiadomości SMS i odpowiedzi od tego samego pracownika AI.",
+      "email": "E-mail",
+      "emailDesc": "Odpowiedzi na e-maile klientów automatycznie lub jako szkice do Twojej weryfikacji.",
+      "messenger": "Messenger",
+      "messengerDesc": "Czaty z Facebook Messenger w tej samej wspólnej skrzynce."
+    },
+    "comparison": {
+      "label": "Dlaczego my",
+      "title": "To nie kolejny chatbot",
+      "subtitle": "Większość narzędzi odpowiada na pytania w jednym kanale. Pracownicy AI wykonują pracę we wszystkich.",
+      "otherSolution": "Zwykłe podejście",
+      "ourSolution": "Nasza platforma",
+      "col1Title": "Osobne narzędzia",
+      "col1Subtitle": "Centrala telefoniczna, aplikacja czatu, CRM i arkusze",
+      "col2Title": "Boty jednego zadania",
+      "col2Subtitle": "Gotowe odpowiedzi w jednym kanale",
+      "col3Title": "Pracownicy AI",
+      "col3Subtitle": "Jeden zespół w każdym kanale",
+      "feat1": "Naturalna rozmowa w 74 językach",
+      "feat2": "Połączenia, czat, WhatsApp, SMS i e-mail razem",
+      "feat3": "Prawdziwe działania: rezerwacje, zadania i wiadomości",
+      "feat4": "Twoja zgoda na to, co ważne"
+    },
+    "ctaBlock": {
+      "title": "Zatrudnij swojego pierwszego pracownika AI już dziś.",
+      "subtitle": "Zacznij za darmo w kilka minut lub porozmawiaj z nami o wdrożeniu w całym zespole, kanałach i lokalizacjach.",
+      "primary": "Zacznij za darmo",
+      "secondary": "Poznaj moduły"
     }
   },
   "campaigns": {
@@ -4417,5 +4532,33 @@
     "buyNewNumber": "Buy a New Number",
     "useAnyway": "Use Anyway"
   },
-  "billing_period": "Billing Period"
+  "billing_period": "Billing Period",
+  "hero": {
+    "badge": "PRACOWNICY AI DLA TWOJEJ FIRMY",
+    "headline": "Zatrudnij pracowników AI,\nktórzy nigdy nie kończą zmiany.",
+    "subheadline": "Odbierają połączenia, odpowiadają na czaty i wiadomości, prowadzą Twoje kampanie oraz dbają o rezerwacje, zadania i finanse, w 74 językach, a o tym, co ważne, decydujesz Ty.",
+    "cta": "Zacznij za darmo",
+    "loop": "Pracownicy AI dla każdej firmy",
+    "ctaSecondary": "Kontakt z działem sprzedaży",
+    "scroll": "Przewiń"
+  },
+  "demo": {
+    "title": "Posłuchaj pracownika AI podczas prawdziwej rozmowy"
+  },
+  "faq": {
+    "q1": "Jak szybko możemy ruszyć?",
+    "a1": "Większość firm podłącza pierwszy kanał i ma działającego pracownika AI w ciągu kilku dni. Pakiety branżowe dają gotowych pracowników AI na start, więc nigdy nie zaczynasz od pustej kartki.",
+    "q2": "Na jakich kanałach może pracować pracownik AI?",
+    "a2": "Telefon, czat na stronie, WhatsApp, SMS, e-mail i Facebook Messenger. Wiadomości z Instagrama trafiają do tej samej wspólnej skrzynki.",
+    "q3": "Czy mogę kontrolować, co AI robi samodzielnie?",
+    "a3": "Tak. Sam decydujesz, które działania może wykonywać samodzielnie, a które wymagają Twojej zgody. Działania wymagające zgody czekają, aż je zaakceptujesz lub odrzucisz.",
+    "q4": "Czy człowiek może przejąć rozmowę?",
+    "a4": "Tak. Połączenia można przekierować na żywo, a każdą rozmowę na czacie, w wiadomościach lub e-mailach można przekazać Twojemu zespołowi w skrzynce wraz z pełną historią.",
+    "q5": "Jakie języki są obsługiwane?",
+    "a5": "Pracownicy AI mówią w 74 językach, a panel jest dostępny w 11. Jakość głosu w każdym języku zależy od wybranego głosu.",
+    "q6": "Jak rozliczane jest użycie?",
+    "a6": "Zgodnie z planem, a zużycie, takie jak minuty rozmów, wiadomości i odpowiedzi AI, jest pobierane z Twoich kredytów. Aktualne plany znajdziesz w Cenniku.",
+    "q7": "Dla jakich firm to rozwiązanie jest przeznaczone?",
+    "a7": "Dla każdej firmy, która rozmawia z klientami. Gotowe pakiety obejmują nieruchomości, domy wakacyjne, kliniki i budownictwo, a pakiet ogólny jest dla wszystkich pozostałych."
+  }
 }

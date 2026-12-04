@@ -271,16 +271,17 @@
     "templates": "Templates"
   },
   "hero": {
-    "badge": "AI VOICE AGENTS FOR REAL PHONE CALLS",
-    "headline": "Meet your AI call center\nfrom the future.",
-    "subheadline": "Build, deploy, and manage next-generation AI voice agents that sound human, execute tasks, and scale effortlessly across channels.",
-    "cta": "Try For Free",
+    "badge": "AI EMPLOYEES FOR YOUR BUSINESS",
+    "headline": "Hire AI employees\nthat never clock out.",
+    "subheadline": "They answer calls, chats and messages, run your campaigns, and keep bookings, tasks and finances moving, in 74 languages, with your approval on what matters.",
+    "cta": "Start Free",
     "ctaSecondary": "Contact Sales",
-    "scroll": "Scroll"
+    "scroll": "Scroll",
+    "loop": "AI Employees for Every Business"
   },
   "demo": {
     "description": "Hear the difference in seconds",
-    "title": "Try a live AI voice demonstration",
+    "title": "Hear an AI employee on a live call",
     "step1": "Choose a demo scenario",
     "receptionist": "Receptionist",
     "appointment": "Appointment",
@@ -294,19 +295,19 @@
     "label": "FAQ",
     "title": "Questions we hear most",
     "q1": "How fast can we go live?",
-    "a1": "Most teams connect telephony and ship a first agent in days. Complex integrations may take longer depending on your stack.",
-    "q2": "Do you support BYO telephony?",
-    "a2": "Yes. Bring your carrier or use ours—SIP and PSTN options are available depending on your plan.",
-    "q3": "Is my data isolated?",
-    "a3": "Enterprise plans include dedicated options and configurable retention. Ask us about your compliance requirements.",
-    "q4": "Can agents transfer to humans?",
-    "a4": "Warm and cold transfers are supported with context handoff so your team picks up seamlessly.",
+    "a1": "Most businesses connect their first channel and have an AI employee answering within days. Industry packs give you ready-made AI employees to start from, so you never begin with a blank page.",
+    "q2": "Which channels can an AI employee work on?",
+    "a2": "Phone, website chat, WhatsApp, SMS, email and Facebook Messenger. Instagram messages arrive in the same shared inbox.",
+    "q3": "Can I control what the AI does on its own?",
+    "a3": "Yes. You decide which actions it may take alone and which need your approval. Actions that need approval wait until you accept or reject them.",
+    "q4": "Can a person take over a conversation?",
+    "a4": "Yes. Calls can be transferred live, and any chat, message or email conversation can be handed to your team in the inbox with its full history.",
     "q5": "What languages are supported?",
-    "a5": "Dozens of languages and accents—exact coverage depends on voice and model configuration.",
+    "a5": "AI employees speak 74 languages and the dashboard is available in 11. Voice quality for each language depends on the voice you choose.",
     "q6": "How is usage billed?",
-    "a6": "Typically by usage (e.g. minutes) with plan tiers. See Pricing for current rates in your region.",
-    "q7": "Do you offer SLAs?",
-    "a7": "Yes on enterprise agreements. Contact sales for targets and support tiers."
+    "a6": "By plan, with usage such as call minutes, messages and AI replies drawn from your credits. See Pricing for current plans.",
+    "q7": "Which businesses is it for?",
+    "a7": "Any business that talks to customers. Ready-made packs cover real estate, holiday homes, clinics and construction, and a general pack covers everyone else."
   },
   "landing": {
     "features": "Features",
@@ -538,19 +539,23 @@
       "language": "Language"
     },
     "omniChannel": {
-      "label": "Connected",
-      "title": "One agent. Every call.",
-      "subtitle": "Build the agent once, then put it on your phone numbers, in your website, and in front of your data — with the same voice and the same context everywhere.",
-      "voice": "Voice",
-      "voiceDesc": "Natural phone conversations with low-latency streaming and live warm transfers.",
-      "phone": "Phone numbers",
-      "phoneDesc": "Inbound and outbound calling through Twilio or Plivo, on numbers you bring or buy.",
-      "widget": "Web widget",
-      "widgetDesc": "Drop one script tag on your site and visitors can talk to the same agent from the browser.",
-      "crm": "Leads and CRM",
-      "crmDesc": "Every call writes back a contact, a summary and the outcome you can act on.",
-      "webhooks": "Webhooks",
-      "webhooksDesc": "Subscribe to call events and push them straight into the systems you already run."
+      "label": "Every channel",
+      "title": "One AI employee. Every conversation.",
+      "subtitle": "Set it up once and it answers on the phone, on your website and in the messaging apps your customers use, with the same knowledge and history everywhere.",
+      "phone": "Phone",
+      "phoneDesc": "Inbound and outbound calls on numbers you bring or buy, with live transfer to your team.",
+      "employee": "AI employee",
+      "employeeDesc": "One set of instructions, knowledge and actions, shared by every channel.",
+      "webchat": "Web chat",
+      "webchatDesc": "A chat widget on your website that answers visitors instantly.",
+      "whatsapp": "WhatsApp",
+      "whatsappDesc": "Two-way WhatsApp conversations, templates and notifications.",
+      "sms": "SMS",
+      "smsDesc": "Text messages and replies from the same AI employee.",
+      "email": "Email",
+      "emailDesc": "Replies to customer emails automatically or as drafts for you to check.",
+      "messenger": "Messenger",
+      "messengerDesc": "Facebook Messenger chats in the same shared inbox."
     },
     "security": {
       "label": "Security & compliance",
@@ -567,19 +572,19 @@
     },
     "stats": {
       "languages": "Languages supported",
-      "locales": "Dashboard languages",
-      "voices": "Built-in OpenAI voices",
-      "latency": "Target end-to-end response"
+      "modules": "Business modules in one platform",
+      "channels": "Channels per AI employee",
+      "industries": "Ready-made industry packs"
     },
     "steps": {
       "label": "How it works",
-      "title": "From idea to live agent in three steps",
+      "title": "Your first AI employee, live in three steps",
       "step1Title": "Connect",
-      "step1Desc": "Link your phone numbers, CRM, and knowledge sources in minutes — no engineering required.",
-      "step2Title": "Configure",
-      "step2Desc": "Shape your agent's voice, personality, and guardrails with templates, or take full manual control.",
-      "step3Title": "Launch",
-      "step3Desc": "Go live, monitor every call in real time, and keep improving from one dashboard."
+      "step1Desc": "Link your phone numbers, WhatsApp, email and website chat, and add your business knowledge.",
+      "step2Title": "Set up",
+      "step2Desc": "Start from an industry pack or a blank page, and choose what your AI employee may do alone and what needs your approval.",
+      "step3Title": "Go live",
+      "step3Desc": "Conversations land in one inbox, your team steps in when needed, and a daily briefing shows what got done."
     },
     "talksLikePeople": {
       "eyebrow": "Voice Quality",
@@ -596,58 +601,64 @@
       "cardHighlight": "People"
     },
     "comparison": {
-      "label": "Why Us",
-      "title": "This isn't your grandfather's IVR",
-      "subtitle": "Most \"voice AI\" is still a decision tree with a synthetic voice bolted on. We built something else.",
-      "otherSolution": "Legacy IVR & scripted bots",
+      "label": "Why us",
+      "title": "Not another chatbot",
+      "subtitle": "Most tools answer questions on one channel. AI employees do the work across all of them.",
+      "otherSolution": "The usual way",
       "ourSolution": "Our platform",
-      "feat1": "Open-ended, natural conversation",
-      "feat2": "Real intent understanding, no rigid trees",
-      "feat3": "Live tool calls, payments & transfers",
-      "feat4": "Gets smarter from every call"
+      "feat1": "Natural conversation in 74 languages",
+      "feat2": "Calls, chat, WhatsApp, SMS and email together",
+      "feat3": "Real actions: bookings, tasks and messages",
+      "feat4": "Your approval on what matters",
+      "col1Title": "Separate tools",
+      "col1Subtitle": "A phone system, a chat app, a CRM and spreadsheets",
+      "col2Title": "Single-purpose bots",
+      "col2Subtitle": "Scripted replies on one channel",
+      "col3Title": "AI employees",
+      "col3Subtitle": "One team across every channel"
     },
     "ctaBlock": {
-      "title": "Stop losing calls to voicemail.",
-      "subtitle": "Start free in minutes, or talk to us about enterprise rollout, security reviews, and custom SLAs.",
-      "primary": "Start Building Free",
-      "secondary": "Explore Use Cases"
+      "title": "Put your first AI employee to work today.",
+      "subtitle": "Start free in minutes, or talk to us about rolling out across your team, channels and locations.",
+      "primary": "Start Free",
+      "secondary": "Explore Modules"
     },
     "highlightsSection": {
       "eyebrow": "Platform",
-      "title": "Powerful enough for engineers. Simple enough for everyone.",
-      "subtitle": "From guardrailed conversation flows to real-time tool calls and self-updating knowledge — everything you need to ship a production voice agent, without trade-offs.",
+      "title": "AI employees that work like your best team member.",
+      "subtitle": "Give them your process, your tools and your knowledge. They handle the conversation, take the action and keep you in control.",
       "agentic": {
-        "label": "Agent Flows",
-        "title": "Design conversations, not scripts",
-        "description": "Build reliable call flows with a visual, drag-and-drop editor, built-in guardrails, and full control over how your agent behaves in every scenario."
+        "label": "Workflows",
+        "title": "Your process, step by step",
+        "description": "Design how each conversation goes in a visual editor: what to ask, when to book, when to hand over to a person, with guardrails on every step."
       },
       "functionCalling": {
-        "label": "Live Actions",
-        "title": "Agents that actually get things done",
-        "description": "Wire real functions into every call — book appointments, take payments, update your CRM, transfer to a human — all executed in real time, mid-conversation."
+        "label": "Real actions",
+        "title": "Work done, not just answered",
+        "description": "Mid-conversation, your AI employee books appointments, creates tasks, sends WhatsApp messages and emails, and transfers to a person, with approvals where you want them."
       },
       "knowledgeRag": {
-        "label": "Live Knowledge",
-        "title": "Always answering with the latest info",
-        "description": "Your agent's knowledge base syncs automatically with your website and docs, so every answer reflects what's true right now — not what was true last month."
+        "label": "Your knowledge",
+        "title": "Answers from your own information",
+        "description": "Add your website, documents, FAQs, opening hours and policies. Every answer comes from your knowledge base, so customers get your facts, not guesses."
       },
       "mockup": {
         "workflow": {
-          "editorTitle": "Call Flow Editor",
-          "incomingCall": "Incoming Call",
-          "classifyIntent": "Classify Intent",
-          "bookAppointment": "Book Appointment",
-          "answerFaq": "Answer FAQ",
-          "transfer": "Transfer"
+          "editorTitle": "Workflow Editor",
+          "incomingCall": "New conversation",
+          "classifyIntent": "Understand request",
+          "bookAppointment": "Book appointment",
+          "answerFaq": "Answer from knowledge",
+          "transfer": "Hand to a person"
         },
         "functions": {
-          "presetLabel": "Preset Functions",
+          "presetLabel": "Built-in actions",
           "activeBadge": "4 active",
           "bookAppointment": "bookAppointment()",
-          "processPayment": "processPayment()",
-          "updateCrm": "updateCRM()",
           "transferCall": "transferCall()",
-          "realtimeLabel": "Real-time execution enabled"
+          "realtimeLabel": "Runs live, mid-conversation",
+          "createTask": "createTask()",
+          "sendWhatsApp": "sendWhatsApp()"
         },
         "rag": {
           "kbTitle": "Knowledge Base",
@@ -1456,6 +1467,29 @@
         "moreQuestions": "Still have questions? We're here to help.",
         "contactSupport": "Contact Support"
       }
+    },
+    "modulesSection": {
+      "label": "Modules",
+      "title": "Everything your business runs on, in one place",
+      "subtitle": "Turn on the modules you need. Your AI employees work across all of them.",
+      "calling": "AI Calling",
+      "callingDesc": "Inbound and outbound calls, voice campaigns, phone numbers and call history.",
+      "chat": "Website Chat",
+      "chatDesc": "A chat widget on your site that answers visitors and captures leads.",
+      "messaging": "WhatsApp & Inbox",
+      "messagingDesc": "WhatsApp, SMS, Messenger and Instagram conversations in one shared inbox.",
+      "emailCampaigns": "Email Campaigns",
+      "emailCampaignsDesc": "Bulk emails and multi-step sequences that follow up for you.",
+      "prospecting": "Prospecting",
+      "prospectingDesc": "Find and reach new leads from approved data sources.",
+      "holidayHomes": "Holiday Homes",
+      "holidayHomesDesc": "Properties, reservations, guests, cleaning and maintenance.",
+      "tasks": "Tasks",
+      "tasksDesc": "Turnovers, visits and follow-ups for staff and field teams, with their history.",
+      "finance": "Finance",
+      "financeDesc": "Quotes, approved expenses, invoices and payments, linked to what they are for.",
+      "assistant": "AI Assistant",
+      "assistantDesc": "Ask questions and give instructions in the dashboard, and get a daily briefing."
     }
   },
   "campaigns": {

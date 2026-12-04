@@ -1077,6 +1077,121 @@
         "moreQuestions": "Haben Sie noch Fragen? Wir sind hier um zu helfen.",
         "contactSupport": "Support kontaktieren"
       }
+    },
+    "stats": {
+      "modules": "Business-Module in einer Plattform",
+      "channels": "Kanäle pro KI-Mitarbeiter",
+      "industries": "Fertige Branchenpakete",
+      "languages": "Unterstützte Sprachen"
+    },
+    "highlightsSection": {
+      "title": "KI-Mitarbeiter, die arbeiten wie Ihr bester Kollege.",
+      "subtitle": "Geben Sie ihnen Ihre Abläufe, Ihre Tools und Ihr Wissen. Sie führen das Gespräch, handeln und lassen Ihnen die Kontrolle.",
+      "agentic": {
+        "label": "Workflows",
+        "title": "Ihr Ablauf, Schritt für Schritt",
+        "description": "Gestalten Sie im visuellen Editor, wie jedes Gespräch verläuft: was gefragt wird, wann gebucht wird, wann an eine Person übergeben wird, mit Leitplanken bei jedem Schritt."
+      },
+      "functionCalling": {
+        "label": "Echte Aktionen",
+        "title": "Erledigt statt nur beantwortet",
+        "description": "Mitten im Gespräch bucht Ihr KI-Mitarbeiter Termine, erstellt Aufgaben, sendet WhatsApp-Nachrichten und E-Mails und verbindet mit einer Person, mit Freigaben, wo Sie sie wünschen."
+      },
+      "knowledgeRag": {
+        "label": "Ihr Wissen",
+        "title": "Antworten aus Ihren eigenen Informationen",
+        "description": "Fügen Sie Website, Dokumente, FAQs, Öffnungszeiten und Richtlinien hinzu. Jede Antwort stammt aus Ihrer Wissensdatenbank, damit Kunden Ihre Fakten erhalten statt Vermutungen."
+      },
+      "mockup": {
+        "workflow": {
+          "editorTitle": "Workflow-Editor",
+          "incomingCall": "Neues Gespräch",
+          "classifyIntent": "Anliegen erkennen",
+          "bookAppointment": "Termin buchen",
+          "answerFaq": "Aus Wissen antworten",
+          "transfer": "An Person übergeben"
+        },
+        "functions": {
+          "presetLabel": "Integrierte Aktionen",
+          "createTask": "createTask()",
+          "sendWhatsApp": "sendWhatsApp()",
+          "realtimeLabel": "Läuft live, mitten im Gespräch"
+        }
+      }
+    },
+    "modulesSection": {
+      "label": "Module",
+      "title": "Alles, womit Ihr Unternehmen läuft, an einem Ort",
+      "subtitle": "Schalten Sie die Module ein, die Sie brauchen. Ihre KI-Mitarbeiter arbeiten über alle hinweg.",
+      "calling": "KI-Telefonie",
+      "callingDesc": "Ein- und ausgehende Anrufe, Sprachkampagnen, Telefonnummern und Anrufverlauf.",
+      "chat": "Website-Chat",
+      "chatDesc": "Ein Chat-Widget auf Ihrer Website, das Besuchern antwortet und Leads erfasst.",
+      "messaging": "WhatsApp & Posteingang",
+      "messagingDesc": "WhatsApp-, SMS-, Messenger- und Instagram-Unterhaltungen in einem gemeinsamen Posteingang.",
+      "emailCampaigns": "E-Mail-Kampagnen",
+      "emailCampaignsDesc": "Massen-E-Mails und mehrstufige Sequenzen, die für Sie nachfassen.",
+      "prospecting": "Neukundengewinnung",
+      "prospectingDesc": "Finden und erreichen Sie neue Leads aus freigegebenen Datenquellen.",
+      "holidayHomes": "Ferienhäuser",
+      "holidayHomesDesc": "Objekte, Reservierungen, Gäste, Reinigung und Instandhaltung.",
+      "tasks": "Aufgaben",
+      "tasksDesc": "Wechsel, Besuche und Nachfassaktionen für Mitarbeiter und Außendienst, mit Verlauf.",
+      "finance": "Finanzen",
+      "financeDesc": "Angebote, freigegebene Ausgaben, Rechnungen und Zahlungen, verknüpft mit ihrem Zweck.",
+      "assistant": "KI-Assistent",
+      "assistantDesc": "Stellen Sie Fragen und geben Sie Anweisungen im Dashboard, und erhalten Sie ein tägliches Briefing."
+    },
+    "steps": {
+      "title": "Ihr erster KI-Mitarbeiter, live in drei Schritten",
+      "step1Title": "Verbinden",
+      "step1Desc": "Verknüpfen Sie Telefonnummern, WhatsApp, E-Mail und Website-Chat und ergänzen Sie Ihr Unternehmenswissen.",
+      "step2Title": "Einrichten",
+      "step2Desc": "Starten Sie mit einem Branchenpaket oder bei null und legen Sie fest, was Ihr KI-Mitarbeiter allein darf und was Ihre Freigabe braucht.",
+      "step3Title": "Live gehen",
+      "step3Desc": "Unterhaltungen landen in einem Posteingang, Ihr Team greift bei Bedarf ein, und ein tägliches Briefing zeigt, was erledigt wurde."
+    },
+    "omniChannel": {
+      "label": "Jeder Kanal",
+      "title": "Ein KI-Mitarbeiter. Jede Unterhaltung.",
+      "subtitle": "Einmal einrichten, und er antwortet am Telefon, auf Ihrer Website und in den Messaging-Apps Ihrer Kunden, überall mit demselben Wissen und Verlauf.",
+      "employee": "KI-Mitarbeiter",
+      "employeeDesc": "Ein Satz an Anweisungen, Wissen und Aktionen, geteilt von allen Kanälen.",
+      "phone": "Telefon",
+      "phoneDesc": "Ein- und ausgehende Anrufe auf eigenen oder gekauften Nummern, mit Live-Weiterleitung an Ihr Team.",
+      "webchat": "Web-Chat",
+      "webchatDesc": "Ein Chat-Widget auf Ihrer Website, das Besuchern sofort antwortet.",
+      "whatsapp": "WhatsApp",
+      "whatsappDesc": "WhatsApp-Unterhaltungen in beide Richtungen, Vorlagen und Benachrichtigungen.",
+      "sms": "SMS",
+      "smsDesc": "Textnachrichten und Antworten vom selben KI-Mitarbeiter.",
+      "email": "E-Mail",
+      "emailDesc": "Antworten auf Kunden-E-Mails automatisch oder als Entwurf zur Prüfung durch Sie.",
+      "messenger": "Messenger",
+      "messengerDesc": "Facebook-Messenger-Chats im selben gemeinsamen Posteingang."
+    },
+    "comparison": {
+      "label": "Warum wir",
+      "title": "Nicht noch ein Chatbot",
+      "subtitle": "Die meisten Tools beantworten Fragen auf einem Kanal. KI-Mitarbeiter erledigen die Arbeit auf allen.",
+      "otherSolution": "Der übliche Weg",
+      "ourSolution": "Unsere Plattform",
+      "col1Title": "Einzelne Tools",
+      "col1Subtitle": "Telefonanlage, Chat-App, CRM und Tabellen",
+      "col2Title": "Einzweck-Bots",
+      "col2Subtitle": "Skriptgesteuerte Antworten auf einem Kanal",
+      "col3Title": "KI-Mitarbeiter",
+      "col3Subtitle": "Ein Team über alle Kanäle",
+      "feat1": "Natürliche Gespräche in 74 Sprachen",
+      "feat2": "Anrufe, Chat, WhatsApp, SMS und E-Mail gemeinsam",
+      "feat3": "Echte Aktionen: Buchungen, Aufgaben und Nachrichten",
+      "feat4": "Ihre Freigabe bei dem, was zählt"
+    },
+    "ctaBlock": {
+      "title": "Setzen Sie noch heute Ihren ersten KI-Mitarbeiter ein.",
+      "subtitle": "Starten Sie in wenigen Minuten kostenlos oder sprechen Sie mit uns über den Rollout in Ihrem Team, Ihren Kanälen und Standorten.",
+      "primary": "Kostenlos starten",
+      "secondary": "Module entdecken"
     }
   },
   "campaigns": {
@@ -4417,5 +4532,33 @@
     "buyNewNumber": "Buy a New Number",
     "useAnyway": "Use Anyway"
   },
-  "billing_period": "Billing Period"
+  "billing_period": "Billing Period",
+  "hero": {
+    "badge": "KI-MITARBEITER FÜR IHR UNTERNEHMEN",
+    "headline": "Stellen Sie KI-Mitarbeiter ein,\ndie nie Feierabend machen.",
+    "subheadline": "Sie beantworten Anrufe, Chats und Nachrichten, führen Ihre Kampagnen durch und halten Buchungen, Aufgaben und Finanzen in Bewegung, in 74 Sprachen und mit Ihrer Freigabe bei allem, was zählt.",
+    "cta": "Kostenlos starten",
+    "loop": "KI-Mitarbeiter für jedes Unternehmen",
+    "ctaSecondary": "Vertrieb kontaktieren",
+    "scroll": "Scrollen"
+  },
+  "demo": {
+    "title": "Hören Sie einen KI-Mitarbeiter im Live-Gespräch"
+  },
+  "faq": {
+    "q1": "Wie schnell können wir live gehen?",
+    "a1": "Die meisten Unternehmen verbinden ihren ersten Kanal und haben innerhalb weniger Tage einen KI-Mitarbeiter im Einsatz. Branchenpakete liefern fertige KI-Mitarbeiter als Startpunkt, sodass Sie nie bei null anfangen.",
+    "q2": "Auf welchen Kanälen kann ein KI-Mitarbeiter arbeiten?",
+    "a2": "Telefon, Website-Chat, WhatsApp, SMS, E-Mail und Facebook Messenger. Instagram-Nachrichten landen im selben gemeinsamen Posteingang.",
+    "q3": "Kann ich steuern, was die KI selbstständig tut?",
+    "a3": "Ja. Sie legen fest, welche Aktionen sie allein ausführen darf und welche Ihre Freigabe brauchen. Aktionen mit Freigabe warten, bis Sie sie annehmen oder ablehnen.",
+    "q4": "Kann eine Person ein Gespräch übernehmen?",
+    "a4": "Ja. Anrufe lassen sich live weiterleiten, und jede Chat-, Nachrichten- oder E-Mail-Unterhaltung kann mit dem vollständigen Verlauf im Posteingang an Ihr Team übergeben werden.",
+    "q5": "Welche Sprachen werden unterstützt?",
+    "a5": "KI-Mitarbeiter sprechen 74 Sprachen, und das Dashboard gibt es in 11. Die Sprachqualität hängt in jeder Sprache von der gewählten Stimme ab.",
+    "q6": "Wie wird die Nutzung abgerechnet?",
+    "a6": "Nach Tarif, wobei Nutzung wie Gesprächsminuten, Nachrichten und KI-Antworten von Ihrem Guthaben abgezogen wird. Aktuelle Tarife finden Sie unter Preise.",
+    "q7": "Für welche Unternehmen ist es gedacht?",
+    "a7": "Für jedes Unternehmen, das mit Kunden spricht. Fertige Pakete decken Immobilien, Ferienhäuser, Praxen und Bau ab, ein allgemeines Paket alle anderen."
+  }
 }

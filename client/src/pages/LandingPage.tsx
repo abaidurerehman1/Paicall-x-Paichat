@@ -1,15 +1,15 @@
 /**
  * ============================================================
  * LandingPage - Section order (top → bottom)
- * 1. Hero — value prop
- * 2. Stats — credibility
- * 3. Highlights — product pillars (workflow, tools, RAG)
- * 4. Steps — how it works
- * 5. Live demo — try the product
- * 6. Omnichannel — channels
- * 7. Comparison — vs alternatives
- * 8. Pricing — Free & Pro
- * 9. Testimonials — social proof
+ * 1. Hero — value prop: AI employees for any business
+ * 2. Stats — verifiable product figures
+ * 3. Highlights — product pillars (workflows, real actions, knowledge)
+ * 4. Modules — the live modules (shared/modules.ts)
+ * 5. Steps — how it works
+ * 6. Live demo — try the product
+ * 7. Omnichannel — the channels an AI employee works on
+ * 8. Comparison — vs alternatives
+ * 9. Pricing
  * 10. FAQ — objections
  * 11. CTA — close
  *
@@ -25,6 +25,7 @@ import { Navbar } from "@/components/landing/Navbar";
 import { HeroSection } from "@/components/landing/HeroSection";
 import { StatsSection } from "@/components/landing/StatsSection";
 import { HighlightsSection } from "@/components/landing/HighlightsSection";
+import { ModulesSection } from "@/components/landing/ModulesSection";
 import { StepsSection } from "@/components/landing/StepsSection";
 import { LiveDemoSection } from "@/components/landing/LiveDemoSection";
 import { OmniChannelSection } from "@/components/landing/OmniChannelSection";
@@ -42,20 +43,20 @@ export default function LandingPage() {
   const { data: seoSettings } = useSeoSettings();
 
   const defaultKeywords = [
+    "AI employees",
+    "AI agents for business",
     "AI voice agents",
-    "automated calling",
-    "lead qualification",
-    "AI phone agents",
-    "call automation",
-    "voice AI",
-    "outbound calling",
-    "customer service AI",
-    "ElevenLabs",
-    "Twilio integration"
+    "AI phone calls",
+    "WhatsApp AI",
+    "AI chat widget",
+    "business automation",
+    "AI receptionist",
+    "holiday home management",
+    "AI customer service"
   ];
 
-  const seoTitle = seoSettings?.defaultTitle || "AI Voice Agents for Automated Calling";
-  const seoDescription = seoSettings?.defaultDescription || branding.app_tagline || "Transform your call operations with AI-powered voice agents. Automate outbound calls, qualify leads, schedule appointments, and provide 24/7 customer support.";
+  const seoTitle = seoSettings?.defaultTitle || "AI Employees for Calls, Chat, Messaging and Operations";
+  const seoDescription = seoSettings?.defaultDescription || branding.app_tagline || "AI employees that answer calls, website chat, WhatsApp, SMS and email, run campaigns, and keep bookings, tasks and finances moving, with your approval on what matters.";
   const seoKeywords = (seoSettings?.defaultKeywords && seoSettings.defaultKeywords.length > 0)
     ? seoSettings.defaultKeywords
     : defaultKeywords;
@@ -92,6 +93,10 @@ export default function LandingPage() {
 
         <section id="highlights">
           <HighlightsSection />
+        </section>
+
+        <section id="modules">
+          <ModulesSection />
         </section>
 
         <section id="steps">

@@ -1124,15 +1124,21 @@
       }
     },
     "comparison": {
-      "feat1": "Natural, open-ended dialogue",
-      "feat2": "Intent understanding without rigid trees",
-      "feat3": "Real-time tools & transfers",
-      "feat4": "Continuous improvement from call data",
-      "label": "Compare",
-      "otherSolution": "Other solutions",
-      "ourSolution": "Our platform",
-      "subtitle": "Third-generation voice AI combines LLMs, tools, and telephony in one stack.",
-      "title": "Not all voice automation is the same"
+      "feat1": "74言語での自然な会話",
+      "feat2": "通話、チャット、WhatsApp、SMS、メールを一元化",
+      "feat3": "予約・タスク・メッセージを実行",
+      "feat4": "重要なことはあなたが承認",
+      "label": "選ばれる理由",
+      "otherSolution": "従来のやり方",
+      "ourSolution": "当プラットフォーム",
+      "subtitle": "多くのツールは、ひとつのチャネルで質問に答えるだけ。AI社員は、すべてのチャネルで仕事をこなします。",
+      "title": "ただのチャットボットではありません",
+      "col1Title": "バラバラのツール",
+      "col1Subtitle": "電話システム、チャットアプリ、CRM、表計算",
+      "col2Title": "単機能ボット",
+      "col2Subtitle": "ひとつのチャネルでの定型返信",
+      "col3Title": "AI社員",
+      "col3Subtitle": "全チャネルをカバーするひとつのチーム"
     },
     "contactSalesPage": {
       "companyLabel": "Company",
@@ -1166,37 +1172,37 @@
       }
     },
     "ctaBlock": {
-      "primary": "Create account",
-      "secondary": "Explore use cases",
-      "subtitle": "Start free or talk to us about enterprise rollout, security reviews, and SLAs.",
-      "title": "Ready to automate voice at scale?"
+      "primary": "無料で始める",
+      "secondary": "モジュールを見る",
+      "subtitle": "数分で無料で始められます。チーム、チャネル、拠点全体への導入もご相談ください。",
+      "title": "今日から、最初のAI社員に働いてもらいましょう。"
     },
     "highlightsSection": {
       "agentic": {
-        "description": "Design reliable conversational call flows with a drag-and-drop agentic framework, built-in guardrails, and full control over agent behavior.",
-        "label": "Agentic Framework",
-        "title": "Highly Configurable Agentic Framework"
+        "description": "ビジュアルエディタで会話の流れを設計。何を聞くか、いつ予約するか、いつ担当者に引き継ぐかを、各ステップのガードレール付きで決められます。",
+        "label": "ワークフロー",
+        "title": "あなたの業務フローを、ステップごとに"
       },
       "eyebrow": "Highlights",
       "functionCalling": {
-        "description": "Add built-in or custom functions directly into call flows, enabling agents to book appointments, process payments, update records, and transfer calls in real time.",
-        "label": "Function Calling",
-        "title": "Real-Time Function Calling with Preset Functions"
+        "description": "会話の途中で、AI社員が予約の登録、タスクの作成、WhatsAppメッセージやメールの送信、担当者への転送を実行。必要な場面では承認も挟めます。",
+        "label": "実際のアクション",
+        "title": "答えるだけでなく、仕事を完了"
       },
       "knowledgeRag": {
-        "description": "Ensure accurate, real-time answers in every call, backed by a knowledge base that automatically syncs with your latest website content.",
-        "label": "Knowledge RAG",
-        "title": "Streaming RAG for Knowledge and Auto Sync"
+        "description": "Webサイト、資料、FAQ、営業時間、ポリシーを追加できます。すべての回答はナレッジベースに基づくため、お客様には推測ではなく正確な情報が届きます。",
+        "label": "自社ナレッジ",
+        "title": "自社の情報に基づく回答"
       },
       "mockup": {
         "functions": {
           "activeBadge": "4 active",
           "bookAppointment": "bookAppointment()",
-          "presetLabel": "Preset Functions",
-          "processPayment": "processPayment()",
-          "realtimeLabel": "Real-time execution enabled",
+          "presetLabel": "標準アクション",
+          "realtimeLabel": "会話中にリアルタイム実行",
           "transferCall": "transferCall()",
-          "updateCrm": "updateCRM()"
+          "createTask": "createTask()",
+          "sendWhatsApp": "sendWhatsApp()"
         },
         "rag": {
           "autoSync": "Auto-syncing",
@@ -1214,16 +1220,16 @@
           "websiteMd": "website-content.md"
         },
         "workflow": {
-          "answerFaq": "Answer FAQ",
-          "bookAppointment": "Book Appointment",
-          "classifyIntent": "Classify Intent",
-          "editorTitle": "Call Flow Editor",
-          "incomingCall": "Incoming Call",
-          "transfer": "Transfer"
+          "answerFaq": "ナレッジから回答",
+          "bookAppointment": "予約を登録",
+          "classifyIntent": "要望を理解",
+          "editorTitle": "ワークフローエディタ",
+          "incomingCall": "新しい会話",
+          "transfer": "担当者に引き継ぐ"
         }
       },
-      "subtitle": "Handle everything from routine requests to complex edge cases without trade-offs. Launch in weeks, not months.",
-      "title": "Effortless to Use, Highly Configurable"
+      "subtitle": "業務の進め方、ツール、ナレッジを渡すだけ。会話への対応も実際の操作もAIが担い、主導権はあなたが握ったままです。",
+      "title": "最高のチームメンバーのように働くAI社員。"
     },
     "marketingPages": {
       "company": {
@@ -1265,10 +1271,23 @@
     "omniChannel": {
       "api": "API",
       "apiDesc": "Programmatic access to orchestrate calls, messages, and workflows from your stack.",
-      "label": "Omnichannel",
-      "title": "Meet customers on every channel",
-      "voice": "Voice",
-      "voiceDesc": "Natural phone conversations with low-latency streaming and warm transfers."
+      "label": "全チャネル対応",
+      "title": "ひとりのAI社員で、すべての会話を。",
+      "subtitle": "一度設定すれば、電話でもWebサイトでも、お客様が使うメッセージアプリでも対応。どこでも同じナレッジと履歴を共有します。",
+      "employee": "AI社員",
+      "employeeDesc": "指示、ナレッジ、アクションをひとまとめにして、全チャネルで共有。",
+      "phone": "電話",
+      "phoneDesc": "お持ちの番号または新規取得した番号で着信・発信。チームへのライブ転送にも対応。",
+      "webchat": "Webチャット",
+      "webchatDesc": "Webサイトのチャットウィジェットが、訪問者に即座に応答します。",
+      "whatsapp": "WhatsApp",
+      "whatsappDesc": "双方向のWhatsApp会話、テンプレート、通知。",
+      "sms": "SMS",
+      "smsDesc": "同じAI社員がテキストメッセージの送信と返信を担当。",
+      "email": "メール",
+      "emailDesc": "お客様のメールに自動で返信、または確認用の下書きとして作成。",
+      "messenger": "Messenger",
+      "messengerDesc": "Facebook Messengerのチャットも同じ共有インボックスに。"
     },
     "pricingSection": {
       "freeCta": "Start Free",
@@ -1323,16 +1342,21 @@
       "uptime": "Reliability",
       "uptimeDesc": "High-availability infrastructure with monitoring and operational transparency."
     },
-    "stats": {},
+    "stats": {
+      "modules": "1つのプラットフォームにビジネスモジュール",
+      "channels": "AI社員1人あたりのチャネル",
+      "industries": "用意済みの業種別パック",
+      "languages": "対応言語"
+    },
     "steps": {
       "label": "How it works",
-      "step1Desc": "Link your telephony, CRM, and knowledge sources in minutes.",
-      "step1Title": "Connect",
-      "step2Desc": "Design agents, flows, and guardrails with templates or full control.",
-      "step2Title": "Configure",
-      "step3Desc": "Deploy campaigns, monitor quality, and iterate from one dashboard.",
-      "step3Title": "Launch",
-      "title": "From idea to production in three steps"
+      "step1Desc": "電話番号、WhatsApp、メール、Webチャットをつなぎ、ビジネスのナレッジを追加します。",
+      "step1Title": "接続",
+      "step2Desc": "業種別パックまたは白紙から始めて、AI社員が単独で行ってよいことと、承認が必要なことを選びます。",
+      "step2Title": "設定",
+      "step3Desc": "会話はひとつのインボックスに集まり、必要なときはチームが対応。毎日のブリーフィングで成果を確認できます。",
+      "step3Title": "稼働開始",
+      "title": "最初のAI社員を、3ステップで稼働"
     },
     "talksLikePeople": {
       "cardHighlight": "People",
@@ -1347,6 +1371,29 @@
       "feat3Title": "Intelligent turn-taking",
       "subtitle": "Proprietary voice orchestration for human-quality, low-latency phone conversations at scale.",
       "title": "Human-standard AI voice, out of the box"
+    },
+    "modulesSection": {
+      "label": "モジュール",
+      "title": "ビジネスに必要なすべてを、ひとつに",
+      "subtitle": "必要なモジュールをオンにするだけ。AI社員はそのすべてにまたがって働きます。",
+      "calling": "AI通話",
+      "callingDesc": "着信・発信、音声キャンペーン、電話番号、通話履歴。",
+      "chat": "Webチャット",
+      "chatDesc": "サイトに設置するチャットウィジェットが、訪問者に応対してリードを獲得します。",
+      "messaging": "WhatsAppとインボックス",
+      "messagingDesc": "WhatsApp、SMS、Messenger、Instagramの会話をひとつの共有インボックスに。",
+      "emailCampaigns": "メールキャンペーン",
+      "emailCampaignsDesc": "一斉配信と、フォローアップを自動で行う多段階シーケンス。",
+      "prospecting": "見込み客開拓",
+      "prospectingDesc": "承認済みのデータソースから新規リードを探し、アプローチ。",
+      "holidayHomes": "バケーションレンタル",
+      "holidayHomesDesc": "物件、予約、ゲスト、清掃、メンテナンス。",
+      "tasks": "タスク",
+      "tasksDesc": "スタッフや現場チームの入替清掃、訪問、フォローアップを履歴とともに管理。",
+      "finance": "経理",
+      "financeDesc": "見積、承認済み経費、請求書、支払いを、対象の案件に紐づけて管理。",
+      "assistant": "AIアシスタント",
+      "assistantDesc": "ダッシュボードで質問や指示ができ、毎日のブリーフィングも届きます。"
     }
   },
   "campaigns": {
@@ -4762,24 +4809,24 @@
     "step1": "Choose a demo scenario",
     "support": "Support",
     "survey": "Survey",
-    "title": "Try a live AI voice demonstration"
+    "title": "AI社員のライブ通話を聴いてみる"
   },
   "faq": {
-    "a1": "Most teams connect telephony and ship a first agent in days. Complex integrations may take longer depending on your stack.",
-    "a2": "Yes. Bring your carrier or use ours—SIP and PSTN options are available depending on your plan.",
-    "a3": "Enterprise plans include dedicated options and configurable retention. Ask us about your compliance requirements.",
-    "a4": "Warm and cold transfers are supported with context handoff so your team picks up seamlessly.",
-    "a5": "Dozens of languages and accents—exact coverage depends on voice and model configuration.",
-    "a6": "Typically by usage (e.g. minutes) with plan tiers. See Pricing for current rates in your region.",
-    "a7": "Yes on enterprise agreements. Contact sales for targets and support tiers.",
+    "a1": "多くの企業は、最初のチャネルを接続して数日以内にAI社員の対応を開始しています。業種別パックには作成済みのAI社員が用意されているので、ゼロから始める必要はありません。",
+    "a2": "電話、Webサイトのチャット、WhatsApp、SMS、メール、Facebook Messengerに対応しています。Instagramのメッセージも同じ共有インボックスに届きます。",
+    "a3": "はい。AIが単独で実行してよい操作と、承認が必要な操作を自由に設定できます。承認が必要な操作は、あなたが承認または却下するまで待機します。",
+    "a4": "はい。通話はライブで転送でき、チャット・メッセージ・メールの会話も、履歴ごとインボックスからチームに引き継げます。",
+    "a5": "AI社員は74言語を話し、ダッシュボードは11言語で利用できます。各言語の音声品質は、選択するボイスによって異なります。",
+    "a6": "プランに応じて、通話時間、メッセージ、AIの返信などの利用分がクレジットから差し引かれます。最新のプランは料金ページをご覧ください。",
+    "a7": "お客様とやり取りするすべてのビジネスです。不動産、バケーションレンタル、クリニック、建設向けの専用パックがあり、それ以外の業種には汎用パックをご用意しています。",
     "label": "FAQ",
-    "q1": "How fast can we go live?",
-    "q2": "Do you support BYO telephony?",
-    "q3": "Is my data isolated?",
-    "q4": "Can agents transfer to humans?",
-    "q5": "What languages are supported?",
-    "q6": "How is usage billed?",
-    "q7": "Do you offer SLAs?",
+    "q1": "どのくらいで導入できますか？",
+    "q2": "AI社員はどのチャネルで働けますか？",
+    "q3": "AIが自分で行う操作を管理できますか？",
+    "q4": "担当者が会話を引き継げますか？",
+    "q5": "対応言語は？",
+    "q6": "利用料金はどのように請求されますか？",
+    "q7": "どんなビジネス向けですか？",
     "title": "Questions we hear most"
   },
   "footer": {
@@ -4817,10 +4864,12 @@
     "voiceAgent": "Voice Agent"
   },
   "hero": {
-    "cta": "Try For Free",
-    "ctaSecondary": "Contact Sales",
-    "headline": "Meet your AI call center\nfrom the future.",
-    "scroll": "Scroll",
-    "subheadline": "Build, deploy, and manage next-generation AI voice agents that sound human, execute tasks, and scale effortlessly across channels."
+    "cta": "無料で始める",
+    "ctaSecondary": "営業に問い合わせ",
+    "headline": "休まず働く\nAI社員を採用しよう。",
+    "scroll": "スクロール",
+    "subheadline": "通話、チャット、メッセージへの対応から、キャンペーンの運用、予約・タスク・経理の推進まで。74言語に対応し、重要なことは必ずあなたの承認のもとで進めます。",
+    "badge": "あなたのビジネスのためのAI社員",
+    "loop": "あらゆるビジネスにAI社員を"
   }
 }

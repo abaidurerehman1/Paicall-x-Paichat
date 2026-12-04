@@ -9,8 +9,8 @@ export function ComparisonSection() {
 
   const comparisons = [
     {
-      title: "IVR Voice Agent",
-      subtitle: "Pre-defined, touch-tone menu options",
+      title: t("landing.comparison.col1Title"),
+      subtitle: t("landing.comparison.col1Subtitle"),
       label: t("landing.comparison.otherSolution"),
       features: [
         { text: t("landing.comparison.feat1"), supported: false },
@@ -20,19 +20,19 @@ export function ComparisonSection() {
       ],
     },
     {
-      title: "IVA Voice Agent",
-      subtitle: "Powered by NLP and intent mapping",
+      title: t("landing.comparison.col2Title"),
+      subtitle: t("landing.comparison.col2Subtitle"),
       label: t("landing.comparison.otherSolution"),
       features: [
-        { text: t("landing.comparison.feat1"), supported: false },
-        { text: t("landing.comparison.feat2"), supported: true },
+        { text: t("landing.comparison.feat1"), supported: true },
+        { text: t("landing.comparison.feat2"), supported: false },
         { text: t("landing.comparison.feat3"), supported: false },
         { text: t("landing.comparison.feat4"), supported: false },
       ],
     },
     {
-      title: "3rd Gen Voice AI",
-      subtitle: "Powered by LLMs",
+      title: t("landing.comparison.col3Title"),
+      subtitle: t("landing.comparison.col3Subtitle"),
       label: t("landing.comparison.ourSolution"),
       highlighted: true,
       features: [
