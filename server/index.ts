@@ -1,4 +1,6 @@
 "use strict";
+// First: outgoing connections use IPv4 first, without the 250 ms IPv6/IPv4 race (see the file).
+import "./utils/network-defaults";
 import express, { type Request, Response, NextFunction } from "express";
 import path from "path";
 import type { IncomingMessage } from "http";
