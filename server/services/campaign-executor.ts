@@ -827,6 +827,8 @@ export class CampaignExecutor {
       );
       
       if (!verifyResult.success) {
+        // Unreachable: say so rather than blaming the number.
+        if (verifyResult.unreachable) throw new Error(verifyResult.error || "Could not reach ElevenLabs to check the phone number");
         throw new Error(`Phone number not available on ElevenLabs: ${verifyResult.error || "Could not verify or re-import phone number"}`);
       }
       

@@ -27,6 +27,21 @@ import { db } from "../../db";
 import { phoneNumbers, agents, incomingConnections, elevenLabsCredentials, campaigns } from "@shared/schema";
 import { eq, and, inArray } from "drizzle-orm";
 import { ElevenLabsService } from "../../services/elevenlabs";
+
+/**
+ * A failure worth another try: ElevenLabs could not be reached ("fetch failed", a timeout, a dropped connection)
+ * or answered busy (429 / 5xx). Anything else (404, a bad key, a mismatch) is an answer and is not retried.
+ */
+export function isTransientNetworkError(error: any): boolean {
+  const message = String(error?.message ?? "");
+  const status = Number(error?.status ?? error?.context?.statusCode);
+  if (status === 429 || (status >= 500 && status <= 504)) return true;
+  if (/API error: (429|50[0-4])\b/.test(message)) return true;
+  return /fetch failed|timeout|timed out|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|socket hang up|network/i.test(message);
+}
+
+/** Waits between tries of the phone check when ElevenLabs can't be reached (a busy host or a slow lookup). */
+export const PHONE_CHECK_RETRY_DELAYS_MS = [2000, 5000];
 import { getTwilioAccountSid, getTwilioAuthToken } from "../../services/twilio-connector";
 import { 
   PhoneMigrationResult, 
@@ -355,6 +370,8 @@ export class PhoneMigrator {
     elevenLabsPhoneId: string | null;
     wasReimported: boolean;
     error?: string;
+    /** The check failed only because ElevenLabs could not be reached: the number itself may be fine. */
+    unreachable?: boolean;
   }> {
     // Acquire distributed lock for verification
     const lockAcquired = await this.lockPhoneVerification(phoneNumberDbId);
@@ -425,7 +442,19 @@ export class PhoneMigrator {
     if (phoneRecord.elevenLabsPhoneNumberId) {
       try {
         console.log(`   🔍 Checking if phone ${phoneRecord.elevenLabsPhoneNumberId} exists on ElevenLabs...`);
-        const existingPhone = await elevenLabsService.getPhoneNumber(phoneRecord.elevenLabsPhoneNumberId);
+        const phoneId = phoneRecord.elevenLabsPhoneNumberId;
+        // A network hiccup is retried (twice, after 2 s and 5 s) instead of failing the whole campaign.
+        let existingPhone: Awaited<ReturnType<typeof elevenLabsService.getPhoneNumber>> | undefined;
+        for (let attempt = 0; ; attempt++) {
+          try {
+            existingPhone = await elevenLabsService.getPhoneNumber(phoneId);
+            break;
+          } catch (e: any) {
+            if (!isTransientNetworkError(e) || attempt >= PHONE_CHECK_RETRY_DELAYS_MS.length) throw e;
+            console.warn(`   ⚠️ Could not reach ElevenLabs (${e?.message}); trying again in ${PHONE_CHECK_RETRY_DELAYS_MS[attempt] / 1000} s`);
+            await new Promise((r) => setTimeout(r, PHONE_CHECK_RETRY_DELAYS_MS[attempt]));
+          }
+        }
         
         if (existingPhone && existingPhone.phone_number === phoneRecord.phoneNumber) {
           console.log(`   ✅ Phone exists on ElevenLabs: ${existingPhone.phone_number_id}`);
@@ -445,11 +474,15 @@ export class PhoneMigrator {
         } else {
           console.error(`   ❌ Error checking phone: ${error.message}`);
           await this.unlockPhoneVerification(phoneNumberDbId);
+          const unreachable = isTransientNetworkError(error);
           return {
             success: false,
             elevenLabsPhoneId: null,
             wasReimported: false,
-            error: `Failed to verify phone: ${error.message}`
+            error: unreachable
+              ? `Could not reach ElevenLabs to check the phone number (${error.message}). The number may be fine: start the campaign again.`
+              : `Failed to verify phone: ${error.message}`,
+            unreachable,
           };
         }
       }
