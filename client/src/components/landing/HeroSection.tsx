@@ -265,7 +265,7 @@ export function HeroSection() {
       >
         <div className="absolute left-0 top-1/2 w-full -translate-y-1/2">
           <TextLoop
-            text="AI-Powered Calling Platform"
+            text={t("hero.loop")}
             shape="wave"
             curviness={16}
             speed={70}

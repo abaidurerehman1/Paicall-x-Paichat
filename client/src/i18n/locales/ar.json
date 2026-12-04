@@ -1124,15 +1124,21 @@
       }
     },
     "comparison": {
-      "feat1": "Natural, open-ended dialogue",
-      "feat2": "Intent understanding without rigid trees",
-      "feat3": "Real-time tools & transfers",
-      "feat4": "Continuous improvement from call data",
-      "label": "Compare",
-      "otherSolution": "Other solutions",
-      "ourSolution": "Our platform",
-      "subtitle": "Third-generation voice AI combines LLMs, tools, and telephony in one stack.",
-      "title": "Not all voice automation is the same"
+      "feat1": "محادثة طبيعية بـ 74 لغة",
+      "feat2": "المكالمات والدردشة وWhatsApp وSMS والبريد معاً",
+      "feat3": "إجراءات فعلية: حجوزات ومهام ورسائل",
+      "feat4": "موافقتك على الأمور المهمة",
+      "label": "لماذا نحن",
+      "otherSolution": "الطريقة المعتادة",
+      "ourSolution": "منصتنا",
+      "subtitle": "معظم الأدوات تجيب عن الأسئلة على قناة واحدة. أما موظفو الذكاء الاصطناعي فيُنجزون العمل عبر جميع القنوات.",
+      "title": "لسنا مجرد روبوت دردشة آخر",
+      "col1Title": "أدوات منفصلة",
+      "col1Subtitle": "نظام هاتف وتطبيق دردشة وCRM وجداول بيانات",
+      "col2Title": "روبوتات بمهمة واحدة",
+      "col2Subtitle": "ردود جاهزة على قناة واحدة",
+      "col3Title": "موظفو ذكاء اصطناعي",
+      "col3Subtitle": "فريق واحد عبر كل القنوات"
     },
     "contactSalesPage": {
       "companyLabel": "Company",
@@ -1166,37 +1172,37 @@
       }
     },
     "ctaBlock": {
-      "primary": "Create account",
-      "secondary": "Explore use cases",
-      "subtitle": "Start free or talk to us about enterprise rollout, security reviews, and SLAs.",
-      "title": "Ready to automate voice at scale?"
+      "primary": "ابدأ مجاناً",
+      "secondary": "استكشف الوحدات",
+      "subtitle": "ابدأ مجاناً في دقائق، أو تحدث إلينا عن التوسع عبر فريقك وقنواتك ومواقعك.",
+      "title": "ضع موظفك الأول بالذكاء الاصطناعي في العمل اليوم."
     },
     "highlightsSection": {
       "agentic": {
-        "description": "Design reliable conversational call flows with a drag-and-drop agentic framework, built-in guardrails, and full control over agent behavior.",
-        "label": "Agentic Framework",
-        "title": "Highly Configurable Agentic Framework"
+        "description": "صمّم مسار كل محادثة في محرر مرئي: ماذا يسأل، ومتى يحجز، ومتى يحوّل إلى شخص، مع ضوابط في كل خطوة.",
+        "label": "سير العمل",
+        "title": "إجراءاتك، خطوة بخطوة"
       },
       "eyebrow": "Highlights",
       "functionCalling": {
-        "description": "Add built-in or custom functions directly into call flows, enabling agents to book appointments, process payments, update records, and transfer calls in real time.",
-        "label": "Function Calling",
-        "title": "Real-Time Function Calling with Preset Functions"
+        "description": "أثناء المحادثة، يحجز موظف الذكاء الاصطناعي المواعيد وينشئ المهام ويرسل رسائل WhatsApp والبريد الإلكتروني ويحوّل إلى شخص، مع موافقات حيثما تريد.",
+        "label": "إجراءات فعلية",
+        "title": "عمل منجز، لا مجرد إجابات"
       },
       "knowledgeRag": {
-        "description": "Ensure accurate, real-time answers in every call, backed by a knowledge base that automatically syncs with your latest website content.",
-        "label": "Knowledge RAG",
-        "title": "Streaming RAG for Knowledge and Auto Sync"
+        "description": "أضف موقعك ومستنداتك وأسئلتك الشائعة وساعات العمل والسياسات. كل إجابة تأتي من قاعدة معرفتك، فيحصل العملاء على حقائقك لا على تخمينات.",
+        "label": "معرفتك",
+        "title": "إجابات من معلوماتك أنت"
       },
       "mockup": {
         "functions": {
           "activeBadge": "4 active",
           "bookAppointment": "bookAppointment()",
-          "presetLabel": "Preset Functions",
-          "processPayment": "processPayment()",
-          "realtimeLabel": "Real-time execution enabled",
+          "presetLabel": "إجراءات مدمجة",
+          "realtimeLabel": "يعمل مباشرة أثناء المحادثة",
           "transferCall": "transferCall()",
-          "updateCrm": "updateCRM()"
+          "createTask": "createTask()",
+          "sendWhatsApp": "sendWhatsApp()"
         },
         "rag": {
           "autoSync": "Auto-syncing",
@@ -1214,16 +1220,16 @@
           "websiteMd": "website-content.md"
         },
         "workflow": {
-          "answerFaq": "Answer FAQ",
-          "bookAppointment": "Book Appointment",
-          "classifyIntent": "Classify Intent",
-          "editorTitle": "Call Flow Editor",
-          "incomingCall": "Incoming Call",
-          "transfer": "Transfer"
+          "answerFaq": "الرد من المعرفة",
+          "bookAppointment": "حجز موعد",
+          "classifyIntent": "فهم الطلب",
+          "editorTitle": "محرر سير العمل",
+          "incomingCall": "محادثة جديدة",
+          "transfer": "التحويل إلى شخص"
         }
       },
-      "subtitle": "Handle everything from routine requests to complex edge cases without trade-offs. Launch in weeks, not months.",
-      "title": "Effortless to Use, Highly Configurable"
+      "subtitle": "زوّدهم بإجراءاتك وأدواتك ومعرفتك. يتولّون المحادثة وينفّذون الإجراء ويبقيك التحكم بيدك.",
+      "title": "موظفو ذكاء اصطناعي يعملون كأفضل أفراد فريقك."
     },
     "marketingPages": {
       "company": {
@@ -1265,10 +1271,23 @@
     "omniChannel": {
       "api": "API",
       "apiDesc": "Programmatic access to orchestrate calls, messages, and workflows from your stack.",
-      "label": "Omnichannel",
-      "title": "Meet customers on every channel",
-      "voice": "Voice",
-      "voiceDesc": "Natural phone conversations with low-latency streaming and warm transfers."
+      "label": "كل قناة",
+      "title": "موظف ذكاء اصطناعي واحد. كل المحادثات.",
+      "subtitle": "اضبطه مرة واحدة فيردّ على الهاتف وفي موقعك وفي تطبيقات المراسلة التي يستخدمها عملاؤك، بالمعرفة والسجل نفسيهما في كل مكان.",
+      "employee": "موظف الذكاء الاصطناعي",
+      "employeeDesc": "مجموعة واحدة من التعليمات والمعرفة والإجراءات، مشتركة بين كل القنوات.",
+      "phone": "الهاتف",
+      "phoneDesc": "مكالمات واردة وصادرة على أرقام تحضرها أو تشتريها، مع تحويل مباشر إلى فريقك.",
+      "webchat": "دردشة الموقع",
+      "webchatDesc": "أداة دردشة على موقعك تردّ على الزوار فوراً.",
+      "whatsapp": "WhatsApp",
+      "whatsappDesc": "محادثات WhatsApp ثنائية الاتجاه وقوالب وإشعارات.",
+      "sms": "SMS",
+      "smsDesc": "رسائل نصية وردود من موظف الذكاء الاصطناعي نفسه.",
+      "email": "البريد الإلكتروني",
+      "emailDesc": "ردود على رسائل العملاء تلقائياً أو كمسودات لتراجعها.",
+      "messenger": "Messenger",
+      "messengerDesc": "محادثات Facebook Messenger في صندوق الوارد المشترك نفسه."
     },
     "pricingSection": {
       "freeCta": "Start Free",
@@ -1323,16 +1342,21 @@
       "uptime": "Reliability",
       "uptimeDesc": "High-availability infrastructure with monitoring and operational transparency."
     },
-    "stats": {},
+    "stats": {
+      "modules": "وحدات أعمال في منصة واحدة",
+      "channels": "قنوات لكل موظف ذكاء اصطناعي",
+      "industries": "حزم قطاعات جاهزة",
+      "languages": "لغة مدعومة"
+    },
     "steps": {
       "label": "How it works",
-      "step1Desc": "Link your telephony, CRM, and knowledge sources in minutes.",
-      "step1Title": "Connect",
-      "step2Desc": "Design agents, flows, and guardrails with templates or full control.",
-      "step2Title": "Configure",
-      "step3Desc": "Deploy campaigns, monitor quality, and iterate from one dashboard.",
-      "step3Title": "Launch",
-      "title": "From idea to production in three steps"
+      "step1Desc": "اربط أرقام هاتفك وWhatsApp والبريد الإلكتروني ودردشة موقعك، وأضف معرفة شركتك.",
+      "step1Title": "اربط",
+      "step2Desc": "ابدأ من حزمة قطاع أو من صفحة فارغة، وحدّد ما يمكن لموظفك فعله بمفرده وما يحتاج إلى موافقتك.",
+      "step2Title": "اضبط",
+      "step3Desc": "تصل المحادثات إلى صندوق وارد واحد، ويتدخل فريقك عند الحاجة، ويعرض لك موجز يومي ما أُنجز.",
+      "step3Title": "انطلق",
+      "title": "موظفك الأول بالذكاء الاصطناعي جاهز في ثلاث خطوات"
     },
     "talksLikePeople": {
       "cardHighlight": "People",
@@ -1347,6 +1371,29 @@
       "feat3Title": "Intelligent turn-taking",
       "subtitle": "Proprietary voice orchestration for human-quality, low-latency phone conversations at scale.",
       "title": "Human-standard AI voice, out of the box"
+    },
+    "modulesSection": {
+      "label": "الوحدات",
+      "title": "كل ما تحتاجه شركتك، في مكان واحد",
+      "subtitle": "فعّل الوحدات التي تحتاجها. ويعمل موظفو الذكاء الاصطناعي عبرها جميعاً.",
+      "calling": "الاتصال بالذكاء الاصطناعي",
+      "callingDesc": "مكالمات واردة وصادرة وحملات صوتية وأرقام هاتف وسجل المكالمات.",
+      "chat": "دردشة الموقع",
+      "chatDesc": "أداة دردشة على موقعك تردّ على الزوار وتجمع العملاء المحتملين.",
+      "messaging": "WhatsApp وصندوق الوارد",
+      "messagingDesc": "محادثات WhatsApp وSMS وMessenger وInstagram في صندوق وارد مشترك واحد.",
+      "emailCampaigns": "حملات البريد الإلكتروني",
+      "emailCampaignsDesc": "رسائل جماعية وتسلسلات متعددة الخطوات تتابع عنك.",
+      "prospecting": "البحث عن العملاء",
+      "prospectingDesc": "اعثر على عملاء محتملين جدد وتواصل معهم من مصادر بيانات معتمدة.",
+      "holidayHomes": "بيوت العطلات",
+      "holidayHomesDesc": "العقارات والحجوزات والضيوف والتنظيف والصيانة.",
+      "tasks": "المهام",
+      "tasksDesc": "تجهيز الوحدات والزيارات والمتابعات للموظفين والفرق الميدانية، مع سجلّها.",
+      "finance": "المالية",
+      "financeDesc": "عروض الأسعار والمصروفات المعتمدة والفواتير والمدفوعات، مرتبطة بما صُرفت لأجله.",
+      "assistant": "المساعد الذكي",
+      "assistantDesc": "اطرح الأسئلة وأعطِ التعليمات في لوحة التحكم، واحصل على موجز يومي."
     }
   },
   "campaigns": {
@@ -4810,24 +4857,24 @@
     "step1": "Choose a demo scenario",
     "support": "Support",
     "survey": "Survey",
-    "title": "Try a live AI voice demonstration"
+    "title": "استمع إلى موظف ذكاء اصطناعي في مكالمة مباشرة"
   },
   "faq": {
-    "a1": "Most teams connect telephony and ship a first agent in days. Complex integrations may take longer depending on your stack.",
-    "a2": "Yes. Bring your carrier or use ours—SIP and PSTN options are available depending on your plan.",
-    "a3": "Enterprise plans include dedicated options and configurable retention. Ask us about your compliance requirements.",
-    "a4": "Warm and cold transfers are supported with context handoff so your team picks up seamlessly.",
-    "a5": "Dozens of languages and accents—exact coverage depends on voice and model configuration.",
-    "a6": "Typically by usage (e.g. minutes) with plan tiers. See Pricing for current rates in your region.",
-    "a7": "Yes on enterprise agreements. Contact sales for targets and support tiers.",
+    "a1": "تربط معظم الشركات قناتها الأولى ويبدأ موظف الذكاء الاصطناعي بالرد خلال أيام. توفّر لك حزم القطاعات موظفين جاهزين للبدء بهم، فلا تبدأ أبداً من صفحة فارغة.",
+    "a2": "الهاتف ودردشة الموقع وWhatsApp وSMS والبريد الإلكتروني وFacebook Messenger. وتصل رسائل Instagram إلى صندوق الوارد المشترك نفسه.",
+    "a3": "نعم. أنت تحدد الإجراءات التي يمكنه تنفيذها بمفرده وتلك التي تحتاج إلى موافقتك. وتنتظر الإجراءات التي تتطلب موافقة حتى تقبلها أو ترفضها.",
+    "a4": "نعم. يمكن تحويل المكالمات مباشرة، ويمكن تسليم أي محادثة نصية أو رسالة أو بريد إلى فريقك في صندوق الوارد مع سجلّها الكامل.",
+    "a5": "يتحدث موظفو الذكاء الاصطناعي 74 لغة، ولوحة التحكم متاحة بـ 11 لغة. وتعتمد جودة الصوت لكل لغة على الصوت الذي تختاره.",
+    "a6": "حسب الخطة، ويُخصم الاستخدام مثل دقائق المكالمات والرسائل وردود الذكاء الاصطناعي من رصيدك. راجع صفحة الأسعار للاطلاع على الخطط الحالية.",
+    "a7": "لأي شركة تتواصل مع العملاء. تغطي الحزم الجاهزة العقارات وبيوت العطلات والعيادات والبناء، وتغطي الحزمة العامة جميع الأنشطة الأخرى.",
     "label": "FAQ",
-    "q1": "How fast can we go live?",
-    "q2": "Do you support BYO telephony?",
-    "q3": "Is my data isolated?",
-    "q4": "Can agents transfer to humans?",
-    "q5": "What languages are supported?",
-    "q6": "How is usage billed?",
-    "q7": "Do you offer SLAs?",
+    "q1": "ما مدى سرعة الانطلاق؟",
+    "q2": "على أي قنوات يمكن لموظف الذكاء الاصطناعي العمل؟",
+    "q3": "هل يمكنني التحكم فيما يفعله الذكاء الاصطناعي بمفرده؟",
+    "q4": "هل يمكن لشخص تولّي المحادثة؟",
+    "q5": "ما اللغات المدعومة؟",
+    "q6": "كيف يتم احتساب الاستخدام؟",
+    "q7": "لأي الشركات هو مناسب؟",
     "title": "Questions we hear most"
   },
   "footer": {
@@ -4865,10 +4912,12 @@
     "voiceAgent": "Voice Agent"
   },
   "hero": {
-    "cta": "Try For Free",
-    "ctaSecondary": "Contact Sales",
-    "headline": "Meet your AI call center\nfrom the future.",
-    "scroll": "Scroll",
-    "subheadline": "Build, deploy, and manage next-generation AI voice agents that sound human, execute tasks, and scale effortlessly across channels."
+    "cta": "ابدأ مجاناً",
+    "ctaSecondary": "تواصل مع المبيعات",
+    "headline": "وظّف موظفين بالذكاء الاصطناعي\nلا يتوقفون عن العمل.",
+    "scroll": "مرّر للأسفل",
+    "subheadline": "يردّون على المكالمات والمحادثات والرسائل، ويديرون حملاتك، ويبقون الحجوزات والمهام والشؤون المالية في تقدّم مستمر، بـ 74 لغة، مع موافقتك على الأمور المهمة.",
+    "badge": "موظفو ذكاء اصطناعي لشركتك",
+    "loop": "موظفو ذكاء اصطناعي لكل شركة"
   }
 }

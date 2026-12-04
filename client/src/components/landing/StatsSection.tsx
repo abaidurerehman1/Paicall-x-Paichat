@@ -4,16 +4,15 @@ import { useTranslation } from "react-i18next";
 // Every figure here must be verifiable from the codebase. Do not add usage,
 // customer, revenue or satisfaction numbers — this product does not measure them,
 // and inventing them is what this section previously did.
-//   languages -> SUPPORTED_LANGUAGES in client/src/lib/languages.ts (74 entries)
-//   locales   -> client/src/i18n/locales/*.json (11 files)
-//   voices    -> OPENAI_VOICES in client/src/pages/Voices.tsx (10), on top of the
-//                live ElevenLabs shared library
-//   latency   -> stated design target for the realtime pipeline, labelled as a target
+//   modules    -> live modules in shared/modules.ts (9)
+//   channels   -> EMPLOYEE_CHANNELS in shared/ai-employees.ts (6)
+//   industries -> industry packs in shared/industry-packs.ts (4, besides the generic one)
+//   languages  -> SUPPORTED_LANGUAGES in client/src/lib/languages.ts (74 entries)
 const stats = [
+  { id: "modules", value: 9, labelKey: "landing.stats.modules" as const },
+  { id: "channels", value: 6, labelKey: "landing.stats.channels" as const },
+  { id: "industries", value: 4, labelKey: "landing.stats.industries" as const },
   { id: "languages", value: 74, labelKey: "landing.stats.languages" as const },
-  { id: "locales", value: 11, labelKey: "landing.stats.locales" as const },
-  { id: "voices", value: 10, labelKey: "landing.stats.voices" as const },
-  { id: "latency", value: 1, labelKey: "landing.stats.latency" as const },
 ];
 
 function StatItem({
@@ -28,20 +27,10 @@ function StatItem({
   const count = useCountUp(stat.value, isVisible, 2200);
   const { t } = useTranslation();
 
-  const formatValue = () => {
-    if (stat.id === "latency") return `< ${count}s`;
-    return `${count}`;
-  };
-
-  const placeholder = () => {
-    if (stat.id === "latency") return "< 0s";
-    return "0";
-  };
-
   return (
     <div className="group text-center" style={getRevealStyle(isVisible, "fade-up", index * 150)}>
       <p className="font-heading text-foreground mb-2 text-3xl font-normal tabular-nums transition-colors duration-300 group-hover:text-brand-teal sm:mb-3 sm:text-4xl md:text-5xl lg:text-6xl">
-        {isVisible ? formatValue() : placeholder()}
+        {isVisible ? count : 0}
       </p>
       <p className="font-body text-muted-foreground text-xs sm:text-sm">{t(stat.labelKey)}</p>
     </div>

@@ -1077,6 +1077,121 @@
         "moreQuestions": "Vous avez encore des questions ? Nous sommes là pour vous aider.",
         "contactSupport": "Contacter le support"
       }
+    },
+    "stats": {
+      "modules": "Modules métier dans une seule plateforme",
+      "channels": "Canaux par employé IA",
+      "industries": "Packs sectoriels prêts à l'emploi",
+      "languages": "Langues prises en charge"
+    },
+    "highlightsSection": {
+      "title": "Des employés IA qui travaillent comme votre meilleur collaborateur.",
+      "subtitle": "Donnez-leur votre process, vos outils et vos connaissances. Ils gèrent la conversation, passent à l'action et vous gardez la main.",
+      "agentic": {
+        "label": "Workflows",
+        "title": "Votre process, étape par étape",
+        "description": "Concevez le déroulé de chaque conversation dans un éditeur visuel : quoi demander, quand réserver, quand passer la main à une personne, avec des garde-fous à chaque étape."
+      },
+      "functionCalling": {
+        "label": "Actions réelles",
+        "title": "Du travail fait, pas seulement des réponses",
+        "description": "En pleine conversation, votre employé IA réserve des rendez-vous, crée des tâches, envoie des messages WhatsApp et des e-mails, et transfère à une personne, avec des validations là où vous le souhaitez."
+      },
+      "knowledgeRag": {
+        "label": "Vos connaissances",
+        "title": "Des réponses issues de vos propres informations",
+        "description": "Ajoutez votre site web, vos documents, FAQ, horaires d'ouverture et conditions. Chaque réponse provient de votre base de connaissances : vos clients reçoivent vos informations, pas des suppositions."
+      },
+      "mockup": {
+        "workflow": {
+          "editorTitle": "Éditeur de workflow",
+          "incomingCall": "Nouvelle conversation",
+          "classifyIntent": "Comprendre la demande",
+          "bookAppointment": "Prendre rendez-vous",
+          "answerFaq": "Répondre via la base",
+          "transfer": "Passer à une personne"
+        },
+        "functions": {
+          "presetLabel": "Actions intégrées",
+          "createTask": "createTask()",
+          "sendWhatsApp": "sendWhatsApp()",
+          "realtimeLabel": "S'exécute en direct, pendant la conversation"
+        }
+      }
+    },
+    "modulesSection": {
+      "label": "Modules",
+      "title": "Tout ce qui fait tourner votre entreprise, au même endroit",
+      "subtitle": "Activez les modules dont vous avez besoin. Vos employés IA travaillent sur l'ensemble.",
+      "calling": "Appels IA",
+      "callingDesc": "Appels entrants et sortants, campagnes vocales, numéros de téléphone et historique des appels.",
+      "chat": "Chat du site web",
+      "chatDesc": "Un widget de chat sur votre site qui répond aux visiteurs et capte des prospects.",
+      "messaging": "WhatsApp et boîte de réception",
+      "messagingDesc": "Conversations WhatsApp, SMS, Messenger et Instagram dans une seule boîte de réception partagée.",
+      "emailCampaigns": "Campagnes e-mail",
+      "emailCampaignsDesc": "E-mails en masse et séquences en plusieurs étapes qui relancent à votre place.",
+      "prospecting": "Prospection",
+      "prospectingDesc": "Trouvez et contactez de nouveaux prospects à partir de sources de données approuvées.",
+      "holidayHomes": "Locations de vacances",
+      "holidayHomesDesc": "Biens, réservations, voyageurs, ménage et maintenance.",
+      "tasks": "Tâches",
+      "tasksDesc": "Rotations, visites et relances pour le personnel et les équipes terrain, avec leur historique.",
+      "finance": "Finance",
+      "financeDesc": "Devis, dépenses approuvées, factures et paiements, rattachés à ce qu'ils concernent.",
+      "assistant": "Assistant IA",
+      "assistantDesc": "Posez des questions et donnez des instructions dans le tableau de bord, et recevez un point quotidien."
+    },
+    "steps": {
+      "title": "Votre premier employé IA, en ligne en trois étapes",
+      "step1Title": "Connecter",
+      "step1Desc": "Reliez vos numéros de téléphone, WhatsApp, e-mail et chat du site web, et ajoutez les connaissances de votre entreprise.",
+      "step2Title": "Configurer",
+      "step2Desc": "Partez d'un pack sectoriel ou d'une page blanche, et choisissez ce que votre employé IA peut faire seul et ce qui nécessite votre accord.",
+      "step3Title": "Lancer",
+      "step3Desc": "Les conversations arrivent dans une seule boîte de réception, votre équipe intervient si besoin, et un point quotidien montre ce qui a été fait."
+    },
+    "omniChannel": {
+      "label": "Tous les canaux",
+      "title": "Un employé IA. Toutes les conversations.",
+      "subtitle": "Configurez-le une fois : il répond au téléphone, sur votre site web et dans les messageries que vos clients utilisent, avec les mêmes connaissances et le même historique partout.",
+      "employee": "Employé IA",
+      "employeeDesc": "Un seul jeu d'instructions, de connaissances et d'actions, partagé par tous les canaux.",
+      "phone": "Téléphone",
+      "phoneDesc": "Appels entrants et sortants sur des numéros que vous apportez ou achetez, avec transfert en direct vers votre équipe.",
+      "webchat": "Chat web",
+      "webchatDesc": "Un widget de chat sur votre site web qui répond instantanément aux visiteurs.",
+      "whatsapp": "WhatsApp",
+      "whatsappDesc": "Conversations WhatsApp bidirectionnelles, modèles et notifications.",
+      "sms": "SMS",
+      "smsDesc": "SMS et réponses par le même employé IA.",
+      "email": "E-mail",
+      "emailDesc": "Répond aux e-mails de vos clients automatiquement ou sous forme de brouillons à vérifier.",
+      "messenger": "Messenger",
+      "messengerDesc": "Conversations Facebook Messenger dans la même boîte de réception partagée."
+    },
+    "comparison": {
+      "label": "Pourquoi nous",
+      "title": "Pas un chatbot de plus",
+      "subtitle": "La plupart des outils répondent à des questions sur un seul canal. Les employés IA font le travail sur tous.",
+      "otherSolution": "La méthode habituelle",
+      "ourSolution": "Notre plateforme",
+      "col1Title": "Outils séparés",
+      "col1Subtitle": "Un standard téléphonique, une appli de chat, un CRM et des tableurs",
+      "col2Title": "Bots à usage unique",
+      "col2Subtitle": "Réponses scriptées sur un seul canal",
+      "col3Title": "Employés IA",
+      "col3Subtitle": "Une seule équipe sur tous les canaux",
+      "feat1": "Conversation naturelle en 74 langues",
+      "feat2": "Appels, chat, WhatsApp, SMS et e-mail réunis",
+      "feat3": "Actions réelles : réservations, tâches et messages",
+      "feat4": "Votre accord sur l'essentiel"
+    },
+    "ctaBlock": {
+      "title": "Mettez dès aujourd'hui votre premier employé IA au travail.",
+      "subtitle": "Commencez gratuitement en quelques minutes, ou parlez-nous d'un déploiement dans toute votre équipe, vos canaux et vos sites.",
+      "primary": "Commencer gratuitement",
+      "secondary": "Découvrir les modules"
     }
   },
   "campaigns": {
@@ -4417,5 +4532,33 @@
     "buyNewNumber": "Buy a New Number",
     "useAnyway": "Use Anyway"
   },
-  "billing_period": "Billing Period"
+  "billing_period": "Billing Period",
+  "hero": {
+    "badge": "DES EMPLOYÉS IA POUR VOTRE ENTREPRISE",
+    "headline": "Embauchez des employés IA\nqui ne débauchent jamais.",
+    "subheadline": "Ils répondent aux appels, aux chats et aux messages, mènent vos campagnes et font avancer réservations, tâches et finances, en 74 langues, avec votre accord sur l'essentiel.",
+    "cta": "Commencer gratuitement",
+    "loop": "Des employés IA pour chaque entreprise",
+    "ctaSecondary": "Contacter les ventes",
+    "scroll": "Défiler"
+  },
+  "demo": {
+    "title": "Écoutez un employé IA lors d'un appel réel"
+  },
+  "faq": {
+    "q1": "En combien de temps pouvons-nous démarrer ?",
+    "a1": "La plupart des entreprises connectent leur premier canal et ont un employé IA qui répond en quelques jours. Les packs sectoriels vous offrent des employés IA prêts à l'emploi comme point de départ, vous ne partez donc jamais d'une page blanche.",
+    "q2": "Sur quels canaux un employé IA peut-il travailler ?",
+    "a2": "Téléphone, chat du site web, WhatsApp, SMS, e-mail et Facebook Messenger. Les messages Instagram arrivent dans la même boîte de réception partagée.",
+    "q3": "Puis-je contrôler ce que l'IA fait toute seule ?",
+    "a3": "Oui. Vous décidez des actions qu'elle peut effectuer seule et de celles qui nécessitent votre accord. Les actions soumises à approbation attendent que vous les acceptiez ou les refusiez.",
+    "q4": "Une personne peut-elle prendre le relais d'une conversation ?",
+    "a4": "Oui. Les appels peuvent être transférés en direct, et toute conversation par chat, message ou e-mail peut être confiée à votre équipe depuis la boîte de réception, avec tout son historique.",
+    "q5": "Quelles langues sont prises en charge ?",
+    "a5": "Les employés IA parlent 74 langues et le tableau de bord est disponible en 11. La qualité de la voix pour chaque langue dépend de la voix que vous choisissez.",
+    "q6": "Comment l'utilisation est-elle facturée ?",
+    "a6": "Par forfait, la consommation (minutes d'appel, messages et réponses IA) étant prélevée sur vos crédits. Consultez les Tarifs pour voir les forfaits actuels.",
+    "q7": "À quelles entreprises s'adresse-t-il ?",
+    "a7": "À toute entreprise qui échange avec des clients. Des packs prêts à l'emploi couvrent l'immobilier, les locations de vacances, les cliniques et le bâtiment, et un pack général convient à tous les autres."
+  }
 }

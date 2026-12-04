@@ -1077,6 +1077,121 @@
         "moreQuestions": "Har du fortfarande frågor? Vi finns här för att hjälpa.",
         "contactSupport": "Kontakta support"
       }
+    },
+    "stats": {
+      "modules": "Affärsmoduler i en plattform",
+      "channels": "Kanaler per AI-medarbetare",
+      "industries": "Färdiga branschpaket",
+      "languages": "Språk som stöds"
+    },
+    "highlightsSection": {
+      "title": "AI-medarbetare som arbetar som din bästa kollega.",
+      "subtitle": "Ge dem din process, dina verktyg och din kunskap. De sköter samtalet, utför åtgärden och låter dig behålla kontrollen.",
+      "agentic": {
+        "label": "Arbetsflöden",
+        "title": "Din process, steg för steg",
+        "description": "Utforma hur varje konversation går i en visuell redigerare: vad som ska frågas, när bokning sker och när det lämnas över till en människa, med skyddsräcken i varje steg."
+      },
+      "functionCalling": {
+        "label": "Verkliga åtgärder",
+        "title": "Jobbet blir gjort, inte bara besvarat",
+        "description": "Mitt i konversationen bokar din AI-medarbetare möten, skapar uppgifter, skickar WhatsApp-meddelanden och e-post samt kopplar vidare till en människa, med godkännanden där du vill ha dem."
+      },
+      "knowledgeRag": {
+        "label": "Din kunskap",
+        "title": "Svar från din egen information",
+        "description": "Lägg till din webbplats, dokument, vanliga frågor, öppettider och policyer. Varje svar kommer från din kunskapsbas, så kunderna får dina fakta, inte gissningar."
+      },
+      "mockup": {
+        "workflow": {
+          "editorTitle": "Arbetsflödesredigerare",
+          "incomingCall": "Ny konversation",
+          "classifyIntent": "Förstå förfrågan",
+          "bookAppointment": "Boka möte",
+          "answerFaq": "Svara från kunskapen",
+          "transfer": "Lämna till en människa"
+        },
+        "functions": {
+          "presetLabel": "Inbyggda åtgärder",
+          "createTask": "createTask()",
+          "sendWhatsApp": "sendWhatsApp()",
+          "realtimeLabel": "Körs live, mitt i konversationen"
+        }
+      }
+    },
+    "modulesSection": {
+      "label": "Moduler",
+      "title": "Allt ditt företag behöver, på ett ställe",
+      "subtitle": "Aktivera de moduler du behöver. Dina AI-medarbetare arbetar i dem alla.",
+      "calling": "AI-samtal",
+      "callingDesc": "Inkommande och utgående samtal, röstkampanjer, telefonnummer och samtalshistorik.",
+      "chat": "Webbchatt",
+      "chatDesc": "En chattwidget på din webbplats som svarar besökare och fångar leads.",
+      "messaging": "WhatsApp och inkorg",
+      "messagingDesc": "Konversationer från WhatsApp, SMS, Messenger och Instagram i en delad inkorg.",
+      "emailCampaigns": "E-postkampanjer",
+      "emailCampaignsDesc": "Massutskick och flerstegssekvenser som följer upp åt dig.",
+      "prospecting": "Prospektering",
+      "prospectingDesc": "Hitta och nå nya leads från godkända datakällor.",
+      "holidayHomes": "Semesterbostäder",
+      "holidayHomesDesc": "Fastigheter, bokningar, gäster, städning och underhåll.",
+      "tasks": "Uppgifter",
+      "tasksDesc": "Gästbyten, besök och uppföljningar för personal och fältteam, med historik.",
+      "finance": "Ekonomi",
+      "financeDesc": "Offerter, godkända utgifter, fakturor och betalningar, kopplade till det de avser.",
+      "assistant": "AI-assistent",
+      "assistantDesc": "Ställ frågor och ge instruktioner i översikten, och få en daglig sammanfattning."
+    },
+    "steps": {
+      "title": "Din första AI-medarbetare i drift på tre steg",
+      "step1Title": "Anslut",
+      "step1Desc": "Koppla dina telefonnummer, WhatsApp, e-post och webbchatt, och lägg till ditt företags kunskap.",
+      "step2Title": "Ställ in",
+      "step2Desc": "Utgå från ett branschpaket eller ett tomt blad, och välj vad din AI-medarbetare får göra själv och vad som kräver ditt godkännande.",
+      "step3Title": "Gå live",
+      "step3Desc": "Konversationerna landar i en inkorg, ditt team går in när det behövs och en daglig sammanfattning visar vad som blivit gjort."
+    },
+    "omniChannel": {
+      "label": "Alla kanaler",
+      "title": "En AI-medarbetare. Alla konversationer.",
+      "subtitle": "Ställ in den en gång så svarar den i telefon, på din webbplats och i de meddelandeappar dina kunder använder, med samma kunskap och historik överallt.",
+      "employee": "AI-medarbetare",
+      "employeeDesc": "En uppsättning instruktioner, kunskap och åtgärder, delad av alla kanaler.",
+      "phone": "Telefon",
+      "phoneDesc": "Inkommande och utgående samtal på nummer du tar med eller köper, med live-överkoppling till ditt team.",
+      "webchat": "Webbchatt",
+      "webchatDesc": "En chattwidget på din webbplats som svarar besökare direkt.",
+      "whatsapp": "WhatsApp",
+      "whatsappDesc": "Tvåvägskonversationer på WhatsApp, mallar och notiser.",
+      "sms": "SMS",
+      "smsDesc": "Textmeddelanden och svar från samma AI-medarbetare.",
+      "email": "E-post",
+      "emailDesc": "Svarar på kunders e-post automatiskt eller som utkast som du kan granska.",
+      "messenger": "Messenger",
+      "messengerDesc": "Chattar från Facebook Messenger i samma delade inkorg."
+    },
+    "comparison": {
+      "label": "Varför oss",
+      "title": "Inte ännu en chatbot",
+      "subtitle": "De flesta verktyg svarar på frågor i en kanal. AI-medarbetare gör jobbet i alla.",
+      "otherSolution": "Det vanliga sättet",
+      "ourSolution": "Vår plattform",
+      "col1Title": "Separata verktyg",
+      "col1Subtitle": "Ett telefonsystem, en chattapp, ett CRM och kalkylblad",
+      "col2Title": "Enkelfunktionsbottar",
+      "col2Subtitle": "Färdiga svar i en kanal",
+      "col3Title": "AI-medarbetare",
+      "col3Subtitle": "Ett team i alla kanaler",
+      "feat1": "Naturliga samtal på 74 språk",
+      "feat2": "Samtal, chatt, WhatsApp, SMS och e-post tillsammans",
+      "feat3": "Verkliga åtgärder: bokningar, uppgifter och meddelanden",
+      "feat4": "Ditt godkännande där det räknas"
+    },
+    "ctaBlock": {
+      "title": "Sätt din första AI-medarbetare i arbete idag.",
+      "subtitle": "Kom igång gratis på några minuter, eller prata med oss om att rulla ut i hela ditt team, dina kanaler och platser.",
+      "primary": "Kom igång gratis",
+      "secondary": "Utforska moduler"
     }
   },
   "campaigns": {
@@ -4417,5 +4532,33 @@
     "buyNewNumber": "Buy a New Number",
     "useAnyway": "Use Anyway"
   },
-  "billing_period": "Billing Period"
+  "billing_period": "Billing Period",
+  "hero": {
+    "badge": "AI-MEDARBETARE FÖR DITT FÖRETAG",
+    "headline": "Anställ AI-medarbetare\nsom aldrig stämplar ut.",
+    "subheadline": "De svarar i telefon, chatt och meddelanden, driver dina kampanjer och håller bokningar, uppgifter och ekonomi igång, på 74 språk, med ditt godkännande där det räknas.",
+    "cta": "Kom igång gratis",
+    "loop": "AI-medarbetare för alla företag",
+    "ctaSecondary": "Kontakta försäljning",
+    "scroll": "Scrolla"
+  },
+  "demo": {
+    "title": "Lyssna på en AI-medarbetare i ett livesamtal"
+  },
+  "faq": {
+    "q1": "Hur snabbt kan vi komma igång?",
+    "a1": "De flesta företag kopplar upp sin första kanal och har en AI-medarbetare som svarar inom några dagar. Branschpaketen ger dig färdiga AI-medarbetare att utgå från, så du börjar aldrig med ett tomt blad.",
+    "q2": "Vilka kanaler kan en AI-medarbetare arbeta i?",
+    "a2": "Telefon, webbchatt, WhatsApp, SMS, e-post och Facebook Messenger. Instagram-meddelanden kommer till samma delade inkorg.",
+    "q3": "Kan jag styra vad AI:n gör på egen hand?",
+    "a3": "Ja. Du bestämmer vilka åtgärder den får utföra själv och vilka som kräver ditt godkännande. Åtgärder som kräver godkännande väntar tills du godkänner eller avslår dem.",
+    "q4": "Kan en människa ta över en konversation?",
+    "a4": "Ja. Samtal kan kopplas vidare live, och varje chatt-, meddelande- eller e-postkonversation kan lämnas över till ditt team i inkorgen med hela historiken.",
+    "q5": "Vilka språk stöds?",
+    "a5": "AI-medarbetare talar 74 språk och översikten finns på 11. Röstkvaliteten för varje språk beror på vilken röst du väljer.",
+    "q6": "Hur faktureras användningen?",
+    "a6": "Per plan, där användning som samtalsminuter, meddelanden och AI-svar dras från dina krediter. Se Priser för aktuella planer.",
+    "q7": "Vilka företag passar det för?",
+    "a7": "Alla företag som pratar med kunder. Färdiga paket täcker fastigheter, semesterbostäder, kliniker och bygg, och ett allmänt paket täcker alla andra."
+  }
 }

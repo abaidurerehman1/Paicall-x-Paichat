@@ -55,7 +55,7 @@ export function CTASection() {
             </Link>
           </Button>
           <Button variant="hero-outline" size="xl" className="w-full min-w-[180px] rounded-full sm:w-auto sm:min-w-[200px]" asChild>
-            <Link href="/#omnichannel">{t("landing.ctaBlock.secondary")}</Link>
+            <Link href="/#modules">{t("landing.ctaBlock.secondary")}</Link>
           </Button>
         </div>
       </div>

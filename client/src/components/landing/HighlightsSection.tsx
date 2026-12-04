@@ -6,7 +6,8 @@ import {
   Database,
   Phone,
   Calendar,
-  CreditCard,
+  ListChecks,
+  MessageCircle,
   ArrowRight,
   Search,
   RefreshCw,
@@ -75,8 +76,8 @@ function FunctionCallingMockup() {
   const functions = useMemo(
     () => [
       { icon: Calendar, nameKey: "bookAppointment", status: "active" as const },
-      { icon: CreditCard, nameKey: "processPayment", status: "ready" as const },
-      { icon: Database, nameKey: "updateCrm", status: "ready" as const },
+      { icon: ListChecks, nameKey: "createTask", status: "ready" as const },
+      { icon: MessageCircle, nameKey: "sendWhatsApp", status: "ready" as const },
       { icon: Phone, nameKey: "transferCall", status: "standby" as const },
     ],
     []
