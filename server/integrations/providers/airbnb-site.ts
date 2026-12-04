@@ -3,8 +3,8 @@
  * one, and how to open a page and keep the data it loads. When Airbnb changes its site, the fix belongs here (pages and
  * checks) or in ./airbnb-data.ts (the data itself).
  */
-import type { Page, Response } from "playwright-core";
-import { hostAllowed } from "../browser/chrome";
+import type { Page, Request, Response } from "playwright-core";
+import { hostAllowed, isNetworkFailure } from "../browser/chrome";
 
 /**
  * AIRBNB_BASE_URL (never in production) points everything at a fake Airbnb site for the e2e suite
@@ -127,30 +127,46 @@ export function airbnbPageState(url: string, evidence: AirbnbPageEvidence = {}):
   return evidence.signInForm === true ? "signed_out" : "error";
 }
 
+/**
+ * How long the account page may take to draw itself after it loaded. Airbnb's pages are built by their scripts after
+ * the document arrives: through a proxy on a busy server that took over 10 seconds, and the check read an empty page.
+ */
+const CHECK_DRAW_TIMEOUT_MS = 30_000;
+const CHECK_LOOK_EVERY_MS = 250;
+
 /** Opens the signed-in-only page and classifies the final page, including navigation and check failures. */
 export async function checkAirbnbSession(page: Page): Promise<AirbnbPageState> {
   let response: Response | null = null;
   try {
-    response = await page.goto(AIRBNB.signedInCheckUrl, { waitUntil: "domcontentloaded", timeout: 30_000 });
+    response = await gotoWithRetry(page, AIRBNB.signedInCheckUrl, 30_000);
   } catch (e) {
     const reason = e instanceof Error ? e.message : String(e);
     throw new AirbnbSessionCheckError(`Could not open Airbnb's account check: ${reason}`);
   }
-  await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {}); // Airbnb may redirect after loading
+  await waitForCheckAnswer(page);
   let pageText = "";
   try { pageText = (await page.locator("body").innerText({ timeout: 5_000 })) ?? ""; } catch { /* page may have navigated again */ }
-  let signedInMarker = false;
-  try {
-    signedInMarker = await page.locator(AIRBNB.signedInSelector).first().isVisible({ timeout: 5_000 });
-  } catch {
-    // A page that changed while being inspected has not positively proved it is the account page.
-  }
-  const signInForm = signedInMarker
-    ? false
-    : await page.locator(AIRBNB.signInFormSelector).first().isVisible({ timeout: 5_000 }).catch(() => false);
+  // isVisible() looks once, without waiting: the wait is above.
+  const signedInMarker = await page.locator(AIRBNB.signedInSelector).first().isVisible().catch(() => false);
+  const signInForm = signedInMarker ? false : await page.locator(AIRBNB.signInFormSelector).first().isVisible().catch(() => false);
   const state = airbnbPageState(page.url(), { status: response?.status() ?? null, signedInMarker, signInForm, pageText });
   if (state === "error") await logInconclusiveCheck(page, response);
   return state;
+}
+
+/**
+ * Waits until the page answers the check: it shows the account page or a sign-in form, or its address is a sign-in or
+ * "confirm it's you" page (Airbnb's sign-in page asks for a phone or email first, no password box yet). A page that
+ * does neither in time (an error page, one still drawing) is classified as it stands.
+ */
+async function waitForCheckAnswer(page: Page) {
+  const answer = page.locator(`${AIRBNB.signedInSelector}, ${AIRBNB.signInFormSelector}`).first();
+  for (let look = 0; look < CHECK_DRAW_TIMEOUT_MS / CHECK_LOOK_EVERY_MS && !page.isClosed(); look++) {
+    const byAddress = airbnbPageState(page.url());
+    if (byAddress === "signed_out" || byAddress === "verification") return;
+    if (await answer.isVisible().catch(() => false)) return;
+    await page.waitForTimeout(CHECK_LOOK_EVERY_MS);
+  }
 }
 
 /** Airbnb may have changed its markup: logs what the page showed (headings, test ids, no page text). */
@@ -167,26 +183,115 @@ async function logInconclusiveCheck(page: Page, response: Response | null) {
 
 // ── Reading pages ────────────────────────────────────────────────────────────────────
 
-/** Opens an Airbnb page and waits for it to load its data (Airbnb keeps some requests open, so not forever). */
+/** Tries of one page before the sync gives up on it, and the pauses between them. */
+const NAVIGATION_RETRY_PAUSES_MS = [2_000, 5_000];
+
+/**
+ * page.goto, tried again when the network failed (a proxy that dropped or stalled, Chrome's "network changed"): a page
+ * that loads on its second try is an ordinary moment on a shared proxy, not a failed sync. Any other failure, and a
+ * page that has been closed (the run was stopped), is thrown at once.
+ */
+export async function gotoWithRetry(page: Page, url: string, timeout: number): Promise<Response | null> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await page.goto(url, { waitUntil: "domcontentloaded", timeout });
+    } catch (e) {
+      if (attempt >= NAVIGATION_RETRY_PAUSES_MS.length || page.isClosed() || !isNetworkFailure(e)) throw e;
+      await page.waitForTimeout(NAVIGATION_RETRY_PAUSES_MS[attempt]);
+    }
+  }
+}
+
+/** A request to Airbnb's own data API (the JSON its pages load: messages, listings, reservations). */
+function isAirbnbData(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return hostAllowed(u.hostname, AIRBNB.hosts) && u.pathname.startsWith("/api/");
+  } catch {
+    return false;
+  }
+}
+
+const DATA_LOOK_EVERY_MS = 250;
+
+/**
+ * Runs `action` (opening a page, asking for more of a list) and then waits until the page has its data: no request to
+ * Airbnb's data API still open and none started or answered for quietMs, or maxMs at most. Requests are followed from
+ * before the action, so one it started is waited for too. The browser's own "network idle" never comes on Airbnb (it
+ * keeps live connections open, so every wait ran to its full timeout); its data requests do settle once the page has
+ * what it shows.
+ */
+export async function withDataSettled<T>(page: Page, action: () => Promise<T>, { quietMs = 2_500, maxMs = 20_000 } = {}): Promise<T> {
+  const open = new Set<Request>();
+  let lastActivity = Date.now();
+  const started = (r: Request) => { if (isAirbnbData(r.url())) { open.add(r); lastActivity = Date.now(); } };
+  const ended = (r: Request) => { if (open.delete(r)) lastActivity = Date.now(); };
+  page.on("request", started);
+  page.on("requestfinished", ended);
+  page.on("requestfailed", ended);
+  try {
+    const result = await action();
+    lastActivity = Math.max(lastActivity, Date.now());
+    const deadline = Date.now() + maxMs;
+    for (let look = 0; look <= maxMs / DATA_LOOK_EVERY_MS && !page.isClosed(); look++) {
+      const now = Date.now();
+      if (now >= deadline || (open.size === 0 && now - lastActivity >= quietMs)) break;
+      await page.waitForTimeout(Math.min(DATA_LOOK_EVERY_MS, deadline - now));
+    }
+    return result;
+  } finally {
+    page.off("request", started);
+    page.off("requestfinished", ended);
+    page.off("requestfailed", ended);
+  }
+}
+
+/**
+ * The address of an Airbnb page on the site the session is already on: Airbnb sends each visitor to their country's
+ * site (airbnb.ae through a UAE address), so asking that site directly saves a redirect on every page.
+ */
+function airbnbUrl(page: Page, path: string): string {
+  try {
+    const u = new URL(page.url());
+    if (u.hostname === new URL(AIRBNB.base).hostname || AIRBNB.hosts.some((h) => u.hostname === `www.${h}`)) return `${u.origin}${path}`;
+  } catch { /* a blank or unparsable page: the default site */ }
+  return `${AIRBNB.base}${path}`;
+}
+
+/** Opens an Airbnb page and waits until it has loaded its data. */
 export async function openAndSettle(page: Page, path: string) {
-  await page.goto(`${AIRBNB.base}${path}`, { waitUntil: "domcontentloaded", timeout: 45_000 });
-  await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
-  await page.waitForTimeout(1_000);
+  await withDataSettled(page, () => gotoWithRetry(page, airbnbUrl(page, path), 45_000));
+}
+
+/**
+ * How long one data answer may take to arrive in full. Without a limit, one answer that stalls halfway (a proxy that
+ * stops sending) would keep the sync waiting for ever; past it, that answer is left out and the rest is read.
+ */
+const DATA_BODY_TIMEOUT_MS = 15_000;
+
+/** The promise's value, or `fallback` once ms have passed without one (or if it fails). */
+async function within<T, F>(promise: Promise<T>, ms: number, fallback: F): Promise<T | F> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<F>((resolve) => { timer = setTimeout(() => resolve(fallback), ms); });
+  try {
+    return await Promise.race([promise.catch(() => fallback), late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
  * Runs `work` and returns the JSON Airbnb's page loaded from its own data API meanwhile. `work` gets that list as it
  * grows, for reading in steps (each step sees what has arrived so far).
  */
-export async function collectData(page: Page, work: (soFar: unknown[]) => Promise<void>): Promise<unknown[]> {
+export async function collectData(page: Page, work: (soFar: unknown[]) => Promise<void>, bodyTimeoutMs = DATA_BODY_TIMEOUT_MS): Promise<unknown[]> {
   const bodies: unknown[] = [];
   const pending: Promise<void>[] = [];
+  const missing = Symbol("missing");
   const onResponse = (r: Response) => {
-    let u: URL;
-    try { u = new URL(r.url()); } catch { return; }
-    if (!hostAllowed(u.hostname, AIRBNB.hosts) || !u.pathname.startsWith("/api/")) return;
+    if (!isAirbnbData(r.url())) return;
     if (!(r.headers()["content-type"] ?? "").includes("json")) return;
-    pending.push(r.json().then((b) => { bodies.push(b); }, () => {}));
+    pending.push(within(r.json(), bodyTimeoutMs, missing).then((b) => { if (b !== missing) bodies.push(b); }));
   };
   page.on("response", onResponse);
   try {
@@ -204,10 +309,10 @@ export async function collectData(page: Page, work: (soFar: unknown[]) => Promis
  */
 export async function loadMore(page: Page) {
   const button = page.getByRole("button", { name: /^(show|load) more/i }).first();
-  if (await button.isVisible({ timeout: 500 }).catch(() => false)) await button.click().catch(() => {});
-  else await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)).catch(() => {});
-  await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
-  await page.waitForTimeout(500);
+  await withDataSettled(page, async () => {
+    if (await button.isVisible().catch(() => false)) await button.click().catch(() => {});
+    else await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)).catch(() => {});
+  }, { quietMs: 1_500, maxMs: 8_000 });
 }
 
 /** Opens a page and returns its data, or nothing when Airbnb sent us elsewhere (a page this account can't use). */

@@ -102,6 +102,13 @@ export interface SyncResult {
 /** Thrown by adapters when the connection itself is broken (revoked access, missing scope). */
 export class ConnectionBrokenError extends Error {}
 
+/**
+ * The provider or the network couldn't be reached, or was too slow: a page that didn't load, a dropped connection, a
+ * run past its time limit. It says nothing about the connection itself, so it's retried with the usual backoff and
+ * never marks the connection broken, however often it happens; the owner sees the reason on the Integrations page.
+ */
+export class TemporarySyncError extends Error {}
+
 /** Thrown by CredentialsAuth.exchange when the provider refuses the account id / key. */
 export class CredentialsRejectedError extends Error {}
 
