@@ -22,7 +22,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { errText } from "@/components/calling/api";
 import { ReservationTable } from "@/components/holiday-homes/ReservationTable";
-import { CHANNEL, HH, RES_STATUS, SOURCE, addDays, day, money, todayLocal, type Property, type Reservation } from "@/components/holiday-homes/shared";
+import { CHANNEL, channelOptions, HH, RES_STATUS, SOURCE, addDays, day, money, todayLocal, type Property, type Reservation } from "@/components/holiday-homes/shared";
 import { EntityTasks } from "@/components/tasks/TaskParts";
 import { isIntegrationShown } from "@/lib/hidden-integrations";
 
@@ -179,7 +179,7 @@ function ReservationDialog({ open, properties, onClose }: { open: Reservation | 
               <Label>Channel</Label>
               <Select value={d.channel} onValueChange={(v) => set("channel", v)} disabled={!editable}>
                 <SelectTrigger data-testid="select-reservation-channel"><SelectValue /></SelectTrigger>
-                <SelectContent>{Object.entries(CHANNEL).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
+                <SelectContent>{channelOptions(d.channel).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
               </Select>
             </div>
             {d.kind === "booking" && (
@@ -290,7 +290,7 @@ export default function ReservationsPage() {
               <Button variant="outline" size="icon" aria-label="Later" onClick={() => setStart(addDays(start, 7))}><ChevronRight className="h-4 w-4" /></Button>
               <span className="text-sm text-muted-foreground">{day(start)} – {day(addDays(start, DAYS - 1))}</span>
               <div className="ml-auto hidden sm:flex flex-wrap gap-2 text-xs">
-                {Object.entries(CHANNEL).map(([k, l]) => <span key={k} className="inline-flex items-center gap-1"><span className={`h-2.5 w-2.5 rounded-sm ${CHANNEL_COLOR[k]}`} />{l}</span>)}
+                {channelOptions().map(([k, l]) => <span key={k} className="inline-flex items-center gap-1"><span className={`h-2.5 w-2.5 rounded-sm ${CHANNEL_COLOR[k]}`} />{l}</span>)}
                 <span className="inline-flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-muted-foreground/30" />Blocked</span>
               </div>
             </div>

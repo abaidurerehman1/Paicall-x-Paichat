@@ -214,7 +214,7 @@ function GuestAiTab() {
       <div>
         <h2 className="font-semibold">AI replies to booking guests</h2>
         <p className="text-sm text-muted-foreground">
-          Messages from Airbnb, Booking.com and Vrbo guests arrive in the Inbox through your PMS{isIntegrationShown("hostaway") ? " (Hostaway)" : ""}. The AI answers from the chatbot's
+          Messages from Airbnb guests arrive in the Inbox through your PMS{isIntegrationShown("hostaway") ? " (Hostaway)" : ""}. The AI answers from the chatbot's
           knowledge plus the booking and the property's details. Handover rules apply, and staff can take over at any time.
         </p>
       </div>
