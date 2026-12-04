@@ -1,6 +1,7 @@
 import { QueryClient, QueryFunction } from "@tanstack/react-query";
 import { AuthStorage } from "./auth-storage";
 import { takePrefetched } from "./boot-prefetch";
+import { handleUnauthorized, isSignedIn } from "./session-expired";
 
 let isRefreshing = false;
 let refreshPromise: Promise<boolean> | null = null;
@@ -35,8 +36,8 @@ async function refreshAccessToken(): Promise<boolean> {
       AuthStorage.updateLastActivity();
       return true;
     } catch (error) {
+      // Network failure: the login may be fine, so it is kept and the next request refreshes again.
       console.error("[QueryClient] Token refresh failed:", error);
-      AuthStorage.clearAuth();
       return false;
     } finally {
       isRefreshing = false;
@@ -142,6 +143,7 @@ export async function apiRequest(
   data?: unknown | undefined,
   options?: { signal?: AbortSignal },
 ): Promise<Response> {
+  const wasSignedIn = isSignedIn();
   await ensureValidToken();
 
   const headers: Record<string, string> = {};
@@ -181,6 +183,7 @@ export async function apiRequest(
     }
   }
 
+  if (res.status === 401) await handleUnauthorized(url, wasSignedIn);
   await throwIfResNotOk(res);
   return res;
 }
@@ -191,6 +194,7 @@ export const getQueryFn: <T>(options: {
 }) => QueryFunction<T> =
   ({ on401: unauthorizedBehavior }) =>
   async ({ queryKey }) => {
+    const wasSignedIn = isSignedIn();
     await ensureValidToken();
     
     const headers: Record<string, string> = {};
@@ -222,6 +226,7 @@ export const getQueryFn: <T>(options: {
       }
     }
 
+    if (res.status === 401) await handleUnauthorized(url, wasSignedIn);
     if (unauthorizedBehavior === "returnNull" && res.status === 401) {
       return null;
     }

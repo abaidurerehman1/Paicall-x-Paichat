@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
+import { useSessionExpiredNotice } from "@/hooks/use-session-expired-notice";
 import { useBranding } from "@/components/BrandingProvider";
 import { AuthStorage } from "@/lib/auth-storage";
 import { AILoadingAnimation } from "@/components/landing/AILoadingAnimation";
@@ -83,6 +84,7 @@ export default function LoginPage() {
   const [registerOtpCode, setRegisterOtpCode] = useState<string>("");
   const [canResendOtp, setCanResendOtp] = useState(false);
   const { toast } = useToast();
+  useSessionExpiredNotice();
   const { branding } = useBranding();
 
   useEffect(() => {

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { useToast } from "@/hooks/use-toast";
+import { useSessionExpiredNotice } from "@/hooks/use-session-expired-notice";
 import { useBranding } from "@/components/BrandingProvider";
 import { Eye, EyeOff, Shield, ArrowLeft, Loader2, Lock } from "lucide-react";
 import { Link } from "wouter";
@@ -33,6 +34,7 @@ export default function AdminTeamLogin() {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
+  useSessionExpiredNotice();
   const { branding, currentLogo } = useBranding();
 
   const form = useForm<LoginFormData>({
