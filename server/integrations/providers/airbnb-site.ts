@@ -5,6 +5,7 @@
  */
 import type { Page, Request, Response } from "playwright-core";
 import { hostAllowed, isNetworkFailure } from "../browser/chrome";
+import { TemporarySyncError } from "../types";
 
 /**
  * AIRBNB_BASE_URL (never in production) points everything at a fake Airbnb site for the e2e suite
@@ -134,8 +135,29 @@ export function airbnbPageState(url: string, evidence: AirbnbPageEvidence = {}):
 const CHECK_DRAW_TIMEOUT_MS = 30_000;
 const CHECK_LOOK_EVERY_MS = 250;
 
-/** Opens the signed-in-only page and classifies the final page, including navigation and check failures. */
+/** The account page didn't load, even after a reload: the network or the proxy, retried, never a broken connection. */
+export const AIRBNB_PAGE_NOT_LOADED =
+  "Airbnb's account page did not load (a blank page or a dropped connection), also after a reload. The network or the proxy is slow right now; it will be retried.";
+
+/**
+ * Opens the signed-in-only page and classifies the final page, including navigation and check failures. A page that
+ * didn't load at all (blank, or Chrome's own error page) is opened once more; still not loaded, it is a
+ * TemporarySyncError. A page that loaded without the account marker stays "error": that one may be Airbnb's change.
+ */
 export async function checkAirbnbSession(page: Page): Promise<AirbnbPageState> {
+  for (let attempt = 1; ; attempt++) {
+    const check = await openCheckPage(page);
+    if (check.state !== "error") return check.state;
+    await logInconclusiveCheck(page, check.response, check.loaded);
+    if (check.loaded) return "error";
+    if (attempt >= 2 || page.isClosed()) throw new TemporarySyncError(AIRBNB_PAGE_NOT_LOADED);
+  }
+}
+
+type CheckPage = { state: AirbnbPageState; response: Response | null; loaded: boolean };
+
+/** One try of the check: open the account page, wait for its answer, classify it. */
+async function openCheckPage(page: Page): Promise<CheckPage> {
   let response: Response | null = null;
   try {
     response = await gotoWithRetry(page, AIRBNB.signedInCheckUrl, 30_000);
@@ -150,8 +172,16 @@ export async function checkAirbnbSession(page: Page): Promise<AirbnbPageState> {
   const signedInMarker = await page.locator(AIRBNB.signedInSelector).first().isVisible().catch(() => false);
   const signInForm = signedInMarker ? false : await page.locator(AIRBNB.signInFormSelector).first().isVisible().catch(() => false);
   const state = airbnbPageState(page.url(), { status: response?.status() ?? null, signedInMarker, signInForm, pageText });
-  if (state === "error") await logInconclusiveCheck(page, response);
-  return state;
+  return { state, response, loaded: pageLoaded(page.url(), pageText) };
+}
+
+/**
+ * Whether a page loaded at all: not Chrome's own error page ("This site can't be reached", "Your connection was
+ * interrupted") and showing some text. Airbnb draws its pages with scripts; when one of them doesn't arrive through
+ * the proxy, the page stays an empty shell (seen on live: no headings, only Airbnb's "linaria-injector" style tag).
+ */
+export function pageLoaded(url: string, pageText: string): boolean {
+  return !url.startsWith("chrome-error:") && pageText.trim() !== "";
 }
 
 /**
@@ -170,7 +200,7 @@ async function waitForCheckAnswer(page: Page) {
 }
 
 /** Airbnb may have changed its markup: logs what the page showed (headings, test ids, no page text). */
-async function logInconclusiveCheck(page: Page, response: Response | null) {
+async function logInconclusiveCheck(page: Page, response: Response | null, loaded: boolean) {
   let seen: Record<string, unknown> | null = null;
   try {
     seen = await page.evaluate(() => ({
@@ -178,7 +208,7 @@ async function logInconclusiveCheck(page: Page, response: Response | null) {
       testIds: [...new Set([...document.querySelectorAll("[data-testid]")].map((e) => e.getAttribute("data-testid")))].slice(0, 25),
     }));
   } catch { /* diagnostics only */ }
-  console.warn("[Airbnb] signed-in check inconclusive", JSON.stringify({ url: page.url().split("?")[0], status: response?.status() ?? null, ...seen }));
+  console.warn("[Airbnb] signed-in check inconclusive", JSON.stringify({ url: page.url().split("?")[0], status: response?.status() ?? null, loaded, ...seen }));
 }
 
 // ── Reading pages ────────────────────────────────────────────────────────────────────
