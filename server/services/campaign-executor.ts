@@ -8,7 +8,7 @@ import { db } from "../db";
 import { campaigns, contacts, calls, agents, phoneNumbers, plivoPhoneNumbers, sipPhoneNumbers, flowExecutions, flows } from "../../shared/schema";
 import type { Campaign, Contact } from "../../shared/schema";
 import { nanoid } from "nanoid";
-import { eq, and, inArray, sql } from "drizzle-orm";
+import { eq, and, inArray, isNotNull, sql } from "drizzle-orm";
 import { CampaignScheduler } from "./campaign-scheduler";
 import { webhookDeliveryService } from "./webhook-delivery";
 import { emailService } from "./email-service";
@@ -24,6 +24,20 @@ import { TwilioOpenAIBatchCallingService } from "../engines/twilio-openai/servic
 import { batchInsertCalls, batchInsertFlowExecutions, FlowExecutionInsert } from "../utils/batch-utils";
 import { engineCallsForCampaign, isNonElevenLabsBatchJob } from "../calling/engine-campaign-calls";
 import { substituteContactVariables, enrichDynamicDataWithContactInfo } from "../utils/contact-variable-substitution";
+
+/**
+ * What a campaign becomes once ElevenLabs reports its batch finished (null: the batch is still going).
+ *
+ * A batch holds only what the campaign may dial at that moment (calls at once, hourly / daily caps, retry gap,
+ * calling hours: capBatch / screenForBatch). Contacts left waiting go into the next batch
+ * (CampaignScheduler.dispatchDeferredContacts), so a completed batch with contacts waiting does not finish the
+ * campaign. ElevenLabs also reports a batch "completed" as soon as its calls are placed, before they end.
+ */
+export function campaignStatusAfterBatch(batchStatus: string, waitingContacts: number): "completed" | "failed" | "cancelled" | "running" | null {
+  if (batchStatus === "completed") return waitingContacts > 0 ? "running" : "completed";
+  if (batchStatus === "failed" || batchStatus === "cancelled") return batchStatus;
+  return null;
+}
 
 // Kept importable from here (tests, callers); defined beside the engine-call helpers.
 export { isNonElevenLabsBatchJob };
@@ -1117,6 +1131,15 @@ export class CampaignExecutor {
     }
   }
 
+  /** Contacts postponed to a later batch (pacing, retry gap, calling hours); same rule as the scheduler's completion check. */
+  private async waitingContactCount(campaignId: string): Promise<number> {
+    const [row] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(contacts)
+      .where(and(eq(contacts.campaignId, campaignId), eq(contacts.status, "pending"), isNotNull(contacts.nextCallAt)));
+    return Number(row?.n ?? 0);
+  }
+
   /**
    * Get batch job status for a campaign
    */
@@ -1231,8 +1254,20 @@ export class CampaignExecutor {
       })
       .where(eq(campaigns.id, campaignId));
 
+    // Contacts still waiting for a later batch keep the campaign running (see campaignStatusAfterBatch).
+    const waitingContacts = batchJob.status === "completed" ? await this.waitingContactCount(campaignId) : 0;
+    const nextStatus = campaignStatusAfterBatch(batchJob.status, waitingContacts);
+    if (nextStatus === "running") {
+      await db
+        .update(campaigns)
+        .set({ batchJobStatus: "waiting_for_next_batch", completedAt: null })
+        .where(eq(campaigns.id, campaignId));
+      console.log(`[Campaign Executor] Batch ${batchJob.id} finished; ${waitingContacts} contact(s) of campaign ${campaignId} wait for the next batch`);
+      return batchJob;
+    }
+
     // If batch is completed or failed, update campaign status
-    if (batchJob.status === "completed" || batchJob.status === "failed" || batchJob.status === "cancelled") {
+    if (nextStatus) {
       // Recalculate stats from actual database records for accuracy
       const campaignCalls = await db.select().from(calls).where(eq(calls.campaignId, campaignId));
       
@@ -1248,7 +1283,7 @@ export class CampaignExecutor {
       await db
         .update(campaigns)
         .set({ 
-          status: batchJob.status === "completed" ? "completed" : batchJob.status,
+          status: nextStatus,
           completedAt: new Date(),
           completedCalls: completedCallsCount,
           successfulCalls: successfulCallsCount,
