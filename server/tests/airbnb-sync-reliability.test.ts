@@ -6,7 +6,7 @@ vi.mock("../db", () => ({ db: {}, pool: { query: vi.fn(async () => ({ rows: [] }
 
 import { isNetworkFailure } from "../integrations/browser/chrome";
 import { asTemporaryWhenNetwork } from "../integrations/browser/session";
-import { checkAirbnbSession, collectData, gotoWithRetry, withDataSettled } from "../integrations/providers/airbnb-site";
+import { AIRBNB_PAGE_NOT_LOADED, checkAirbnbSession, collectData, gotoWithRetry, pageLoaded, withDataSettled } from "../integrations/providers/airbnb-site";
 import { failureBreaksConnection } from "../integrations/service";
 import { SyncTimeoutError } from "../integrations/time-limit";
 import { ConnectionBrokenError, TemporarySyncError } from "../integrations/types";
@@ -227,5 +227,58 @@ describe("the signed-in check waits for the page to draw", () => {
     const { page, raw } = drawingPage("https://www.airbnb.ae/login", Infinity);
     await expect(checkAirbnbSession(page)).resolves.toBe("signed_out");
     expect(raw.waitForTimeout).not.toHaveBeenCalled();
+  });
+});
+
+describe("an account page that didn't load", () => {
+  /** Each open of the account page shows the next of `opens`: its address, text and whether the marker is there. */
+  const pageShowing = (opens: { url?: string; text: string; marker?: boolean }[]) => {
+    let current = -1;
+    const now = () => opens[Math.min(current, opens.length - 1)];
+    const goto = vi.fn(async () => { current++; return { status: () => 200 }; });
+    const page = {
+      url: () => now().url ?? "https://www.airbnb.ae/account-settings",
+      goto,
+      isClosed: () => false,
+      waitForTimeout: vi.fn(async () => {}),
+      evaluate: vi.fn(async () => ({ h1: [], testIds: [] })),
+      locator: vi.fn((selector: string) => ({
+        innerText: vi.fn(async () => now().text),
+        first: () => ({ isVisible: vi.fn(async () => selector !== "body" && !!now().marker && !selector.includes("password")) }),
+      })),
+    } as unknown as Page;
+    return { page, goto };
+  };
+  const quiet = () => vi.spyOn(console, "warn").mockImplementation(() => {});
+
+  it("is a page with no text, or Chrome's own error page", () => {
+    expect(pageLoaded("https://www.airbnb.ae/account-settings", "")).toBe(false);
+    expect(pageLoaded("https://www.airbnb.ae/account-settings", "  \n ")).toBe(false);
+    expect(pageLoaded("chrome-error://chromewebdata/", "Your connection was interrupted")).toBe(false);
+    expect(pageLoaded("https://www.airbnb.ae/account-settings", "Account settings")).toBe(true);
+  });
+
+  it("is opened once more, and counts when it loads then", async () => {
+    quiet();
+    const { page, goto } = pageShowing([{ text: "" }, { text: "Account settings", marker: true }]);
+    await expect(checkAirbnbSession(page)).resolves.toBe("signed_in");
+    expect(goto).toHaveBeenCalledTimes(2);
+  });
+
+  it("still not loaded after that, is a temporary failure (retried, never breaks the connection)", async () => {
+    quiet();
+    const { page, goto } = pageShowing([{ text: "" }, { url: "chrome-error://chromewebdata/", text: "Your connection was interrupted" }]);
+    const check = checkAirbnbSession(page);
+    await expect(check).rejects.toBeInstanceOf(TemporarySyncError);
+    await expect(check).rejects.toThrow(AIRBNB_PAGE_NOT_LOADED);
+    expect(goto).toHaveBeenCalledTimes(2);
+    expect(failureBreaksConnection(new TemporarySyncError(AIRBNB_PAGE_NOT_LOADED), 99)).toBe(false);
+  });
+
+  it("is told apart from a page that loaded without the account marker (maybe Airbnb's change): no reload, a check error", async () => {
+    quiet();
+    const { page, goto } = pageShowing([{ text: "Something new from Airbnb" }]);
+    await expect(checkAirbnbSession(page)).resolves.toBe("error");
+    expect(goto).toHaveBeenCalledTimes(1);
   });
 });

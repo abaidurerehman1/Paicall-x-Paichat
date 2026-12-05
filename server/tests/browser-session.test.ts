@@ -170,7 +170,7 @@ describe("Airbnb session check failures", () => {
     isClosed: () => false,
     waitForTimeout: vi.fn(async () => {}),
     locator: vi.fn(() => ({
-      innerText: vi.fn(async () => o.text ?? ""),
+      innerText: vi.fn(async () => o.text ?? "Airbnb"), // a page that loaded shows some text
       first: () => ({ isVisible: vi.fn(async () => o.marker ?? false), waitFor: vi.fn(async () => {}) }),
     })),
   }) as unknown as Page;
