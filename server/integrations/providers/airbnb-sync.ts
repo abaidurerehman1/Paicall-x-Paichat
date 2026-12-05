@@ -83,6 +83,9 @@ export async function runAirbnbSync(ctx: ProviderContext, page: Page, mode: "ful
 
   const conversations = await syncConversations(ctx, page, inbox, { bookings, properties }, { since, answer: !first });
   const changed = conversations.stored > 0 || bookings.changed || properties.changed;
+  // A run that finds nothing new isn't logged for the owner (quiet): this line in the server log still says what it saw.
+  console.info(`[Airbnb] sync ${ctx.connectionId}: ${inbox.kind ?? "no"} inbox, ${inbox.data.threads.length} conversation(s), ` +
+    `${conversations.threads} with messages since ${since.toISOString()}, ${conversations.stored} new message(s) stored`);
   return {
     cursor: {
       messagesSince: startedAt.toISOString(),
