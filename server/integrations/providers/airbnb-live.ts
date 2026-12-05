@@ -20,7 +20,7 @@
 import type { BrowserContext, Page, Response } from "playwright-core";
 import { pool } from "../../db";
 import { browserAvailable, hostAllowed, openSessionContext } from "../browser/chrome";
-import { AIRBNB, airbnbProxyId, openAndSettle, sessionUsableHere } from "./airbnb-site";
+import { AIRBNB, airbnbProxyId, openAndSettle, readEmbeddedData, sessionUsableHere } from "./airbnb-site";
 import { proxyProblem, type ProxyConfig } from "../browser/proxy";
 import { proxyForConnection } from "../browser/proxy-pool";
 import { parseAirbnbData } from "./airbnb-data";
@@ -80,7 +80,11 @@ class InboxWatcher {
   /** Opens (or reopens) the inbox. false when Airbnb sent the page elsewhere: the watcher has stopped. */
   private async load(): Promise<boolean> {
     await openAndSettle(this.page!, this.path);
-    if (new URL(this.page!.url()).pathname.startsWith(this.path)) return true;
+    if (new URL(this.page!.url()).pathname.startsWith(this.path)) {
+      // The conversations may be built into the page instead of loaded from Airbnb's API (airbnb-site.ts).
+      for (const body of await readEmbeddedData(this.page!)) this.observe(body);
+      return true;
+    }
     // Signed out, a check to complete, or a quota page: the sync's session check tells the owner what it is.
     await this.stop();
     await requestSync(this.connectionId);

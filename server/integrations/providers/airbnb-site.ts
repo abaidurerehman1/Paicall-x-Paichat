@@ -347,7 +347,27 @@ export async function loadMore(page: Page) {
 
 /** Opens a page and returns its data, or nothing when Airbnb sent us elsewhere (a page this account can't use). */
 export async function readPage(page: Page, path: string): Promise<{ reached: boolean; bodies: unknown[] }> {
-  const bodies = await collectData(page, () => openAndSettle(page, path));
+  const loaded = await collectData(page, () => openAndSettle(page, path));
   const reached = new URL(page.url()).pathname.startsWith(path);
-  return { reached, bodies: reached ? bodies : [] };
+  if (!reached) return { reached, bodies: [] };
+  return { reached, bodies: [...loaded, ...(await readEmbeddedData(page))] };
+}
+
+/** Airbnb's own blocks of page data: <script id="data-deferred-state-0" type="application/json">. */
+const EMBEDDED_DATA_SELECTOR = 'script[id^="data-deferred-state"][type="application/json"]';
+
+/**
+ * The data Airbnb built into the page itself. Airbnb often sends a page with its data already inside (its
+ * "niobeClientData": the same answers its data API gives, keyed by query) and then never asks the API for them, so
+ * reading only the API's answers can see an inbox with no conversations at all. A block that isn't JSON is skipped.
+ */
+export async function readEmbeddedData(page: Page): Promise<unknown[]> {
+  const blocks = await page.locator(EMBEDDED_DATA_SELECTOR).allTextContents().catch(() => [] as string[]);
+  return blocks.flatMap((text) => {
+    try {
+      return [JSON.parse(text) as unknown];
+    } catch {
+      return [];
+    }
+  });
 }
