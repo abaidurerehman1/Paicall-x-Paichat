@@ -15,7 +15,7 @@
 import { db } from "../../../db";
 import { isUsableNumberStatus } from "../../../calling/number-status";
 import { finishEngineFlowRun, startEngineFlowRun } from "../../../calling/engine-campaign-calls";
-import { dialableContacts, gateQueuedContact, nextDeferredAt, queueContext, type QueueContext } from "../../../calling/campaign-queue";
+import { dialableContacts, gateQueuedContact, hasDialSlot, nextDeferredAt, queueContext, type QueueContext } from "../../../calling/campaign-queue";
 import { campaigns, contacts, plivoCalls, agents, plivoPhoneNumbers, users, flows } from "@shared/schema";
 import { eq, and, inArray, sql, ne } from "drizzle-orm";
 import { PlivoCallService } from "./plivo-call.service";
@@ -430,7 +430,7 @@ export class PlivoBatchCallingService {
 
       while (
         this.callQueue.length > 0 &&
-        this.activeCalls.size < this.config!.maxConcurrentCalls
+        hasDialSlot(this.activeCalls.size, this.initiating, this.config!.maxConcurrentCalls)
       ) {
         // Check pause/cancel before each call initiation
         if (this.isPaused || this.isCancelled || this.isCapacityFailed) {

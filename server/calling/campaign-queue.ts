@@ -38,6 +38,15 @@ export async function nextDeferredAt(campaignId: string): Promise<Date | null> {
   return row?.at ? new Date(row.at) : null;
 }
 
+/**
+ * Calls at once: whether a run may start another dial. Dials still being placed count too: a call only becomes
+ * "active" once the provider has accepted it, and the dial runs in the background, so counting active calls alone
+ * let a run with a limit of 1 dial every contact within a second.
+ */
+export function hasDialSlot(active: number, placing: number, maxConcurrent: number): boolean {
+  return active + placing < Math.max(1, maxConcurrent || 1);
+}
+
 export type QueueContact = { id: string; phone: string; globalContactId?: string | null };
 export type QueueContext = { userId: string; campaignId: string; schedule: CampaignSchedule };
 
