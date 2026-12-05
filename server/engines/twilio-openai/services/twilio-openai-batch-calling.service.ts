@@ -15,7 +15,7 @@
 import { db } from "../../../db";
 import { isUsableNumberStatus } from "../../../calling/number-status";
 import { finishEngineFlowRun, startEngineFlowRun } from "../../../calling/engine-campaign-calls";
-import { dialableContacts, gateQueuedContact, nextDeferredAt, queueContext, type QueueContext } from "../../../calling/campaign-queue";
+import { dialableContacts, gateQueuedContact, hasDialSlot, nextDeferredAt, queueContext, type QueueContext } from "../../../calling/campaign-queue";
 import { campaigns, contacts, twilioOpenaiCalls, agents, phoneNumbers } from "@shared/schema";
 import { eq, inArray, ne, and, sql } from "drizzle-orm";
 import { TwilioOpenAICallService } from "./twilio-openai-call.service";
@@ -417,7 +417,7 @@ export class TwilioOpenAIBatchCallingService {
 
       while (
         this.callQueue.length > 0 &&
-        this.activeCalls.size < this.config!.maxConcurrentCalls
+        hasDialSlot(this.activeCalls.size, this.initiating, this.config!.maxConcurrentCalls)
       ) {
         if (this.isPaused || this.isCancelled || this.isCapacityFailed) {
           break;
